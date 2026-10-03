@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# saved Zwift/ladder pages contain other riders' personal data
+*.html
+!index.html
+*_files/
+.DS_Store

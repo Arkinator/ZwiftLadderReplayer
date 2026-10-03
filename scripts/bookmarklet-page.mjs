@@ -1,0 +1,65 @@
+// Install page for the Race Replay bookmarklet, shared by the build (vite.config.ts) and the CLI
+// (scripts/bookmarklet.mjs). Without a fixed viewer URL the page builds the bookmarklet in the
+// browser for the index.html next to it, so dist/ can be uploaded to any folder on any host.
+import { readFileSync } from 'node:fs';
+
+const SOURCE_URL = new URL('../src/bookmarklet/bookmarklet.js', import.meta.url);
+
+/** Script-safe JSON: no "</script>" can end the inline script early. */
+/** The viewer's favicon (index.html), for this page and the bookmark file. */
+const ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2.5 28 9.25v13.5L16 29.5 4 22.75V9.25z' fill='%2305080F' stroke='%23FC6719' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M11.5 11.5h9l-9 9h9' fill='none' stroke='%233FD7FF' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
+
+const scriptJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
+
+export function installPage(fixedViewer = null) {
+  const source = readFileSync(SOURCE_URL, 'utf8');
+  return `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Race Replay bookmarklet</title>
+<link rel="icon" type="image/svg+xml" href="${ICON}">
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:640px;margin:48px auto;padding:0 16px;color:#1b2430}
+a.bm{display:inline-block;padding:10px 18px;background:#FC6719;color:#120801;font-weight:700;border-radius:4px;text-decoration:none}
+code{background:#eef2f7;padding:1px 4px;border-radius:3px}.warn{background:#fff4e5;border:1px solid #f5b971;padding:10px 14px;border-radius:4px}</style></head>
+<body>
+<h1>Race Replay bookmarklet</h1>
+<p id="warn" class="warn" hidden></p>
+<p>Drag this button to your bookmarks bar:</p>
+<p><a class="bm" id="bm" href="#">Race Replay</a></p>
+<p>It opens the viewer at <code id="viewer"></code>. Then open a race replay on
+<code>ladder.cycleracing.club</code> while logged in and click the bookmark.</p>
+<p>Safari can't drag <code>javascript:</code> links: right-click the button, <em>Copy Link</em>, and paste it as the address of a new bookmark.</p>
+<h2>With an icon</h2>
+<p>Browsers show no icon for a dragged bookmarklet. For one with the Race Replay icon,
+<a id="file" href="#" download="race-replay-bookmark.html">download it as a bookmarks file</a> and import it:
+Chrome/Edge <em>Bookmarks → Import bookmarks and settings → Bookmarks HTML file</em>, Firefox <em>Bookmarks → Manage bookmarks → Import and Backup → Import Bookmarks from HTML</em>.
+It lands in an “Imported” folder; drag it to the bookmarks bar from there.</p>
+<script>
+const SOURCE = ${scriptJson(source)};
+const FIXED = ${scriptJson(fixedViewer)};
+const viewer = FIXED || new URL('index.html', location.href).href;
+document.getElementById('viewer').textContent = viewer;
+document.getElementById('bm').href = 'javascript:' + encodeURIComponent(SOURCE.split('__VIEWER_URL__').join(viewer));
+// Bookmarks file (Netscape format) with the icon as a PNG: browsers fetch no favicon for a
+// javascript: bookmark, but take the ICON of an imported one.
+const esc = (v) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const img = new Image();
+img.onload = () => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  c.getContext('2d').drawImage(img, 0, 0, 32, 32);
+  const file = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\\n<TITLE>Bookmarks</TITLE>\\n<H1>Bookmarks</H1>\\n<DL><p>\\n'
+    + '<DT><A HREF="' + esc(document.getElementById('bm').href) + '" ICON="' + c.toDataURL('image/png') + '">Race Replay</A>\\n</DL><p>\\n';
+  document.getElementById('file').href = URL.createObjectURL(new Blob([file], { type: 'text/html' }));
+};
+img.src = ${scriptJson(ICON)};
+if (!/^https?:$/.test(new URL(viewer).protocol)) {
+  const w = document.getElementById('warn');
+  w.hidden = false;
+  w.textContent = 'This page is opened from a file. Upload index.html and bookmarklet.html to your web space and open this page from there, so the bookmarklet points at a viewer browsers can open.';
+}
+</script>
+</body>
+</html>
+`;
+}

@@ -1,0 +1,260 @@
+import { buildCourse, makeProjection, matchToCourse, type Projection, type RawRoute, type ReferenceTrack } from '../model/course';
+import type { RaceData, Rider, Side, Stream, Team } from '../model/types';
+import { ladderVar } from './extract';
+
+// Parses a saved ladder.cycleracing.club replay page (/flybyfitfiles/<eventId>).
+// Only the data blobs are read; Ladder.user is touched for the viewer's Zwift id and nothing else.
+
+interface RawStream {
+  timeInSec: number[];
+  distanceInCm: number[];
+  latlng: [number, number][];
+  powerInWatts: number[];
+  heartRate: number[];
+  cadencePerMin: number[];
+  speedInCmPerSec: number[];
+  altitudeInCm: number[];
+}
+
+interface RawScored {
+  home: Side;
+  zwiftId: number;
+  ZPName: string;
+  position: number;
+  raceTime: number;
+  score: number;
+}
+
+interface RawOriginal {
+  profileId: number;
+  criticalP?: { criticalP15Seconds: number; criticalP1Minute: number; criticalP5Minutes: number; criticalP20Minutes: number };
+  sensorData?: { avgWatts?: number; powerType?: string; heartRateData?: { avgHeartRate?: number } };
+  profileData?: { firstName?: string; lastName?: string; gender?: string; weightInGrams?: number; heightInCentimeters?: number };
+  scoreHistory?: { newScore?: number };
+}
+
+interface RawResult {
+  homeTeam: number;
+  homeTeamName: string;
+  homeScore: number;
+  awayTeam: number;
+  awayTeamName: string;
+  awayScore: number;
+  date: string;
+  world: string;
+  route: string;
+  zwiftEventId: number;
+  /** Zwift ids of disqualified riders; they also get position 0 in scoredPositions. */
+  DQRiders?: number[];
+  zwiftDirectData?: {
+    laps?: number;
+    name?: string;
+    scoredPositions?: RawScored[];
+    /** Usually { "<category>": [riders] }; seen with non-list values too. */
+    originalPositions?: unknown;
+  };
+}
+
+interface RawZResult {
+  /** Same shape as originalPositions; carries profile data (weight, height) as well. */
+  eventResults?: unknown;
+  name?: string;
+  distanceInMeters?: number;
+}
+
+/** Positions beyond this are the ladder's DNF placeholder (999). */
+const DNF_POSITION = 900;
+
+export class ReplayParseError extends Error {}
+
+export function parseReplay(html: string): RaceData {
+  const result = ladderVar<RawResult>(html, 'result');
+  const rawRiders = ladderVar<Record<string, RawStream>>(html, 'riders');
+  const route = ladderVar<RawRoute>(html, 'route');
+  if (!result || !rawRiders || !route) {
+    throw new ReplayParseError('No race replay data found. Save the replay page (ladder.cycleracing.club/flybyfitfiles/…) as HTML and drop that file.');
+  }
+  const zResult = ladderVar<RawZResult>(html, 'zResult') ?? {};
+  const homeIds = ladderVar<number[]>(html, 'home') ?? [];
+  const awayIds = ladderVar<number[]>(html, 'away') ?? [];
+  const viewerId = ladderVar<{ zwiftid?: number }>(html, 'user')?.zwiftid ?? null;
+
+  const zd = result.zwiftDirectData ?? {};
+  const dqIds = new Set(Array.isArray(result.DQRiders) ? result.DQRiders : []);
+  const laps = zd.laps ?? 1;
+  const scored = zd.scoredPositions ?? [];
+  const original = new Map<number, RawOriginal>();
+  // Prefer originalPositions (has CP and sensor data), fall back to zResult.eventResults per rider.
+  for (const o of [...riderEntries(zResult.eventResults), ...riderEntries(zd.originalPositions)]) original.set(o.profileId, { ...original.get(o.profileId), ...o });
+
+  const center = route.lap[0] ?? route.leadIn[0];
+  const project = makeProjection(center[0], center[1]);
+  const ref = referenceTrack(rawRiders, scored, project);
+  if (!ref) throw new ReplayParseError('This replay has no rider data to build the course from.');
+  const course = buildCourse(route, laps, project, ref, zResult.distanceInMeters);
+
+  const namesOf = (ids: number[]) => ids.map((id) => scored.find((sp) => sp.zwiftId === id)?.ZPName ?? '');
+  const teams: Record<Side, Team> = {
+    home: { id: result.homeTeam, name: result.homeTeamName, tag: teamTag(result.homeTeamName, namesOf(homeIds)), score: result.homeScore },
+    away: { id: result.awayTeam, name: result.awayTeamName, tag: teamTag(result.awayTeamName, namesOf(awayIds)), score: result.awayScore },
+  };
+
+  const ids = new Set<number>([...homeIds, ...awayIds, ...scored.map((s) => s.zwiftId)]);
+  const riders: Rider[] = [];
+  for (const id of ids) {
+    const sp = scored.find((s) => s.zwiftId === id);
+    const op = original.get(id);
+    const side: Side = homeIds.includes(id) ? 'home' : awayIds.includes(id) ? 'away' : (sp?.home ?? 'home');
+    const dq = dqIds.has(id) || sp?.position === 0;
+    const crossedLine = !!sp && sp.position < DNF_POSITION;
+    const finished = crossedLine && !dq;
+    const fullName = sp?.ZPName ?? ([op?.profileData?.firstName, op?.profileData?.lastName].filter(Boolean).join(' ') || String(id));
+    const raw = rawRiders[String(id)];
+    const finishTime = crossedLine ? sp!.raceTime : null;
+    const gender = op?.profileData?.gender;
+    const cp = op?.criticalP;
+    riders.push({
+      id,
+      name: cleanName(fullName),
+      fullName,
+      side,
+      isViewer: id === viewerId,
+      gender: gender === 'MALE' || gender === 'FEMALE' ? gender : null,
+      weightKg: op?.profileData?.weightInGrams ? op.profileData.weightInGrams / 1000 : null,
+      heightCm: op?.profileData?.heightInCentimeters ?? null,
+      finishPos: finished ? sp!.position : null,
+      dq,
+      finishTime,
+      lineTime: null,
+      points: sp?.score ?? 0,
+      critical: cp ? { p15s: cp.criticalP15Seconds, p1m: cp.criticalP1Minute, p5m: cp.criticalP5Minutes, p20m: cp.criticalP20Minutes } : null,
+      avgWatts: op?.sensorData?.avgWatts ?? null,
+      avgHr: op?.sensorData?.heartRateData?.avgHeartRate ?? null,
+      racingScore: op?.scoreHistory?.newScore ?? null,
+      powerType: op?.sensorData?.powerType ?? null,
+      ftp: null,
+      profile: null,
+      energy: null,
+      stream: raw ? toStream(raw, course, project) : null,
+    });
+    const r = riders[riders.length - 1];
+    r.lineTime = finishTime !== null && r.stream ? lineCrossing(r.stream, course.total) ?? finishTime : finishTime;
+  }
+  riders.sort((a, b) => (a.finishPos ?? Infinity) - (b.finishPos ?? Infinity));
+
+  return {
+    eventId: result.zwiftEventId,
+    eventName: zResult.name ?? zd.name ?? `Event ${result.zwiftEventId}`,
+    date: result.date,
+    world: result.world,
+    routeName: result.route,
+    laps,
+    distance: zResult.distanceInMeters ?? course.total,
+    teams,
+    riders,
+    course,
+  };
+}
+
+/** A rider is on the line once their matched position is this close to it, m. */
+const LINE_EPS_M = 1;
+
+/** When the rider's course position reaches the finish line, s; null if it never does. */
+function lineCrossing(s: Stream, total: number): number | null {
+  for (let i = 0; i < s.d.length; i++) {
+    if (s.d[i] < total - LINE_EPS_M) continue;
+    if (!i) return s.t[0];
+    const span = s.d[i] - s.d[i - 1];
+    return s.t[i - 1] + (span > 0 ? ((total - LINE_EPS_M - s.d[i - 1]) / span) * (s.t[i] - s.t[i - 1]) : 0);
+  }
+  return null;
+}
+
+function toStream(raw: RawStream, course: RaceData['course'], project: Projection): Stream {  const n = Math.min(raw.timeInSec.length, raw.distanceInCm.length, raw.latlng.length);
+  const f = (src: number[] | undefined, k = 1) => {
+    const a = new Float64Array(n);
+    if (src) for (let i = 0; i < n; i++) a[i] = (src[i] ?? 0) * k;
+    return a;
+  };
+  const t = f(raw.timeInSec);
+  const rawD = f(raw.distanceInCm, 0.01);
+  const x = new Float64Array(n), y = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const [px, py] = project(raw.latlng[i][0], raw.latlng[i][1]);
+    x[i] = px;
+    y[i] = py;
+  }
+  const power = f(raw.powerInWatts);
+  const alt = f(raw.altitudeInCm, 0.01);
+  const climbed = new Float64Array(n), work = new Float64Array(n);
+  for (let i = 1; i < n; i++) {
+    climbed[i] = climbed[i - 1] + Math.max(0, alt[i] - alt[i - 1]);
+    work[i] = work[i - 1] + (power[i] * (t[i] - t[i - 1])) / 1000;
+  }
+  return {
+    t,
+    // Zwift distance and the course share units (the course is a rider's own track), so no scaling.
+    d: matchToCourse(course, x, y, rawD, 1),
+    rawD,
+    x,
+    y,
+    power,
+    hr: f(raw.heartRate),
+    cad: f(raw.cadencePerMin),
+    speed: f(raw.speedInCmPerSec, 0.01),
+    alt,
+    climbed,
+    work,
+  };
+}
+
+/** Rider entries from { "<category>": [entries] }, a plain list, or anything else (none). */
+function riderEntries(v: unknown): RawOriginal[] {
+  const lists = Array.isArray(v) ? [v] : v && typeof v === 'object' ? Object.values(v) : [];
+  return lists.flatMap((l) => (Array.isArray(l) ? l : [])).filter((o): o is RawOriginal => !!o && typeof (o as RawOriginal).profileId === 'number');
+}
+
+/** Track of the best-placed finisher with data; it defines the course from start to finish line. */
+function referenceTrack(rawRiders: Record<string, RawStream>, scored: RawScored[], project: Projection): ReferenceTrack | null {
+  // Position 0 marks a DQ: never use their track, they may have finished anywhere.
+  const finishers = scored.filter((sp) => sp.position >= 1 && sp.position < DNF_POSITION && rawRiders[String(sp.zwiftId)]).sort((a, b) => a.position - b.position);
+  const raw = finishers.length ? rawRiders[String(finishers[0].zwiftId)] : Object.values(rawRiders)[0];
+  if (!raw) return null;
+  const n = Math.min(raw.latlng.length, raw.distanceInCm.length, raw.altitudeInCm.length);
+  const x = new Float64Array(n), y = new Float64Array(n);
+  for (let i = 0; i < n; i++) [x[i], y[i]] = project(raw.latlng[i][0], raw.latlng[i][1]);
+  return {
+    x,
+    y,
+    d: Float64Array.from(raw.distanceInCm.slice(0, n), (v) => v / 100),
+    ele: Float64Array.from(raw.altitudeInCm.slice(0, n), (v) => v / 100),
+  };
+}
+
+/** "J Rider [SRT]" → "J Rider". */
+export function cleanName(name: string): string {
+  const s = name.replace(/\s*\[[^\]]*\]\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  return s || name;
+}
+
+/**
+ * Short team tag. Riders usually carry it in their name ("J Rider [SRT]", "Ann (TNP)"),
+ * so take the bracketed token most of the team shares; otherwise the team name's first word if it
+ * looks like a tag ("SRT Surfers"), else its initials ("Team Not Pogi Flanders" → "TNPF").
+ */
+export function teamTag(teamName: string, riderNames: string[] = []): string {
+  const counts = new Map<string, number>();
+  for (const n of riderNames) {
+    const tokens = new Set<string>();
+    for (const m of n.matchAll(/[[(]([^\])]*)[\])]/g)) {
+      for (const tok of m[1].split(/[\s/,]+/)) if (/^[A-Z0-9]{2,6}$/.test(tok)) tokens.add(tok);
+    }
+    for (const tok of tokens) counts.set(tok, (counts.get(tok) ?? 0) + 1);
+  }
+  let best = '', bestCount = 1;
+  for (const [tok, c] of counts) if (c > bestCount) { best = tok; bestCount = c; }
+  if (best) return best;
+  const words = teamName.trim().split(/\s+/);
+  if (/^[A-Z0-9]{2,6}$/.test(words[0] ?? '')) return words[0];
+  return words.map((w) => w[0]).join('').toUpperCase().slice(0, 6) || teamName.slice(0, 6).toUpperCase();
+}

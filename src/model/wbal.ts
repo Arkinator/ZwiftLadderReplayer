@@ -1,0 +1,113 @@
+import type { ProfileRace, Rider, Stream } from './types';
+
+// W' balance: how much of a rider's anaerobic work capacity (W', J) above Critical Power (CP, W)
+// is left at each second. Both are estimated, so this is a guess, not a measurement.
+
+/** Durations the 2-parameter CP model is fitted over, s (the usual 2–20 min range). */
+const FIT_DURATIONS = [120, 300, 600, 1200];
+/** Profile races this long before the race still count towards the rider's best efforts. */
+const HISTORY_DAYS = 90;
+/** Plausible W' range; fitted values are clamped into it (J). */
+const W_PRIME_MIN = 6000, W_PRIME_MAX = 30000;
+/** How far above the fitted CP the race may push it. */
+const CP_MAX_RAISE = 1.6;
+const CP_SEARCH_ROUNDS = 30;
+
+export interface Energy {
+  cp: number; // W
+  wPrime: number; // J
+  /** CP was raised above the fit so the race doesn't overdraw W'. */
+  cpRaised: boolean;
+  /** Earlier races the fit drew on, oldest first. */
+  history: { date: string; eventId: number | null }[];
+  /** W' balance at each stream sample, J. */
+  balance: Float64Array;
+}
+
+/** Best average power for each duration within the stream, W. */
+export function meanMaxPower(s: Stream, durations: number[]): Record<number, number> {
+  const n = s.power.length;
+  const pre = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + s.power[i];
+  const out: Record<number, number> = {};
+  for (const d of durations) {
+    if (d > n) continue;
+    let best = 0;
+    for (let i = d; i <= n; i++) best = Math.max(best, pre[i] - pre[i - d]);
+    out[d] = best / d;
+  }
+  return out;
+}
+
+/** Least-squares fit of work = CP·t + W' over (duration, best power) points. */
+export function fitCriticalPower(points: { t: number; p: number }[]): { cp: number; wPrime: number } | null {
+  if (points.length < 2) return null;
+  const xs = points.map((q) => q.t), ys = points.map((q) => q.p * q.t);
+  const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+  let sxy = 0, sxx = 0;
+  for (let i = 0; i < xs.length; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; }
+  if (sxx === 0) return null;
+  const cp = sxy / sxx, wPrime = my - cp * mx;
+  return cp > 0 && wPrime > 0 ? { cp, wPrime: Math.min(W_PRIME_MAX, Math.max(W_PRIME_MIN, wPrime)) } : null;
+}
+
+/** Skiba's differential W' balance: drains by (P − CP) above CP, refills proportionally to what's missing below it. */
+export function wPrimeBalance(s: Stream, cp: number, wPrime: number, until = Infinity): Float64Array {
+  const out = new Float64Array(s.t.length);
+  let bal = wPrime;
+  for (let i = 0; i < s.t.length; i++) {
+    const dt = i ? s.t[i] - s.t[i - 1] : 0;
+    const p = s.t[i] <= until ? s.power[i] : 0;
+    if (p > cp) bal -= (p - cp) * dt;
+    else bal += ((cp - p) * dt * (wPrime - bal)) / wPrime;
+    out[i] = Math.min(wPrime, bal);
+  }
+  return out;
+}
+
+/**
+ * CP, W' and the W' balance through the race. Needs the rider's profile with recent races: from
+ * this race alone the estimate is too much of a guess to show, so those riders get null.
+ */
+export function estimateEnergy(rider: Rider, raceDate: string): Energy | null {
+  const s = rider.stream;
+  const recent = (rider.profile?.races ?? []).filter((r) => inWindow(r, raceDate)).sort((a, b) => a.date.localeCompare(b.date));
+  if (!s || !recent.length) return null;
+  const best = meanMaxPower(s, FIT_DURATIONS);
+  for (const r of recent) for (const d of FIT_DURATIONS) if (r.curveW[d]) best[d] = Math.max(best[d] ?? 0, r.curveW[d]);
+  const fit = fitCriticalPower(FIT_DURATIONS.filter((d) => best[d]).map((d) => ({ t: d, p: best[d] })));
+  if (!fit) return null;
+
+  // Race bests aren't all-out efforts, so the fitted CP is a lower bound: with it, riders sit
+  // above CP for a third of a race and overdraw W' many times over. Raise CP until the hardest
+  // moment of the race just empties W' (assumes every rider hit their limit once, typically the
+  // finish). Checked against the one profile FTP we have: Matthias, FTP 244 W → CP 247 W.
+  const until = rider.lineTime ?? Infinity;
+  const minBalance = (cp: number) => Math.min(...wPrimeBalance(s, cp, fit.wPrime, until));
+  let cp = fit.cp;
+  if (minBalance(cp) < 0) {
+    let lo = fit.cp, hi = fit.cp * CP_MAX_RAISE;
+    for (let k = 0; k < CP_SEARCH_ROUNDS; k++) {
+      const mid = (lo + hi) / 2;
+      if (minBalance(mid) < 0) lo = mid; else hi = mid;
+    }
+    cp = hi;
+  }
+  const history = recent.map((r) => ({ date: r.date, eventId: r.eventId }));
+  return { cp, wPrime: fit.wPrime, cpRaised: cp > fit.cp, history, balance: wPrimeBalance(s, cp, fit.wPrime, until) };
+}
+
+/** Riders with their W' estimate attached; run after profiles are attached so their history counts. */
+export function withEnergy(riders: Rider[], raceDate: string): Rider[] {
+  return riders.map((r) => ({ ...r, energy: estimateEnergy(r, raceDate) }));
+}
+
+/**
+ * Races from the days before this one: the profile is fetched today and lists later races too,
+ * which must not leak into an old race. Profile dates are bare days, so compare whole days and
+ * leave out the race day itself (this race counts through its own stream).
+ */
+function inWindow(r: ProfileRace, raceDate: string): boolean {
+  const days = (Date.parse(raceDate.slice(0, 10)) - Date.parse(r.date)) / 86_400_000;
+  return days >= 1 && days <= HISTORY_DAYS;
+}

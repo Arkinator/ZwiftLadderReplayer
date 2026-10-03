@@ -1,0 +1,245 @@
+import { useState } from 'preact/hooks';
+import type { Analysis, RaceEvent } from '../analysis';
+import type { RaceData, Side } from '../model/types';
+import * as fmt from './format';
+
+export const EVENT_STYLE: Record<RaceEvent['type'], { label: string; color: string }> = {
+  surge: { label: 'Surge', color: '#F2B630' },
+  sprint: { label: 'Sprint', color: '#FF4D6D' },
+  gap_open: { label: 'Gap opened', color: '#B79CFF' },
+  gap_close: { label: 'Gap closed', color: '#4ADE80' },
+};
+
+export const STATE_STYLE = {
+  following: { label: 'Following', color: '#4ADE80' },
+  front: { label: 'Front', color: '#F2B630' },
+  solo: { label: 'Solo', color: '#B79CFF' },
+} as const;
+
+type Tab = 'events' | 'riders' | 'draft';
+
+interface Props {
+  analysis: Analysis;
+  race: RaceData;
+  teamColor: Record<Side, string>;
+  tracked: number;
+  /** Space left free for the side panels, px. */
+  left: number;
+  right: number;
+  onPick(t: number, rider: number): void;
+  onClose(): void;
+}
+
+export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, right, onPick, onClose }: Props) {
+  const [tab, setTab] = useState<Tab>('events');
+  const [onlyTracked, setOnlyTracked] = useState(false);
+  const [types, setTypes] = useState<Set<RaceEvent['type']>>(() => new Set(['surge', 'sprint', 'gap_open', 'gap_close']));
+  const riders = new Map(race.riders.map((r) => [r.id, r]));
+  const name = (id: number) => riders.get(id)?.name ?? String(id);
+  const tags = { home: race.teams.home.tag, away: race.teams.away.tag };
+  const who = (id: number) => <span class="an-who"><i style={{ background: teamColor[riders.get(id)?.side ?? 'home'] }} />{name(id)}</span>;
+  const readings = new Map<string, string[]>();
+  for (const i of a.interpretations) for (const id of i.events) readings.set(id, [...(readings.get(id) ?? []), i.type]);
+
+  const involved = (e: RaceEvent) =>
+    e.rider === tracked || e.open?.behind === tracked || !!e.close?.target.riders.includes(tracked) || !!e.close?.towed.some((x) => x.rider === tracked);
+  const events = a.events.filter((e) => types.has(e.type) && (!onlyTracked || involved(e)));
+
+  const download = () => {
+    const blob = new Blob([JSON.stringify(a, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `race-${a.race.eventId}-analysis-${a.version}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  return (
+    <section class="panel analysis" style={{ left: `${left}px`, right: `${right}px` }} aria-label="Race analysis">
+      <div class="an-head">
+        <span class="lbl" style={{ color: '#fff' }}>Analysis</span>
+        <div class="seg" role="tablist" aria-label="Analysis view">
+          {(['events', 'riders', 'draft'] as Tab[]).map((k) => (
+            <button key={k} role="tab" class={tab === k ? 'on' : ''} aria-selected={tab === k} onClick={() => setTab(k)}>{k === 'events' ? 'Events' : k === 'riders' ? 'Riders' : 'Draft'}</button>
+          ))}
+        </div>
+        <button class="btn" onClick={download} style={{ marginLeft: 'auto' }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+          JSON
+        </button>
+        <button class="btn" onClick={onClose} aria-label="Close analysis">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+
+      {tab === 'events' && (
+        <>
+          <div class="an-filters">
+            {(Object.keys(EVENT_STYLE) as RaceEvent['type'][]).map((k) => {
+              const on = types.has(k);
+              return (
+                <button key={k} class={'an-chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => { const s = new Set(types); if (on) s.delete(k); else s.add(k); setTypes(s); }}>
+                  <i style={{ background: EVENT_STYLE[k].color }} />{EVENT_STYLE[k].label} <span class="mono">{a.events.filter((e) => e.type === k).length}</span>
+                </button>
+              );
+            })}
+            <label class="an-check">
+              <input type="checkbox" checked={onlyTracked} onChange={(e) => setOnlyTracked((e.currentTarget as HTMLInputElement).checked)} />
+              Only {name(tracked)}
+            </label>
+          </div>
+          <div class="an-scroll">
+            <table class="an-table">
+              <thead>
+                <tr>
+                  <th>Window</th><th>Event</th><th>Rider</th><th class="num">km</th><th class="num">Grade</th>
+                  <th class="num" title="Average / best 5 s power">P avg / 5 s</th><th class="num" title="Average power as % of the rider's best for this duration in recent races">% PB</th>
+                  <th class="num" title="Group rank / size the second before">Grp</th><th class="num" title="Gap 10 / 30 / 60 s later; see the column's measure in the row tooltip">Gap +10/30/60</th>
+                  <th class="num">HR</th><th>Context</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((e) => (
+                  <tr key={e.id} tabIndex={0} onClick={() => onPick(e.t0, e.rider)} onKeyDown={(k) => { if (k.key === 'Enter') onPick(e.t0, e.rider); }} title={`${gapMeaning(e)} · window ${e.t0}–${e.t1} s · ref ${e.power.ref} W (${e.power.refSource})`} class={e.rider === tracked ? 'me' : ''}>
+                    <td class="mono">{fmt.clock(e.t0)}–{fmt.clock(e.t1)}</td>
+                    <td><span class="an-type" style={{ color: EVENT_STYLE[e.type].color }}>{EVENT_STYLE[e.type].label}</span>{(readings.get(e.id) ?? []).map((r) => <span key={r} class="an-reading" title="Interpretation: a documented combination of events">{r}</span>)}</td>
+                    <td>{who(e.rider)}</td>
+                    <td class="num mono">{e.routeKm.toFixed(1)}</td>
+                    <td class="num mono">{e.gradePct.toFixed(1)}%</td>
+                    <td class="num mono">{e.power.avg} / {e.power.peak5}</td>
+                    <td class="num mono">{e.power.avgPctPb === null ? '—' : Math.round(e.power.avgPctPb)}</td>
+                    <td class="num mono">{e.groupBefore ? `${e.groupBefore.rank}/${e.groupBefore.size}` : '—'}</td>
+                    <td class="num mono">{e.gaps.map((g) => (g.gapS === null ? '—' : signed(g.gapS))).join(' ')}</td>
+                    <td class="num mono">{e.hr ? `${e.hr.avg}/${e.hr.max}` : '—'}</td>
+                    <td class="an-ctx">{context(e, name, tags)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!events.length && <p class="an-empty">No events match.</p>}
+          </div>
+        </>
+      )}
+
+      {tab === 'riders' && (
+        <div class="an-scroll">
+          <table class="an-table">
+            <thead>
+              <tr>
+                <th>Rider</th><th>Time in state</th><th class="num" title="Variability index (NP / avg power) per state: following / front / solo">VI F/Fr/S</th>
+                <th class="num">Surges</th><th class="num">Sprints</th><th class="num" title="Work above the W' model's CP">kJ &gt; CP</th>
+                <th class="num" title="Highest race best as % of the profile best">Peak % PB</th><th class="num" title="W' balance low point (model)">W' min</th>
+                <th class="num" title="Power:HR decoupling, first vs second half; positive = HR drifted up">HR drift</th>
+              </tr>
+            </thead>
+            <tbody>
+              {a.summary.map((s) => {
+                const total = s.states.following.seconds + s.states.front.seconds + s.states.solo.seconds || 1;
+                return (
+                  <tr key={s.rider} tabIndex={0} class={s.rider === tracked ? 'me' : ''} onClick={() => onPick(s.window[0], s.rider)} onKeyDown={(k) => { if (k.key === 'Enter') onPick(s.window[0], s.rider); }}>
+                    <td>{who(s.rider)}</td>
+                    <td>
+                      <div class="an-states" title={(['following', 'front', 'solo'] as const).map((k) => `${STATE_STYLE[k].label} ${fmt.clock(s.states[k].seconds)}`).join(' · ')}>
+                        {(['following', 'front', 'solo'] as const).map((k) => <i key={k} style={{ width: `${(s.states[k].seconds / total) * 100}%`, background: STATE_STYLE[k].color }} />)}
+                      </div>
+                      <div class="mono an-sub">{(['following', 'front', 'solo'] as const).map((k) => Math.round((s.states[k].seconds / total) * 100) + '%').join(' / ')}</div>
+                    </td>
+                    <td class="num mono">{(['following', 'front', 'solo'] as const).map((k) => s.states[k].vi?.toFixed(2) ?? '—').join(' ')}</td>
+                    <td class="num mono">{s.surges}</td>
+                    <td class="num mono">{s.sprints}</td>
+                    <td class="num mono">{s.kjAboveCp ? s.kjAboveCp.kj.toFixed(1) : '—'}</td>
+                    <td class="num mono" title={s.peakPctPb ? `${s.peakPctPb.watts} W vs best ${s.peakPctPb.pb} W over ${s.peakPctPb.durationS} s` : ''}>{s.peakPctPb ? `${Math.round(s.peakPctPb.pct)}% · ${dur(s.peakPctPb.durationS)}` : '—'}</td>
+                    <td class="num mono" title="CP is set so the hardest moment of the race just empties W', so the low point is usually 0; when it happened is the telling part">{s.wbalMin ? `${s.wbalMin.kj.toFixed(1)} kJ @ ${fmt.clock(s.wbalMin.t)}` : '—'}</td>
+                    <td class="num mono">{s.drift ? signed(s.drift.pct) + '%' : '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div class="an-legend">{(['following', 'front', 'solo'] as const).map((k) => <span key={k}><i style={{ background: STATE_STYLE[k].color }} />{STATE_STYLE[k].label}</span>)}</div>
+        </div>
+      )}
+
+      {tab === 'draft' && (
+        <div class="an-scroll">
+          <table class="an-table">
+            <thead>
+              <tr>
+                <th>Rider</th>
+                <th title="Gap to the wheel ahead while in a group, share of seconds per bin">Gap to wheel (measured)</th>
+                <th class="num">Median</th>
+                <th class="num" title="Drag area fitted on the rider's own seconds without a wheel">CdA (est.)</th>
+                <th class="num" title="Modelled power without a wheel minus measured power, while following">Saved (est.)</th>
+                <th class="num" title="RMS error of the model on the seconds it was fitted on">Fit error</th>
+              </tr>
+            </thead>
+            <tbody>
+              {a.draft.map((d) => {
+                const e = d.estimate;
+                const max = Math.max(...d.measured.bins.map((b) => b.share), 0.01);
+                return (
+                  <tr key={d.rider} tabIndex={0} class={d.rider === tracked ? 'me' : ''} onClick={() => onPick(0, d.rider)} onKeyDown={(k) => { if (k.key === 'Enter') onPick(0, d.rider); }}>
+                    <td>{who(d.rider)}</td>
+                    <td>
+                      <div class="an-hist" aria-label={d.measured.bins.map((b, i) => `${binLabel(a.config.draft.binsM, i)} m ${Math.round(b.share * 100)}%`).join(', ')}>
+                        {d.measured.bins.map((b, i) => (
+                          <span key={i}><i style={{ height: `${(b.share / max) * 100}%` }} /><em>{binLabel(a.config.draft.binsM, i)}</em></span>
+                        ))}
+                      </div>
+                    </td>
+                    <td class="num mono">{d.measured.medianM === null ? '—' : `${d.measured.medianM.toFixed(1)} m`}</td>
+                    <td class="num mono">{e ? <span style={{ color: e.plausible ? undefined : '#FF7A2F' }} title={`fitted on ${e.fitOn.join(' + ')}, ${e.fitWindows} × ${a.config.draft.windowS} s windows, ${e.massKg} kg${e.plausible ? '' : '; outside the plausible range'}`}>{e.cda.toFixed(3)}</span> : '—'}</td>
+                    <td class="num mono">{e && e.followingWindows ? `${e.savedW} W · ${Math.round(e.savedPct)}%` : '—'}</td>
+                    <td class="num mono">{e ? `±${e.fitRmseW} W · ${Math.round(e.fitRmsePct)}%` : '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p class="an-note">
+            Saved power is an <strong>estimate</strong>: a road-physics model (Crr {a.config.draft.crr}, bike {a.config.draft.bikeKg} kg) with the rider's drag area fitted on their own solo
+            seconds, or solo and front when there are under {a.config.draft.minSoloFitS} s solo. When the fit error is about the size of the saving, the saving means little. Riders without a weight get no estimate.
+          </p>
+        </div>
+      )}
+
+      <div class="an-foot mono">Analysis v{a.version} · thresholds in src/analysis/config.ts · definitions in analysis.md</div>
+    </section>
+  );
+}
+
+function context(e: RaceEvent, name: (id: number) => string, tags: Record<Side, string>): string {
+  const side = (s: { home: number[]; away: number[] }) => `${s.home.length} ${tags.home} / ${s.away.length} ${tags.away}`;
+  const parts: string[] = [];
+  if (e.close) {
+    const t = e.close.target;
+    parts.push(`onto ${t.kind === 'rider' ? name(t.riders[0]) : `group of ${t.size} (${side(t.teams)})`}`);
+    parts.push(`from ${e.close.gapStartS.toFixed(1)} s`);
+    if (t.loneTeammate) parts.push('lone teammate');
+    if (e.close.towed.length) parts.push(`towed ${e.close.towed.map((x) => name(x.rider)).join(', ')}`);
+  }
+  if (e.open) {
+    parts.push(`front ${side(e.open.front)} · back ${side(e.open.back)}`);
+  }
+  if (e.responders.length) parts.push(`resp ${e.responders.map((r) => `${name(r.rider)} +${r.latencyS}s`).join(', ')}`);
+  return parts.join(' · ');
+}
+
+function gapMeaning(e: RaceEvent): string {
+  if (e.gapMeasure === 'target') return 'Gap: seconds behind the target, from the join';
+  if (e.gapMeasure === 'split') return 'Gap: across the split, from when it passed the group threshold';
+  return 'Gap: + ahead of / − behind the former group, from the start';
+}
+
+function signed(v: number): string {
+  return (v > 0 ? '+' : '') + v.toFixed(1);
+}
+
+function dur(s: number): string {
+  return s < 60 ? `${s}s` : `${s / 60}m`;
+}
+
+function binLabel(edges: number[], i: number): string {
+  return i < edges.length ? `≤${edges[i]}` : `>${edges[edges.length - 1]}`;
+}
