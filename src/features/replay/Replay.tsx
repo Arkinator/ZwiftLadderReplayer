@@ -612,6 +612,8 @@ export class Replay extends Component<Props, State> {
             corrections={this.corrections}
             rider={trackedP.rider.id}
             t={t}
+            selected={st.selAct}
+            actions={this.actions}
             onClose={() => this.setState({ overlay: 'none' })}
             onSaved={() => this.setState({ corrSaved: st.corrSaved + 1 })}
           />
@@ -723,13 +725,13 @@ function leadingOf(a: Analysis, id: number, runs: StateRun[], sec: number, tr: R
   };
 }
 
-/** The tracking card's line for a saved correction: "Ghost: −12.3 s · P5 → P3". */
+/** The tracking card's line for a saved correction: "Ghost from 14:30: −12.3 s · P5 → P3". */
 function ghostNote(c: Corrections, id: number): string | null {
   const e = c.effect(id);
   if (!e) return null;
   const a = Math.abs(e.dS);
   const time = Number.isFinite(e.dS) ? `${e.dS < 0 ? '−' : '+'}${a >= 60 ? fmt.clock(a) : `${a.toFixed(1)} s`}` : 'more than 15 min slower';
-  return `Ghost: ${time}${e.before && e.after ? ` · P${e.before} → P${e.after}` : ''}`;
+  return `Ghost from ${fmt.clock(e.start)}: ${time}${e.before && e.after ? ` · P${e.before} → P${e.after}` : ''}`;
 }
 
 function buildGeometry(race: RaceData): Geometry {

@@ -1,44 +1,45 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
-import { BAR_S, standingWith, type Capped, type CorrectionModel, type Edit } from '../../kernel/model/correction';
-import { interp } from '../../kernel/model/course';
+import { BAR_S, BARS, standingWith, WINDOW_S, type Capped, type CorrectionModel, type Edit } from '../../kernel/model/correction';
 import type { RaceData, Side } from '../../kernel/model/types';
-import { Choice } from '../../ui/kit/Dialog';
 import * as fmt from '../../ui/kit/format';
 import { TEAM_COLOR } from '../../ui/kit/theme';
-import { zoneOf } from '../../ui/kit/zones';
+import { ZONES, zoneOf } from '../../ui/kit/zones';
+import { ACTION_STYLE, liveAction, type Action } from './actions';
 import type { Corrections } from './corrections';
 
 // Power correction: how would the race have ended if a rider had judged an effort differently?
-// A window of a few minutes around the moment the replay stopped, one bar per 5 s, coloured by
-// Zwift power zone: drag the bars up or down. The power curve caps any stretch of them, and W′ may
-// not run out anywhere in the race, the sprint after the window included. Below, the gap to the
-// race winner along the course, raced and corrected.
+// A 2:30 window, one bar per 2 s coloured by Zwift power zone: drag the bars up or down. The window
+// may not spend more W′ above CP than the rider did there in the race, nor run W′ empty, nor go
+// above their peak power. Above, the whole race's power with the window in it and the rider's
+// actions to jump to; below, the gap to the race winner from the window to the line.
 
 const ACCENT = '#FC6719';
 const CAP_COLOR = '#FF3B5C';
 const CP_COLOR = '#3FD7FF';
-const WBAL_COLOR = '#B98CFF';
+const WBAL_COLOR = '#4ADE80';
 const RACED = '#E6EEF8';
 const GOOD = '#4ADE80', WARN = '#FFB020', BAD = '#FF7A2F', MUTED = '#8EA0BA';
 /** Editor and graph drawing sizes, in their view boxes. */
-const EW = 1000, EH = 230, GW = 1000, GH = 200;
-/** Gap graph points every this many checkpoints (500 m). */
-const GAP_EVERY = 5;
+const EW = 1000, EH = 230, GW = 1000, GH = 200, OH = 30;
 /** Arrow keys on a handle change a bar by this much, W. */
 const KEY_STEP_W = 10;
-/** Window lengths offered, s, the default, and how much of it comes before the replay's moment. */
-const LENGTHS = [60, 150, 300];
-const DEFAULT_LEN = 150;
+/** An action's window starts this long before it, s; with nothing to anchor on, the window is centred on the replay's moment. */
 const LEAD_S = 30;
 /** The nudge buttons move the window this far, s. */
 const NUDGE_S = 15;
+/** The whole-race strip averages power over this long, s. */
+const BLOCK_S = 15;
+/** The gap graph starts this long before the window, s. */
+const GAP_LEAD_S = 30;
 
 interface Props {
   race: RaceData;
   corrections: Corrections;
   rider: number;
-  /** Where the replay is, s: the window starts a little before it. */
+  /** Where the replay is, s, and the action picked on the timeline, if any: where the window opens. */
   t: number;
+  selected: string | null;
+  actions: Action[];
   onClose(): void;
   /** After a save, so the map and card show the ghost. */
   onSaved(): void;
@@ -54,22 +55,30 @@ function signed(s: number): string {
 
 const sameWatts = (a: number[], b: number[]) => a.length === b.length && a.every((x, k) => Math.abs(x - b[k]) < 0.5);
 
-export function CorrectionWindow({ race, corrections: c, rider: first, t, onClose, onSaved }: Props) {
-  const [riderId, setRiderId] = useState(() => (c.model(first) ? first : c.riders[0]?.id ?? first));
+export function CorrectionWindow({ race, corrections: c, rider: first, t, selected, actions, onClose, onSaved }: Props) {
+  const [riderId, setRiderId] = useState(() => (c.model(first) ? first : c.riders.find((x) => c.model(x.id))?.id ?? first));
   // The edits being worked on, per rider, kept while switching between riders.
   const [drafts, setDrafts] = useState<Map<number, Edit>>(new Map());
   const m = c.model(riderId);
   if (!m) {
     return (
       <Shell onClose={onClose} head={null}>
-        <p class="hint">No rider in this race can be corrected: that needs a rider who reached the line with power data.</p>
+        <p class="hint">No rider in this race can be corrected: that needs a rider who reached the line with power data, after at least {fmt.clock(WINDOW_S)} of racing.</p>
       </Shell>
     );
   }
+  /** Where the window opens: the saved one, else around the picked or ongoing action, else around the replay's moment. */
+  const opening = () => {
+    const saved = c.saved.get(riderId);
+    if (saved) return saved.start;
+    const sel = selected ? actions.find((a) => a.id === selected && a.rider === riderId) : null;
+    const anchor = sel ?? liveAction(actions, riderId, t);
+    return m.clampStart(anchor ? anchor.t0 - LEAD_S : t - WINDOW_S / 2);
+  };
   return (
     <Editor
       key={riderId}
-      race={race} c={c} m={m} at={t} drafts={drafts}
+      race={race} c={c} m={m} actions={actions.filter((a) => a.rider === riderId)} drafts={drafts} opening={opening}
       onDraft={(e) => setDrafts(new Map(drafts).set(riderId, e))}
       onSavedDraft={() => { const d = new Map(drafts); d.delete(riderId); setDrafts(d); onSaved(); }}
       onRider={setRiderId}
@@ -78,12 +87,13 @@ export function CorrectionWindow({ race, corrections: c, rider: first, t, onClos
   );
 }
 
-function Editor({ race, c, m, at, drafts, onDraft, onSavedDraft, onRider, onClose }: {
+function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, onRider, onClose }: {
   race: RaceData;
   c: Corrections;
   m: CorrectionModel;
-  at: number;
+  actions: Action[];
   drafts: Map<number, Edit>;
+  opening(): number;
   onDraft(e: Edit): void;
   onSavedDraft(): void;
   onRider(id: number): void;
@@ -93,72 +103,56 @@ function Editor({ race, c, m, at, drafts, onDraft, onSavedDraft, onRider, onClos
   const [capped, setCapped] = useState<Capped | null>(null);
   const [hover, setHover] = useState(-1);
   const [dragK, setDragK] = useState(-1);
+  // Where the window is: set when it opens or moves; the bars there come from the draft, the saved edit or the race.
+  const [start, setStart] = useState(opening);
   const drag = useRef<{ k: number; w: number; rect: DOMRect; ymax: number } | null>(null);
   const total = race.course.total;
   const winner = race.riders.filter((x) => x.finishTime !== null && x.lineTime !== null && !x.dq).sort((a, b) => a.finishTime! - b.finishTime!)[0] ?? r;
 
-  // The edit: being worked on, else saved, else the race around the replay's moment.
   const saved = c.saved.get(riderId) ?? null;
-  const edit = drafts.get(riderId) ?? (saved ? { start: saved.start, watts: saved.watts.slice() } : m.asRaced(at - LEAD_S, DEFAULT_LEN));
-  const n = edit.watts.length, len = n * BAR_S;
-
-  // As raced in this window: power per bar, W′, and the road under it.
-  const raced = useMemo(() => {
-    const e = m.asRaced(edit.start, len);
-    const ds = Array.from({ length: 101 }, (_, k) => m.racedAt(edit.start + (k / 100) * len));
-    const eles = ds.map((d) => interp(race.course.d, race.course.ele, d));
-    const lo = Math.min(...eles), hi = Math.max(...eles, lo + 5);
-    const terrain = 'M' + eles.map((el, k) => `${k * (EW / 100)} ${(EH - ((el - lo) / (hi - lo)) * 50).toFixed(1)}`).join(' L') + ` L${EW} ${EH} L0 ${EH} Z`;
-    const climbs = race.course.climbs.flatMap((cl) => {
-      const inside = ds.map((d) => d >= cl.from && d <= cl.to);
-      const a = inside.indexOf(true), b = inside.lastIndexOf(true);
-      return a < 0 ? [] : [{ x: a * (EW / 100), w: Math.max(2, (b - a) * (EW / 100)) }];
-    });
-    return { base: e.watts, bal: m.balance(e), terrain, climbs, from: ds[0], to: ds[100] };
-  }, [edit.start, len]);
-  const base = raced.base;
-
-  // Everyone's gap to the winner at the checkpoints the graph uses, as raced.
-  const gap = useMemo(() => {
-    const idx: number[] = [];
-    for (let k = 0; k < m.xs.length; k += GAP_EVERY) idx.push(k);
-    if (idx.at(-1) !== m.xs.length - 1) idx.push(m.xs.length - 1);
-    const tW = idx.map((k) => c.arrival(winner.id, m.xs[k]));
-    const othersG = race.riders.filter((x) => x.id !== riderId && x.stream).map((x) => ({ side: x.side, g: idx.map((k, j) => c.arrival(x.id, m.xs[k]) - tW[j]) }));
-    return { idx, tW, othersG };
-  }, []);
-
+  const draft = drafts.get(riderId);
+  const edit: Edit = draft && draft.start === start ? draft : saved && saved.start === start ? { start, watts: saved.watts.slice() } : m.asRaced(start);
+  const info = m.window(start);
+  const base = info.base;
+  const end = start + WINDOW_S;
   const changed = !sameWatts(edit.watts, base);
-  const unsaved = drafts.has(riderId) && (saved ? !(saved.start === edit.start && sameWatts(saved.watts, edit.watts)) : changed);
+  const unsaved = !!draft && draft.start === start && (saved && saved.start === start ? !sameWatts(saved.watts, draft.watts) : changed);
   const ride = c.ride(riderId, edit)!;
-  const bal = m.balance(edit);
+  const ev = m.evaluate(edit);
 
   const update = (next: Edit, cap: Capped | null = null) => {
     onDraft(next);
     setCapped(cap);
   };
   const setBars = (list: [number, number][]) => {
-    const next = { start: edit.start, watts: edit.watts.slice() };
+    const next = { start, watts: edit.watts.slice() };
     let cap: Capped | null = null;
     for (const [k, w] of list) cap = m.setBar(next, k, w) ?? cap;
     update(next, cap);
   };
-  /** A new window starts from the race again. */
-  const moveWindow = (start: number, l: number) => update(m.asRaced(start, l));
+  const moveTo = (s0: number) => { setStart(m.clampStart(s0)); setCapped(null); setHover(-1); };
+
+  // Whole-race strip: power by zone, with the window
+  const span = Math.max(1, m.tLine - m.t0);
+  const over = useMemo(() => m.blocks(BLOCK_S).map((b) => ({ x: ((b.t - m.t0) / span) * EW, w: (BLOCK_S / span) * EW + 0.6, color: zoneOf(b.w / m.ftp)[2] })), []);
+  const chips = actions.map((a) => ({
+    a,
+    on: Math.abs(m.clampStart(a.t0 - LEAD_S) - start) < 3,
+    label: `${ACTION_STYLE[a.type].label} ${fmt.clock(a.t0)}`,
+  }));
 
   // Editor geometry
-  const xOf = (k: number) => (k / n) * EW;
-  const ymax = Math.ceil((Math.max(m.curve(BAR_S) * 0.9, ...edit.watts, ...base) * 1.08) / 100) * 100;
+  const xOf = (k: number) => (k / BARS) * EW;
+  const ymax = Math.ceil(Math.max(m.cp * 1.8, Math.max(...base) * 1.4, Math.max(...edit.watts) * 1.08) / 100) * 100;
   const Y = (w: number) => EH - (Math.min(w, ymax) / ymax) * EH;
   const zone = (w: number) => zoneOf(w / m.ftp);
-  const kAt = (clientX: number, rect: DOMRect) => Math.max(0, Math.min(n - 1, Math.floor(((clientX - rect.left) / rect.width) * n)));
+  const kAt = (clientX: number, rect: DOMRect) => Math.max(0, Math.min(BARS - 1, Math.floor(((clientX - rect.left) / rect.width) * BARS)));
   const wAt = (clientY: number, rect: DOMRect, ym: number) => (1 - (clientY - rect.top) / rect.height) * ym;
-  const tickS = len > 200 ? 60 : 30;
-  const xlabels = Array.from({ length: Math.floor(len / tickS) + 1 }, (_, j) => j * tickS).map((s) => ({ left: (s / len) * 100, text: fmt.clock(edit.start + s) }));
+  const xlabels = [0, 30, 60, 90, 120, 150].map((s) => ({ left: (s / WINDOW_S) * 100, text: fmt.clock(start + s), color: s === 0 || s === WINDOW_S ? RACED : MUTED }));
   const wgrid: number[] = [];
-  for (let w = 100; w < ymax; w += ymax > 900 ? 200 : 100) wgrid.push(w);
-  const WY = (b: number) => EH - (Math.max(0, b) / m.wPrime) * EH;
-  const wbalPath = 'M' + Array.from(bal.window, (b, s) => `${(((s + 1) / len) * EW).toFixed(1)} ${WY(b).toFixed(1)}`).join(' L');
+  for (let w = 200; w < ymax; w += ymax > 1200 ? 400 : 200) wgrid.push(w);
+  const WY = (b: number) => EH - (Math.max(0, b) / m.wPrime) * (EH - 5);
+  const wline = (ser: Float64Array) => 'M' + Array.from(ser, (b, s) => `${((s / (ser.length - 1)) * EW).toFixed(1)} ${WY(b).toFixed(1)}`).join(' L');
   const kg = r.weightKg;
 
   // Finish, place, ladder
@@ -168,41 +162,49 @@ function Editor({ race, c, m, at, drafts, onDraft, onSavedDraft, onRider, onClos
   const swing = (after.score[side] - after.score[other]) - (before.score[side] - before.score[other]);
   const finRaced = r.finishTime ?? r.lineTime!;
 
-  // Gap to the race winner, every 500 m, by when they reached each point (line times, not the official ones)
-  const gxOf = (d: number) => (d / total) * GW;
+  // Gap to the race winner, from just before the window to the line, by when each reached each point
+  // (line times, not the official ones).
+  const xA = Math.max(0, m.racedAt(start - GAP_LEAD_S));
+  const gap = useMemo(() => {
+    const idx: number[] = [];
+    for (let k = 0; k < m.xs.length; k++) if (m.xs[k] >= xA - 100) idx.push(k);
+    const tW = idx.map((k) => c.arrival(winner.id, m.xs[k]));
+    const othersG = race.riders.filter((x) => x.id !== riderId && x.stream).map((x) => ({ r: x, g: idx.map((k, j) => c.arrival(x.id, m.xs[k]) - tW[j]) }));
+    return { idx, tW, othersG };
+  }, [start]);
+  const X = (x: number) => Math.max(0, ((x - xA) / Math.max(1, total - xA)) * GW);
   const gRaced = gap.idx.map((k, j) => m.tRaced[k] - gap.tW[j]);
   const gCorr = gap.idx.map((k, j) => ride.t[k] - gap.tW[j]);
-  const finite = [...gRaced, ...gCorr].filter(Number.isFinite);
-  const gMax = Math.max(20, Math.max(...finite) * 1.25 + 5);
-  const gMin = Math.min(0, Math.min(...finite) * 1.25 - 2);
-  const GY = (g: number) => Math.max(0, Math.min(GH, 6 + ((g - gMin) / (gMax - gMin)) * (GH - 12)));
+  const ref = [...gRaced, ...gCorr].filter(Number.isFinite);
+  const gmin = Math.min(0, ...ref), gmax = Math.max(gmin + 10, ...ref);
+  const pad = Math.max(5, (gmax - gmin) * 0.35);
+  const lo = gmin - pad * 0.5, hi = gmax + pad;
+  const GY = (g: number) => Math.max(0, Math.min(GH, 6 + ((g - lo) / (hi - lo)) * (GH - 12)));
   const gpath = (arr: number[]) => {
     let d = '', pen = false;
     arr.forEach((g, j) => {
       if (!Number.isFinite(g)) { pen = false; return; }
-      d += `${pen ? 'L' : 'M'}${gxOf(m.xs[gap.idx[j]]).toFixed(1)} ${GY(g).toFixed(1)} `;
+      d += `${pen ? 'L' : 'M'}${X(m.xs[gap.idx[j]]).toFixed(1)} ${GY(g).toFixed(1)} `;
       pen = true;
     });
     return d;
   };
-  const gStep = gMax - gMin > 120 ? 60 : gMax - gMin > 60 ? 20 : gMax - gMin > 25 ? 10 : 5;
+  const gStep = hi - lo > 120 ? 30 : hi - lo > 50 ? 10 : hi - lo > 20 ? 5 : 2;
   const ggrid: number[] = [];
-  for (let g = Math.ceil(gMin / gStep) * gStep; g <= gMax; g += gStep) ggrid.push(g);
+  for (let g = Math.ceil(lo / gStep) * gStep; g <= hi; g += gStep) ggrid.push(g);
   const winLine = winner.lineTime!, myLine = r.lineTime!;
   const ends: { g: number; text: string; color: string; top?: number }[] = [{ g: myLine + dS - winLine, text: `${r.name} ${signed(myLine + dS - winLine)}`, color: ACCENT }];
   if (Math.abs(dS) > 0.3) ends.push({ g: myLine - winLine, text: 'raced', color: RACED });
-  for (const x of race.riders) {
-    if (x.id === riderId || x.lineTime === null || x.dq || ends.length >= 5) continue;
-    if (Math.abs((x.lineTime - winLine) - (myLine + dS - winLine)) < (gMax - gMin) * 0.12) ends.push({ g: x.lineTime - winLine, text: x.name, color: TEAM_COLOR[x.side] });
-  }
+  race.riders
+    .filter((x) => x.id !== riderId && x.lineTime !== null && !x.dq && x.lineTime - winLine >= lo && x.lineTime - winLine <= hi)
+    .sort((p, q) => Math.abs(p.lineTime! - (myLine + dS)) - Math.abs(q.lineTime! - (myLine + dS)))
+    .slice(0, 4)
+    .forEach((x) => ends.push({ g: x.lineTime! - winLine, text: x.name, color: TEAM_COLOR[x.side] }));
   ends.sort((p, q) => p.g - q.g);
   let lastTop = -100;
   for (const e of ends) { let tp = (GY(e.g) / GH) * 100; if (tp - lastTop < 8) tp = lastTop + 8; lastTop = tp; e.top = Math.min(100, tp); }
-  const kmStep = total > 45000 ? 10 : 5;
-  const gxlabels = [
-    ...Array.from({ length: Math.floor(total / 1000 / kmStep) + 1 }, (_, j) => j * kmStep).filter((km) => km * 1000 < total - 1500).map((km) => ({ left: ((km * 1000) / total) * 100, text: `${km} km`, color: MUTED })),
-    { left: 100, text: 'finish', color: RACED },
-  ];
+  const gxlabels = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ left: f * 100, text: f === 1 ? 'finish' : `km ${((xA + f * (total - xA)) / 1000).toFixed(1)}`, color: f === 1 ? RACED : MUTED }));
+  const wx0 = X(m.racedAt(start)), wx1 = X(m.racedAt(end));
 
   const save = () => {
     c.save(riderId, changed ? edit : null);
@@ -221,72 +223,82 @@ function Editor({ race, c, m, at, drafts, onDraft, onSavedDraft, onRider, onClos
       </div>
       <span class="cstat" style={{ color: unsaved ? WARN : saved ? GOOD : MUTED, borderColor: unsaved ? WARN : saved ? GOOD : MUTED }}>{unsaved ? 'UNSAVED' : saved ? 'SAVED' : 'AS RACED'}</span>
       <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px' }}>
-        <button class="btn" onClick={() => update({ start: edit.start, watts: base.slice() })}>Reset</button>
+        <button class="btn" onClick={() => update({ start, watts: base.slice() })}>Reset</button>
         <button class="btn primary" onClick={save} disabled={!unsaved}>Save</button>
       </div>
     </>
   );
 
-  // W′: the lowest point over the race, and where it is.
-  const left = bal.lowest - m.floor, racedLeft = raced.bal.lowest - m.floor;
-  const leftPct = Math.max(0, Math.min(100, (left / (m.wPrime - m.floor)) * 100));
-  const balColor = left < 300 ? CAP_COLOR : left < 1500 ? WARN : GOOD;
-  const end = edit.start + len;
-  const lowWhere = bal.lowestAt >= edit.start && bal.lowestAt <= end ? 'in the window' : `at ${fmt.clock(bal.lowestAt)}, ${bal.lowestAt > end ? 'after' : 'before'} the window`;
-  const dLeft = (left - racedLeft) / 1000;
-  const capMsg = capped
-    ? capped.why === 'balance'
-      ? `${fmt.clock(edit.start + capped.k * BAR_S)}: W′ would run out ${capped.at !== undefined && capped.at > end ? `at ${fmt.clock(capped.at)}, later in the race` : 'in the window'}; ease off somewhere first`
-      : `${fmt.clock(edit.start + capped.k * BAR_S)}: capped by the rider’s power curve for that effort`
-    : '';
+  // The window's W′ budget
+  const budPct = info.budget > 0 ? Math.min(100, (ev.spent / info.budget) * 100) : 0;
+  const atCap = ev.spent >= info.budget - 50;
+  const budColor = atCap ? CAP_COLOR : budPct > 90 ? WARN : GOOD;
+  const pct = (b: number) => `${Math.round((Math.max(0, b) / m.wPrime) * 100)}%`;
+  const capWhy = capped ? { budget: 'capped: no more W′ than was spent in this window in the race; lower another bar first', empty: 'capped: W′ would run empty here', peak: `capped at the rider’s peak power (${Math.round(m.peak)} W)` }[capped.why] : '';
   const hk = hover;
-  const hoverText = hk >= 0 && hk < n
-    ? `${dragK >= 0 ? 'Painting · ' : ''}${fmt.clock(edit.start + hk * BAR_S)}–${fmt.clock(edit.start + (hk + 1) * BAR_S)} · ${Math.round(edit.watts[hk])} W${kg ? ` (${(edit.watts[hk] / kg).toFixed(1)} W/kg)` : ''} · ${zone(edit.watts[hk])[1]} · raced ${Math.round(base[hk])} W · W′ left ${(Math.max(0, bal.window[Math.min(len - 1, (hk + 1) * BAR_S - 1)]) / 1000).toFixed(1)} kJ`
-    : 'Drag a bar up or down to set it; sweep sideways while dragging to paint several at once. Arrow keys work on a focused handle.';
+  const hoverText = hk >= 0 && hk < BARS
+    ? `${dragK >= 0 ? 'Painting · ' : ''}${fmt.clock(start + hk * BAR_S)}–${fmt.clock(start + (hk + 1) * BAR_S)} · ${Math.round(edit.watts[hk])} W${kg ? ` · ${(edit.watts[hk] / kg).toFixed(1)} W/kg` : ''} · ${Math.round((edit.watts[hk] / m.ftp) * 100)}% FTP ${zone(edit.watts[hk])[1]} · raced ${Math.round(base[hk])} W`
+    : 'Drag up or down to set a bar; sweep sideways while dragging to paint several bars at once. Arrow keys work on a focused handle.';
 
   return (
     <Shell onClose={onClose} head={head}>
-      <div class="cwin">
-        <Choice label="Window" value={LENGTHS.includes(len) ? len : -1} options={LENGTHS.map((s) => [s, fmt.clock(s)])} onPick={(l) => moveWindow(edit.start + (len - l) / 2, l)} />
-        <div class="choice">
-          <div class="lbl">From</div>
-          <div class="seg">
-            <button onClick={() => moveWindow(edit.start - NUDGE_S, len)} aria-label={`Window ${NUDGE_S} s earlier`}>◀ {NUDGE_S} s</button>
-            <span class="segl">{fmt.clock(edit.start)} → {fmt.clock(end)}</span>
-            <button onClick={() => moveWindow(edit.start + NUDGE_S, len)} aria-label={`Window ${NUDGE_S} s later`}>{NUDGE_S} s ▶</button>
+      <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '6px' }}>
+          <span class="lbl">Window · {fmt.clock(WINDOW_S)}</span>
+          <span class="mono" style={{ fontSize: '13px', fontWeight: 700, color: '#fff' }}>{fmt.clock(start)} – {fmt.clock(end)}</span>
+          <span class="mono" style={{ fontSize: '11px', color: MUTED }}>km {(m.racedAt(start) / 1000).toFixed(1)} – {(Math.min(total, m.racedAt(end)) / 1000).toFixed(1)}</span>
+          <div class="seg" role="group" aria-label="Move the window">
+            <button onClick={() => moveTo(start - NUDGE_S)} aria-label={`Move the window ${NUDGE_S} seconds earlier`}>−{NUDGE_S} s</button>
+            <button onClick={() => moveTo(start + NUDGE_S)} aria-label={`Move the window ${NUDGE_S} seconds later`}>+{NUDGE_S} s</button>
           </div>
+          {chips.length > 0 && (
+            <div role="group" aria-label="Move the window to an action" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {chips.map((ch) => <button key={ch.a.id} class={'chip' + (ch.on ? ' on' : '')} aria-pressed={ch.on} onClick={() => moveTo(ch.a.t0 - LEAD_S)}>{ch.label}</button>)}
+            </div>
+          )}
         </div>
-        <span class="mono" style={{ fontSize: '11px', color: MUTED, alignSelf: 'flex-end' }}>
-          km {(raced.from / 1000).toFixed(1)}–{(raced.to / 1000).toFixed(1)} as raced{raced.climbs.length ? ' · on a climb' : ''} · moving the window starts it over
-        </span>
+        <button
+          class="cover"
+          onClick={(e) => {
+            const rc = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
+            moveTo(m.t0 + ((e.clientX - rc.left) / rc.width) * span - WINDOW_S / 2);
+          }}
+          aria-label="The whole race’s power by zone; click to move the window there"
+        >
+          <svg viewBox={`0 0 ${EW} ${OH}`} preserveAspectRatio="none" class="cfill" aria-hidden="true">
+            {over.map((o, j) => <rect key={j} x={o.x} y={0} width={o.w} height={OH} fill={o.color} fill-opacity="0.75" />)}
+          </svg>
+          <span class="cwinbox" style={{ left: `${((start - m.t0) / span) * 100}%`, width: `${(WINDOW_S / span) * 100}%` }} />
+        </button>
+        <div class="mono" style={{ fontSize: '11px', color: WARN, marginTop: '4px', minHeight: '14px' }}>
+          {saved && saved.start !== start ? `The saved edit at ${fmt.clock(saved.start)} is replaced if you save bars here.` : ''}
+        </div>
       </div>
 
       <div class="cbud">
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '5px', gap: '8px' }}>
-            <span class="lbl">W′ at its lowest</span>
-            <span class="mono" style={{ fontSize: '12px', color: '#D5DFEC' }}><b style={{ color: balColor }}>{(Math.max(0, bal.lowest) / 1000).toFixed(1)}</b> kJ left {lowWhere} · raced {(Math.max(0, raced.bal.lowest) / 1000).toFixed(1)} kJ</span>
+            <span class="lbl">W′ budget for this window</span>
+            <span class="mono" style={{ fontSize: '12px', color: '#D5DFEC' }}><b style={{ color: budColor }}>{(ev.spent / 1000).toFixed(1)}</b> of {(info.budget / 1000).toFixed(1)} kJ spent above CP here in the race</span>
           </div>
-          <div class="cmeter" aria-hidden="true"><i style={{ width: `${leftPct}%`, background: balColor }} /></div>
+          <div class="cmeter" aria-hidden="true"><i style={{ width: `${budPct}%`, background: budColor }} /></div>
         </div>
-        <span class="mono" style={{ fontSize: '12px', fontWeight: 700, color: balColor, minWidth: '120px', textAlign: 'right' }}>
-          {left < 300 ? 'EMPTY' : Math.abs(dLeft) < 0.05 ? 'as raced' : `${dLeft > 0 ? '+' : '−'}${Math.abs(dLeft).toFixed(1)} kJ vs raced`}
-        </span>
+        <span class="mono" style={{ fontSize: '12px', fontWeight: 700, color: budColor, minWidth: '120px', textAlign: 'right' }}>{atCap ? 'AT CAP' : `${((info.budget - ev.spent) / 1000).toFixed(1)} kJ left`}</span>
         <span class="mono" style={{ fontSize: '11px', color: MUTED }}>
-          CP {Math.round(m.cp)} W · W′ {(m.wPrime / 1000).toFixed(1)} kJ{m.energyFrom === 'race' ? ' (from this race only)' : ''} · FTP {Math.round(m.ftp)} W · W′ may not run out anywhere in the race; any stretch is capped by the rider’s power curve
-          {m.assumedBody ? ` · ${r.weightKg === null ? 'weight' : 'height'} unknown, assumed` : ''}
+          W′ {pct(info.wb0)} at start → {pct(ev.end)} at end (raced {pct(info.raced.end)}) · lowest {pct(ev.low)} · CP {Math.round(m.cp)} W · FTP {Math.round(m.ftp)} W
+          {m.energyFrom === 'race' ? ' · CP and W′ from this race only' : ''}{m.assumedBody ? ` · ${r.weightKg === null ? 'weight' : 'height'} unknown, assumed` : ''}
         </span>
-        <span class="mono" style={{ fontSize: '11px', color: CAP_COLOR, textAlign: 'right' }}>{capMsg}</span>
+        <span class="mono" style={{ fontSize: '11px', color: CAP_COLOR, textAlign: 'right' }}>{capped ? `${fmt.clock(start + capped.k * BAR_S)} · ${capWhy}` : ''}</span>
       </div>
 
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
-          <span class="lbl">Power every {BAR_S} s · drag to set, sweep to paint</span>
+          <span class="lbl">Power per {BAR_S} s · drag to set, sweep to paint</span>
           <span class="legend" style={{ flexWrap: 'wrap' }}>
-            <span><i style={{ background: zone(m.ftp * 0.95)[2] }} />corrected, by Zwift zone</span>
+            {ZONES.map((z) => <span key={z[1]} class="zl" style={{ background: z[2], color: z[1] === 'Z6' ? '#fff' : undefined, marginRight: 0 }}>{z[1]}</span>)}
             <span><i style={{ background: 'transparent', borderTop: `2px dashed ${RACED}`, height: 0 }} />raced</span>
             <span><i style={{ background: 'transparent', borderTop: `1.5px dashed ${CP_COLOR}`, height: 0 }} />CP</span>
-            <span><i style={{ background: 'transparent', borderTop: `2px solid ${WBAL_COLOR}`, height: 0 }} />W′ left</span>
+            <span><i style={{ background: 'transparent', borderTop: `2px solid ${WBAL_COLOR}`, height: 0 }} />W′ balance</span>
           </span>
         </div>
         <div
@@ -308,9 +320,9 @@ function Editor({ race, c, m, at, drafts, onDraft, onSavedDraft, onRider, onClos
             if (!g) { if (k !== hover) setHover(k); return; }
             // Paint: every bar between the last and the current pointer snaps to the line between them.
             const w = wAt(e.clientY, g.rect, g.ymax);
-            const span = Math.abs(k - g.k), dir = k >= g.k ? 1 : -1;
+            const n = Math.abs(k - g.k), dir = k >= g.k ? 1 : -1;
             const list: [number, number][] = [];
-            for (let j = 0; j <= span; j++) list.push([g.k + dir * j, span ? g.w + ((w - g.w) * j) / span : w]);
+            for (let j = 0; j <= n; j++) list.push([g.k + dir * j, n ? g.w + ((w - g.w) * j) / n : w]);
             g.k = k; g.w = w;
             setDragK(k);
             setHover(k);
@@ -319,25 +331,26 @@ function Editor({ race, c, m, at, drafts, onDraft, onSavedDraft, onRider, onClos
           onPointerUp={() => { drag.current = null; setDragK(-1); }}
           onPointerCancel={() => { drag.current = null; setDragK(-1); }}
           onPointerLeave={() => { if (!drag.current) setHover(-1); }}
-          aria-label="Power editor, one bar per 5 seconds"
+          aria-label="Power editor for the window"
         >
           <svg viewBox={`0 0 ${EW} ${EH}`} preserveAspectRatio="none" class="cfill" aria-hidden="true">
-            {raced.climbs.map((z, j) => <rect key={j} x={z.x} y={0} width={z.w} height={EH} fill="#FF4D6D" fill-opacity="0.07" />)}
-            <path d={raced.terrain} fill="#FFFFFF" fill-opacity="0.035" />
             {wgrid.map((w) => <line key={w} x1={0} y1={Y(w)} x2={EW} y2={Y(w)} stroke="#FFFFFF" stroke-opacity="0.06" vector-effect="non-scaling-stroke" />)}
             {edit.watts.map((w, k) => (
-              <rect key={k} x={xOf(k) + 1} y={Y(w)} width={Math.max(0, EW / n - 2)} height={Math.max(0, EH - Y(w))} fill={capped?.k === k ? CAP_COLOR : zone(w)[2]} fill-opacity={hover === k ? 0.95 : 0.7} />
+              <rect key={k} x={xOf(k) + 0.6} y={Y(w)} width={Math.max(0, EW / BARS - 1.2)} height={Math.max(0, EH - Y(w))} fill={capped?.k === k ? CAP_COLOR : zone(w)[2]} fill-opacity="0.85" />
             ))}
             <path d={base.map((b, k) => `${k ? 'L' : 'M'}${xOf(k).toFixed(1)} ${Y(b).toFixed(1)} L${xOf(k + 1).toFixed(1)} ${Y(b).toFixed(1)}`).join(' ')} fill="none" stroke={RACED} stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />
             <line x1={0} y1={Y(m.cp)} x2={EW} y2={Y(m.cp)} stroke={CP_COLOR} stroke-width="1.2" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
-            <path d={wbalPath} fill="none" stroke={WBAL_COLOR} stroke-width="1.6" stroke-opacity="0.85" vector-effect="non-scaling-stroke" />
+            <path d={wline(info.raced.series)} fill="none" stroke={WBAL_COLOR} stroke-opacity="0.5" stroke-width="1.2" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
+            <path d={wline(ev.series)} fill="none" stroke={WBAL_COLOR} stroke-width="2" vector-effect="non-scaling-stroke" />
           </svg>
           {wgrid.map((w) => <span key={w} class="cyl" style={{ top: `${(Y(w) / EH) * 100}%` }}>{w} W</span>)}
+          <span class="cyr" style={{ top: '2%' }}>W′ 100%</span>
+          <span class="cyr" style={{ top: '98%' }}>0%</span>
           {edit.watts.map((w, k) => (
             <button
               key={k}
-              class={'chd sm' + (capped?.k === k ? ' capped' : '') + (dragK === k ? ' on' : '')}
-              style={{ left: `${((k + 0.5) / n) * 100}%`, top: `${(Y(w) / EH) * 100}%`, background: capped?.k === k || dragK === k ? undefined : zone(w)[2] }}
+              class={'chd' + (capped?.k === k ? ' capped' : '') + (dragK === k ? ' on' : '')}
+              style={{ left: `${((k + 0.5) / BARS) * 100}%`, top: `${(Y(w) / EH) * 100}%` }}
               onPointerDown={(e) => e.preventDefault()}
               onFocus={() => setHover(k)}
               onKeyDown={(e) => {
@@ -346,10 +359,10 @@ function Editor({ race, c, m, at, drafts, onDraft, onSavedDraft, onRider, onClos
                 e.stopPropagation();
                 setBars([[k, w + (e.key === 'ArrowUp' ? KEY_STEP_W : -KEY_STEP_W)]]);
               }}
-              aria-label={`${fmt.clock(edit.start + k * BAR_S)}: ${Math.round(w)} watts, ${zone(w)[1]}, raced ${Math.round(base[k])}. Arrow keys change it by ${KEY_STEP_W} watts.`}
+              aria-label={`${fmt.clock(start + k * BAR_S)} to ${fmt.clock(start + (k + 1) * BAR_S)}: ${Math.round(w)} watts, zone ${zone(w)[1]}, raced ${Math.round(base[k])}. Arrow keys change by ${KEY_STEP_W} watts.`}
             />
           ))}
-          {xlabels.map((x) => <span key={x.text} class="cxl" style={{ left: `${x.left}%`, color: MUTED }}>{x.text}</span>)}
+          {xlabels.map((x) => <span key={x.text} class="cxl" style={{ left: `${x.left}%`, color: x.color }}>{x.text}</span>)}
         </div>
         <div class="mono" style={{ fontSize: '11px', color: '#D5DFEC', marginTop: '24px', minHeight: '16px' }}>{hoverText}</div>
       </div>
@@ -378,26 +391,25 @@ function Editor({ race, c, m, at, drafts, onDraft, onSavedDraft, onRider, onClos
         </div>
         <div>
           <div class="lbl" style={{ fontSize: '9px' }}>Time in the draft</div>
-          <div class="csv">{Math.round(ride.draft * 100)} %</div>
-          <div class="csd" style={{ color: MUTED }}>raced {Math.round(m.draftRaced * 100)} % · a wheel within 12 m</div>
+          <div class="csv">{Math.round(ride.draft * 100)}%</div>
+          <div class="csd" style={{ color: MUTED }}>raced {Math.round(ride.draftRaced * 100)}% · a wheel within 12 m</div>
         </div>
       </div>
 
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
-          <span class="lbl">Time gap to the race winner</span>
+          <span class="lbl">Time gap to the race winner · from the window to the line</span>
           <span class="mono" style={{ fontSize: '11px', color: MUTED }}>other riders as raced · they don’t react to the correction</span>
           <span class="legend" style={{ marginLeft: 'auto' }}>
             <span><i style={{ background: ACCENT }} />{r.name} corrected</span>
-            <span><i style={{ background: 'transparent', borderTop: `2px dashed ${RACED}`, height: 0 }} />raced</span>
-            <span><i style={{ background: 'rgba(252,103,25,.25)' }} />the window</span>
+            <span><i style={{ background: 'transparent', borderTop: `2px dashed ${RACED}`, height: 0 }} />{r.name} raced</span>
           </span>
         </div>
         <div class="cgap">
           <svg viewBox={`0 0 ${GW} ${GH}`} preserveAspectRatio="none" class="cfill" role="img" aria-label={`${r.name} reaches the line ${signed(myLine + dS - winLine)} after the winner with the correction, ${signed(myLine - winLine)} as raced`}>
-            <rect x={gxOf(raced.from)} y={0} width={Math.max(2, gxOf(raced.to) - gxOf(raced.from))} height={GH} fill={ACCENT} fill-opacity="0.14" />
+            <rect x={wx0} y={0} width={Math.max(2, wx1 - wx0)} height={GH} fill="#FFFFFF" fill-opacity="0.07" />
             {ggrid.map((g) => <line key={g} x1={0} y1={GY(g)} x2={GW} y2={GY(g)} stroke="#FFFFFF" stroke-opacity={g === 0 ? 0.18 : 0.06} vector-effect="non-scaling-stroke" />)}
-            {gap.othersG.map((o, j) => <path key={j} d={gpath(o.g.map((g) => Math.max(gMin, Math.min(gMax, g))))} fill="none" stroke={TEAM_COLOR[o.side]} stroke-opacity="0.3" stroke-width="1" vector-effect="non-scaling-stroke" />)}
+            {gap.othersG.map((o) => <path key={o.r.id} d={gpath(o.g)} fill="none" stroke={TEAM_COLOR[o.r.side]} stroke-opacity="0.35" stroke-width="1" vector-effect="non-scaling-stroke" />)}
             <path d={gpath(gRaced)} fill="none" stroke={RACED} stroke-width="1.6" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />
             <path d={gpath(gCorr)} fill="none" stroke={ACCENT} stroke-width="2.6" vector-effect="non-scaling-stroke" />
           </svg>

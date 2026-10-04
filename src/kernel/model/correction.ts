@@ -4,22 +4,28 @@ import type { RaceData, Rider, Side } from './types';
 import { fitCriticalPower, meanMaxPower } from './wbal';
 
 // Power correction: what if a rider had judged an effort differently? Their power is changed in a
-// window of a few minutes, 5 s at a time, and the ride is redone with the physics of a bike: slope,
-// rolling resistance, air drag and the draft of the riders around them, who ride exactly as they
-// raced. The rest of the race is ridden at the same power, place by place, as it was.
+// 2:30 window, 2 s at a time, and the ride is redone with the physics of a bike: slope, rolling
+// resistance, air drag and the draft of the riders around them, who ride exactly as they raced.
 //
-// The model never has to be right about the absolute speed. It first works out, second by second,
-// the power it took to move exactly as the rider did (inverse dynamics); riding that forward again
-// gives back the race to the metre. A correction adds the extra (or missing) measured watts on top
-// and rides forward again; the change in arrival time at each point is added to the raced time.
-// So an unchanged ride is the race, and constants that are a little off mostly cancel out.
+// Before the window the rider rides as raced. In it, the edit. After it, the power they raced at
+// that same moment; no braking, as in Zwift you can only stop pedalling. A rider who ends up behind
+// where they were chases back towards that position at up to CP; one who ends up ahead keeps the
+// raced power.
 //
-// What a rider could have done instead is bounded twice: no stretch of the window above their power
-// curve, and W′ never below empty anywhere in the race (Skiba's balance). Going harder in the window
-// leaves less for later, the sprint included; easing off leaves more.
+// The model never has to be right about the absolute speed. It works out, second by second, the
+// power it took to move exactly as the rider did (inverse dynamics), so riding that forward gives
+// back the race. An edit adds the extra (or missing) measured watts on top. The same rules ridden
+// with nothing edited give the reference: the change in arrival time at each point against it is
+// added to the raced time, so an unchanged window is the race.
+//
+// What the rider could have done instead is bounded three ways: no more work above CP in the
+// window than they did there in the race, W′ never below empty in it (Skiba's balance), and no
+// second above their peak power.
 
-/** Length of one bar of the editor, s. */
-export const BAR_S = 5;
+/** Length of the window, s, and of one bar of the editor, s. */
+export const WINDOW_S = 150;
+export const BAR_S = 2;
+export const BARS = WINDOW_S / BAR_S;
 /** Checkpoints for arrival times, m. */
 export const CHECK_M = 100;
 const G = 9.81;
@@ -35,10 +41,16 @@ const INERTIA = 1.04;
 const DEFAULT_KG = 75, DEFAULT_CM = 178;
 /** Drafting: a wheel this close ahead cuts air drag to DRAFT_FACTOR; the effect fades out by DRAFT_FADE_M. */
 const DRAFT_FULL_M = 2.5, DRAFT_FADE_M = 12, DRAFT_FACTOR = 0.67;
+/** Counts as riding in the draft below this share of the air drag. */
+const IN_DRAFT = 0.9;
 /** Smallest step the replayed track may take in a second, m (keeps distance strictly rising), and the slowest the forward ride goes, m/s. */
 const MIN_STEP_M = 0.1;
 /** A corrected ride slower than the race gets this long past the raced arrival before it's called off, s. */
 const OVERTIME_S = 900;
+/** Chasing back after the window: up to this much faster than raced, m/s, closing this share of the gap per second. */
+const CHASE_MAX_MS = 3, CHASE_GAIN = 0.15;
+/** A bar below this raced average is set flat instead of scaled (the rider was coasting), W. */
+const COASTING_W = 5;
 /** Durations the fallback CP fit uses, s. */
 const FIT_DURATIONS = [120, 300, 600, 1200];
 
@@ -80,16 +92,39 @@ export function timeAt(a: Float64Array, x: number): number {
 }
 
 export interface Capped {
+  /** The bar. */
   k: number;
-  /** Stopped by W′ running out (at `at`, s), or by the power curve. */
-  why: 'balance' | 'curve';
-  at?: number;
+  /** More work above CP than raced in the window, W′ running empty in it, or above the rider's peak power. */
+  why: 'budget' | 'empty' | 'peak';
 }
 
-/** A correction: from `start` (s since the race start), the average power of each BAR_S bar, W. */
+/** A correction: the window from `start` (s since the race start), the average power of each BAR_S bar, W. */
 export interface Edit {
   start: number;
   watts: number[];
+}
+
+export interface WindowEval {
+  /** Work above CP, J. */
+  spent: number;
+  /** Lowest W′ balance, and at the end, J. */
+  low: number;
+  end: number;
+  /** W′ balance at the start and after each second, J. */
+  series: Float64Array;
+}
+
+/** The window as raced. */
+export interface WindowInfo {
+  start: number;
+  /** Raced average power of each bar, W. */
+  base: number[];
+  /** Work above CP in the window as raced, J: what an edit may spend. */
+  budget: number;
+  /** W′ balance at the window's start, J, and the lowest it may go: empty, or the raced low if that was below. */
+  wb0: number;
+  floor: number;
+  raced: WindowEval;
 }
 
 export interface CorrectionModel {
@@ -97,11 +132,15 @@ export interface CorrectionModel {
   /** First second of the rider's data, and when they reached the line, s. */
   t0: number;
   tLine: number;
+  /** Latest start that keeps the window inside the rider's race. */
+  lastStart: number;
   cp: number;
   /** J. */
   wPrime: number;
   /** For power zones: the rider's FTP, else CP. */
   ftp: number;
+  /** Highest 1 s power in the race, W: no bar goes above it. */
+  peak: number;
   /** Where CP and W′ come from. */
   energyFrom: 'profile' | 'race';
   /** Weight or height weren't known and were assumed. */
@@ -109,32 +148,31 @@ export interface CorrectionModel {
   /** Checkpoint distances, m, and the raced arrival times there, s. */
   xs: Float64Array;
   tRaced: Float64Array;
-  /** Share of seconds ridden with a wheel to draft as raced. */
-  draftRaced: number;
   /** Where on the course the rider was at time t as raced, m. */
   racedAt(t: number): number;
-  /** The window start that keeps `len` seconds inside the rider's race. */
-  clampStart(start: number, len: number): number;
-  /** The race as ridden over `len` seconds from `start`: the edit that changes nothing. */
-  asRaced(start: number, len: number): Edit;
-  /** Highest average power the rider can hold for `durS`, W: their power curve. */
-  curve(durS: number): number;
-  /** W′ balance through the window, J, one value per second, and its lowest point over the whole race. */
-  balance(edit: Edit): { window: Float64Array; lowest: number; lowestAt: number };
-  /** The lowest the balance may go: empty, or the raced low if the estimate already overdraws. */
-  floor: number;
+  /** Measured power averaged over `blockS` blocks, from the start to the line: the whole race at a glance. */
+  blocks(blockS: number): { t: number; w: number }[];
+  /** A window start inside the rider's race, in whole seconds. */
+  clampStart(start: number): number;
+  window(start: number): WindowInfo;
+  /** The edit that changes nothing. */
+  asRaced(start: number): Edit;
+  evaluate(edit: Edit): WindowEval;
   /** Sets bar k to `watts` where the limits allow it; changes `edit` in place. */
   setBar(edit: Edit, k: number, watts: number): Capped | null;
-  /** Arrival times at the checkpoints with this edit (rising; Infinity past the time limit), and the share of seconds in the draft. */
-  ride(edit: Edit): { t: Float64Array; draft: number };
+  /** Arrival times at the checkpoints with this edit (rising; Infinity past the time limit), and the share of seconds in the draft, with the edit and as raced. */
+  ride(edit: Edit): { t: Float64Array; draft: number; draftRaced: number };
 }
 
-/** Null when the rider can't be corrected: no data, or they never reached the line. */
+type Forward = { t: Float64Array; draft: number };
+
+/** Null when the rider can't be corrected: no data, too short a race, or they never reached the line. */
 export function correctionModel(race: RaceData, riderId: number, pos: Positions = positions(race)): CorrectionModel | null {
   const rider = race.riders.find((r) => r.id === riderId);
   const s = rider?.stream;
   const raced = pos.d.get(riderId);
   if (!rider || !s || !raced || rider.lineTime === null) return null;
+  const lineTime = rider.lineTime;
   const total = race.course.total;
   const course = race.course;
   const kg = rider.weightKg ?? DEFAULT_KG;
@@ -160,22 +198,20 @@ export function correctionModel(race: RaceData, riderId: number, pos: Positions 
 
   // The raced track, second by second, strictly rising so each step has a speed.
   const t0 = Math.max(0, Math.floor(s.t[0]));
-  const tEnd = Math.ceil(rider.lineTime);
-  const n = tEnd - t0 + 2;
+  const n = Math.ceil(lineTime) - t0 + 2;
+  const steps = n - 2;
+  if (steps < WINDOW_S) return null;
   const a = new Float64Array(n);
   a[0] = raced[t0];
   for (let k = 1; k < n; k++) a[k] = a[k - 1] + Math.max(MIN_STEP_M, raced[Math.min(raced.length - 1, t0 + k)] - raced[Math.min(raced.length - 1, t0 + k - 1)]);
 
-  // Per step: where it starts, the power the motion took, and the measured power.
-  const steps = n - 2;
-  const dAt = new Float64Array(steps), pNeed = new Float64Array(steps), pMeas = new Float64Array(steps);
+  // Per second: the power the motion took, and the measured power.
+  const pNeed = new Float64Array(steps), pMeas = new Float64Array(steps);
   for (let k = 0; k < steps; k++) {
     const t = t0 + k;
     const v = a[k + 1] - a[k], vn = a[k + 2] - a[k + 1];
-    const d = a[k];
-    pNeed[k] = v * (me * (vn - v) + resist(v, d, draftAt(t, d)));
+    pNeed[k] = v * (me * (vn - v) + resist(v, a[k], draftAt(t, a[k])));
     pMeas[k] = Math.max(0, interp(s.t, s.power, t + 1));
-    dAt[k] = d;
   }
 
   // CP and W′: the rider's estimate, else fitted from this race alone.
@@ -190,165 +226,161 @@ export function correctionModel(race: RaceData, riderId: number, pos: Positions 
     wPrime = fit?.wPrime ?? 15000;
     energyFrom = 'race';
   }
-
   const ftp = rider.ftp ?? cp;
+  let peak = 0;
+  for (let k = 0; k < steps; k++) peak = Math.max(peak, pMeas[k]);
 
-  // The power curve: the race's own bests, or the CP model where it allows more, never above the
-  // best short burst of the race.
-  const pre = new Float64Array(steps + 1);
-  for (let k = 0; k < steps; k++) pre[k + 1] = pre[k] + pMeas[k];
-  const raceBest = new Map<number, number>();
-  const best = (dur: number) => {
-    let b = raceBest.get(dur);
-    if (b === undefined) {
-      b = 0;
-      for (let k = dur; k <= steps; k++) b = Math.max(b, pre[k] - pre[k - dur]);
-      b /= Math.max(1, Math.min(dur, steps));
-      raceBest.set(dur, b);
+  // W′ balance as raced, at the start of each second.
+  const skiba = (bal: number, p: number) => Math.min(wPrime, p > cp ? bal - (p - cp) : bal + ((cp - p) * (wPrime - bal)) / wPrime);
+  const racedBal = new Float64Array(steps + 1);
+  racedBal[0] = wPrime;
+  for (let k = 0; k < steps; k++) racedBal[k + 1] = skiba(racedBal[k], pMeas[k]);
+
+  const lastStart = t0 + steps - WINDOW_S;
+  const clampStart = (start: number) => Math.max(t0, Math.min(lastStart, Math.round(start)));
+
+  /** Power at step k of the window with these bars: measured, scaled to the bar's new average (flat where the rider coasted). */
+  const powerIn = (base: number[], watts: number[], k: number, kStart: number) => {
+    const j = Math.floor((k - kStart) / BAR_S);
+    const b = base[j], w = watts[j];
+    if (Math.abs(w - b) < 0.01) return pMeas[k];
+    return b > COASTING_W ? pMeas[k] * (w / b) : w;
+  };
+
+  const evalWith = (kStart: number, base: number[], watts: number[]): WindowEval => {
+    let bal = racedBal[kStart], spent = 0, low = bal;
+    const series = new Float64Array(WINDOW_S + 1);
+    series[0] = bal;
+    for (let i = 0; i < WINDOW_S; i++) {
+      const p = powerIn(base, watts, kStart + i, kStart);
+      if (p > cp) spent += p - cp;
+      bal = skiba(bal, p);
+      series[i + 1] = bal;
+      low = Math.min(low, bal);
     }
-    return b;
-  };
-  const burst = best(BAR_S) * 1.02;
-  const curve = (dur: number) => Math.max(best(dur), Math.min(burst, cp + wPrime / dur));
-
-  // W′ balance as raced, per step, and the lowest it got up to each step.
-  const skiba = (bal: number, p: number) => (p > cp ? bal - (p - cp) : bal + ((cp - p) * (wPrime - bal)) / wPrime);
-  const racedBal = new Float64Array(steps), lowBefore = new Float64Array(steps + 1);
-  let bal = wPrime;
-  lowBefore[0] = wPrime;
-  for (let k = 0; k < steps; k++) { bal = skiba(bal, pMeas[k]); racedBal[k] = Math.min(wPrime, bal); lowBefore[k + 1] = Math.min(lowBefore[k], racedBal[k]); }
-  const floor = Math.min(0, lowBefore[steps]);
-
-  const clampStart = (start: number, len: number) => Math.max(t0, Math.min(Math.floor(start), t0 + steps - len));
-  const barsOf = (edit: Edit) => edit.watts.length;
-  /** Raced average power of each bar from `start`. */
-  const racedBars = (start: number, n: number) => Array.from({ length: n }, (_, j) => {
-    const a0 = start - t0 + j * BAR_S;
-    return (pre[Math.min(steps, a0 + BAR_S)] - pre[Math.max(0, a0)]) / BAR_S;
-  });
-  const asRacedEdit = (start: number, len: number): Edit => {
-    const s0 = clampStart(start, len);
-    return { start: s0, watts: racedBars(s0, Math.floor(len / BAR_S)) };
-  };
-  const baseCache = new Map<string, number[]>();
-  const baseOf = (edit: Edit) => {
-    const key = `${edit.start}|${barsOf(edit)}`;
-    let b = baseCache.get(key);
-    if (!b) baseCache.set(key, (b = racedBars(edit.start, barsOf(edit))));
-    return b;
-  };
-  /** Power at step k with the edit: measured power scaled to the bar's new average (or that average flat, where the rider coasted). */
-  const powerAt = (edit: Edit, base: number[], k: number) => {
-    const j = Math.floor((k - (edit.start - t0)) / BAR_S);
-    if (k < edit.start - t0 || j >= edit.watts.length) return pMeas[k];
-    const b = base[j], w = edit.watts[j];
-    return b > 1 ? pMeas[k] * (w / b) : w;
-  };
-
-  const balance = (edit: Edit) => {
-    const base = baseOf(edit);
-    const k0 = edit.start - t0, n = barsOf(edit) * BAR_S;
-    const win = new Float64Array(n);
-    let b = k0 > 0 ? racedBal[k0 - 1] : wPrime, lowest = lowBefore[k0], lowestAt = t0;
-    for (let k = 0; k < k0; k++) if (racedBal[k] === lowest) { lowestAt = t0 + k; break; }
-    for (let k = k0; k < steps; k++) {
-      b = Math.min(wPrime, skiba(b, powerAt(edit, base, k)));
-      if (k < k0 + n) win[k - k0] = b;
-      if (b < lowest) { lowest = b; lowestAt = t0 + k; }
-    }
-    return { window: win, lowest, lowestAt };
-  };
-
-  /** No run of bars through k above the power curve. */
-  const withinCurve = (edit: Edit, k: number) => {
-    const w = edit.watts, n = w.length;
-    for (let i = 0; i <= k; i++) {
-      let sum = 0;
-      for (let j = i; j < n; j++) {
-        sum += w[j];
-        if (j >= k && sum / (j - i + 1) > curve((j - i + 1) * BAR_S) + 1e-6) return false;
-      }
-    }
-    return true;
-  };
-
-  const setBar = (edit: Edit, k: number, watts: number): Capped | null => {
-    if (k < 0 || k >= edit.watts.length) return null;
-    const want = Math.max(0, watts), now = edit.watts[k];
-    // Easing off never breaks a limit.
-    if (want <= now) { edit.watts[k] = want; return null; }
-    const ok = (w: number) => {
-      edit.watts[k] = w;
-      if (!withinCurve(edit, k)) return 'curve' as const;
-      return balance(edit).lowest >= floor - 1e-6 ? null : ('balance' as const);
-    };
-    if (ok(want) === null) return null;
-    let lo = now, hi = want;
-    for (let i = 0; i < 30; i++) {
-      const mid = (lo + hi) / 2;
-      if (ok(mid) === null) lo = mid; else hi = mid;
-    }
-    const why = ok(hi)!;
-    const at = why === 'balance' ? balance(edit).lowestAt : undefined;
-    edit.watts[k] = lo;
-    return { k, why, at };
-  };
-
-  // Step at or before distance d: the replayed ride uses that step's power.
-  const stepAt = (d: number) => {
-    if (d <= dAt[0]) return 0;
-    let lo = 0, hi = steps - 1;
-    if (d >= dAt[hi]) return hi;
-    const dd = d + 1e-6;
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (dAt[mid] <= dd) lo = mid; else hi = mid;
-    }
-    return lo;
+    return { spent, low, end: bal, series };
   };
 
   const NX = Math.floor(total / CHECK_M) + 1 + (total % CHECK_M ? 1 : 0);
   const xs = Float64Array.from({ length: NX }, (_, k) => Math.min(total, k * CHECK_M));
   const tRaced = Float64Array.from(xs, (x) => timeAt(raced, x));
-  tRaced[NX - 1] = rider.lineTime;
+  tRaced[NX - 1] = lineTime;
 
-  /** Forward ride, one second per step: the exact mirror of the inverse step above. */
-  const forward = (edit: Edit | null) => {
-    const base = edit ? baseOf(edit) : [];
+  /** Forward ride, one second per step, under the rules above. */
+  const forward = (edit: Edit, base: number[]): Forward => {
     const out = new Float64Array(NX);
+    const kStart = edit.start - t0, kEnd = kStart + WINDOW_S;
     let t = t0, d = a[0], v = a[1] - a[0], xi = 0, inDraft = 0, ridden = 0;
     while (xi < NX && xs[xi] <= d) out[xi++] = t;
-    const limit = rider.lineTime! + OVERTIME_S;
+    const limit = lineTime + OVERTIME_S;
     while (xi < NX && t < limit) {
-      // The power the place needs as raced, plus what the edit changes at this second.
-      const k = stepAt(d), kt = t - t0;
-      const p = pNeed[k] + (edit && kt < steps ? powerAt(edit, base, kt) - pMeas[kt] : 0);
+      const k = t - t0;
       const draft = draftAt(t, d);
+      const f = resist(v, d, draft);
+      let p: number;
+      if (k < kStart) p = pNeed[k];
+      else if (k < kEnd) p = pNeed[k] + powerIn(base, edit.watts, k, kStart) - pMeas[k];
+      else {
+        // After the window: the raced power of this moment, and a chase back to where the rider was.
+        const racedP = Math.max(0, pNeed[Math.min(k, steps - 1)]);
+        const ka = Math.min(k, n - 2);
+        const behind = a[ka] - d;
+        if (behind > 0.5) {
+          const vt = Math.max(MIN_STEP_M, a[ka + 1] - a[ka] + Math.min(CHASE_MAX_MS, CHASE_GAIN * behind));
+          const need = v * (me * (vt - v) + f);
+          p = Math.min(Math.max(racedP, need), Math.max(racedP, cp));
+        } else p = racedP;
+      }
       const d2 = d + v;
-      const v2 = Math.max(MIN_STEP_M, v + (p / v - resist(v, d, draft)) / me);
+      const v2 = Math.max(MIN_STEP_M, v + (p / v - f) / me);
       while (xi < NX && xs[xi] <= d2) { out[xi] = t + (xs[xi] - d) / Math.max(1e-9, d2 - d); xi++; }
-      if (draft < 1) inDraft++;
+      if (draft < IN_DRAFT) inDraft++;
       ridden++;
       v = v2; d = d2; t++;
     }
     for (; xi < NX; xi++) out[xi] = Infinity;
     return { t: out, draft: ridden ? inDraft / ridden : 0 };
   };
-  const asRaced = forward(null);
+
+  const windows = new Map<number, WindowInfo & { ref: Forward }>();
+  const windowOf = (start: number) => {
+    const st = clampStart(start);
+    let w = windows.get(st);
+    if (!w) {
+      const kStart = st - t0;
+      const base = Array.from({ length: BARS }, (_, j) => {
+        let sum = 0;
+        for (let i = 0; i < BAR_S; i++) sum += pMeas[kStart + j * BAR_S + i];
+        return sum / BAR_S;
+      });
+      const racedEval = evalWith(kStart, base, base);
+      // The reference: the same rules with nothing edited.
+      w = { start: st, base, budget: racedEval.spent, wb0: racedBal[kStart], floor: Math.min(0, racedEval.low), raced: racedEval, ref: forward({ start: st, watts: base }, base) };
+      if (windows.size > 40) windows.delete(windows.keys().next().value!);
+      windows.set(st, w);
+    }
+    return w;
+  };
+  const evaluate = (edit: Edit) => evalWith(edit.start - t0, windowOf(edit.start).base, edit.watts);
+
+  const setBar = (edit: Edit, k: number, watts: number): Capped | null => {
+    if (k < 0 || k >= edit.watts.length) return null;
+    const info = windowOf(edit.start);
+    const want = Math.max(0, Math.min(peak, watts)), now = edit.watts[k];
+    const ok = (x: number) => {
+      edit.watts[k] = x;
+      const e = evaluate(edit);
+      return { budget: e.spent <= info.budget + 1, empty: e.low >= info.floor - 1 };
+    };
+    const at = ok(want);
+    // Easing off never breaks a limit.
+    if ((at.budget && at.empty) || want <= now) {
+      edit.watts[k] = want;
+      return watts > peak + 1 ? { k, why: 'peak' } : null;
+    }
+    let lo = Math.min(now, want), hi = want;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      const r = ok(mid);
+      if (r.budget && r.empty) lo = mid; else hi = mid;
+    }
+    edit.watts[k] = lo;
+    return { k, why: at.budget ? 'empty' : 'budget' };
+  };
 
   const ride = (edit: Edit) => {
-    const run = forward(edit);
+    const info = windowOf(edit.start);
+    const run = forward(edit, info.base);
     const t = new Float64Array(NX);
     let mx = 0;
-    for (let k = 0; k < NX; k++) { mx = Math.max(mx, tRaced[k] + run.t[k] - asRaced.t[k]); t[k] = mx; }
-    return { t, draft: run.draft };
+    for (let k = 0; k < NX; k++) { mx = Math.max(mx, tRaced[k] + run.t[k] - info.ref.t[k]); t[k] = mx; }
+    return { t, draft: run.draft, draftRaced: info.ref.draft };
+  };
+
+  const blocks = (blockS: number) => {
+    const out: { t: number; w: number }[] = [];
+    for (let k = 0; k < steps; k += blockS) {
+      let sum = 0, c = 0;
+      for (let i = k; i < Math.min(steps, k + blockS); i++) { sum += pMeas[i]; c++; }
+      out.push({ t: t0 + k, w: c ? sum / c : 0 });
+    }
+    return out;
   };
 
   return {
-    rider, t0, tLine: rider.lineTime, cp, wPrime, ftp, energyFrom, assumedBody: rider.weightKg === null || rider.heightCm === null,
-    xs, tRaced, draftRaced: asRaced.draft,
+    rider, t0, tLine: lineTime, lastStart, cp, wPrime, ftp, peak, energyFrom, assumedBody: rider.weightKg === null || rider.heightCm === null,
+    xs, tRaced,
     racedAt: (t: number) => a[Math.max(0, Math.min(n - 1, Math.round(t - t0)))],
-    clampStart, asRaced: asRacedEdit, curve, balance, floor, setBar, ride,
+    blocks, clampStart,
+    window: (start: number) => {
+      const { ref: _ref, ...info } = windowOf(start);
+      return info;
+    },
+    asRaced: (start: number) => {
+      const w = windowOf(start);
+      return { start: w.start, watts: w.base.slice() };
+    },
+    evaluate, setBar, ride,
   };
 }
 

@@ -41,7 +41,7 @@ interface Props {
   onClearSel(): void;
   /** Opens the power correction for this rider. */
   onCorrect(): void;
-  /** A saved correction of this rider: "Ghost: −12.3 s · P5 → P3". */
+  /** A saved correction of this rider: "Ghost from 14:30: −12.3 s · P5 → P3". */
   ghost: string | null;
 }
 
