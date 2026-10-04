@@ -116,6 +116,8 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   const [capped, setCapped] = useState<Capped | null>(null);
   const [hover, setHover] = useState(-1);
   const [dragK, setDragK] = useState(-1);
+  // The bar last changed (place in the window): its new value is shown above it.
+  const [touched, setTouched] = useState(-1);
   const [gapZoom, setGapZoom] = useState<GapZoom>('line');
   // Where the window is; the changes don't depend on it.
   const [start, setStart] = useState(opening);
@@ -147,7 +149,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
     for (const [i, w] of list) cap = m.setBar(next, k0 + i, w, start) ?? cap;
     update(next, cap);
   };
-  const moveTo = (s0: number) => { setStart(m.clampStart(s0)); setCapped(null); setHover(-1); };
+  const moveTo = (s0: number) => { setStart(m.clampStart(s0)); setCapped(null); setHover(-1); setTouched(-1); };
   const cappedAt = capped ? capped.k - k0 : -1;
 
   // Whole-race strip: power by zone, with the window and the changed stretch
@@ -269,7 +271,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
       </div>
       <span class="cstat" style={{ color: unsaved ? WARN : saved ? GOOD : MUTED, borderColor: unsaved ? WARN : saved ? GOOD : MUTED }}>{unsaved ? 'UNSAVED' : saved ? 'SAVED' : 'AS RACED'}</span>
       <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px' }}>
-        <button class="btn" onClick={() => update({})} disabled={!span} title="Back to the race: every change of this rider">Reset</button>
+        <button class="btn" onClick={() => { update({}); setTouched(-1); }} disabled={!span} title="Back to the race: every change of this rider">Reset</button>
         <button class="btn primary" onClick={save} disabled={!unsaved}>Save</button>
       </div>
     </>
@@ -379,6 +381,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
             setDragK(k);
             setHover(k);
             setBars([[k, w]]);
+            setTouched(k);
           }}
           onPointerMove={(e) => {
             const g = drag.current;
@@ -394,6 +397,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
             setDragK(k);
             setHover(k);
             setBars(list);
+            setTouched(k);
           }}
           onPointerUp={() => { drag.current = null; setDragK(-1); }}
           onPointerCancel={() => { drag.current = null; setDragK(-1); }}
@@ -410,9 +414,12 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
             <path d={wline(bal.raced)} fill="none" stroke={WBAL_COLOR} stroke-opacity="0.5" stroke-width="1.2" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
             <path d={wline(bal.now)} fill="none" stroke={WBAL_COLOR} stroke-width="2" vector-effect="non-scaling-stroke" />
           </svg>
+          {/* Watts on the left, the same lines in W/kg on the right; W′ is marked inside the right edge. */}
           {wgrid.map((w) => <span key={w} class="cyl" style={{ top: `${(Y(w) / EH) * 100}%` }}>{w} W</span>)}
-          <span class="cyr" style={{ top: '2%' }}>W′ 100%</span>
-          <span class="cyr" style={{ top: '98%' }}>0%</span>
+          {kg && wgrid.map((w) => <span key={w} class="cyr" style={{ top: `${(Y(w) / EH) * 100}%` }}>{(w / kg).toFixed(1)}</span>)}
+          {kg && <span class="cyr unit" style={{ top: '-6%' }}>W/kg</span>}
+          <span class="cwl" style={{ top: '2%' }}>W′ 100%</span>
+          <span class="cwl" style={{ top: '97%' }}>W′ 0%</span>
           {watts.map((w, k) => (
             <button
               key={k}
@@ -425,10 +432,25 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
                 e.preventDefault();
                 e.stopPropagation();
                 setBars([[k, w + (e.key === 'ArrowUp' ? KEY_STEP_W : -KEY_STEP_W)]]);
+                setTouched(k);
               }}
               aria-label={`${fmt.clock(start + k * BAR_S)} to ${fmt.clock(start + (k + 1) * BAR_S)}: ${Math.round(w)} watts, zone ${zone(w)[1]}, raced ${Math.round(base[k])}. Arrow keys change by ${KEY_STEP_W} watts.`}
             />
           ))}
+          {touched >= 0 && touched < BARS && (() => {
+            // One label, above the last bar changed; it is wider than a bar, so near an edge it is
+            // anchored to that side, and near the top it goes just under the bar's top instead.
+            const w = watts[touched], z = zone(w);
+            const left = ((touched + 0.5) / BARS) * 100, top = (Y(w) / EH) * 100;
+            const tx = left < 12 ? '-6px' : left > 88 ? 'calc(-100% + 6px)' : '-50%';
+            const ty = top < 16 ? '10px' : 'calc(-100% - 10px)';
+            return (
+              <span class="cval mono" style={{ left: `${left}%`, top: `${top}%`, transform: `translate(${tx}, ${ty})`, borderColor: z[2] }} role="status">
+                <b>{Math.round(w)} W</b>{kg ? ` · ${(w / kg).toFixed(1)} W/kg` : ''} · {z[1]}
+                {Math.abs(w - base[touched]) >= 0.5 && <span class="dim"> · raced {Math.round(base[touched])}</span>}
+              </span>
+            );
+          })()}
           {xlabels.map((x) => <span key={x.text} class="cxl" style={{ left: `${x.left}%`, color: x.color }}>{x.text}</span>)}
         </div>
         <button class="carrow" onClick={() => moveTo(start + SCROLL_S)} disabled={start >= m.lastStart} aria-label={`Window ${SCROLL_S} seconds later`} title={`${SCROLL_S} s later`}>
