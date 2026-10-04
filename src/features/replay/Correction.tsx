@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { BAR_S, BARS, CHECK_M, standingWith, WINDOW_S, type Capped, type Changes, type CorrectionModel } from '../../kernel/model/correction';
+import { interp } from '../../kernel/model/course';
 import type { RaceData, Side } from '../../kernel/model/types';
 import { Choice } from '../../ui/kit/Dialog';
 import * as fmt from '../../ui/kit/format';
@@ -37,6 +38,8 @@ type GapZoom = 'window' | 'next' | 'line' | 'race';
 const GAP_ZOOMS: [GapZoom, string][] = [['window', 'Window'], ['next', '+5 km'], ['line', 'To the line'], ['race', 'Whole race']];
 /** "+5 km": that far past the window, m. */
 const NEXT_M = 5000;
+/** The course profile behind the gap graph: points across, and the share of the height it may take. */
+const PROFILE_N = 240, PROFILE_H = 0.4;
 
 interface Props {
   race: RaceData;
@@ -238,6 +241,16 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   for (const e of ends) { let tp = (GY(e.g) / GH) * 100; if (tp - lastTop < 8) tp = lastTop + 8; lastTop = tp; e.top = Math.min(100, tp); }
   const gxlabels = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ left: f * 100, text: f === 1 && atLine ? 'finish' : `km ${((xA + f * (xB - xA)) / 1000).toFixed(1)}`, color: f === 1 ? RACED : MUTED }));
   const wx0 = X(m.racedAt(start)), wx1 = X(m.racedAt(end));
+  // The course profile over the stretch in view, along the bottom, and its climbs.
+  const profile = useMemo(() => {
+    const c0 = race.course;
+    const eles = Array.from({ length: PROFILE_N + 1 }, (_, k) => interp(c0.d, c0.ele, xA + (k / PROFILE_N) * (xB - xA)));
+    const elo = Math.min(...eles), ehi = Math.max(...eles), rise = Math.max(10, ehi - elo);
+    const py = (e: number) => GH - ((e - elo) / rise) * GH * PROFILE_H;
+    const line = eles.map((e, k) => `${k ? 'L' : 'M'}${((k / PROFILE_N) * GW).toFixed(1)} ${py(e).toFixed(1)}`).join(' ');
+    const climbs = c0.climbs.filter((cl) => cl.to > xA && cl.from < xB).map((cl) => ({ x: X(Math.max(xA, cl.from)), w: X(Math.min(xB, cl.to)) - X(Math.max(xA, cl.from)), grade: cl.grade }));
+    return { line, fill: `${line} L${GW} ${GH} L0 ${GH} Z`, elo, ehi, climbs };
+  }, [xA, xB]);
 
   const save = () => {
     c.save(riderId, changes);
@@ -462,11 +475,15 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
           <span class="legend" style={{ marginLeft: 'auto' }}>
             <span><i style={{ background: ACCENT }} />{r.name} corrected</span>
             <span><i style={{ background: 'transparent', borderTop: `2px dashed ${RACED}`, height: 0 }} />{r.name} raced</span>
+            <span><i style={{ background: 'rgba(255,255,255,.14)' }} />profile</span>
           </span>
         </div>
         <div class="cgap">
           <svg viewBox={`0 0 ${GW} ${GH}`} preserveAspectRatio="none" class="cfill" role="img" aria-label={`${r.name} reaches the line ${signed(myLine + dS - winLine)} after the winner with the correction, ${signed(myLine - winLine)} as raced`}>
             <defs><clipPath id="cgap-view"><rect x={0} y={0} width={GW} height={GH} /></clipPath></defs>
+            {profile.climbs.map((cl, j) => <rect key={j} x={cl.x} y={0} width={Math.max(1, cl.w)} height={GH} fill="#FF4D6D" fill-opacity="0.06" />)}
+            <path d={profile.fill} fill="#FFFFFF" fill-opacity="0.06" />
+            <path d={profile.line} fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1" vector-effect="non-scaling-stroke" />
             <rect x={wx0} y={0} width={Math.max(2, wx1 - wx0)} height={GH} fill="#FFFFFF" fill-opacity="0.07" />
             {ggrid.map((g) => <line key={g} x1={0} y1={GY(g)} x2={GW} y2={GY(g)} stroke="#FFFFFF" stroke-opacity={g === 0 ? 0.18 : 0.06} vector-effect="non-scaling-stroke" />)}
             <g clip-path="url(#cgap-view)">
@@ -476,6 +493,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
             </g>
           </svg>
           {ggrid.map((g) => <span key={g} class="cyl" style={{ top: `${(GY(g) / GH) * 100}%` }}>{g === 0 ? 'winner' : `${g > 0 ? '+' : '−'}${Math.abs(g)} s`}</span>)}
+          <span class="cprof mono">{Math.round(profile.elo)}–{Math.round(profile.ehi)} m{profile.climbs.length ? ` · climb ${profile.climbs.map((cl) => `${cl.grade.toFixed(1)} %`).join(', ')}` : ''}</span>
           {ends.map((e) => <span key={e.text} class="cend" style={{ top: `${e.top}%`, color: e.color }}>{e.text}</span>)}
           {gxlabels.map((x) => <span key={x.text} class="cxl" style={{ left: `${x.left}%`, color: x.color }}>{x.text}</span>)}
         </div>
