@@ -60,8 +60,9 @@ export function Setup({ lineup, pages, onGuess, settings: s, mine, canClose, onM
   };
   const chosen = new Set(s.riders);
   const toggle = (id: number) => onChange({ ...s, riders: chosen.has(id) ? s.riders.filter((x) => x !== id) : [...s.riders, id] });
+  // All: the side's signed-up riders; None: everyone on the side, roster guesses too.
   const setSide = (side: Side, on: boolean) => {
-    const ids = lineup.riders.filter((r) => r.side === side && !r.guess).map((r) => r.id);
+    const ids = lineup.riders.filter((r) => r.side === side && (!on || !r.guess)).map((r) => r.id);
     onChange({ ...s, riders: on ? [...new Set([...s.riders, ...ids])] : s.riders.filter((x) => !ids.includes(x)) });
   };
   const riders = lineup.riders.filter((r) => chosen.has(r.id));
@@ -89,14 +90,14 @@ export function Setup({ lineup, pages, onGuess, settings: s, mine, canClose, onM
             const list = lineup.riders.filter((r) => r.side === side && !r.guess);
             if (lineup.kind === 'team') list.sort((a, b) => (b.roster?.lastRace ?? '').localeCompare(a.roster?.lastRace ?? ''));
             const guessed = lineup.riders.filter((r) => r.side === side && r.guess);
-            const all = list.every((r) => chosen.has(r.id));
+            const any = [...list, ...guessed].some((r) => chosen.has(r.id));
             const ro = roster[side];
             return (
               <fieldset key={side} class="scout-col">
                 <legend class="tname" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</legend>
                 <div class="scout-colbar">
                   {lineup.kind === 'fixture' && <button class={'btn sm' + (mine === side ? ' on' : '')} aria-pressed={mine === side} onClick={() => onMine(mine === side ? null : side)} title="Your team: scouting ticks the other one">My team</button>}
-                  <button class="btn sm" onClick={() => setSide(side, !all)}>{all ? 'None' : 'All'}</button>
+                  <button class="btn sm" onClick={() => setSide(side, !any)} title={any ? 'Untick everyone on this side' : 'Tick the signed-up riders'}>{any ? 'None' : 'All'}</button>
                 </div>
                 {list.map((r) => <RiderPick key={r.id} r={r} teamId={lineup.team?.id ?? null} checked={chosen.has(r.id)} onToggle={() => toggle(r.id)} />)}
                 {lineup.kind === 'fixture' && (
