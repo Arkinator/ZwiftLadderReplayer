@@ -275,6 +275,7 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
             <HeatCompare teams={sections.map(({ side, ids }) => ({ name: lineup.teams[side].name, color: TEAM_COLOR[side], h: teamHeat(digests.filter((d) => ids.includes(d.rider))) }))} />
             <TeamCompare
               days={settings.days}
+              unit={unit}
               teams={sections.map(({ side, ids }) => ({
                 name: lineup.teams[side].name,
                 color: TEAM_COLOR[side],

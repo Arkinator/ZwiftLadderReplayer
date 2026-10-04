@@ -3,6 +3,8 @@ import type { LineupRider } from '../../kernel/model/lineup';
 import { valueAt } from '../../kernel/ladder/profile';
 import type { RiderScout } from '../../kernel/scout/aggregate';
 import { ACTING, REACTING, type TeamHeat } from '../../kernel/scout/heat';
+import type { Unit } from '../../kernel/scout/phenotype';
+import type { RaceDigest } from '../../kernel/scout/digest';
 
 // The two teams side by side in numbers only, no rider names: each row a measure, the team that
 // comes out ahead in white with the longer bar.
@@ -21,6 +23,9 @@ type Dir = 1 | -1 | 0;
 
 interface Row { k: string; x: string; v: (t: CompareTeam) => number | null; dir: Dir; f: (v: number) => string }
 
+/** A power row: in W/kg, and in watts when the page shows watts. */
+interface PowerRow { wkg: Row; w: Row }
+
 const mean = (xs: (number | null | undefined)[]): number | null => {
   const vs = xs.filter((v): v is number => v != null && Number.isFinite(v));
   return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
@@ -30,18 +35,29 @@ const max = (xs: (number | null | undefined)[]): number | null => {
   return vs.length ? Math.max(...vs) : null;
 };
 const raced = (t: CompareTeam) => t.scouts.filter((s) => s.races.length);
+const watts = (v: number) => `${Math.round(v)}`;
 
-const ROWS: Row[] = [
+/** FTP now from the profile, per kg or in watts. */
+function ftpOf(t: CompareTeam, id: number, perKg: boolean): number | null {
+  const p = t.profiles.get(id), now = new Date().toISOString();
+  const ftp = p ? valueAt(p.ftp, now) : null, kg = p ? valueAt(p.weightKg, now) : null;
+  return !ftp ? null : !perKg ? ftp : kg ? ftp / kg : null;
+}
+
+/** A rider's best over their races in watts: each race's W/kg times their weight in that race. */
+function bestW(races: RaceDigest[], wkg: (r: RaceDigest) => number | null): number | null {
+  return max(races.map((r) => { const v = wkg(r); return v !== null && r.weightKg ? v * r.weightKg : null; }));
+}
+
+const ROWS: (Row | PowerRow)[] = [
   { k: 'Avg vELO', x: 'rating now', dir: 1, f: (v) => Math.round(v).toLocaleString('en-US'),
     v: (t) => mean(t.riders.map((r) => { const p = t.profiles.get(r.id); return p ? valueAt(p.velo1, new Date().toISOString()) : null; })) },
-  { k: 'Avg FTP', x: 'W/kg · Zwift profile', dir: 1, f: (v) => v.toFixed(2),
-    v: (t) => mean(t.riders.map((r) => {
-      const p = t.profiles.get(r.id), now = new Date().toISOString();
-      const ftp = p ? valueAt(p.ftp, now) : null, kg = p ? valueAt(p.weightKg, now) : null;
-      return ftp && kg ? ftp / kg : null;
-    })) },
-  { k: 'Best 5 s', x: 'W/kg · top rider', dir: 1, f: (v) => v.toFixed(1), v: (t) => max(raced(t).map((s) => s.power.best5sWkg.value)) },
-  { k: 'Avg 1 min', x: 'W/kg · best in race', dir: 1, f: (v) => v.toFixed(1), v: (t) => mean(raced(t).map((s) => s.power.best1mWkg.value)) },
+  { wkg: { k: 'Avg FTP', x: 'W/kg · Zwift profile', dir: 1, f: (v) => v.toFixed(2), v: (t) => mean(t.riders.map((r) => ftpOf(t, r.id, true))) },
+    w: { k: 'Avg FTP', x: 'W · Zwift profile', dir: 1, f: watts, v: (t) => mean(t.riders.map((r) => ftpOf(t, r.id, false))) } },
+  { wkg: { k: 'Best 5 s', x: 'W/kg · top rider', dir: 1, f: (v) => v.toFixed(1), v: (t) => max(raced(t).map((s) => s.power.best5sWkg.value)) },
+    w: { k: 'Best 5 s', x: 'W · top rider', dir: 1, f: watts, v: (t) => max(raced(t).map((s) => bestW(s.races, (r) => r.best5sWkg))) } },
+  { wkg: { k: 'Avg 1 min', x: 'W/kg · best in race', dir: 1, f: (v) => v.toFixed(1), v: (t) => mean(raced(t).map((s) => s.power.best1mWkg.value)) },
+    w: { k: 'Avg 1 min', x: 'W · best in race', dir: 1, f: watts, v: (t) => mean(raced(t).map((s) => bestW(s.races, (r) => r.best1mWkg))) } },
   { k: 'Avg finish', x: 'position · lower is better', dir: -1, f: (v) => 'P' + v.toFixed(1), v: (t) => mean(raced(t).map((s) => s.avgPos.value)) },
   { k: 'Sprints won', x: 'of group sprints', dir: 1, f: (v) => Math.round(v) + '%',
     v: (t) => { const n = raced(t).reduce((a, s) => a + s.sprint.n, 0); return n ? (raced(t).reduce((a, s) => a + s.sprint.won, 0) / n) * 100 : null; } },
@@ -55,12 +71,12 @@ const ROWS: Row[] = [
     } },
 ];
 
-export function TeamCompare({ teams: [a, b], days }: { teams: [CompareTeam, CompareTeam]; days: number | null }) {
+export function TeamCompare({ teams: [a, b], days, unit }: { teams: [CompareTeam, CompareTeam]; days: number | null; unit: Unit }) {
   const info = (t: CompareTeam) => {
     const races = new Set(raced(t).flatMap((s) => s.races.map((r) => r.eventId))).size;
     return `${t.riders.length} ${t.riders.length === 1 ? 'rider' : 'riders'} · ${races} races scouted · ${days === null ? 'any time' : `last ${days} days`}`;
   };
-  const rows = ROWS.map((r) => ({ r, av: r.v(a), bv: r.v(b) })).filter(({ av, bv }) => av !== null || bv !== null);
+  const rows = ROWS.map((x) => ('wkg' in x ? x[unit] : x)).map((r) => ({ r, av: r.v(a), bv: r.v(b) })).filter(({ av, bv }) => av !== null || bv !== null);
   return (
     <section class="panel cmp" aria-label="Head to head">
       <div class="cmp-head">
