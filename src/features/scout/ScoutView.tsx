@@ -12,7 +12,8 @@ import { scores, type Unit } from '../../kernel/scout/phenotype';
 import { turnout, turnoutDiagnosis, type Turnout } from '../../kernel/scout/turnout';
 import { PACE, type Pages } from '../../kernel/pages/pages';
 import { radarScale, UnitSwitch } from './Radar';
-import { HeatBar } from './Heat';
+import { HeatBar, HeatCompare } from './Heat';
+import { TeamCompare, type CompareTeam } from './Compare';
 import { teamHeat } from '../../kernel/scout/heat';
 import { scoutMarkdown } from '../../kernel/scout/export';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
@@ -222,7 +223,11 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
         <Logo />
         <div style={{ minWidth: 0, flex: '1 1 auto' }}>
           <div class="lbl" style={{ color: '#3FD7FF' }}>{isTeam ? 'Team scouting' : 'Opponent scouting'}</div>
-          <div class="ttl">{isTeam ? lineup.teams.home.name : `${lineup.teams.home.name} vs ${lineup.teams.away.name}`}</div>
+          <h1 class="ttl">
+            {isTeam
+              ? lineup.teams.home.name
+              : <><span style={{ color: TEAM_COLOR.home }}>{lineup.teams.home.name}</span> <span class="mono vs">vs</span> <span style={{ color: TEAM_COLOR.away }}>{lineup.teams.away.name}</span></>}
+          </h1>
           <div class="mono sub">
             {isTeam
               ? [lineup.team?.club, lineup.team?.races != null && `${lineup.team.races} races, ${lineup.team.won ?? 0} won`, lineup.team?.lastRace && `last race ${fmt.date(lineup.team.lastRace)}`, `${lineup.riders.length} riders`].filter(Boolean).join(' · ')
@@ -254,24 +259,19 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
         )}
         {headToHead ? (
           <>
-            <section class="scout-team" aria-label="Initiative">
-              {sections.map(({ side, ids }) => {
-                const h = teamHeat(digests.filter((d) => ids.includes(d.rider)));
-                return h.n > 0 && (
-                  <div key={side} class="scout-team">
-                    <h2 class="h2" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</h2>
-                    <HeatBar h={h} team={lineup.teams[side].name} />
-                  </div>
-                );
-              })}
-            </section>
-            <section class="scout-h2h" aria-label="Head to head, by Elo">
-              {sections.map(({ side, ids }, col) => (
-                <div key={side} class="scout-h2h-head" style={{ gridColumn: col + 1 }}>
-                  <h2 class="h2" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</h2>
-                  <TeamStrip lineup={lineup} scouts={ids.map((id) => scouts.get(id)!)} profiles={profiles} />
-                </div>
-              ))}
+            <HeatCompare teams={sections.map(({ side, ids }) => ({ name: lineup.teams[side].name, color: TEAM_COLOR[side], h: teamHeat(digests.filter((d) => ids.includes(d.rider))) }))} />
+            <TeamCompare
+              days={settings.days}
+              teams={sections.map(({ side, ids }) => ({
+                name: lineup.teams[side].name,
+                color: TEAM_COLOR[side],
+                riders: ids.map((id) => lineup.riders.find((r) => r.id === id)!),
+                scouts: ids.map((id) => scouts.get(id)!),
+                profiles,
+                heat: teamHeat(digests.filter((d) => ids.includes(d.rider))),
+              })) as [CompareTeam, CompareTeam]}
+            />
+            <section class="scout-h2h" aria-label="Riders head to head, by vELO">
               {Array.from({ length: Math.max(...sections.map((x) => x.ids.length)) }, (_, k) =>
                 sections.map(({ side, ids }, col) => {
                   const id = ids[k];

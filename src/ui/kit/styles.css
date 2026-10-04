@@ -331,7 +331,8 @@ a:hover { color: #FF8A4A; }
 .scout[hidden] { display: none; }
 .scout .backdrop { position: fixed; pointer-events: none; } /* decoration only: the wheel and touch go to the page underneath */
 .scout-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 20px; background: rgba(7,11,20,.96); border-bottom: 1px solid rgba(110,160,210,.18); box-shadow: inset 0 -1.5px 0 rgba(252,103,25,.35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.scout-top .ttl { font-size: 16px; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scout-top .ttl { margin: 0; font-family: 'Chakra Petch', sans-serif; font-size: 20px; font-weight: 700; letter-spacing: .05em; line-height: 1.15; text-transform: uppercase; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scout-top .ttl .vs { font-size: 13px; color: var(--muted); text-transform: none; }
 .scout-top .sub { font-size: 11px; color: var(--muted); }
 .btn:disabled { opacity: .45; cursor: default; border-color: var(--line); color: var(--ink-3); }
 .btn.sm { height: 28px; padding: 0 8px; font-size: 10px; }
@@ -464,13 +465,19 @@ a:hover { color: #FF8A4A; }
 .heat-plot { display: block; width: 100%; height: 130px; background: rgba(255,255,255,.02); border-bottom: 1px solid #24405F; }
 .heat-tick { position: absolute; left: 4px; transform: translateY(-50%); font-size: 9px; opacity: .8; pointer-events: none; }
 .heat-axis { display: flex; justify-content: space-between; font-size: 10px; }
+/* Both teams in one panel: a wider label column for the team names. */
+.heat-sums, .heat-grid.two { display: grid; grid-template-columns: 120px minmax(0, 1fr); column-gap: 10px; row-gap: 6px; align-items: center; }
+.heat-sums { margin: 12px 0 10px; }
+.heat-sums .heat-sum { margin: 0; }
+.heat-team { font-family: 'Chakra Petch', sans-serif; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heat-plot.short { height: 100px; }
 @media (max-width: 600px) {
   .heat { padding: 12px 12px 8px; }
   .heat-legend { margin-left: 0; }
   .heat-sum { margin-left: 0; }
   .heat-big { font-size: 22px; }
   .heat-sentence { font-size: 14px; }
-  .heat-grid { grid-template-columns: minmax(0, 1fr); }
+  .heat-grid, .heat-sums, .heat-grid.two { grid-template-columns: minmax(0, 1fr); }
   .heat-grid > div:empty { display: none; }
   .heat-side { margin-top: 4px; }
   .heat-phase { padding: 0 3px; font-size: 9px; }
@@ -547,6 +554,25 @@ a:hover { color: #FF8A4A; }
 /* Two teams head to head: riders paired by vELO, home on the left, away on the right. */
 .scout-h2h { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
 .scout-h2h-head { display: flex; flex-direction: column; gap: 8px; }
+/* The teams in numbers: home's values to the left of the measure, away's to the right. */
+.cmp { position: relative; padding: 14px 18px; }
+.cmp-head, .cmp-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr); gap: 12px; align-items: center; }
+.cmp-head { align-items: end; padding-bottom: 10px; border-bottom: 1px solid rgba(110,160,210,.15); }
+.cmp-title { text-align: center; font-size: 13px; }
+.cmp-team { min-width: 0; font-size: 11px; }
+.cmp-team.a { text-align: right; }
+.cmp-name { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 15px; letter-spacing: .1em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-row { padding: 6px 0; border-bottom: 1px solid rgba(110,160,210,.07); }
+.cmp-side { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cmp-side.a { flex-direction: row-reverse; }
+.cmp-val { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.cmp-track { position: relative; flex: 1 1 auto; max-width: 220px; height: 6px; }
+.cmp-fill { position: absolute; top: 0; bottom: 0; border-radius: 1px; }
+.cmp-side.a .cmp-fill { right: 0; }
+.cmp-side.b .cmp-fill { left: 0; }
+.cmp-mid { text-align: center; font-size: 10px; }
+@media (max-width: 600px) { .cmp-head, .cmp-row { grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); gap: 8px; } .cmp-track { display: none; } .cmp { padding: 12px; } }
+.cmp-k { font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
 .scout-h2h-cell { display: flex; flex-direction: column; min-width: 0; }
 .scout-h2h-cell > .scout-card { flex: 1 1 auto; }
 .scout-roster { box-sizing: border-box; width: 100%; padding: 8px 0 0; margin-left: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(110,160,210,.25); }

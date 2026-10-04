@@ -29,6 +29,7 @@ const INFO =
   'W′: W′ balance (model), 100 % = fresh. Shaded: the range from the lowest to the highest rider.';
 
 const x = (k: number) => ((k + 0.5) / CURVE_BINS) * W;
+const pctLabel = (k: number) => `${Math.round((k / CURVE_BINS) * 100)}–${Math.round(((k + 1) / CURVE_BINS) * 100)} %`;
 const y = (v: number, lo: number, hi: number) => PLOT_H - Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * PLOT_H;
 const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const blend = (a: number[], b: number[], t: number) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
@@ -87,15 +88,36 @@ function phaseText(p: Phase): { label: string; cls: string; tip: string } {
   return p.acts > p.reacts ? { label: `Acts ${share}%`, cls: 'act', tip } : { label: `Reacts ${share}%`, cls: 'react', tip };
 }
 
+function Phases({ phases }: { phases: Phase[] }) {
+  return (
+    <div class="heat-phases">
+      {phases.map((p) => {
+        const t = phaseText(p);
+        const narrow = p.to - p.from < NARROW_BINS;
+        return (
+          <div key={p.from} class={'heat-phase ' + t.cls + (narrow ? ' narrow' : '')} style={{ left: `${(p.from / CURVE_BINS) * 100}%`, width: `${((p.to - p.from) / CURVE_BINS) * 100}%` }} title={t.tip}>
+            <span class="mono dim">{WHERE_LABEL[p.where]}</span>
+            <b class="mono">{narrow ? t.label.replace(/^\D+/, '') || t.label : t.label}</b>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Acting share of a team's moves, %, and the number of moves. */
+function split(h: TeamHeat): { actPct: number; moves: number } {
+  const total = (kinds: typeof ACTING) => kinds.reduce((s, m) => s + h.counts[m].reduce((a, b) => a + b, 0), 0);
+  const acts = total(ACTING), moves = acts + total(REACTING);
+  return { actPct: moves ? Math.round((acts / moves) * 100) : 0, moves };
+}
+
 export function HeatBar({ h, team }: { h: TeamHeat; team: string }) {
   if (!h.n) return null;
-  const total = (kinds: typeof ACTING) => kinds.reduce((s, m) => s + h.counts[m].reduce((a, b) => a + b, 0), 0);
-  const acts = total(ACTING), reacts = total(REACTING), moves = acts + reacts;
-  const actPct = moves ? Math.round((acts / moves) * 100) : 0;
+  const { actPct, moves } = split(h);
   const peak = Math.max(...h.heat, 1e-9);
   const balPeak = Math.max(...h.act, ...h.react, 1e-9);
   const cell = W / CURVE_BINS;
-  const pctLabel = (k: number) => `${Math.round((k / CURVE_BINS) * 100)}–${Math.round(((k + 1) / CURVE_BINS) * 100)} %`;
   const busy = h.phases.filter((p) => !p.quiet);
 
   return (
@@ -143,18 +165,7 @@ export function HeatBar({ h, team }: { h: TeamHeat; team: string }) {
         </svg>
 
         <div />
-        <div class="heat-phases">
-          {h.phases.map((p) => {
-            const t = phaseText(p);
-            const narrow = p.to - p.from < NARROW_BINS;
-            return (
-              <div key={p.from} class={'heat-phase ' + t.cls + (narrow ? ' narrow' : '')} style={{ left: `${(p.from / CURVE_BINS) * 100}%`, width: `${((p.to - p.from) / CURVE_BINS) * 100}%` }} title={t.tip}>
-                <span class="mono dim">{WHERE_LABEL[p.where]}</span>
-                <b class="mono">{narrow ? t.label.replace(/^\D+/, '') || t.label : t.label}</b>
-              </div>
-            );
-          })}
-        </div>
+        <Phases phases={h.phases} />
 
         <div class="heat-side mono dim">HR · W′</div>
         <div class="heat-plot-wrap">
@@ -173,6 +184,114 @@ export function HeatBar({ h, team }: { h: TeamHeat; team: string }) {
             <span key={top} class="heat-tick mono" style={{ top: `${top * 100}%` }}><span style={{ color: WBAL }}>{w}</span> <span style={{ color: HR }}>{hr}</span></span>
           ))}
         </div>
+
+        <div />
+        <div class="heat-axis mono dim"><span>start</span><span>25 %</span><span>50 %</span><span>75 %</span><span>finish</span></div>
+      </div>
+    </div>
+  );
+}
+
+const NET_H = 64;
+
+const COMPARE_INFO =
+  'Every scouted race of each team\'s riders, start to finish by share of the distance (races differ in length). ' +
+  'Acting: attacks (counter-attacks included) and sprint launches. Reacting: following an attack, closing a gap, hanging on to the pace, chasing after being dropped. ' +
+  'Each team\'s bar is orange where it acts, blue where it reacts, brighter where it is busier. ' +
+  'Net: acting minus reacting moves per rider-race, on one scale for both teams; above the line the team acts, below it reacts. ' +
+  'Phases are each team\'s busy stretches (and long quiet ones), with their share of acting or reacting moves. ' +
+  'HR: heart rate as % of the rider\'s average in that race (scale 80–120 %). W′: W′ balance (model), 100 % = fresh. Shaded: the range from the lowest to the highest rider.';
+
+export interface HeatTeam { name: string; color: string; h: TeamHeat }
+
+/** Two (or more) teams' initiative in one panel, on shared scales, so they compare at a glance. */
+export function HeatCompare({ teams: all }: { teams: HeatTeam[] }) {
+  const teams = all.filter((t) => t.h.n > 0);
+  if (!teams.length) return null;
+  const cell = W / CURVE_BINS;
+  const peak = Math.max(...teams.flatMap((t) => t.h.heat), 1e-9);
+  const nets = teams.map((t) => t.h.act.map((a, k) => a - t.h.react[k]));
+  const netPeak = Math.max(...nets.flatMap((n) => n.map(Math.abs)), 1e-9);
+  const ny = (v: number) => NET_H / 2 - (v / netPeak) * (NET_H / 2 - 3);
+  const netLine = (n: number[]) => n.map((v, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)},${ny(v).toFixed(1)}`).join('');
+  const moves = teams.reduce((s, t) => s + split(t.h).moves, 0);
+  const n = teams.reduce((s, t) => s + t.h.n, 0);
+  const label = (t: HeatTeam) => <div class="heat-side heat-team" style={{ color: t.color }} title={t.name}>{t.name}</div>;
+  const plot = (aria: string, band: (h: TeamHeat) => Band, lo: number, hi: number, ticks: number[]) => (
+    <div class="heat-plot-wrap">
+      <svg viewBox={`0 0 ${W} ${PLOT_H}`} preserveAspectRatio="none" class="heat-plot short" role="img" aria-label={aria}>
+        {[0.25, 0.5, 0.75].map((f) => <line key={f} x1={0} x2={W} y1={PLOT_H * (1 - f)} y2={PLOT_H * (1 - f)} stroke="#24405F" stroke-width="1" vector-effect="non-scaling-stroke" />)}
+        {teams.map((t) => area(band(t.h), lo, hi).map((pts, i) => <polygon key={t.name + i} points={pts} fill={t.color} fill-opacity="0.1" />))}
+        {teams.map((t) => <path key={t.name} d={line(band(t.h).mean, lo, hi)} fill="none" stroke={t.color} stroke-width="2" vector-effect="non-scaling-stroke" />)}
+      </svg>
+      {ticks.map((v, i) => <span key={v} class="heat-tick mono dim" style={{ top: `${(i + 1) * 25}%` }}>{v}</span>)}
+    </div>
+  );
+
+  return (
+    <div class="panel heat">
+      <div class="heat-head">
+        <span class="heat-title">Initiative</span>
+        <Info title="Initiative" text={COMPARE_INFO} />
+        <span class="mono dim heat-n">Who acts, who reacts? {moves} moves in {n} rider-races, smoothed over distance</span>
+        <span class="mono dim heat-legend">
+          <span>reacting <span class="heat-ramp" /> acting</span>
+          {teams.map((t) => <span key={t.name}><span style={{ color: t.color }}>━</span> {t.name}</span>)}
+          <span><span class="heat-range" /> range across riders</span>
+        </span>
+      </div>
+
+      <div class="heat-sums">
+        {teams.map((t) => {
+          const { actPct, moves } = split(t.h);
+          return [
+            label(t),
+            <div key={t.name} class="heat-sum">
+              {moves > 0 && (
+                <span class="heat-split">
+                  <span class="heat-big" style={{ color: ACT }}>{actPct}%</span><span class="mono dim">acting</span>
+                  <span class="heat-big" style={{ color: REACT }}>{100 - actPct}%</span><span class="mono dim">reacting</span>
+                </span>
+              )}
+              <span class="heat-sentence">{initiativeSentence(t.name, t.h.phases)}</span>
+              {t.h.n < SMALL_SAMPLE && <Warn title="Few races" text={`Based on ${t.h.n} rider-races.`} />}
+            </div>,
+          ];
+        })}
+      </div>
+
+      <div class="heat-grid two">
+        {teams.map((t) => [
+          label(t),
+          <svg key={t.name} viewBox={`0 0 ${W} 20`} preserveAspectRatio="none" class="heat-bar" role="img" aria-label={`${t.name}: ${split(t.h).actPct} % of moves acting`}>
+            {t.h.heat.map((_, k) => (
+              <rect key={k} x={k * cell} y={0} width={cell + 0.5} height={20} fill={barColor(t.h.act[k], t.h.react[k], peak)}>
+                <title>{`${t.name}, ${pctLabel(k)} of the race: ${t.h.counts.attack[k]} attacks, ${t.h.counts.sprint[k]} sprints (acting); ${t.h.counts.follow[k]} follows, ${t.h.counts.close[k]} closes, ${t.h.counts.hold[k]} hanging on, ${t.h.counts.chase[k]} chases (reacting) in ${t.h.n} rider-races`}</title>
+              </rect>
+            ))}
+          </svg>,
+        ])}
+
+        <div class="heat-side mono dim">Net</div>
+        <svg viewBox={`0 0 ${W} ${NET_H}`} preserveAspectRatio="none" class="heat-bal" role="img" aria-label="Net initiative of each team: above the line acting, below reacting">
+          <rect x={0} y={0} width={W} height={NET_H / 2} fill={ACT} fill-opacity="0.04" />
+          <rect x={0} y={NET_H / 2} width={W} height={NET_H / 2} fill={REACT} fill-opacity="0.04" />
+          <line x1={0} x2={W} y1={NET_H / 2} y2={NET_H / 2} stroke="#3A4A63" stroke-width="1" vector-effect="non-scaling-stroke" />
+          {teams.map((t, i) => (
+            <g key={t.name}>
+              <path d={`M0,${NET_H / 2}${netLine(nets[i]).replace(/^M/, 'L')}L${W},${NET_H / 2}Z`} fill={t.color} fill-opacity="0.12" />
+              <path d={netLine(nets[i])} fill="none" stroke={t.color} stroke-width="2" vector-effect="non-scaling-stroke" />
+            </g>
+          ))}
+        </svg>
+
+        {teams.map((t) => [label(t), <Phases key={t.name} phases={t.h.phases} />])}
+
+        <div class="heat-side mono dim">HR</div>
+        {plot('Average heart rate as % of race average, along the race, per team', (h) => h.hr, HR_LO, HR_HI, [110, 100, 90])}
+
+        <div class="heat-side mono dim">W′ left</div>
+        {plot('Average W′ balance along the race, per team', (h) => h.wbal, 0, 100, [75, 50, 25])}
 
         <div />
         <div class="heat-axis mono dim"><span>start</span><span>25 %</span><span>50 %</span><span>75 %</span><span>finish</span></div>
