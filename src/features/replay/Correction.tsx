@@ -299,13 +299,20 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
     </>
   );
 
-  // The W′ budget over the stretch being worked on
-  const budPct = ev.budget > 0 ? Math.min(100, (ev.spent / ev.budget) * 100) : 0;
-  const atCap = ev.spent >= ev.budget - 50;
+  // W′: what is left at the hardest point from the stretch's start to the finish. This is the
+  // limit itself, so the meter and the caps always agree.
+  const spare = ev.low - ev.floor;
+  const atCap = spare < 300;
+  const budPct = Math.max(0, Math.min(100, (Math.max(0, ev.low) / m.wPrime) * 100));
+  const budColor = atCap ? CAP_COLOR : spare < 1500 ? WARN : GOOD;
   const wEnd = bal.now[bal.now.length - 1], wLow = Math.min(...bal.now);
-  const budColor = atCap ? CAP_COLOR : budPct > 90 ? WARN : GOOD;
   const pct = (b: number) => `${Math.round((Math.max(0, b) / m.wPrime) * 100)}%`;
-  const capWhy = capped ? { budget: 'capped: no more W′ than was spent over this stretch in the race; lower another bar first', empty: 'capped: W′ would run empty here', peak: `capped at the rider’s peak power (${Math.round(m.peak)} W)` }[capped.why] : '';
+  const kj = (j: number) => (Math.max(0, j) / 1000).toFixed(1);
+  const capWhy = capped
+    ? capped.why === 'empty'
+      ? `capped: W′ would run empty${capped.at !== undefined ? ` at ${fmt.clock(capped.at)}` : ''}; ease off somewhere first`
+      : `capped at the rider’s peak power (${Math.round(m.peak)} W)`
+    : '';
   const hk = hover;
   const hoverText = hk >= 0 && hk < BARS
     ? `${dragK >= 0 ? 'Painting · ' : ''}${fmt.clock(start + hk * BAR_S)}–${fmt.clock(start + (hk + 1) * BAR_S)} · ${Math.round(watts[hk])} W${kg ? ` · ${(watts[hk] / kg).toFixed(1)} W/kg` : ''} · ${Math.round((watts[hk] / m.ftp) * 100)}% FTP ${zone(watts[hk])[1]} · raced ${Math.round(base[hk])} W`
@@ -365,14 +372,14 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
       <div class="cbud">
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '5px', gap: '8px' }}>
-            <span class="lbl">W′ budget · {fmt.clock(ev.from)} – {fmt.clock(ev.to)}</span>
-            <span class="mono" style={{ fontSize: '12px', color: '#D5DFEC' }}><b style={{ color: budColor }}>{(ev.spent / 1000).toFixed(1)}</b> of {(ev.budget / 1000).toFixed(1)} kJ spent above CP here in the race</span>
+            <span class="lbl">W′ left at the hardest point · {fmt.clock(ev.from)} to the finish</span>
+            <span class="mono" style={{ fontSize: '12px', color: '#D5DFEC' }}><b style={{ color: budColor }}>{kj(ev.low)}</b> kJ at {fmt.clock(ev.lowAt)} · raced {kj(ev.racedLow)} kJ at {fmt.clock(ev.racedLowAt)}</span>
           </div>
           <div class="cmeter" aria-hidden="true"><i style={{ width: `${budPct}%`, background: budColor }} /></div>
         </div>
-        <span class="mono" style={{ fontSize: '12px', fontWeight: 700, color: budColor, minWidth: '120px', textAlign: 'right' }}>{atCap ? 'AT CAP' : `${((ev.budget - ev.spent) / 1000).toFixed(1)} kJ left`}</span>
+        <span class="mono" style={{ fontSize: '12px', fontWeight: 700, color: budColor, minWidth: '120px', textAlign: 'right' }}>{atCap ? 'EMPTY' : `${kj(spare)} kJ to spare`}</span>
         <span class="mono" style={{ fontSize: '11px', color: MUTED }}>
-          W′ {pct(bal.now[0])} at the window’s start → {pct(wEnd)} at its end (raced {pct(bal.raced[bal.raced.length - 1])}) · lowest {pct(wLow)} · CP {Math.round(m.cp)} W · FTP {Math.round(m.ftp)} W
+          W′ {pct(bal.now[0])} at the window’s start → {pct(wEnd)} at its end (raced {pct(bal.raced[bal.raced.length - 1])}) · lowest {pct(wLow)} · {kj(ev.spent)} kJ above CP {fmt.clock(ev.from)} – {fmt.clock(ev.to)} (raced {kj(ev.racedSpent)}) · CP {Math.round(m.cp)} W · FTP {Math.round(m.ftp)} W
           {m.energyFrom === 'race' ? ' · CP and W′ from this race only' : ''}{m.assumedBody ? ` · ${r.weightKg === null ? 'weight' : 'height'} unknown, assumed` : ''}
         </span>
         <span class="mono" style={{ fontSize: '11px', color: CAP_COLOR, textAlign: 'right' }}>{capped ? `${fmt.clock(m.barStart(capped.k))} · ${capWhy}` : ''}</span>

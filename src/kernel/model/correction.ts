@@ -18,9 +18,11 @@ import { fitCriticalPower, meanMaxPower } from './wbal';
 // with nothing changed give the reference: the change in arrival time at each point against it is
 // added to the raced time, so no change is the race.
 //
-// What the rider could have done instead is bounded three ways, over the stretch being worked on
-// (the window on screen and every changed bar): no more work above CP than they did there in the
-// race, W′ never below empty in it (Skiba's balance), and no second above their peak power.
+// What the rider could have done instead is bounded by their W′ balance (Skiba's model: it drains
+// above CP and refills below it): from the stretch being worked on (the window on screen and every
+// changed bar) to the finish, it may not run below empty (or below the raced low, where the
+// estimate already overdraws it), and no second goes above their peak power. Work above CP alone
+// is no limit: the same work spread without easing off in between empties W′ sooner.
 
 /** Length of the window on screen, s, and of one bar, s. Bars sit on a fixed grid from the rider's first second. */
 export const WINDOW_S = 150;
@@ -99,19 +101,24 @@ export type Changes = Record<number, number>;
 export interface Capped {
   /** The bar. */
   k: number;
-  /** More work above CP than raced over the stretch, W′ running empty in it, or above the rider's peak power. */
-  why: 'budget' | 'empty' | 'peak';
+  /** W′ would run empty (at `at`, s), or above the rider's peak power. */
+  why: 'empty' | 'peak';
+  at?: number;
 }
 
 export interface StretchEval {
-  /** The stretch, s. */
+  /** The stretch being worked on, s: the window and every change. */
   from: number;
   to: number;
-  /** Work above CP over it, with the changes and as raced: what the changes may spend, J. */
+  /** Work above CP over the stretch, with the changes and as raced, J: for information, not a limit. */
   spent: number;
-  budget: number;
-  /** Lowest W′ balance in it, J, and the lowest it may go: empty, or the raced low if that was below. */
+  racedSpent: number;
+  /** The lowest W′ balance from the stretch's start to the finish, J, and when; with the changes and as raced. */
   low: number;
+  lowAt: number;
+  racedLow: number;
+  racedLowAt: number;
+  /** The lowest it may go: empty, or the raced low if the estimate already overdraws it. */
   floor: number;
 }
 
@@ -258,18 +265,18 @@ export function correctionModel(race: RaceData, riderId: number, pos: Positions 
     return b > COASTING_W ? pMeas[k] * (w / b) : w;
   };
 
-  /** Over steps [kFrom, kTo): work above CP, the lowest W′ balance, and the balance after each second. */
-  const run = (ch: Changes, kFrom: number, kTo: number, series?: Float64Array) => {
-    let bal = racedBal[kFrom], spent = 0, low = bal;
+  /** Over steps [kFrom, kTo): work above CP over [kFrom, kSpent), the lowest W′ balance and when, and the balance after each second. */
+  const run = (ch: Changes, kFrom: number, kTo: number, series?: Float64Array, kSpent = kTo) => {
+    let bal = racedBal[kFrom], spent = 0, low = bal, lowK = kFrom;
     if (series) series[0] = bal;
     for (let k = kFrom; k < kTo; k++) {
       const p = powerAt(ch, k);
-      if (p > cp) spent += p - cp;
+      if (p > cp && k < kSpent) spent += p - cp;
       bal = skiba(bal, p);
-      low = Math.min(low, bal);
+      if (bal < low) { low = bal; lowK = k + 1; }
       if (series) series[k - kFrom + 1] = bal;
     }
-    return { spent, low };
+    return { spent, low, lowAt: t0 + lowK };
   };
   const none: Changes = {};
 
@@ -277,8 +284,12 @@ export function correctionModel(race: RaceData, riderId: number, pos: Positions 
     let kFrom = clampStart(start) - t0, kTo = kFrom + WINDOW_S;
     const c = changed(ch);
     if (c) { kFrom = Math.min(kFrom, c[0] * BAR_S); kTo = Math.max(kTo, (c[1] + 1) * BAR_S); }
-    const now = run(ch, kFrom, kTo), raced = run(none, kFrom, kTo);
-    return { from: t0 + kFrom, to: t0 + kTo, spent: now.spent, budget: raced.spent, low: now.low, floor: Math.min(0, raced.low) };
+    // W′ is followed to the finish: after the changes the rider rides as raced, sprint included.
+    const now = run(ch, kFrom, steps, undefined, kTo), raced = run(none, kFrom, steps, undefined, kTo);
+    return {
+      from: t0 + kFrom, to: t0 + kTo, spent: now.spent, racedSpent: raced.spent,
+      low: now.low, lowAt: now.lowAt, racedLow: raced.low, racedLowAt: raced.lowAt, floor: Math.min(0, raced.low),
+    };
   };
 
   const balance = (ch: Changes, start: number) => {
@@ -303,20 +314,19 @@ export function correctionModel(race: RaceData, riderId: number, pos: Positions 
     const ok = (x: number) => {
       set(x);
       const e = stretch(ch, start);
-      return { budget: e.spent <= e.budget + 1, empty: e.low >= e.floor - 1 };
+      return e.low >= e.floor - 1;
     };
     // Easing off never breaks a limit.
     if (want <= now) { set(want); return null; }
-    const at = ok(want);
-    if (at.budget && at.empty) return w > peak + 1 ? { k, why: 'peak' } : null;
+    if (ok(want)) return w > peak + 1 ? { k, why: 'peak' } : null;
+    const emptyAt = stretch(ch, start).lowAt;
     let lo = now, hi = want;
     for (let i = 0; i < 24; i++) {
       const mid = (lo + hi) / 2;
-      const r = ok(mid);
-      if (r.budget && r.empty) lo = mid; else hi = mid;
+      if (ok(mid)) lo = mid; else hi = mid;
     }
     set(lo);
-    return { k, why: at.budget ? 'empty' : 'budget' };
+    return { k, why: 'empty', at: emptyAt };
   };
 
   const NX = Math.floor(total / CHECK_M) + 1 + (total % CHECK_M ? 1 : 0);

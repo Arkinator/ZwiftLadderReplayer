@@ -94,30 +94,53 @@ describe('power correction physics', () => {
     expect(r.t.at(-1)! - line).toBeLessThan(atEnd + 1e-6);
   });
 
-  it('caps at the peak, the W′ spent over the stretch as raced, and an empty W′', () => {
-    // Raced at 230 W, under CP 240: nothing was spent above CP here, so no bar may go above CP.
+  it('caps at the peak and an empty W′, and lets easing off pay for more', () => {
+    // Plenty of W′ here (raced under CP but for one burst): a bar goes up to the race's peak.
     const ch: Changes = {};
     const k = m.barAt(100) + 3;
-    expect(m.setBar(ch, k, 5000, 100)?.why).toBe('budget');
-    expect(m.stretch(ch, 100).spent).toBeLessThanOrEqual(1);
-    expect(m.watts(ch, k)).toBeLessThanOrEqual(m.cp + 1);
-    // The window with the 700 W burst at 1000 s has W′ to spend: shifting it is fine…
-    const b: Changes = {};
-    const st = m.stretch(b, 950);
-    expect(st.budget).toBeGreaterThan(4000);
-    const burst = m.barAt(1000);
-    m.setBar(b, burst, 0, 950);
-    m.setBar(b, burst + 1, 0, 950);
-    expect(m.setBar(b, burst - 10, 700, 950)).toBeNull();
-    const after = m.stretch(b, 950);
-    expect(after.spent).toBeLessThanOrEqual(after.budget + 1);
-    // …above the race's peak is not.
-    expect(m.setBar(b, burst - 9, 2000, 950)?.why).toBe('peak');
-    expect(m.watts(b, burst - 9)).toBeLessThanOrEqual(m.peak);
+    expect(m.setBar(ch, k, 5000, 100)?.why).toBe('peak');
+    expect(m.watts(ch, k)).toBeCloseTo(m.peak, 6);
+    // More work above CP than raced is fine, as long as W′ lasts…
+    expect(m.stretch(ch, 100).spent).toBeGreaterThan(m.stretch(ch, 100).racedSpent);
+    // …but not past empty: a whole window at the peak runs out, and says when.
+    let cap = null;
+    for (let i = 0; i < BARS; i++) cap = m.setBar(ch, m.barAt(100) + i, 5000, 100) ?? cap;
+    expect(cap?.why).toBe('empty');
+    expect(cap?.at).toBeGreaterThanOrEqual(100);
+    const st = m.stretch(ch, 100);
+    expect(st.low).toBeGreaterThanOrEqual(st.floor - 1);
+    expect(st.low - st.floor).toBeLessThan(300);
     // Easing off is always allowed, and a bar set back to the race is no change at all.
-    expect(m.setBar(b, burst - 8, 0, 950)).toBeNull();
-    m.setBar(b, burst - 8, m.raced(burst - 8), 950);
-    expect(b[burst - 8]).toBeUndefined();
+    expect(m.setBar(ch, k, 0, 100)).toBeNull();
+    m.setBar(ch, k, m.raced(k), 100);
+    expect(ch[k]).toBeUndefined();
+  });
+
+  it('counts recovery: the same work above CP without easing off in between empties W′', () => {
+    // CP 240 W, W′ 10 kJ. 900–920 s flat out at 700 W (W′ down to 0.8 kJ), 920–1020 s easy at
+    // 150 W (it refills), 1020–1030 s 700 W again, then 230 W.
+    const pw = (t: number) => (t >= 900 && t < 920) || (t >= 1020 && t < 1030) ? 700 : t >= 920 && t < 1020 ? 150 : 230;
+    const base = rider(1, 'home', 10, 0, 230);
+    const r1: Rider = { ...base, energy: { ...base.energy!, wPrime: 10000 }, stream: { ...base.stream!, power: Float64Array.from(base.stream!.t, pw) } };
+    const mm = correctionModel(race([r1]), 1)!;
+    // Ride 920–1070 evenly just above CP instead of easing off and then kicking: less work above CP…
+    const ch: Changes = {};
+    let cap = null;
+    for (let i = 0; i < BARS; i++) cap = mm.setBar(ch, mm.barAt(920) + i, 265, 920) ?? cap;
+    const st = mm.stretch(ch, 920);
+    expect(st.spent).toBeLessThan(st.racedSpent);
+    // …yet with no recovery W′ runs out, so the limit stops it.
+    expect(cap?.why).toBe('empty');
+    expect(st.low).toBeGreaterThanOrEqual(st.floor - 1);
+  });
+
+  it('follows W′ to the finish: spending it early leaves less for a burst after the window', () => {
+    // The 700 W burst at 1000 s is after the window: W′ spent at 600–750 s must leave room for it.
+    const ch: Changes = {};
+    for (let i = 0; i < BARS; i++) m.setBar(ch, m.barAt(600) + i, 5000, 600);
+    const st = m.stretch(ch, 600);
+    expect(st.lowAt).toBeGreaterThan(600);
+    expect(st.low).toBeGreaterThanOrEqual(st.floor - 1);
   });
 
   it('keeps changes outside the window on screen, and counts them in the limits', () => {
@@ -133,7 +156,7 @@ describe('power correction physics', () => {
     expect(m.changed(ch)).toEqual([burst, k]);
     const st = m.stretch(ch, later);
     expect(st.from).toBe(m.barStart(burst));
-    expect(st.spent).toBeLessThanOrEqual(st.budget + 1);
+    expect(st.low).toBeGreaterThanOrEqual(st.floor - 1);
   });
 
   it('shows the whole race at a glance, with the changes in it', () => {
@@ -218,14 +241,13 @@ describe.skipIf(!saved.length)('power correction on saved replays', () => {
       for (const rd of r.riders.filter((x) => x.lineTime !== null)) expect(standingWith(r, rd.id).score).toEqual(fr.score);
     });
 
-    it(`${f}: going harder is capped by what was spent over the stretch`, () => {
+    it(`${f}: going harder is capped by W′ to the finish`, () => {
       const fin = r.riders.filter((x) => x.lineTime !== null && !x.dq).sort((a, b) => a.finishTime! - b.finishTime!);
       const m = correctionModel(r, fin[1].id, pos)!;
       const start = m.clampStart(m.t0 + 600), k0 = m.barAt(start);
       const ch: Changes = {};
       for (let k = k0; k < k0 + BARS; k++) m.setBar(ch, k, m.raced(k) * 1.5, start);
       const st = m.stretch(ch, start);
-      expect(st.spent).toBeLessThanOrEqual(st.budget + 1);
       expect(st.low).toBeGreaterThanOrEqual(st.floor - 1);
       // Easing off for 2:30 loses ground; the chase afterwards keeps the finish within a minute.
       const easy = edit(m, start, 0.9);
