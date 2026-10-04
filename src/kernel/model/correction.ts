@@ -138,8 +138,8 @@ export interface CorrectionModel {
   tRaced: Float64Array;
   /** Where on the course the rider was at time t as raced, m. */
   racedAt(t: number): number;
-  /** Measured power averaged over `blockS` blocks, from the start to the line: the whole race at a glance. */
-  blocks(blockS: number): { t: number; w: number }[];
+  /** Power averaged over `blockS` blocks, from the start to the line, with the changes: the whole race at a glance. */
+  blocks(blockS: number, changes?: Changes): { t: number; w: number }[];
   /** A window start inside the rider's race, on the bar grid. */
   clampStart(start: number): number;
   /** The bar a window start (on the grid) begins with, and when a bar begins, s. */
@@ -385,11 +385,11 @@ export function correctionModel(race: RaceData, riderId: number, pos: Positions 
     return { t, draft: r.draft, draftRaced: ref.draft };
   };
 
-  const blocks = (blockS: number) => {
+  const blocks = (blockS: number, ch: Changes = none) => {
     const out: { t: number; w: number }[] = [];
     for (let k = 0; k < steps; k += blockS) {
       let sum = 0, c = 0;
-      for (let i = k; i < Math.min(steps, k + blockS); i++) { sum += pMeas[i]; c++; }
+      for (let i = k; i < Math.min(steps, k + blockS); i++) { sum += powerAt(ch, i); c++; }
       out.push({ t: t0 + k, w: c ? sum / c : 0 });
     }
     return out;

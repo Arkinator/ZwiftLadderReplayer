@@ -143,7 +143,14 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
 
   // Whole-race strip: power by zone, with the window and the changed stretch
   const raceS = Math.max(1, m.tLine - m.t0);
-  const over = useMemo(() => m.blocks(BLOCK_S).map((b) => ({ x: ((b.t - m.t0) / raceS) * EW, w: (BLOCK_S / raceS) * EW + 0.6, color: zoneOf(b.w / m.ftp)[2] })), []);
+  // With the changes, so a changed stretch shows its new zones.
+  const over = m.blocks(BLOCK_S, changes).map((b) => ({ x: ((b.t - m.t0) / raceS) * EW, w: (BLOCK_S / raceS) * EW + 0.6, color: zoneOf(b.w / m.ftp)[2] }));
+  /** Centres the window where the pointer is on the strip. */
+  const stripTo = (clientX: number, el: HTMLElement) => {
+    const rc = el.getBoundingClientRect();
+    moveTo(m.t0 + ((clientX - rc.left) / rc.width) * raceS - WINDOW_S / 2);
+  };
+  const stripDrag = useRef(false);
   const chips = actions.map((a) => ({
     a,
     on: Math.abs(m.clampStart(a.t0 - LEAD_S) - start) < 3,
@@ -263,24 +270,41 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
             </div>
           )}
         </div>
-        <button
+        <div
           class="cover"
-          onClick={(e) => {
-            const rc = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
-            moveTo(m.t0 + ((e.clientX - rc.left) / rc.width) * raceS - WINDOW_S / 2);
+          role="slider"
+          tabIndex={0}
+          aria-label="Window position on the whole race’s power by zone: drag or click to move it, arrow keys move it 30 s"
+          aria-valuemin={m.t0}
+          aria-valuemax={m.lastStart}
+          aria-valuenow={start}
+          aria-valuetext={`${fmt.clock(start)} to ${fmt.clock(end)}`}
+          onPointerDown={(e) => {
+            const el = e.currentTarget as HTMLDivElement;
+            try { el.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+            stripDrag.current = true;
+            stripTo(e.clientX, el);
           }}
-          aria-label="The whole race’s power by zone; click to move the window there"
+          onPointerMove={(e) => { if (stripDrag.current) stripTo(e.clientX, e.currentTarget as HTMLDivElement); }}
+          onPointerUp={() => { stripDrag.current = false; }}
+          onPointerCancel={() => { stripDrag.current = false; }}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            e.stopPropagation();
+            moveTo(start + (e.key === 'ArrowLeft' ? -SCROLL_S : SCROLL_S));
+          }}
         >
           <svg viewBox={`0 0 ${EW} ${OH}`} preserveAspectRatio="none" class="cfill" aria-hidden="true">
             {over.map((o, j) => <rect key={j} x={o.x} y={0} width={o.w} height={OH} fill={o.color} fill-opacity="0.75" />)}
           </svg>
           {span && <span class="cspan" style={{ left: `${((m.barStart(span[0]) - m.t0) / raceS) * 100}%`, width: `${((m.barStart(span[1] + 1) - m.barStart(span[0])) / raceS) * 100}%` }} />}
           <span class="cwinbox" style={{ left: `${((start - m.t0) / raceS) * 100}%`, width: `${(WINDOW_S / raceS) * 100}%` }} />
-        </button>
+        </div>
         <div class="mono" style={{ fontSize: '11px', color: span ? WARN : MUTED, marginTop: '4px', minHeight: '14px' }}>
           {span
             ? `Changed: ${fmt.clock(m.barStart(span[0]))} – ${fmt.clock(m.barStart(span[1] + 1))}${m.barStart(span[0]) < start || m.barStart(span[1] + 1) > end ? ' · partly outside this window; it stays as it is when the window moves' : ''}`
-            : 'Nothing changed yet. Move the window with the arrows, an action or the strip; changes stay put.'}
+            : 'Nothing changed yet. Move the window with the arrows, an action, or by dragging along the strip; changes stay put.'}
         </div>
       </div>
 

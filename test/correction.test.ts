@@ -136,6 +136,18 @@ describe('power correction physics', () => {
     expect(st.spent).toBeLessThanOrEqual(st.budget + 1);
   });
 
+  it('shows the whole race at a glance, with the changes in it', () => {
+    const raced = m.blocks(15);
+    expect(raced[0].w).toBeCloseTo(230, 6);
+    const ch: Changes = {};
+    // The first 30 s at double power: the first two 15 s blocks, and nothing after.
+    for (let k = 0; k < 15; k++) ch[k] = 460;
+    const changed = m.blocks(15, ch);
+    expect(changed[0].w).toBeCloseTo(460, 6);
+    expect(changed[1].w).toBeCloseTo(460, 6);
+    expect(changed[2].w).toBeCloseTo(raced[2].w, 6);
+  });
+
   it('draws the window\'s W′ balance, raced and changed', () => {
     const b = m.balance({}, 950);
     expect(b.raced).toHaveLength(WINDOW_S + 1);
