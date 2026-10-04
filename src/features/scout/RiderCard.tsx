@@ -41,7 +41,7 @@ export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUn
   return (
     <article class="panel scout-card" id={cardId(fr.id)} tabIndex={-1} style={{ '--team': TEAM_COLOR[fr.side] }} aria-label={name}>
       <header class="sc-head">
-        <div class="cname">{name}</div>
+        <div class="cname">{name}{fr.guess && <span class="tag" style={{ marginLeft: "8px", verticalAlign: "middle" }} title="Not signed up for this fixture: added from the team's roster as a guess">not signed up</span>}</div>
         <div class="mono dim">{[p?.category && `Cat ${p.category}`, p?.country?.toUpperCase()].filter(Boolean).join(' · ')}</div>
       </header>
 

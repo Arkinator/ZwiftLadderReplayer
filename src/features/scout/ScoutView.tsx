@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { keepInput } from '../../kernel/debug';
 import { type RiderProfile, type Side } from '../../kernel/model/types';
 import { stripTags } from '../../kernel/ladder/fixture';
-import { type Lineup } from '../../kernel/model/lineup';
+import { valueAt } from '../../kernel/ladder/profile';
+import { type Lineup, type LineupRider } from '../../kernel/model/lineup';
 import { aggregate, type RiderScout } from '../../kernel/scout/aggregate';
 import type { RaceDigest } from '../../kernel/scout/digest';
 import { runScout, type ScoutProgress } from '../../kernel/scout/run';
@@ -44,7 +45,32 @@ const TEAM_PROFILE_MAX_AGE = 2 * DAY;
 
 const UNIT_KEY = 'zra-radar-unit';
 
-export function Scout({ lineup, pages, hidden, onWatch, onFile }: Props) {
+/** Below this width two cards don't fit side by side, and each team gets its own strip of cards. */
+const H2H_MIN_PX = 900;
+
+/** The rider's vELO now, as their card shows it, for ordering; unrated last. */
+function eloOf(p: RiderProfile | undefined): number {
+  return (p && valueAt(p.velo1, new Date().toISOString())) ?? -Infinity;
+}
+
+/** True while the window is narrower than px. */
+function useNarrow(px: number): boolean {
+  const q = `(max-width: ${px - 1}px)`;
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.(q).matches ?? false);
+  useEffect(() => {
+    const m = window.matchMedia?.(q);
+    if (!m) return;
+    const on = () => setNarrow(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, [q]);
+  return narrow;
+}
+
+export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Props) {
+  // Riders added from the teams' rosters, as a guess at who will start.
+  const [guesses, setGuesses] = useState<LineupRider[]>([]);
+  const lineup = useMemo(() => (guesses.length ? { ...signedUp, riders: [...signedUp.riders, ...guesses] } : signedUp), [signedUp, guesses]);
   const mine0 = (['home', 'away'] as Side[]).find((s) => myTeams().includes(lineup.teams[s].name)) ?? null;
   const [mine, setMine] = useState<Side | null>(mine0);
   const isTeam = lineup.kind === 'team';
@@ -68,6 +94,7 @@ export function Scout({ lineup, pages, hidden, onWatch, onFile }: Props) {
   const [unit, setUnitState] = useState<Unit>(() => stored<{ unit: Unit }>(UNIT_KEY, { unit: 'wkg' }).unit === 'w' ? 'w' : 'wkg');
   const setUnit = (u: Unit) => { setUnitState(u); store(UNIT_KEY, { unit: u }); };
   const run = useRef<AbortController | null>(null);
+  const narrow = useNarrow(H2H_MIN_PX);
 
   useEffect(() => () => { run.current?.abort(); pages.stop(); }, []);
 
@@ -161,8 +188,25 @@ export function Scout({ lineup, pages, hidden, onWatch, onFile }: Props) {
   const sections = sides.map((side) => {
     const ids = scouted.filter((id) => lineup.riders.find((r) => r.id === id)?.side === side);
     if (turnouts) ids.sort((a, b) => (turnouts.get(b)?.pct ?? -1) - (turnouts.get(a)?.pct ?? -1));
+    // Two teams face each other: strongest first on both sides, so each row pairs equals.
+    else if (!isTeam) ids.sort((a, b) => eloOf(profiles.get(b)) - eloOf(profiles.get(a)));
     return { side, ids };
   });
+  const headToHead = !isTeam && sections.length === 2 && !narrow;
+  const card = (id: number) => (
+    <RiderCard
+      key={id}
+      fr={lineup.riders.find((r) => r.id === id)!}
+      profile={profiles.get(id) ?? null}
+      s={scouts.get(id)!}
+      turnout={turnouts?.get(id) ?? null}
+      radarMax={radarMax}
+      unit={unit}
+      onUnit={setUnit}
+      loading={running}
+      onWatch={(eventId, t) => watch(eventId, id, t)}
+    />
+  );
   const exportReport = () => setExported(scoutMarkdown({
     lineup, scouts, profiles, turnouts, digests,
     sections: sections.map(({ side, ids }) => ({ side, riders: ids })),
@@ -207,7 +251,37 @@ export function Scout({ lineup, pages, hidden, onWatch, onFile }: Props) {
             {notes.map((n) => <div key={n}>{n}</div>)}
           </div>
         )}
-        {sections.map(({ side, ids }) => {
+        {headToHead ? (
+          <>
+            <section class="scout-team" aria-label="Initiative">
+              {sections.map(({ side, ids }) => {
+                const h = teamHeat(digests.filter((d) => ids.includes(d.rider)));
+                return h.n > 0 && (
+                  <div key={side} class="scout-team">
+                    <h2 class="h2" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</h2>
+                    <HeatBar h={h} team={lineup.teams[side].name} />
+                  </div>
+                );
+              })}
+            </section>
+            <section class="scout-h2h" aria-label="Head to head, by Elo">
+              {sections.map(({ side, ids }, col) => (
+                <div key={side} class="scout-h2h-head" style={{ gridColumn: col + 1 }}>
+                  <h2 class="h2" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</h2>
+                  <TeamStrip lineup={lineup} scouts={ids.map((id) => scouts.get(id)!)} profiles={profiles} />
+                </div>
+              ))}
+              {Array.from({ length: Math.max(...sections.map((x) => x.ids.length)) }, (_, k) =>
+                sections.map(({ side, ids }, col) => {
+                  const id = ids[k];
+                  return id === undefined
+                    ? <div key={`${side}-${k}`} style={{ gridColumn: col + 1 }} />
+                    : <div key={id} class="scout-h2h-cell" style={{ gridColumn: col + 1 }}>{card(id)}</div>;
+                }),
+              )}
+            </section>
+          </>
+        ) : sections.map(({ side, ids }) => {
           return (
             <section key={side} class="scout-team" aria-label={lineup.teams[side].name}>
               <h2 class="h2" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</h2>
@@ -216,20 +290,7 @@ export function Scout({ lineup, pages, hidden, onWatch, onFile }: Props) {
               <TeamStrip lineup={lineup} scouts={ids.map((id) => scouts.get(id)!)} profiles={profiles} />
               {/* A new order (by turnout) starts the strip again at the first rider: scroll snapping would otherwise follow the card that was in view. */}
               <Carousel key={ids.join(',')} names={ids.map((id) => stripTags(profiles.get(id)?.name || nameOf(lineup, id)))}>
-                {ids.map((id) => (
-                  <RiderCard
-                    key={id}
-                    fr={lineup.riders.find((r) => r.id === id)!}
-                    profile={profiles.get(id) ?? null}
-                    s={scouts.get(id)!}
-                    turnout={turnouts?.get(id) ?? null}
-                    radarMax={radarMax}
-                    unit={unit}
-                    onUnit={setUnit}
-                    loading={running}
-                    onWatch={(eventId, t) => watch(eventId, id, t)}
-                  />
-                ))}
+                {ids.map(card)}
               </Carousel>
             </section>
           );
@@ -241,6 +302,10 @@ export function Scout({ lineup, pages, hidden, onWatch, onFile }: Props) {
       {dialog && (
         <Setup
           lineup={lineup}
+          pages={pages}
+          onGuess={(rs) => {
+            setGuesses((g) => [...g, ...rs.filter((r) => !lineup.riders.some((x) => x.id === r.id))]);
+          }}
           settings={settings}
           mine={mine}
           canClose={scouted.length > 0 || !!turnouts}

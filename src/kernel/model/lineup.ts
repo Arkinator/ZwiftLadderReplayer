@@ -35,6 +35,8 @@ export interface LineupRider {
   gender?: 'male' | 'female' | null;
   /** Team pages only. */
   roster?: RosterInfo;
+  /** Not signed up: added from the team's roster as a guess at who will start (the team's ladder id). */
+  guess?: { teamId: number };
 }
 
 /** A team page: one team, its whole roster, and its record. */

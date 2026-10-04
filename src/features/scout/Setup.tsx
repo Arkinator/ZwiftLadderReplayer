@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { type Side } from '../../kernel/model/types';
 import { type Lineup, type LineupRider } from '../../kernel/model/lineup';
+import { ladderPath } from '../../kernel/ladder/routes';
+import { parseTeam } from '../../kernel/ladder/team';
+import { TTL, type Pages } from '../../kernel/pages/pages';
 import { SMALL_SAMPLE } from '../../kernel/scout/aggregate';
 import { CACHE_LIMIT_BYTES, cacheClear, cacheUsage, type CacheUsage } from '../../kernel/pages/cache';
 import { Choice } from '../../ui/kit/Dialog';
@@ -20,8 +23,11 @@ export const PER_RIDER = [3, 5, 8, 12];
 
 export const DAYS: (number | null)[] = [30, 90, 180, null];
 
-export function Setup({ lineup, settings: s, mine, canClose, onMine, onChange, onStart, onClose }: {
+export function Setup({ lineup, pages, onGuess, settings: s, mine, canClose, onMine, onChange, onStart, onClose }: {
   lineup: Lineup;
+  pages: Pages;
+  /** Riders from a team's roster who aren't signed up, to pick from. */
+  onGuess(riders: LineupRider[]): void;
   settings: Settings;
   mine: Side | null;
   canClose: boolean;
@@ -32,10 +38,30 @@ export function Setup({ lineup, settings: s, mine, canClose, onMine, onChange, o
 }) {
   const [usage, setUsage] = useState<CacheUsage | null>(null);
   useEffect(() => { void cacheUsage().then(setUsage); }, []);
+  // Loading a team's roster, per side: true while it loads, else what came of it.
+  const [roster, setRoster] = useState<Partial<Record<Side, true | string>>>({});
+  const loadRoster = async (side: Side) => {
+    setRoster((r) => ({ ...r, [side]: true }));
+    let note: string;
+    try {
+      const { html } = await pages.get(ladderPath.team(lineup.teams[side].name), TTL.team);
+      const team = parseTeam(html);
+      const teamId = team.team?.id ?? 0;
+      const more = team.riders
+        .filter((r) => !lineup.riders.some((x) => x.id === r.id))
+        .sort((a, b) => (b.roster?.lastRace ?? '').localeCompare(a.roster?.lastRace ?? ''))
+        .map((r): LineupRider => ({ ...r, side, notRacing: false, guess: { teamId } }));
+      onGuess(more);
+      note = more.length ? `${more.length} more on the roster: tick who you expect to start.` : 'Everyone on the roster is signed up already.';
+    } catch (e) {
+      note = `Could not load the roster: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    setRoster((r) => ({ ...r, [side]: note }));
+  };
   const chosen = new Set(s.riders);
   const toggle = (id: number) => onChange({ ...s, riders: chosen.has(id) ? s.riders.filter((x) => x !== id) : [...s.riders, id] });
   const setSide = (side: Side, on: boolean) => {
-    const ids = lineup.riders.filter((r) => r.side === side).map((r) => r.id);
+    const ids = lineup.riders.filter((r) => r.side === side && !r.guess).map((r) => r.id);
     onChange({ ...s, riders: on ? [...new Set([...s.riders, ...ids])] : s.riders.filter((x) => !ids.includes(x)) });
   };
   const riders = lineup.riders.filter((r) => chosen.has(r.id));
@@ -55,14 +81,16 @@ export function Setup({ lineup, settings: s, mine, canClose, onMine, onChange, o
         <p class="hint">
           {lineup.kind === 'team'
             ? `Tick the riders to look at in depth. Ticked: everyone whose last ladder race was for this team, in the last ${ACTIVE_DAYS} days. Every rider's profile is loaded anyway, to work out how often they line up (turnout).`
-            : 'Pick the riders to look at. Their recent ladder races are fetched from the ladder site and analysed here.'}
+            : 'Pick the riders to look at. Their recent ladder races are fetched from the ladder site and analysed here. Not everyone has signed up yet? Add riders from a team\'s roster to guess the line-up.'}
         </p>
 
         <div class="scout-teams">
           {(['home', 'away'] as Side[]).filter((side) => lineup.riders.some((r) => r.side === side)).map((side) => {
-            const list = lineup.riders.filter((r) => r.side === side);
+            const list = lineup.riders.filter((r) => r.side === side && !r.guess);
             if (lineup.kind === 'team') list.sort((a, b) => (b.roster?.lastRace ?? '').localeCompare(a.roster?.lastRace ?? ''));
+            const guessed = lineup.riders.filter((r) => r.side === side && r.guess);
             const all = list.every((r) => chosen.has(r.id));
+            const ro = roster[side];
             return (
               <fieldset key={side} class="scout-col">
                 <legend class="tname" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</legend>
@@ -71,6 +99,19 @@ export function Setup({ lineup, settings: s, mine, canClose, onMine, onChange, o
                   <button class="btn sm" onClick={() => setSide(side, !all)}>{all ? 'None' : 'All'}</button>
                 </div>
                 {list.map((r) => <RiderPick key={r.id} r={r} teamId={lineup.team?.id ?? null} checked={chosen.has(r.id)} onToggle={() => toggle(r.id)} />)}
+                {lineup.kind === 'fixture' && (
+                  <div class="scout-roster">
+                    {guessed.length > 0 && <div class="lbl">From the roster, not signed up</div>}
+                    {guessed.map((r) => <RiderPick key={r.id} r={r} teamId={r.guess!.teamId} checked={chosen.has(r.id)} onToggle={() => toggle(r.id)} />)}
+                    {!guessed.length && ro !== true && (
+                      <button class="btn sm" onClick={() => void loadRoster(side)} title={`Load ${lineup.teams[side].name}'s roster from the ladder site, to add riders who haven't signed up`}>
+                        Add from roster
+                      </button>
+                    )}
+                    {ro === true && <span class="mono dim">Loading the roster…</span>}
+                    {typeof ro === 'string' && <span class="hint">{ro}</span>}
+                  </div>
+                )}
               </fieldset>
             );
           })}

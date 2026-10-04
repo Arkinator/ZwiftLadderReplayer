@@ -163,7 +163,7 @@ function rider(fr: LineupRider, s: RiderScout, p: RiderProfile | null, to: Turno
   const velo90 = p ? valueAt(p.velo1, new Date(now.getTime() - 90 * 864e5).toISOString()) : null;
   const n = s.races.length;
   const gender: Gender = fr.gender ?? (s.races.find((r) => r.gender)?.gender === 'FEMALE' ? 'female' : 'male');
-  const out = [`### ${nameOf(fr, p)}`, ''];
+  const out = [`### ${nameOf(fr, p)}${fr.guess ? ' (not signed up: a guess from the roster)' : ''}`, ''];
   out.push(`- ${[p?.category && `Cat ${p.category}`, p?.country && `country ${p.country.toUpperCase()}`, `FTP ${ftp ? `${Math.round(ftp)} W` : '—'}${ftp && kg ? ` (${(ftp / kg).toFixed(2)} W/kg)` : ''}`, `weight ${kg ? `${kg.toFixed(1)} kg` : '—'}`, `vELO ${velo ? Math.round(velo) : '—'}${velo && velo90 ? ` (${velo - velo90 >= 0 ? '+' : '−'}${Math.abs(Math.round(velo - velo90))} in 90 days)` : ''}`].filter(Boolean).join(', ')}`);
   out.push(`- Scouted: ${n} ${n === 1 ? 'race' : 'races'}${n ? `, team record W${s.record.w} L${s.record.l}${s.record.d ? ` D${s.record.d}` : ''}` : ''}${n > 0 && n < SMALL_SAMPLE ? ' (small sample: read the numbers below as hints)' : ''}`);
   if (to) out.push(`- Turnout: ${band(to)}, ${to.pct === null ? '—' : `${Math.round(to.pct)} %`}; rode ${to.rode} of ${to.teamRaces} team races in ${TURNOUT.windowDays / 7} weeks; last for the team ${to.lastForTeam ? day(to.lastForTeam) : 'never'}${to.otherTeams.length ? `; also rode for ${to.otherTeams.join(', ')}` : ''}`);
