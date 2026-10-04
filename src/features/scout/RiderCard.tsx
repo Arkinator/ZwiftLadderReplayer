@@ -58,7 +58,7 @@ export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUn
       <PowerProfile fr={fr} gender={gender} genderKnown={genderKnown} scale={radarMax} unit={unit} onUnit={onUnit} />
 
       {n === 0 ? (
-        <p class="scout-hint">{loading ? 'Loading races…' : 'No races with replay data in the chosen window.'}</p>
+        <p class="hint">{loading ? 'Loading races…' : 'No races with replay data in the chosen window.'}</p>
       ) : (
         <>
           <Sec title="Attacks" info="A surge that answers no group-mate's attack and gets them clear of the group or to its front, or a counter: answering an attack and getting clear of everyone, the attacker included. A hard effort just to keep up doesn't count (see Counters). Sticks: still clear of the group they left 60 s later. Power as % of FTP (or the race estimate).">

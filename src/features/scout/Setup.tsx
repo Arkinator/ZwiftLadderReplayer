@@ -3,6 +3,7 @@ import { type Side } from '../../kernel/model/types';
 import { type Lineup, type LineupRider } from '../../kernel/model/lineup';
 import { SMALL_SAMPLE } from '../../kernel/scout/aggregate';
 import { CACHE_LIMIT_BYTES, cacheClear, cacheUsage, type CacheUsage } from '../../kernel/pages/cache';
+import { Choice } from '../../ui/kit/Dialog';
 import { Info, Warn } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { ACTIVE_DAYS, ago } from './common';
@@ -41,8 +42,8 @@ export function Setup({ lineup, settings: s, mine, canClose, onMine, onChange, o
   const maxReplays = riders.reduce((n, r) => n + Math.min(s.perRider, r.racesPlayed ?? s.perRider), 0);
 
   return (
-    <div class="scout-modal" role="dialog" aria-modal="true" aria-labelledby="scout-setup-title">
-      <section class="panel scout-setup">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="scout-setup-title">
+      <section class="panel modal-panel">
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <h2 class="h2" id="scout-setup-title">{lineup.kind === 'team' ? 'Scout this team' : 'Scout this fixture'}</h2>
           {canClose && (
@@ -51,7 +52,7 @@ export function Setup({ lineup, settings: s, mine, canClose, onMine, onChange, o
             </button>
           )}
         </div>
-        <p class="scout-hint">
+        <p class="hint">
           {lineup.kind === 'team'
             ? `Tick the riders to look at in depth. Ticked: everyone whose last ladder race was for this team, in the last ${ACTIVE_DAYS} days. Every rider's profile is loaded anyway, to work out how often they line up (turnout).`
             : 'Pick the riders to look at. Their recent ladder races are fetched from the ladder site and analysed here.'}
@@ -80,12 +81,12 @@ export function Setup({ lineup, settings: s, mine, canClose, onMine, onChange, o
           <Choice label="Races from the last" value={s.days} options={DAYS.map((d) => [d, d === null ? 'All' : `${d} d`])} onPick={(days) => onChange({ ...s, days })} />
           <Choice label="Pace" value={s.pace} options={[['gentle', 'Gentle'], ['normal', 'Normal']] as ['gentle' | 'normal', string][]} onPick={(pace) => onChange({ ...s, pace })} />
         </div>
-        <p class="scout-hint">
+        <p class="hint">
           {s.pace === 'gentle' ? 'Gentle: one page at a time, a second apart.' : 'Normal: two pages at a time.'}{' '}
           At most <b class="mono">{lineup.kind === 'team' ? lineup.riders.length : riders.length}</b> profiles and <b class="mono">{maxReplays}</b> replays (fewer where riders raced together).
           Pages already in this browser are not fetched again.
         </p>
-        <p class="scout-hint">
+        <p class="hint">
           Browser cache: <span class="mono">{usage ? `${usage.pages} pages, ${(usage.bytes / 1048576).toFixed(1)} of ${CACHE_LIMIT_BYTES / 1048576} MB` : '…'}</span>
           <Info title="Page cache" text="Replays of finished races are kept for good, rider profiles for 30 days, gzipped in this browser only. Past the limit the pages used least recently are dropped. They hold other riders' race data: clear the cache on a shared computer." />
           {' '}
@@ -103,7 +104,7 @@ export function RiderPick({ r, teamId, checked, onToggle }: { r: LineupRider; te
   const few = r.racesPlayed !== null && r.racesPlayed < SMALL_SAMPLE;
   const ro = r.roster;
   return (
-    <label class="scout-pick">
+    <label class="pick">
       <input type="checkbox" checked={checked} onChange={onToggle} />
       <span class="nm">{r.name}</span>
       {r.notRacing && <span class="tag">not racing</span>}
@@ -113,16 +114,5 @@ export function RiderPick({ r, teamId, checked, onToggle }: { r: LineupRider; te
       <span class="mono dim" title={ro ? 'Ladder races for this team' : 'Ladder races played'}>{r.racesPlayed ?? '?'} races</span>
       {few && <Warn title="Few races" text={`${r.racesPlayed} ladder races so far: too few to say much about how they race.`} />}
     </label>
-  );
-}
-
-export function Choice<T>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick(v: T): void }) {
-  return (
-    <div class="scout-choice" role="group" aria-label={label}>
-      <div class="lbl">{label}</div>
-      <div class="seg">
-        {options.map(([v, text]) => <button key={text} class={v === value ? 'on' : ''} aria-pressed={v === value} onClick={() => onPick(v)}>{text}</button>)}
-      </div>
-    </div>
   );
 }

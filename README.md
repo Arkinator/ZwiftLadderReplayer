@@ -3,6 +3,9 @@
 A replay viewer for [Zwift club ladder](https://ladder.cycleracing.club) races. It turns a race
 replay page into an animated race with a map, groups, a live score, every rider's power and W′, a
 timeline of attacks, follows, sprints and solo spells, a sprint view, and a sortable final tally.
+*Export move* puts the last minutes up to where the replay is (2:30 by default) for the riders you
+pick into Markdown for an AI chat: their weights, power second by second in watts, the road's
+gradient, and what the analysis saw.
 
 On a fixture page it scouts the riders instead: their profiles and recent races, analysed the same
 way, with how each one attacks, counters, sprints and gets dropped, a power radar and rider type,

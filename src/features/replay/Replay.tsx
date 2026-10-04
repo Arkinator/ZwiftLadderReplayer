@@ -6,6 +6,7 @@ import { computeFrame, raceDuration, topPoints, type Frame, type GroupKind, type
 import type { Course, RaceData } from '../../kernel/model/types';
 import { ACTION_STYLE, buildActions, liveAction, type Action } from './actions';
 import { AnalysisPanel } from './Analysis';
+import { MoveExport } from './MoveExport';
 import { groupLabel, MinButton, RiderCard } from './Card';
 import * as fmt from '../../ui/kit/format';
 import { SprintPanel } from './SprintPanel';
@@ -69,7 +70,7 @@ interface State {
   tracked: number; // rider id
   selAct: string | null;
   open: Record<PanelKey, boolean>;
-  overlay: 'none' | 'sprint' | 'analysis' | 'tally';
+  overlay: 'none' | 'sprint' | 'analysis' | 'tally' | 'move';
   chipGone: boolean;
 }
 
@@ -129,6 +130,8 @@ export class Replay extends Component<Props, State> {
     const el = e.target as HTMLElement | null;
     const typing = !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !['range', 'checkbox', 'file'].includes((el as HTMLInputElement).type)));
     if (typing) return;
+    // The move export is tied to where the replay stopped: only Escape, to close it.
+    if (this.state.overlay === 'move' && e.key !== 'Escape') return;
     if (e.key === ' ') {
       e.preventDefault(); // also stops the space from clicking a focused button
       this.togglePlay();
@@ -434,6 +437,15 @@ export class Replay extends Component<Props, State> {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '18px' }}>
             <div><div class="lbl" style={{ fontSize: '9px' }}>Lap</div><div class="mono" style={{ fontSize: '15px', fontWeight: 700 }}>{lapText}</div></div>
             <div><div class="lbl" style={{ fontSize: '9px' }}>Leader to go</div><div class="mono" style={{ fontSize: '15px', fontWeight: 700 }}>{lead?.state === 'finished' ? 'FIN' : fmt.km(leadToGo)}</div></div>
+            <button
+              class={'btn' + (st.overlay === 'move' ? ' on' : '')}
+              onClick={() => this.setState({ overlay: st.overlay === 'move' ? 'none' : 'move', playing: false })}
+              aria-pressed={st.overlay === 'move'}
+              title="The last minutes up to here, for chosen riders, as text for an AI chat"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16" /></svg>
+              Export move
+            </button>
             {analysis && (
               <button class={'btn' + (st.overlay === 'tally' ? ' on' : '')} onClick={() => { this.tallyShown = true; this.setState({ overlay: st.overlay === 'tally' ? 'none' : 'tally' }); }} aria-pressed={st.overlay === 'tally'}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3" /></svg>
@@ -569,6 +581,10 @@ export class Replay extends Component<Props, State> {
             onPick={(id) => this.pickRider(id)}
             onClose={() => this.setState({ overlay: 'none' })}
           />
+        )}
+
+        {st.overlay === 'move' && (
+          <MoveExport race={race} actions={this.actions} t={t} tracked={st.tracked} onClose={() => this.setState({ overlay: 'none' })} />
         )}
 
         {analysis && st.overlay === 'analysis' && (
