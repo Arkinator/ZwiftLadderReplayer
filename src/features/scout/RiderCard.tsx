@@ -18,7 +18,7 @@ import { DAY, cardId, genderOf } from './common';
 /** The timeline's colours, so a mark means the same in both views. */
 export const MARK = { attack: '#FF4D6D', follow: '#C4B5FD', sprint: '#B8F23A', dropped: '#8EA0BA' } as const;
 
-export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUnit, loading, onWatch, pairing }: {
+export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUnit, loading, onWatch, pairing, toolsSide = 'right' }: {
   fr: LineupRider;
   profile: RiderProfile | null;
   s: RiderScout;
@@ -30,6 +30,8 @@ export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUn
   onWatch(eventId: number, t: number): void;
   /** In the head to head: this rider and the one paired with them, as Markdown for an AI chat. */
   pairing?: () => string;
+  /** The card's outer edge, where its copy tab slides out. */
+  toolsSide?: 'left' | 'right';
 }) {
   const card = useRef<HTMLElement>(null);
   const now = new Date().toISOString();
@@ -45,7 +47,7 @@ export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUn
 
   return (
     <article ref={card} class="panel scout-card" id={cardId(fr.id)} tabIndex={-1} style={{ '--team': TEAM_COLOR[fr.side] }} aria-label={name}>
-      <CardTools card={card} name={name} pairing={pairing} />
+      <CardTools card={card} name={name} pairing={pairing} side={toolsSide} />
       <header class="sc-head">
         <div class="cname">{name}{fr.guess && <span class="tag" style={{ marginLeft: "8px", verticalAlign: "middle" }} title="Not signed up for this fixture: added from the team's roster as a guess">not signed up</span>}</div>
         <div class="mono dim">{[p?.category && `Cat ${p.category}`, p?.country?.toUpperCase()].filter(Boolean).join(' · ')}</div>
@@ -136,13 +138,21 @@ const IMAGE_BG = '#070B14';
 /** Controls left out of the picture: the copy tab and the unit switch. */
 const NOT_IN_IMAGE = ['sc-tools', 'radar-unit'];
 
+/** What came of a copy: which button, whether it worked, and what to say. */
+interface Done { key: 'img' | 'md'; ok: boolean; msg: string }
+
+const ICON = { fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
+const TICK = <svg width="16" height="16" viewBox="0 0 24 24" {...ICON}><path d="m5 12 5 5 9-10" /></svg>;
+const CROSS = <svg width="16" height="16" viewBox="0 0 24 24" {...ICON}><path d="M6 6l12 12M18 6 6 18" /></svg>;
+
 /**
- * Copy buttons tucked into the card's right edge: a sliver shows, the tab slides out when the card
- * is hovered or a button has focus.
+ * Copy buttons on a tab behind the card's outer edge (`side`): a sliver shows, and the tab slides
+ * outwards when the card is hovered or a button has focus. A tick or cross on the button says how
+ * the copy went.
  */
-function CardTools({ card, name, pairing }: { card: { current: HTMLElement | null }; name: string; pairing?: () => string }) {
-  const [done, setDone] = useState<string | null>(null);
-  const flash = (msg: string) => { setDone(msg); setTimeout(() => setDone(null), 2000); };
+function CardTools({ card, name, pairing, side }: { card: { current: HTMLElement | null }; name: string; pairing?: () => string; side: 'left' | 'right' }) {
+  const [done, setDone] = useState<Done | null>(null);
+  const flash = (d: Done) => { setDone(d); setTimeout(() => setDone(null), 2000); };
   const image = () => {
     const el = card.current;
     if (!el) return;
@@ -150,7 +160,7 @@ function CardTools({ card, name, pairing }: { card: { current: HTMLElement | nul
       .then((b) => { if (!b) throw new Error('no image'); return b; });
     // The clipboard takes the promise at once, so Safari still counts it as part of the click.
     navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
-      .then(() => flash('Image copied'))
+      .then(() => flash({ key: 'img', ok: true, msg: 'Image copied' }))
       .catch(async () => {
         // No image clipboard here: save the picture instead.
         const a = document.createElement('a');
@@ -158,24 +168,28 @@ function CardTools({ card, name, pairing }: { card: { current: HTMLElement | nul
         a.download = `${name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'rider'}.png`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-        flash('Image saved');
+        flash({ key: 'img', ok: true, msg: 'Image saved' });
       })
-      .catch(() => flash('Could not make the image'));
+      .catch(() => flash({ key: 'img', ok: false, msg: 'Could not make the image' }));
   };
   const md = () => {
-    navigator.clipboard.writeText(pairing!()).then(() => flash('Pairing copied'), () => flash('Could not copy'));
+    navigator.clipboard.writeText(pairing!()).then(
+      () => flash({ key: 'md', ok: true, msg: 'Pairing copied' }),
+      () => flash({ key: 'md', ok: false, msg: 'Could not copy the pairing' }),
+    );
   };
+  const mark = (key: Done['key']) => (done?.key === key ? (done.ok ? TICK : CROSS) : null);
   return (
-    <div class={'sc-tools' + (done ? ' open' : '')}>
-      <button class="btn sq" onClick={image} title="Copy this card as an image, to paste into a chat" aria-label={`Copy ${name}'s card as an image`}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m21 17-5-5-9 8" /></svg>
+    <div class={`sc-tools ${side}` + (done ? ' open' : '')}>
+      <button class="btn sq" onClick={image} title={done?.key === 'img' ? done.msg : 'Copy this card as an image, to paste into a chat'} aria-label={`Copy ${name}'s card as an image`}>
+        {mark('img') ?? <svg width="16" height="16" viewBox="0 0 24 24" {...ICON}><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m21 17-5-5-9 8" /></svg>}
       </button>
       {pairing && (
-        <button class="btn sq" onClick={md} title="Copy this pairing as Markdown for an AI chat: both riders in full, to work out how to win it" aria-label={`Copy ${name}'s pairing as Markdown for an AI chat`}>
-          <span class="mono" style={{ fontSize: '10px', fontWeight: 700 }}>MD</span>
+        <button class="btn sq" onClick={md} title={done?.key === 'md' ? done.msg : 'Copy this pairing as Markdown for an AI chat: both riders in full, to work out how to win it'} aria-label={`Copy ${name}'s pairing as Markdown for an AI chat`}>
+          {mark('md') ?? <span class="mono" style={{ fontSize: '10px', fontWeight: 700 }}>MD</span>}
         </button>
       )}
-      {done && <span class="sc-tools-done mono" role="status">{done}</span>}
+      <span class="sr-only" role="status">{done?.msg ?? ''}</span>
     </div>
   );
 }

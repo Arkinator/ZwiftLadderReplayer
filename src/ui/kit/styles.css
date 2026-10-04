@@ -429,15 +429,23 @@ a:hover { color: #FF8A4A; }
 }
 
 .scout-card { scroll-margin-top: 76px; }
-/* Copy buttons tucked into the card's right edge: a sliver of the tab shows; hovering the card slides it out. */
-.sc-tools { position: absolute; top: 8px; right: 0; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding: 6px 8px 6px 10px; background: rgba(12,19,34,.97); border: 1px solid var(--line); border-right: 0; border-left: 3px solid var(--team); border-radius: 4px 0 0 4px; transform: translateX(calc(100% - 7px)); transition: transform .18s ease-out; }
+/* Copy buttons on a tab behind the card's outer edge: a sliver shows beside the card; hovering the card
+   slides the tab outwards. The clip keeps the hidden part from showing over the card meanwhile. */
+.sc-tools { --tab: 46px; --peek: 6px; position: absolute; top: 10px; z-index: 2; box-sizing: border-box; width: var(--tab); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0; background: rgba(12,19,34,.97); border: 1px solid var(--line); transition: transform .18s ease-out, clip-path .18s ease-out; }
+.sc-tools.right { left: 100%; border-left: 0; border-right: 3px solid var(--team); border-radius: 0 4px 4px 0; transform: translateX(calc(var(--peek) - 100%)); clip-path: inset(0 0 0 calc(100% - var(--peek))); }
+.sc-tools.left { right: 100%; border-right: 0; border-left: 3px solid var(--team); border-radius: 4px 0 0 4px; transform: translateX(calc(100% - var(--peek))); clip-path: inset(0 calc(100% - var(--peek)) 0 0); }
 .sc-tools > * { opacity: 0; transition: opacity .12s; }
-.scout-card:hover .sc-tools, .sc-tools:focus-within, .sc-tools.open { transform: none; }
+.scout-card:hover .sc-tools, .sc-tools:focus-within, .sc-tools.open { transform: none; clip-path: inset(0); }
 .scout-card:hover .sc-tools > *, .sc-tools:focus-within > *, .sc-tools.open > * { opacity: 1; }
 .sc-tools .btn.sq { width: 32px; height: 32px; }
-.sc-tools-done { font-size: 10px; color: var(--ink-2); white-space: nowrap; }
-.scout-card { overflow-x: clip; overflow-clip-margin: 1.5px; }
-@media (hover: none) { .sc-tools { transform: none; } .sc-tools > * { opacity: 1; } }
+/* Room for the tabs beside the outer cards. */
+@media (hover: hover) and (min-width: 601px) { .scout-main { padding-left: 56px; padding-right: 56px; } }
+/* Touch screens and phones: no hover, so the tab sits open inside the card's corner. */
+@media (hover: none), (max-width: 600px) {
+  .sc-tools.left, .sc-tools.right { left: auto; right: 0; top: 0; border: 1px solid var(--line); border-top: 0; border-right: 0; border-radius: 0 0 0 4px; transform: none; clip-path: none; flex-direction: row; width: auto; padding: 4px 6px; }
+  .sc-tools > * { opacity: 1; }
+  .scout-card .sc-head { padding-right: 84px; }
+}
 @media (prefers-reduced-motion: reduce) { .sc-tools, .sc-tools > * { transition: none; } }
 .scout-card:focus { outline: none; }
 .scout-card.flash { animation: cardflash 1.2s ease-out; }

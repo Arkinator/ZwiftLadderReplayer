@@ -207,7 +207,7 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
       settings: { perRider: settings.perRider, days: settings.days },
     });
   };
-  const card = (id: number) => (
+  const card = (id: number, toolsSide?: 'left' | 'right') => (
     <RiderCard
       key={id}
       fr={lineup.riders.find((r) => r.id === id)!}
@@ -220,6 +220,7 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
       loading={running}
       onWatch={(eventId, t) => watch(eventId, id, t)}
       pairing={pairingOf(id)}
+      toolsSide={toolsSide}
     />
   );
   const exportReport = () => setExported(scoutMarkdown({
@@ -291,7 +292,7 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
                   const id = ids[k];
                   return id === undefined
                     ? <div key={`${side}-${k}`} style={{ gridColumn: col + 1 }} />
-                    : <div key={id} class="scout-h2h-cell" style={{ gridColumn: col + 1 }}>{card(id)}</div>;
+                    : <div key={id} class="scout-h2h-cell" style={{ gridColumn: col + 1 }}>{card(id, col === 0 ? 'left' : 'right')}</div>;
                 }),
               )}
             </section>
@@ -305,7 +306,7 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
               <TeamStrip lineup={lineup} scouts={ids.map((id) => scouts.get(id)!)} profiles={profiles} />
               {/* A new order (by turnout) starts the strip again at the first rider: scroll snapping would otherwise follow the card that was in view. */}
               <Carousel key={ids.join(',')} names={ids.map((id) => stripTags(profiles.get(id)?.name || nameOf(lineup, id)))}>
-                {ids.map(card)}
+                {ids.map((id) => card(id))}
               </Carousel>
             </section>
           );
