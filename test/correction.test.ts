@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { attachProfiles, parseProfile } from '../src/kernel/ladder/profile';
 import { parseReplay } from '../src/kernel/ladder/replay';
-import { BARS, correctionModel, distanceAt, positions, standingWith, WINDOW_S, type CorrectionModel, type Edit } from '../src/kernel/model/correction';
+import { BAR_S, BARS, correctionModel, distanceAt, positions, standingWith, WINDOW_S, type Changes, type CorrectionModel } from '../src/kernel/model/correction';
 import { computeFrame, raceDuration } from '../src/kernel/model/frame';
 import type { RaceData, Rider, Side, Stream } from '../src/kernel/model/types';
 import { withEnergy } from '../src/kernel/model/wbal';
@@ -43,11 +43,13 @@ function race(riders: Rider[]): RaceData {
 }
 
 const maxDiff = (a: Float64Array, b: Float64Array) => a.reduce((m, x, k) => Math.max(m, Math.abs(x - b[k])), 0);
-/** The window from `start`, as raced, with bars from `from` on scaled by `f`. */
-const edit = (m: CorrectionModel, start: number, f = 1, from = 0): Edit => {
-  const e = m.asRaced(start);
-  e.watts = e.watts.map((w, k) => (k >= from ? w * f : w));
-  return e;
+/** The window from `start` with its bars scaled by `f` (nothing changed for f = 1). */
+const edit = (m: CorrectionModel, start: number, f = 1): Changes => {
+  const ch: Changes = {};
+  if (f === 1) return ch;
+  const k0 = m.barAt(m.clampStart(start));
+  for (let k = k0; k < k0 + BARS; k++) ch[k] = m.raced(k) * f;
+  return ch;
 };
 
 describe('power correction physics', () => {
@@ -56,78 +58,98 @@ describe('power correction physics', () => {
   const line = solo.riders[0].lineTime!;
 
   it('replays the race exactly when nothing is changed', () => {
-    expect(maxDiff(m.ride(edit(m, 100)).t, m.tRaced)).toBeLessThan(1e-6);
-    expect(m.ride(edit(m, 100)).t.at(-1)).toBeCloseTo(line, 6);
+    expect(maxDiff(m.ride({}).t, m.tRaced)).toBeLessThan(1e-6);
+    // A bar set back to its raced power is the race too.
+    const ch: Changes = {};
+    m.setBar(ch, 60, 300, 100);
+    m.setBar(ch, 60, m.raced(60), 100);
+    expect(maxDiff(m.ride(ch).t, m.tRaced)).toBeLessThan(1e-6);
   });
 
-  it('keeps the window inside the race', () => {
+  it('keeps the window inside the race, on the bar grid', () => {
     expect(m.clampStart(-50)).toBe(0);
     expect(m.clampStart(1e6)).toBe(m.lastStart);
     expect(m.lastStart + WINDOW_S).toBeLessThanOrEqual(Math.ceil(line));
-    const e = m.asRaced(100);
-    expect(e.watts).toHaveLength(BARS);
-    expect(e.watts[0]).toBeCloseTo(230, 6);
+    expect(m.clampStart(101) % BAR_S).toBe(0);
+    expect(m.raced(m.barAt(100))).toBeCloseTo(230, 6);
+    expect(m.changed({})).toBeNull();
   });
 
   it('arrives earlier with more power, later with less, and gains more per watt on the climb', () => {
     // Flat from 0 to 400 s, then the climb (at 5 m/s) from 400 to 800 s.
-    const flat = edit(m, 100, 1.1), climb = edit(m, 500, 1.1), easy = edit(m, 100, 0.8);
-    const tFlat = m.ride(flat).t.at(-1)!, tClimb = m.ride(climb).t.at(-1)!, tEasy = m.ride(easy).t.at(-1)!;
+    const tFlat = m.ride(edit(m, 100, 1.1)).t.at(-1)!, tClimb = m.ride(edit(m, 500, 1.1)).t.at(-1)!, tEasy = m.ride(edit(m, 100, 0.8)).t.at(-1)!;
     expect(tFlat).toBeLessThan(line);
     expect(tEasy).toBeGreaterThan(line);
     expect(line - tClimb).toBeGreaterThan(line - tFlat);
-    // Nothing changes before the window.
-    const r = m.ride(climb).t;
+    // Nothing changes before the first changed bar.
+    const r = m.ride(edit(m, 500, 1.1)).t;
     for (let k = 0; m.xs[k] <= 4000; k++) expect(r[k]).toBeCloseTo(m.tRaced[k], 6);
   });
 
-  it('chases back after easing off, so the loss is smaller than riding the rest at raced power alone', () => {
-    // Easing off for 2:30 loses ground; chasing at up to CP afterwards wins some back.
-    const easy = edit(m, 100, 0.8);
-    const r = m.ride(easy);
-    const atEnd = r.t[Math.round(((100 + WINDOW_S) * 10) / 100)] - m.tRaced[Math.round(((100 + WINDOW_S) * 10) / 100)];
+  it('chases back after easing off, so the loss shrinks after the changes', () => {
+    const r = m.ride(edit(m, 100, 0.8));
+    const kEnd = Math.round(((100 + WINDOW_S) * 10) / 100);
+    const atEnd = r.t[kEnd] - m.tRaced[kEnd];
     expect(atEnd).toBeGreaterThan(0);
     expect(r.t.at(-1)! - line).toBeLessThan(atEnd + 1e-6);
   });
 
-  it('caps at the peak, the W′ spent in the window as raced, and an empty W′', () => {
-    // Raced at 230 W, under CP 240: nothing was spent above CP in this window, so no bar may go above CP.
-    const e = edit(m, 100);
-    const c1 = m.setBar(e, 3, 5000);
-    expect(c1?.why).toBe('budget');
-    expect(m.evaluate(e).spent).toBeLessThanOrEqual(1);
-    expect(e.watts[3]).toBeLessThanOrEqual(m.cp + 1);
+  it('caps at the peak, the W′ spent over the stretch as raced, and an empty W′', () => {
+    // Raced at 230 W, under CP 240: nothing was spent above CP here, so no bar may go above CP.
+    const ch: Changes = {};
+    const k = m.barAt(100) + 3;
+    expect(m.setBar(ch, k, 5000, 100)?.why).toBe('budget');
+    expect(m.stretch(ch, 100).spent).toBeLessThanOrEqual(1);
+    expect(m.watts(ch, k)).toBeLessThanOrEqual(m.cp + 1);
     // The window with the 700 W burst at 1000 s has W′ to spend: shifting it is fine…
-    const b = edit(m, 950);
-    const info = m.window(950);
-    expect(info.budget).toBeGreaterThan(4000);
-    const burst = Math.round((1000 - 950) / 2);
-    m.setBar(b, burst, 0);
-    m.setBar(b, burst + 1, 0);
-    expect(m.setBar(b, 5, 700)).toBeNull();
-    expect(m.evaluate(b).spent).toBeLessThanOrEqual(info.budget + 1);
+    const b: Changes = {};
+    const st = m.stretch(b, 950);
+    expect(st.budget).toBeGreaterThan(4000);
+    const burst = m.barAt(1000);
+    m.setBar(b, burst, 0, 950);
+    m.setBar(b, burst + 1, 0, 950);
+    expect(m.setBar(b, burst - 10, 700, 950)).toBeNull();
+    const after = m.stretch(b, 950);
+    expect(after.spent).toBeLessThanOrEqual(after.budget + 1);
     // …above the race's peak is not.
-    expect(m.setBar(b, 6, 2000)?.why).toBe('peak');
-    expect(b.watts[6]).toBeLessThanOrEqual(m.peak);
-    // Easing off is always allowed.
-    expect(m.setBar(b, 7, 0)).toBeNull();
-    expect(b.watts[7]).toBe(0);
+    expect(m.setBar(b, burst - 9, 2000, 950)?.why).toBe('peak');
+    expect(m.watts(b, burst - 9)).toBeLessThanOrEqual(m.peak);
+    // Easing off is always allowed, and a bar set back to the race is no change at all.
+    expect(m.setBar(b, burst - 8, 0, 950)).toBeNull();
+    m.setBar(b, burst - 8, m.raced(burst - 8), 950);
+    expect(b[burst - 8]).toBeUndefined();
   });
 
-  it('draws the window\'s W′ balance, raced and edited', () => {
-    const info = m.window(950);
-    expect(info.raced.series).toHaveLength(WINDOW_S + 1);
-    expect(info.raced.low).toBeLessThan(info.wb0);
-    const e = edit(m, 950);
-    m.setBar(e, 25, 0);
-    expect(m.evaluate(e).low).toBeGreaterThan(info.raced.low);
+  it('keeps changes outside the window on screen, and counts them in the limits', () => {
+    const ch: Changes = {};
+    const burst = m.barAt(1000);
+    m.setBar(ch, burst, 0, 950);
+    m.setBar(ch, burst + 1, 0, 950);
+    // The window moves on 2 minutes: the freed W′ before it can still be spent in it.
+    const later = 1070;
+    const k = m.barAt(later) + 2;
+    expect(m.setBar(ch, k, 700, later)).toBeNull();
+    expect(ch[burst]).toBe(0);
+    expect(m.changed(ch)).toEqual([burst, k]);
+    const st = m.stretch(ch, later);
+    expect(st.from).toBe(m.barStart(burst));
+    expect(st.spent).toBeLessThanOrEqual(st.budget + 1);
+  });
+
+  it('draws the window\'s W′ balance, raced and changed', () => {
+    const b = m.balance({}, 950);
+    expect(b.raced).toHaveLength(WINDOW_S + 1);
+    expect(Math.min(...b.raced)).toBeLessThan(b.raced[0]);
+    const ch: Changes = {};
+    m.setBar(ch, m.barAt(1000), 0, 950);
+    expect(Math.min(...m.balance(ch, 950).now)).toBeGreaterThan(Math.min(...b.raced));
   });
 
   it('loses the draft when it drops off the wheel', () => {
     // R1 rides 2 m behind R2, at the same speed.
     const pair = race([rider(1, 'home', 10, 0, 230), rider(2, 'away', 10, 2, 230)]);
     const p = correctionModel(pair, 1)!;
-    expect(maxDiff(p.ride(edit(p, 100)).t, p.tRaced)).toBeLessThan(1e-6);
+    expect(maxDiff(p.ride({}).t, p.tRaced)).toBeLessThan(1e-6);
     const eased = p.ride(edit(p, 100, 0.8));
     expect(eased.draft).toBeLessThan(eased.draftRaced);
     expect(eased.t.at(-1)!).toBeGreaterThan(p.tRaced.at(-1)!);
@@ -169,9 +191,13 @@ describe.skipIf(!saved.length)('power correction on saved replays', () => {
     it(`${f}: every finisher's unchanged ride is the race, and within its limits`, () => {
       for (const rd of r.riders.filter((x) => x.lineTime !== null && x.stream)) {
         const m = correctionModel(r, rd.id, pos)!;
-        const e = m.asRaced((m.t0 + m.tLine) / 2);
-        expect(maxDiff(m.ride(e).t, m.tRaced)).toBeLessThan(1e-3);
-        for (const w of e.watts) expect(w).toBeLessThanOrEqual(m.peak + 1e-6);
+        expect(maxDiff(m.ride({}).t, m.tRaced)).toBeLessThan(1e-3);
+        // Setting every bar of a window to its raced power is still the race.
+        const ch: Changes = {};
+        const k0 = m.barAt(m.clampStart((m.t0 + m.tLine) / 2));
+        for (let k = k0; k < k0 + BARS; k++) { ch[k] = m.raced(k) + 1; m.setBar(ch, k, m.raced(k), m.barStart(k0)); }
+        expect(m.changed(ch)).toBeNull();
+        for (let k = k0; k < k0 + BARS; k++) expect(m.raced(k)).toBeLessThanOrEqual(m.peak + 1e-6);
       }
     });
 
@@ -180,21 +206,19 @@ describe.skipIf(!saved.length)('power correction on saved replays', () => {
       for (const rd of r.riders.filter((x) => x.lineTime !== null)) expect(standingWith(r, rd.id).score).toEqual(fr.score);
     });
 
-    it(`${f}: going harder in a window is capped by what was spent there`, () => {
+    it(`${f}: going harder is capped by what was spent over the stretch`, () => {
       const fin = r.riders.filter((x) => x.lineTime !== null && !x.dq).sort((a, b) => a.finishTime! - b.finishTime!);
       const m = correctionModel(r, fin[1].id, pos)!;
-      const e = m.asRaced(m.t0 + 600);
-      const info = m.window(e.start);
-      for (let k = 0; k < e.watts.length; k++) m.setBar(e, k, e.watts[k] * 1.5);
-      const ev = m.evaluate(e);
-      expect(ev.spent).toBeLessThanOrEqual(info.budget + 1);
-      expect(ev.low).toBeGreaterThanOrEqual(info.floor - 1);
-      // Easing off for 2:30 loses ground in the window; the chase back at up to CP afterwards keeps
-      // the finish within seconds of the race.
-      const easy = m.asRaced(m.t0 + 600);
-      easy.watts = easy.watts.map((w) => w * 0.9);
+      const start = m.clampStart(m.t0 + 600), k0 = m.barAt(start);
+      const ch: Changes = {};
+      for (let k = k0; k < k0 + BARS; k++) m.setBar(ch, k, m.raced(k) * 1.5, start);
+      const st = m.stretch(ch, start);
+      expect(st.spent).toBeLessThanOrEqual(st.budget + 1);
+      expect(st.low).toBeGreaterThanOrEqual(st.floor - 1);
+      // Easing off for 2:30 loses ground; the chase afterwards keeps the finish within a minute.
+      const easy = edit(m, start, 0.9);
       const ridden = m.ride(easy);
-      const kEnd = m.xs.findIndex((x) => x >= m.racedAt(easy.start + WINDOW_S));
+      const kEnd = m.xs.findIndex((x) => x >= m.racedAt(start + WINDOW_S));
       expect(ridden.t[kEnd]).toBeGreaterThan(m.tRaced[kEnd]);
       expect(Math.abs(ridden.t.at(-1)! - m.tRaced.at(-1)!)).toBeLessThan(60);
     });

@@ -7,11 +7,13 @@ timeline of attacks, follows, sprints and solo spells, a sprint view, and a sort
 pick into Markdown for an AI chat: their weights, power second by second in watts, the road's
 gradient, and what the analysis saw.
 *Correct* on the tracking card asks "what if they had judged that effort differently?": in a 2:30
-window around the action being watched (or picked from the rider's actions, or the whole-race
-strip), drag the rider's power, 2 s at a time and coloured by Zwift zone, and the ride is redone
+window around the action being watched (moved with arrows of 30 s, the rider's actions or the
+whole-race strip; changes stay put when it moves), drag the rider's power, 2 s at a time and
+coloured by Zwift zone, and the ride is redone
 with slope, rolling resistance, air drag and the draft of the others (who ride as they raced). The
-window may not spend more W′ above CP than the rider did there, run W′ empty, or go above their
-peak power; after it they ride their raced power and chase back at up to CP if they fell behind.
+stretch worked on may not spend more W′ above CP than the rider did there, run W′ empty, or go
+above their peak power; after the last change they ride their raced power and chase back at up to
+CP if they fell behind.
 It shows the new finish time, place and ladder score, and the gap to the winner from the window to
 the line; a saved correction rides along on the map as a ghost.
 

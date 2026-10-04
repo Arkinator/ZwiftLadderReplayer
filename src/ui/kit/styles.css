@@ -511,6 +511,13 @@ a:hover { color: #FF8A4A; }
 .chd.on { background: #FFFFFF; width: 9px; height: 9px; opacity: 1; }
 .cover { position: relative; display: block; width: 100%; height: 30px; padding: 0; border: 0; cursor: pointer; border-radius: 2px; overflow: hidden; background: #0B1424; }
 .cover:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cspan { position: absolute; top: 0; bottom: 0; border-top: 3px solid #FFB020; border-bottom: 3px solid #FFB020; box-sizing: border-box; pointer-events: none; }
+.cscroll { display: flex; align-items: center; gap: 6px; }
+.cscroll .cedit { flex: 1 1 auto; min-width: 0; }
+.carrow { flex: 0 0 32px; width: 32px; height: 64px; padding: 0; border: 1px solid rgba(110,160,210,.25); border-radius: 3px; background: rgba(12,19,34,.9); color: #D5DFEC; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.carrow:hover:not(:disabled) { border-color: var(--accent); color: #fff; }
+.carrow:disabled { opacity: .35; cursor: default; }
+.carrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cwinbox { position: absolute; top: 0; bottom: 0; border: 1.5px solid #FFFFFF; box-sizing: border-box; background: rgba(255,255,255,.12); pointer-events: none; }
 .chip { height: 30px; padding: 0 10px; border: 1px solid rgba(110,160,210,.25); border-radius: 15px; background: transparent; color: #B9C6D8; font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .08em; cursor: pointer; white-space: nowrap; }
 .chip:hover { border-color: var(--accent); color: #fff; }
