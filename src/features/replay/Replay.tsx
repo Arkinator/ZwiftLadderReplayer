@@ -7,6 +7,8 @@ import type { Course, RaceData } from '../../kernel/model/types';
 import { ACTION_STYLE, buildActions, liveAction, type Action } from './actions';
 import { AnalysisPanel } from './Analysis';
 import { MoveExport } from './MoveExport';
+import { CorrectionWindow } from './Correction';
+import { Corrections } from './corrections';
 import { groupLabel, MinButton, RiderCard } from './Card';
 import * as fmt from '../../ui/kit/format';
 import { SprintPanel } from './SprintPanel';
@@ -70,7 +72,9 @@ interface State {
   tracked: number; // rider id
   selAct: string | null;
   open: Record<PanelKey, boolean>;
-  overlay: 'none' | 'sprint' | 'analysis' | 'tally' | 'move';
+  overlay: 'none' | 'sprint' | 'analysis' | 'tally' | 'move' | 'correct';
+  /** Bumped after a power correction is saved, so the ghost and card note redraw. */
+  corrSaved: number;
   chipGone: boolean;
 }
 
@@ -81,6 +85,8 @@ export class Replay extends Component<Props, State> {
   private axis: Axis;
   /** Per rider, the course stretches spent leading a group, m. */
   private leading: Map<number, [number, number][]>;
+  /** Power corrections: what-if rides, and the saved ones shown as ghosts. */
+  private corrections: Corrections;
   private cam = { x: VIEW_W / 2, y: VIEW_H / 2, z: 1 };
   private snap = true;
   private svgEl: SVGSVGElement | null = null;
@@ -105,12 +111,13 @@ export class Replay extends Component<Props, State> {
     this.actions = props.analysis ? buildActions(race, props.analysis) : [];
     this.axis = buildAxis(race, this.T);
     this.leading = leadingStretches(race, props.analysis);
+    this.corrections = new Corrections(race);
     const start = props.start && race.riders.some((r) => r.id === props.start!.rider && r.stream) ? props.start : null;
     const first = (start && race.riders.find((r) => r.id === start.rider)) ?? race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);
     this.state = {
       // A few seconds of run-up before the moment to watch.
       t: start ? Math.max(0, Math.min(this.T, start.t - 8)) : 0, playing: true, speed: start ? 1 : 5, zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
-      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: false,
+      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: false, corrSaved: 0,
     };
   }
 
@@ -130,8 +137,8 @@ export class Replay extends Component<Props, State> {
     const el = e.target as HTMLElement | null;
     const typing = !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !['range', 'checkbox', 'file'].includes((el as HTMLInputElement).type)));
     if (typing) return;
-    // The move export is tied to where the replay stopped: only Escape, to close it.
-    if (this.state.overlay === 'move' && e.key !== 'Escape') return;
+    // The move export and the power correction work on the stopped replay: only Escape, to close them.
+    if ((this.state.overlay === 'move' || this.state.overlay === 'correct') && e.key !== 'Escape') return;
     if (e.key === ' ') {
       e.preventDefault(); // also stops the space from clicking a focused button
       this.togglePlay();
@@ -302,6 +309,11 @@ export class Replay extends Component<Props, State> {
       const [x, y] = geo.toView(r.x, r.y);
       return { r, isT, act, label, x, y };
     });
+    // Saved power corrections ride along as ghosts.
+    const ghosts = this.corrections.ghosts(t).map((g) => {
+      const [x, y] = geo.toView(...pointAt(race.course, Math.min(race.course.total, g.d)));
+      return { id: g.id, x, y, label: 'GHOST ' + (race.riders.find((r) => r.id === g.id)?.name ?? '').toUpperCase() };
+    });
     const callouts = fp.groups
       .filter((g) => g.kind !== 'finished' && g.kind !== 'out' && g.members.length > 1)
       .slice(0, 4)
@@ -408,6 +420,14 @@ export class Replay extends Component<Props, State> {
                 </g>
               );
             })}
+
+            {ghosts.map((g) => (
+              <g key={`ghost-${g.id}`} transform={scaled(g.x, g.y)} style={{ pointerEvents: 'none' }}>
+                <circle r="7" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-dasharray="2 2" />
+                <circle r="2" fill="#FFFFFF" />
+                <text x="11" y="15" class="maptxt" fill="#FFFFFF" fill-opacity="0.85">{g.label}</text>
+              </g>
+            ))}
           </svg>
           <div class="vignette" />
         </div>
@@ -483,6 +503,8 @@ export class Replay extends Component<Props, State> {
             onNext={() => this.pickRider(fp.rows[Math.min(fp.rows.length - 1, trackedP.pos)].rider.id)}
             onToggle={() => this.toggle('card')}
             onClearSel={() => this.setState({ selAct: null })}
+            onCorrect={() => this.setState({ overlay: 'correct', playing: false })}
+            ghost={ghostNote(this.corrections, trackedP.rider.id)}
           />
         )}
 
@@ -581,6 +603,16 @@ export class Replay extends Component<Props, State> {
             right={16}
             onPick={(id) => this.pickRider(id)}
             onClose={() => this.setState({ overlay: 'none' })}
+          />
+        )}
+
+        {st.overlay === 'correct' && trackedP && (
+          <CorrectionWindow
+            race={race}
+            corrections={this.corrections}
+            rider={trackedP.rider.id}
+            onClose={() => this.setState({ overlay: 'none' })}
+            onSaved={() => this.setState({ corrSaved: st.corrSaved + 1 })}
           />
         )}
 
@@ -688,6 +720,15 @@ function leadingOf(a: Analysis, id: number, runs: StateRun[], sec: number, tr: R
     sharePct: all ? (on / all) * 100 : 0,
     racePct: raceAll ? (raceOn / raceAll) * 100 : 0,
   };
+}
+
+/** The tracking card's line for a saved correction: "Ghost: −12.3 s · P5 → P3". */
+function ghostNote(c: Corrections, id: number): string | null {
+  const e = c.effect(id);
+  if (!e) return null;
+  const a = Math.abs(e.dS);
+  const time = Number.isFinite(e.dS) ? `${e.dS < 0 ? '−' : '+'}${a >= 60 ? fmt.clock(a) : `${a.toFixed(1)} s`}` : 'more than 15 min slower';
+  return `Ghost: ${time}${e.before && e.after ? ` · P${e.before} → P${e.after}` : ''}`;
 }
 
 function buildGeometry(race: RaceData): Geometry {

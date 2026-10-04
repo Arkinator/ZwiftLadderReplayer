@@ -42,6 +42,10 @@ interface Props {
   onNext(): void;
   onToggle(): void;
   onClearSel(): void;
+  /** Opens the power correction for this rider. */
+  onCorrect(): void;
+  /** A saved correction of this rider: "Ghost: −12.3 s · P5 → P3". */
+  ghost: string | null;
 }
 
 export function RiderCard(p: Props) {
@@ -59,8 +63,12 @@ export function RiderCard(p: Props) {
     // On touch screens, swiping the card sideways steps through the riders: left to the rider behind.
     <section class={'panel card' + (p.open ? '' : ' min')} aria-label="Tracked rider (swipe for the next rider)" {...swipe({ left: p.onNext, right: p.onPrev })}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span class="lbl">Tracking · {p.modeLabel}</span>
+        <span class="lbl" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Tracking · {p.modeLabel}</span>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: '4px' }}>
+          <button class="btn" style={{ height: '28px', padding: '0 8px' }} onClick={p.onCorrect} aria-label={`Open power correction for ${r.name}`} title="What if they had ridden harder or easier somewhere?">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18c3-8 5-11 8-6s5 2 8-6" /><circle cx="12" cy="12" r="2" /></svg>
+            Correct
+          </button>
           <button class="btn sq" onClick={p.onPrev} aria-label="Track rider ahead"><Chevron d="M18 15l-6-6-6 6" /></button>
           <button class="btn sq" onClick={p.onNext} aria-label="Track rider behind"><Chevron d="M6 9l6 6 6-6" /></button>
           <MinButton open={p.open} onClick={p.onToggle} what="tracking panel" />
@@ -77,6 +85,13 @@ export function RiderCard(p: Props) {
             {g ? `${groupLabel(g.kind)} · ${g.members.indexOf(tr) + 1} of ${g.members.length}${p.stateLabel ? ` · ${p.stateLabel}` : ''} · worth ${tr.points} pts` : ''}
           </div>
           {r.profile && <div class="mono" style={{ fontSize: '10px', color: '#6F819B', marginTop: '2px' }}>{profileLine(r, race.date).join(' · ')}</div>}
+
+          {p.ghost && (
+            <button class="btn ghostnote" onClick={p.onCorrect}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="3 3" aria-hidden="true"><circle cx="12" cy="12" r="8" /></svg>
+              <span>{p.ghost}</span>
+            </button>
+          )}
 
           {p.leading && <Leading s={p.leading} />}
 
