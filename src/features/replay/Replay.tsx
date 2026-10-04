@@ -611,6 +611,7 @@ export class Replay extends Component<Props, State> {
             race={race}
             corrections={this.corrections}
             rider={trackedP.rider.id}
+            t={t}
             onClose={() => this.setState({ overlay: 'none' })}
             onSaved={() => this.setState({ corrSaved: st.corrSaved + 1 })}
           />

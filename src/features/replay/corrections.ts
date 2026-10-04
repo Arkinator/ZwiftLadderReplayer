@@ -1,14 +1,14 @@
-import { correctionModel, distanceAt, positions, standingWith, timeAt, type CorrectionModel, type Positions } from '../../kernel/model/correction';
+import { BAR_S, correctionModel, distanceAt, positions, standingWith, timeAt, type CorrectionModel, type Edit, type Positions } from '../../kernel/model/correction';
 import type { RaceData } from '../../kernel/model/types';
 
 // Power corrections for one race: the models (built when first needed), the rides they give, and
 // the saved ones, kept in this browser per race and rider.
 
-const KEY = 'zra-corrections-v1';
+const KEY = 'zra-corrections-v2';
 /** A saved ghost stays on the map this long after it reached the line, s. */
 const GHOST_AFTER_S = 20;
 
-type Store = Record<string, Record<string, number[]>>;
+type Store = Record<string, Record<string, Edit>>;
 
 function readStore(): Store {
   try {
@@ -26,8 +26,8 @@ export interface Ride {
 }
 
 export class Corrections {
-  /** Saved factors per km, by rider id. */
-  saved: Map<number, number[]>;
+  /** Saved corrections, by rider id. */
+  saved: Map<number, Edit>;
   private pos: Positions | null = null;
   private models = new Map<number, CorrectionModel | null>();
   private rides = new Map<string, Ride>();
@@ -35,9 +35,10 @@ export class Corrections {
   constructor(private race: RaceData) {
     const mine = readStore()[String(race.eventId)] ?? {};
     this.saved = new Map();
-    for (const [id, ratios] of Object.entries(mine)) {
+    for (const [id, e] of Object.entries(mine)) {
       const m = this.model(Number(id));
-      if (m && Array.isArray(ratios) && ratios.length === m.K && ratios.every((x) => typeof x === 'number' && x > 0)) this.saved.set(Number(id), ratios);
+      const ok = m && e && Number.isInteger(e.start) && Array.isArray(e.watts) && e.watts.length > 0 && e.watts.every((x) => typeof x === 'number' && x >= 0);
+      if (ok && m.clampStart(e.start, e.watts.length * BAR_S) === e.start) this.saved.set(Number(id), e);
     }
   }
 
@@ -55,13 +56,13 @@ export class Corrections {
     return this.models.get(id)!;
   }
 
-  ride(id: number, ratios: number[]): Ride | null {
+  ride(id: number, edit: Edit): Ride | null {
     const m = this.model(id);
     if (!m) return null;
-    const key = `${id}|${ratios.map((x) => x.toFixed(4)).join(',')}`;
+    const key = `${id}|${edit.start}|${edit.watts.map((x) => x.toFixed(2)).join(',')}`;
     let r = this.rides.get(key);
     if (!r) {
-      r = m.ride(ratios);
+      r = m.ride(edit);
       if (this.rides.size > 60) this.rides.delete(this.rides.keys().next().value!);
       this.rides.set(key, r);
     }
@@ -77,13 +78,13 @@ export class Corrections {
     return a ? timeAt(a, x) : Infinity;
   }
 
-  /** Saves the rider's factors, or forgets them (null, or nothing changed). */
-  save(id: number, ratios: number[] | null) {
-    if (ratios && ratios.some((x) => Math.abs(x - 1) > 1e-3)) this.saved.set(id, ratios.slice());
+  /** Saves the rider's correction, or forgets it (null). */
+  save(id: number, edit: Edit | null) {
+    if (edit) this.saved.set(id, { start: edit.start, watts: edit.watts.slice() });
     else this.saved.delete(id);
     try {
       const all = readStore();
-      const mine: Record<string, number[]> = {};
+      const mine: Record<string, Edit> = {};
       for (const [k, v] of this.saved) mine[String(k)] = v;
       if (Object.keys(mine).length) all[String(this.race.eventId)] = mine;
       else delete all[String(this.race.eventId)];
@@ -96,8 +97,8 @@ export class Corrections {
   /** Where each saved correction's ghost is at time t, m along the course. */
   ghosts(t: number): { id: number; d: number }[] {
     const out: { id: number; d: number }[] = [];
-    for (const [id, ratios] of this.saved) {
-      const m = this.model(id), r = this.ride(id, ratios);
+    for (const [id, edit] of this.saved) {
+      const m = this.model(id), r = this.ride(id, edit);
       if (!m || !r) continue;
       const end = r.t[r.t.length - 1];
       if (t > end + GHOST_AFTER_S) continue;
@@ -108,8 +109,8 @@ export class Corrections {
 
   /** The saved correction's effect on the rider's finish: seconds and places, or null if none is saved. */
   effect(id: number): { dS: number; before: number | null; after: number | null } | null {
-    const ratios = this.saved.get(id), m = this.model(id);
-    const r = ratios && this.ride(id, ratios);
+    const edit = this.saved.get(id), m = this.model(id);
+    const r = edit && this.ride(id, edit);
     if (!m || !r) return null;
     const dS = r.t[r.t.length - 1] - m.tRaced[m.tRaced.length - 1];
     return { dS, before: standingWith(this.race, id).place, after: standingWith(this.race, id, dS).place };

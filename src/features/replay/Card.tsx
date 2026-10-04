@@ -8,11 +8,8 @@ import { ACTION_STYLE, type Action } from './actions';
 import * as fmt from '../../ui/kit/format';
 import { gradeTextColor, ZOOM_WINDOW_M, ZoomProfile } from './Profile';
 import { swipe } from '../../ui/kit/swipe';
+import { ZONES, zoneOf } from '../../ui/kit/zones';
 import { TEAM_COLOR } from '../../ui/kit/theme';
-
-/** Zwift power zones as shares of FTP. */
-const ZONES: [number, string, string][] = [[0.6, 'Z1', '#7F7F7F'], [0.76, 'Z2', '#338CFF'], [0.9, 'Z3', '#59BF59'], [1.05, 'Z4', '#FFCC3F'], [1.19, 'Z5', '#FF663A'], [Infinity, 'Z6', '#E90000']];
-const zoneOf = (ratio: number) => ZONES.find((z) => ratio < z[0])!;
 
 const POWER_WINDOW_S = 150;
 /** Power chart top in W/kg (or W without a weight). */
