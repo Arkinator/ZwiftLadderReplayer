@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseProfile, ProfileParseError, valueAt } from '../src/parse/profile';
+import { parseProfile, ProfileParseError, valueAt } from '../src/kernel/ladder/profile';
 
 // Saved profile pages hold personal data, so they stay out of git; skip without one.
 const FIXTURE = new URL('../rider1.html', import.meta.url);

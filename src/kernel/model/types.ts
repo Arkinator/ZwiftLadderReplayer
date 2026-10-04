@@ -5,6 +5,12 @@ import type { Energy } from './wbal';
 
 export type Side = 'home' | 'away';
 
+/** Best power by duration in seconds: W/kg and watts. */
+export interface Bests {
+  wkg: Record<number, number>;
+  w: Record<number, number>;
+}
+
 export interface Team {
   id: number;
   name: string;

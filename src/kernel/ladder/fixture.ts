@@ -1,14 +1,8 @@
-import type { Side } from '../model/types';
+import type { Bests, Side } from '../model/types';
 import { cells, decode, rows, text } from './html';
 
 // Parses a ladder.cycleracing.club fixture page (/fixture/<id>): the two line-ups from the sign-up
 // tables, with each rider's power bests, plus the route and date from the page's meta tags.
-
-/** Best power by duration in seconds, as the sign-up tables show it. */
-export interface Bests {
-  wkg: Record<number, number>;
-  w: Record<number, number>;
-}
 
 /** What a team page's roster says about a rider's ladder activity. */
 export interface RosterInfo {

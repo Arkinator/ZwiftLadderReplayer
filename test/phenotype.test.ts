@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Bests } from '../src/parse/fixture';
-import { AXES, percentile, phenotype, reference } from '../src/scout/phenotype';
+import type { Bests } from '../src/kernel/model/types';
+import { AXES, percentile, phenotype, reference } from '../src/kernel/scout/phenotype';
 
 /** Bests at every radar axis from W/kg values in AXES order, at a given weight. */
 function bests(wkg: number[], kg = 70): Bests {

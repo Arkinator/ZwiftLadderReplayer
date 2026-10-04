@@ -3,14 +3,14 @@
 // cookies), so the viewer can use its own cache and only ask for what it doesn't have yet.
 // It only fetches rider profiles, replays, fixtures and team pages, a few at a time, and only for
 // the viewer window it opened. Nothing leaves your browser.
-// Built into a javascript: URL by scripts/bookmarklet.mjs, which fills in the viewer URL.
+// Built into a javascript: URL by scripts/bookmarklet-page.mjs, which fills in the paths and the viewer URL.
 (() => {
   const VIEWER = '__VIEWER_URL__';
   const LADDER = 'https://ladder.cycleracing.club';
   const READY_TIMEOUT_MS = 30000;
-  // Team pages go by the team's name (/teamView/SRT%20Surfers): one path segment, percent-encoded.
-  const PAGE = /^\/(?:(?:profile|flybyfitfiles|fixture)\/\d+|teamView\/[^/?#\s]+)$/;
-  const START = /^\/(?:(?:flybyfitfiles|fixture)\/\d+|teamView\/[^/?#\s]+)$/;
+  // Filled in from src/kernel/ladder/routes.ts: pages it may fetch, and pages it can start on.
+  const PAGE = __PAGE_PATH__;
+  const START = __START_PATH__;
   const PARALLEL = 2;
   const GAP_MS = 250;
   const fail = (msg) => alert('Race Replay: ' + msg);

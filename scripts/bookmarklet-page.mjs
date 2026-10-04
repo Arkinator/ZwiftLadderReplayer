@@ -2,6 +2,7 @@
 // (scripts/bookmarklet.mjs). Without a fixed viewer URL the page builds the bookmarklet in the
 // browser for the index.html next to it, so dist/ can be uploaded to any folder on any host.
 import { readFileSync } from 'node:fs';
+import { PAGE_PATH, START_PATH } from '../src/kernel/ladder/routes.ts';
 
 const SOURCE_URL = new URL('../src/bookmarklet/bookmarklet.js', import.meta.url);
 
@@ -12,7 +13,9 @@ const ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewB
 const scriptJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 
 export function installPage(fixedViewer = null) {
-  const source = readFileSync(SOURCE_URL, 'utf8');
+  const source = readFileSync(SOURCE_URL, 'utf8')
+    .replace('__PAGE_PATH__', String(PAGE_PATH))
+    .replace('__START_PATH__', String(START_PATH));
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

@@ -1,5 +1,6 @@
+import type { Bests } from '../model/types';
 import { ladderVar } from './extract';
-import { FixtureParseError, numOr, readBests, stripTags, type Bests, type Fixture, type FixtureRider } from './fixture';
+import { FixtureParseError, numOr, readBests, stripTags, type Fixture, type FixtureRider } from './fixture';
 import { cells, rows, text } from './html';
 
 // Parses a ladder.cycleracing.club team page (/teamView/<team name>) into the scouting view's shape: the

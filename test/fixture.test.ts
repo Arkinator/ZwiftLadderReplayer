@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FixtureParseError, isFixturePage, parseFixture, stripTags } from '../src/parse/fixture';
+import { FixtureParseError, isFixturePage, parseFixture, stripTags } from '../src/kernel/ladder/fixture';
 
 // Saved fixture pages hold personal data, so they stay out of git; skip without one.
 const FIXTURE = new URL('../upcoming.html', import.meta.url);

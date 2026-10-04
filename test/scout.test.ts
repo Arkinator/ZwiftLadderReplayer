@@ -1,13 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseProfile } from '../src/parse/profile';
-import { aggregate, isSmall, SMALL_SAMPLE } from '../src/scout/aggregate';
-import { analyseReplay, digestRace, PRESSURE, type RaceDigest } from '../src/scout/digest';
-import { PAGE_PATH, replayTtl, START_PATH, TTL } from '../src/scout/pages';
-import { gaussian, initiativeSentence, phases, teamHeat, type MoveKind } from '../src/scout/heat';
-import { CURVE_BINS } from '../src/scout/digest';
-import { scoutMarkdown } from '../src/scout/export';
-import type { Fixture } from '../src/parse/fixture';
+import { parseProfile } from '../src/kernel/ladder/profile';
+import { aggregate, isSmall, SMALL_SAMPLE } from '../src/kernel/scout/aggregate';
+import { analyseReplay, digestRace, PRESSURE, type RaceDigest } from '../src/kernel/scout/digest';
+import { PAGE_PATH, START_PATH } from '../src/kernel/ladder/routes';
+import { replayTtl, TTL } from '../src/kernel/pages/pages';
+import { gaussian, initiativeSentence, phases, teamHeat, type MoveKind } from '../src/kernel/scout/heat';
+import { CURVE_BINS } from '../src/kernel/scout/digest';
+import { scoutMarkdown } from '../src/kernel/scout/export';
+import type { Fixture } from '../src/kernel/ladder/fixture';
 
 // Saved pages hold personal data, so they stay out of git; skip without them.
 const root = new URL('../', import.meta.url);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ProfileRace, Rider, Stream } from '../src/model/types';
-import { fitCriticalPower, meanMaxPower, wPrimeBalance, estimateEnergy } from '../src/model/wbal';
+import type { ProfileRace, Rider, Stream } from '../src/kernel/model/types';
+import { fitCriticalPower, meanMaxPower, wPrimeBalance, estimateEnergy } from '../src/kernel/model/wbal';
 
 function stream(power: number[]): Stream {
   const n = power.length;

@@ -1,11 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { analyzeRace, type Analysis, type RiderState } from '../src/analysis';
-import { DEFAULT_CONFIG, versionOf } from '../src/analysis/config';
-import { withEnergy } from '../src/model/wbal';
-import type { RaceData, RiderProfile } from '../src/model/types';
-import { attachProfiles, parseProfile } from '../src/parse/profile';
-import { parseReplay } from '../src/parse/replay';
+import { analyzeRace, type Analysis, type RiderState } from '../src/kernel/analysis';
+import { DEFAULT_CONFIG, versionOf } from '../src/kernel/analysis/config';
+import { withEnergy } from '../src/kernel/model/wbal';
+import type { RaceData, RiderProfile } from '../src/kernel/model/types';
+import { attachProfiles, parseProfile } from '../src/kernel/ladder/profile';
+import { parseReplay } from '../src/kernel/ladder/replay';
 
 // Saved pages hold other riders' personal data, so they stay out of git; skip without them.
 const root = new URL('../', import.meta.url);

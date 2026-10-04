@@ -1,6 +1,6 @@
 import type { RiderProfile, Side } from '../model/types';
-import { stripTags, type Fixture, type FixtureRider } from '../parse/fixture';
-import { valueAt } from '../parse/profile';
+import { stripTags, type Fixture, type FixtureRider } from '../ladder/fixture';
+import { valueAt } from '../ladder/profile';
 import { SMALL_SAMPLE, type RiderScout, type Stat } from './aggregate';
 import { CURVE_BINS, type RaceDigest } from './digest';
 import { ACTING, REACTING, initiativeSentence, teamHeat, type Band, type TeamHeat } from './heat';

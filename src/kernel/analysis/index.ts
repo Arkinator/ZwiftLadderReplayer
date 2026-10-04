@@ -14,6 +14,8 @@ export type { RiderSummary } from './summary';
 export type { DraftStats } from './draft';
 export type { Interpretation, Reading } from './interpret';
 export { OFFENSIVE, DEFENSIVE } from './interpret';
+/** The per-second channels the analysis runs on, for scouting digests that read the same signals. */
+export { buildChannels } from './channels';
 export type { RiderState, StateRun } from './states';
 export type { FinalSprint, SprintGroup, SprintRow } from './sprint';
 

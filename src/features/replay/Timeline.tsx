@@ -1,8 +1,8 @@
-import { interp } from '../model/course';
-import type { RaceData, Side } from '../model/types';
+import { interp } from '../../kernel/model/course';
+import type { RaceData, Side } from '../../kernel/model/types';
 import { ACTION_STYLE, type Action } from './actions';
 import { MinButton, titleCase } from './Card';
-import * as fmt from './format';
+import * as fmt from '../../ui/kit/format';
 
 export const SPEEDS = [1, 5, 10, 30, 60];
 export type Mode = 'rider' | 'group' | 'race' | 'free';

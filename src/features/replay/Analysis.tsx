@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Analysis, RaceEvent } from '../analysis';
-import type { RaceData, Side } from '../model/types';
-import * as fmt from './format';
+import type { Analysis, RaceEvent } from '../../kernel/analysis';
+import type { RaceData, Side } from '../../kernel/model/types';
+import * as fmt from '../../ui/kit/format';
 
 export const EVENT_STYLE: Record<RaceEvent['type'], { label: string; color: string }> = {
   surge: { label: 'Surge', color: '#F2B630' },

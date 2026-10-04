@@ -1,10 +1,9 @@
-import { analyzeRace, type Analysis } from '../analysis';
-import { buildChannels } from '../analysis/channels';
+import { analyzeRace, buildChannels, type Analysis } from '../analysis';
 import type { RaceData, RiderProfile, Side } from '../model/types';
 import { smoothness } from '../model/power';
 import { withEnergy } from '../model/wbal';
-import { attachProfiles } from '../parse/profile';
-import { parseReplay } from '../parse/replay';
+import { attachProfiles } from '../ladder/profile';
+import { parseReplay } from '../ladder/replay';
 
 // One rider in one past race, boiled down to what the scouting view combines across races. Built
 // from the same analysis the replay viewer shows, so every number here has a moment to watch.

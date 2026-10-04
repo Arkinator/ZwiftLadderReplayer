@@ -2,7 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { parseProfile } from './src/parse/profile';
+import { parseProfile } from './src/kernel/ladder/profile';
+import { ladderPath, PAGE_SOURCE } from './src/kernel/ladder/routes';
 // @ts-expect-error plain JS helper shared with the CLI
 import { installPage } from './scripts/bookmarklet-page.mjs';
 
@@ -58,10 +59,10 @@ function devLadder(): Plugin {
     return one ? [one] : [];
   };
   const pathOf = (html: string): string | null => {
-    const saved = /saved from url=\(\d+\)\S*?(\/(?:(?:flybyfitfiles|fixture|profile)\/\d+|teamView\/[^\s/?#]+))/.exec(html.slice(0, 2000))?.[1];
+    const saved = new RegExp(`saved from url=\\(\\d+\\)\\S*?(${PAGE_SOURCE})`).exec(html.slice(0, 2000))?.[1];
     if (saved) return decodeURIComponent(saved);
     if (/_ptData/.test(html)) {
-      try { return `/profile/${parseProfile(html).id}`; } catch { return null; }
+      try { return ladderPath.profile(parseProfile(html).id); } catch { return null; }
     }
     const fixture = /<meta property="og:url" content="[^"]*(\/fixture\/\d+)"/.exec(html)?.[1];
     return fixture ?? null;

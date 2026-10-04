@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { RaceData } from '../model/types';
-import { keepInput, log, logError, logProfile, logRace, stage, StageError } from '../debug';
-import type { RiderProfile } from '../model/types';
-import { withEnergy } from '../model/wbal';
-import { analyzeRace, type Analysis } from '../analysis';
-import { ladderVar } from '../parse/extract';
-import { FixtureParseError, isFixturePage, parseFixture, type Fixture } from '../parse/fixture';
-import { isTeamPage, parseTeam } from '../parse/team';
-import { attachProfiles, parseProfile } from '../parse/profile';
-import { parseReplay, ReplayParseError } from '../parse/replay';
-import { devFetcher, LADDER_ORIGIN, LadderLink, PACE, Pages, replayTtl, START_PATH, TTL, type Fetcher } from '../scout/pages';
-import { FileButton, Logo, Replay } from './Replay';
-import { Scout, type WatchRequest } from './Scout';
-import { TooltipLayer } from './Info';
+import type { RaceData } from '../kernel/model/types';
+import { keepInput, log, logError, logProfile, logRace, stage, StageError } from '../kernel/debug';
+import type { RiderProfile } from '../kernel/model/types';
+import { withEnergy } from '../kernel/model/wbal';
+import { analyzeRace, type Analysis } from '../kernel/analysis';
+import { ladderVar } from '../kernel/ladder/extract';
+import { FixtureParseError, isFixturePage, parseFixture, type Fixture } from '../kernel/ladder/fixture';
+import { isTeamPage, parseTeam } from '../kernel/ladder/team';
+import { attachProfiles, parseProfile } from '../kernel/ladder/profile';
+import { parseReplay, ReplayParseError } from '../kernel/ladder/replay';
+import { LADDER_ORIGIN, START_PATH } from '../kernel/ladder/routes';
+import { devFetcher, LadderLink, type Fetcher } from '../kernel/pages/link';
+import { PACE, Pages, replayTtl, TTL } from '../kernel/pages/pages';
+import { Replay } from '../features/replay/Replay';
+import { FileButton, Logo } from '../ui/kit/Chrome';
+import { Scout, type WatchRequest } from '../features/scout/Scout';
+import { TooltipLayer } from '../ui/kit/Info';
 
 const TOAST_MS = 5000;
 

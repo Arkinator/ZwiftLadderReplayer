@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { computeFrame, raceDuration } from '../src/model/frame';
-import type { RaceData } from '../src/model/types';
-import { cleanName, parseReplay, ReplayParseError, teamTag } from '../src/parse/replay';
+import { computeFrame, raceDuration } from '../src/kernel/model/frame';
+import type { RaceData } from '../src/kernel/model/types';
+import { cleanName, parseReplay, ReplayParseError, teamTag } from '../src/kernel/ladder/replay';
 
 // Saved replay pages hold other riders' personal data, so they stay out of git; skip without them.
 function fixture(name: string): RaceData | null {

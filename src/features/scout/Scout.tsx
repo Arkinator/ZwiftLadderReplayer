@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { keepInput, log, logError, logProfile } from '../debug';
-import type { RiderProfile, Side } from '../model/types';
-import { stripTags, type Fixture, type FixtureRider } from '../parse/fixture';
-import { parseProfile, valueAt } from '../parse/profile';
-import { aggregate, isSmall, SMALL_SAMPLE, type RiderScout, type Stat } from '../scout/aggregate';
-import { CACHE_LIMIT_BYTES, cacheClear, cacheUsage, type CacheUsage } from '../scout/cache';
-import { analyseReplay, digestRace, type RaceDigest } from '../scout/digest';
-import { ALL_ROUNDER_MARGIN, phenotype, scores, type Gender, type Unit } from '../scout/phenotype';
-import { band, turnout, TURNOUT, TURNOUT_MIN_RACES, type Turnout } from '../scout/turnout';
-import { CancelledError, NotFoundError, PACE, replayTtl, TTL, type Pages } from '../scout/pages';
-import * as fmt from './format';
-import { Info, Warn } from './Info';
+import { keepInput, log, logError, logProfile } from '../../kernel/debug';
+import type { RiderProfile, Side } from '../../kernel/model/types';
+import { stripTags, type Fixture, type FixtureRider } from '../../kernel/ladder/fixture';
+import { parseProfile, valueAt } from '../../kernel/ladder/profile';
+import { aggregate, isSmall, SMALL_SAMPLE, type RiderScout, type Stat } from '../../kernel/scout/aggregate';
+import { CACHE_LIMIT_BYTES, cacheClear, cacheUsage, type CacheUsage } from '../../kernel/pages/cache';
+import { analyseReplay, digestRace, type RaceDigest } from '../../kernel/scout/digest';
+import { ALL_ROUNDER_MARGIN, phenotype, scores, type Gender, type Unit } from '../../kernel/scout/phenotype';
+import { band, turnout, TURNOUT, TURNOUT_MIN_RACES, type Turnout } from '../../kernel/scout/turnout';
+import { CancelledError, NotFoundError, PACE, replayTtl, TTL, type Pages } from '../../kernel/pages/pages';
+import * as fmt from '../../ui/kit/format';
+import { Info, Warn } from '../../ui/kit/Info';
 import { PowerRadar, radarScale, UnitSwitch } from './Radar';
 import { HeatBar } from './Heat';
-import { teamHeat } from '../scout/heat';
-import { scoutMarkdown } from '../scout/export';
-import { FileButton, Logo } from './Replay';
-import { TEAM_COLOR } from './theme';
+import { teamHeat } from '../../kernel/scout/heat';
+import { scoutMarkdown } from '../../kernel/scout/export';
+import { FileButton, Logo } from '../../ui/kit/Chrome';
+import { TEAM_COLOR } from '../../ui/kit/theme';
 
 // Opponent scouting: who the riders of a fixture are and how they raced their last races. The
 // setup dialog decides how much to fetch; pages already in this browser's cache cost nothing.

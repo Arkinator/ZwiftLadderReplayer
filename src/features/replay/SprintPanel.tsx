@@ -1,9 +1,9 @@
-import type { FinalSprint, SprintGroup } from '../analysis';
-import { interp } from '../model/course';
-import { timeAtDistance } from '../model/frame';
-import type { RaceData, Side } from '../model/types';
-import * as fmt from './format';
-import { Info, INFO } from './Info';
+import type { FinalSprint, SprintGroup } from '../../kernel/analysis';
+import { interp } from '../../kernel/model/course';
+import { timeAtDistance } from '../../kernel/model/frame';
+import type { RaceData, Side } from '../../kernel/model/types';
+import * as fmt from '../../ui/kit/format';
+import { Info, INFO } from '../../ui/kit/Info';
 
 interface Props {
   race: RaceData;

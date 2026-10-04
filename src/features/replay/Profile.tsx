@@ -1,6 +1,6 @@
-import { interp } from '../model/course';
-import type { RiderFrame } from '../model/frame';
-import type { Course, Side } from '../model/types';
+import { interp } from '../../kernel/model/course';
+import type { RiderFrame } from '../../kernel/model/frame';
+import type { Course, Side } from '../../kernel/model/types';
 
 /** Fill colour of a profile stretch by gradient, %. */
 export function bandColor(g: number): string {

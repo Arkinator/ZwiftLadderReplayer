@@ -1,7 +1,7 @@
-import { ACTING, REACTING, initiativeSentence, type Band, type Phase, type TeamHeat } from '../scout/heat';
-import { SMALL_SAMPLE } from '../scout/aggregate';
-import { CURVE_BINS } from '../scout/digest';
-import { Info, Warn } from './Info';
+import { ACTING, REACTING, initiativeSentence, type Band, type Phase, type TeamHeat } from '../../kernel/scout/heat';
+import { SMALL_SAMPLE } from '../../kernel/scout/aggregate';
+import { CURVE_BINS } from '../../kernel/scout/digest';
+import { Info, Warn } from '../../ui/kit/Info';
 
 // The team's races at a glance, start to finish: does it act or react, and where? A bar coloured
 // by initiative, the acting/reacting balance mirrored under it, the phases of the race, and the

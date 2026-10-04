@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { ProfileRace, RiderProfile } from '../src/model/types';
-import { FixtureParseError } from '../src/parse/fixture';
-import { isTeamPage, parseTeam } from '../src/parse/team';
-import { band, norm, turnout, TURNOUT } from '../src/scout/turnout';
+import type { ProfileRace, RiderProfile } from '../src/kernel/model/types';
+import { FixtureParseError } from '../src/kernel/ladder/fixture';
+import { isTeamPage, parseTeam } from '../src/kernel/ladder/team';
+import { band, norm, turnout, TURNOUT } from '../src/kernel/scout/turnout';
 
 // Saved team pages hold personal data, so they stay out of git; skip without one.
 const PAGE = new URL('../club.html', import.meta.url);

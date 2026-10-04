@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { averagePower, normalizedPower } from '../src/model/power';
-import type { Stream } from '../src/model/types';
+import { averagePower, normalizedPower } from '../src/kernel/model/power';
+import type { Stream } from '../src/kernel/model/types';
 
 function stream(power: number[]): Stream {
   const n = power.length;

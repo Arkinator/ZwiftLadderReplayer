@@ -1,14 +1,14 @@
-import { gradeAt, interp } from '../model/course';
-import { POWER_AVG_S, type Frame, type RiderFrame } from '../model/frame';
-import { averagePower, normalizedPower, smoothness, smoothPct } from '../model/power';
-import { Info, INFO } from './Info';
-import type { Course, RaceData, Rider } from '../model/types';
-import { valueAt } from '../parse/profile';
+import { gradeAt, interp } from '../../kernel/model/course';
+import { POWER_AVG_S, type Frame, type RiderFrame } from '../../kernel/model/frame';
+import { averagePower, normalizedPower, smoothness, smoothPct } from '../../kernel/model/power';
+import { Info, INFO } from '../../ui/kit/Info';
+import type { Course, RaceData, Rider } from '../../kernel/model/types';
+import { valueAt } from '../../kernel/ladder/profile';
 import { ACTION_STYLE, type Action } from './actions';
-import * as fmt from './format';
+import * as fmt from '../../ui/kit/format';
 import { gradeTextColor, ZOOM_WINDOW_M, ZoomProfile } from './Profile';
-import { swipe } from './swipe';
-import { TEAM_COLOR } from './theme';
+import { swipe } from '../../ui/kit/swipe';
+import { TEAM_COLOR } from '../../ui/kit/theme';
 
 /** Zwift power zones as shares of FTP. */
 const ZONES: [number, string, string][] = [[0.6, 'Z1', '#7F7F7F'], [0.76, 'Z2', '#338CFF'], [0.9, 'Z3', '#59BF59'], [1.05, 'Z4', '#FFCC3F'], [1.19, 'Z5', '#FF663A'], [Infinity, 'Z6', '#E90000']];

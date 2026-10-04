@@ -1,8 +1,8 @@
-import type { Analysis, Interpretation, RaceEvent } from '../analysis';
-import { interp } from '../model/course';
-import { averagePower, smoothness } from '../model/power';
-import type { RaceData, Rider } from '../model/types';
-import * as fmt from './format';
+import type { Analysis, Interpretation, RaceEvent } from '../../kernel/analysis';
+import { interp } from '../../kernel/model/course';
+import { averagePower, smoothness } from '../../kernel/model/power';
+import type { RaceData, Rider } from '../../kernel/model/types';
+import * as fmt from '../../ui/kit/format';
 
 // Timeline actions: the few things worth stepping through, built from the analysis. Every surge
 // gets its reading (documented interpretations): offensive (attack, counter) or defensive (follow,

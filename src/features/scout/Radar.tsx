@@ -1,5 +1,5 @@
-import type { Bests } from '../parse/fixture';
-import { AXES, scores, type Gender, type Unit } from '../scout/phenotype';
+import type { Bests } from '../../kernel/model/types';
+import { AXES, scores, type Gender, type Unit } from '../../kernel/scout/phenotype';
 
 // Power radar: the rider's bests at 5 s … 20 min as percentiles of cyclists of their gender, the
 // 90 days filled and the last 30 days as an outline. W/kg or watts, one choice for the whole page

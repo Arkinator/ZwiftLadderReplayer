@@ -1,4 +1,4 @@
-import type { Bests } from '../parse/fixture';
+import type { Bests } from '../model/types';
 
 // Power profile: where a rider's bests rank among cyclists, and the rider type that shape suggests.
 //
