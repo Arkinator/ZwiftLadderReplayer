@@ -65,13 +65,14 @@ export function PowerRadar({ d90, d30, gender, color, scale, unit, onUnit }: {
         aria-label={`Power percentiles vs ${gender === 'female' ? 'women' : 'men'}, ${unit === 'wkg' ? 'W/kg' : 'watts'}, last 90 days: ${AXES.map((a, k) => `${a.label} ${label(s90[k])}`).join(', ')}; outer ring ${max}`}>
         {RINGS.map((f) => <polygon key={f} points={poly(AXES.map(() => f * max), max)} fill="none" stroke={f === 1 ? '#4A6A8E' : '#24405F'} stroke-width="1" />)}
         {AXES.map((_, k) => { const [x, y] = point(k, max, max); return <line key={k} x1={C} y1={C} x2={x} y2={y} stroke="#24405F" stroke-width="1" />; })}
-        {RINGS.filter((f) => f < 1).map((f) => { const [x, y] = point(0, f * max, max); return <text key={f} x={x + 4} y={y + 3} class="radar-ring">{Math.round(f * max)}</text>; })}
+        {/* Colours and fonts also as attributes: the card's image copy doesn't carry the CSS onto SVG text. */}
+        {RINGS.filter((f) => f < 1).map((f) => { const [x, y] = point(0, f * max, max); return <text key={f} x={x + 4} y={y + 3} class="radar-ring" fill="#6F819B" font-family="JetBrains Mono, monospace" font-size="8">{Math.round(f * max)}</text>; })}
         <polygon points={poly(s90, max)} fill={color} fill-opacity="0.32" stroke={color} stroke-width="1.6" />
         {has30 && <polygon points={poly(s30, max)} fill="none" stroke="#FFFFFF" stroke-width="1.2" stroke-dasharray="3 3" />}
         {AXES.map((a, k) => {
           const [x, y] = point(k, max * 1.18, max, true);
           return (
-            <text key={a.secs} x={x} y={y + 4} text-anchor="middle" class="radar-axis">
+            <text key={a.secs} x={x} y={y + 4} text-anchor="middle" class="radar-axis" fill="#B9C6D8" font-family="JetBrains Mono, monospace" font-size="11">
               <title>{`${a.label}: 90 d ${fmt(d90, a.secs)} (${label(s90[k])}th pct), 30 d ${fmt(d30, a.secs)} (${label(s30[k])}th pct)`}</title>
               {a.label}
             </text>

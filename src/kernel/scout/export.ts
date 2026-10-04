@@ -57,6 +57,52 @@ export function scoutMarkdown(x: ExportInput): string {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
 }
 
+export interface PairingInput {
+  lineup: Lineup;
+  /** The two riders paired in the head to head, each with their team's scouted riders (for the team's initiative). */
+  riders: { id: number; team: number[] }[];
+  /** The side the reader rides for, if they said. */
+  mine: Side | null;
+  scouts: Map<number, RiderScout>;
+  profiles: Map<number, RiderProfile>;
+  digests: RaceDigest[];
+  settings: { perRider: number; days: number | null };
+  now?: Date;
+}
+
+/**
+ * One pairing of the head to head (riders of the same rank by vELO, one per team) as Markdown for
+ * an AI chat: the task first, then each rider in full with their team's initiative as context.
+ */
+export function pairingMarkdown(x: PairingInput): string {
+  const { lineup: f } = x;
+  const now = x.now ?? new Date();
+  const riders = x.riders
+    .map(({ id, team }) => ({ fr: f.riders.find((r) => r.id === id), s: x.scouts.get(id), team }))
+    .filter((r): r is { fr: LineupRider; s: RiderScout; team: number[] } => !!r.fr && !!r.s);
+  const label = (fr: LineupRider) => `${nameOf(fr, x.profiles)} (${f.teams[fr.side].name})`;
+  const out: string[] = [];
+  out.push(`# Head-to-head pairing: ${riders.map((r) => label(r.fr)).join(' vs ')}`, '');
+  const facts = [f.route && `route ${f.route}`, f.world && `world ${f.world}`, f.date && `date ${day(f.date)}`, f.distanceM && `${(f.distanceM / 1000).toFixed(1)} km`];
+  out.push(`Zwift club ladder (ladder.cycleracing.club) fixture ${f.teams.home.name} vs ${f.teams.away.name}: ${facts.filter(Boolean).join(', ')}.`);
+  out.push('On the ladder the teams race each other as a whole; these two riders are paired because they rank the same by vELO in their teams, so they are likely to meet in the same group.');
+  out.push(`Scouted: up to ${x.settings.perRider} ladder races per rider, ${x.settings.days === null ? 'any date' : `from the last ${x.settings.days} days`}. Generated ${day(now.toISOString())} by Race Replay.`, '');
+  const ours = riders.find((r) => r.fr.side === x.mine), theirs = riders.find((r) => r.fr.side !== x.mine);
+  out.push('## Task', '');
+  out.push(ours && theirs
+    ? `I race for ${f.teams[ours.fr.side].name}. Work out how ${nameOf(ours.fr, x.profiles)} beats ${nameOf(theirs.fr, x.profiles)} in this race: where ${nameOf(theirs.fr, x.profiles)} is weak and strong, when to attack and when to follow, whether to take them to the line or drop them before it, and how to save energy until then. Base every point on the numbers below, say which ones, and say where the sample is too small to be sure.`
+    : `Work out how each of these riders beats the other in this race: where each is weak and strong, when to attack and when to follow, whether to take it to the line or go before it, and how to save energy until then. Base every point on the numbers below, say which ones, and say where the sample is too small to be sure.`);
+  out.push('');
+  out.push(GLOSSARY, '');
+  for (const { fr, s, team } of riders) {
+    out.push(`## ${label(fr)}${fr.guess ? ' (not signed up: a guess from the roster)' : ''}`, '');
+    // The rider's section without its own heading: the one above names them.
+    out.push(...rider(fr, s, x.profiles.get(fr.id) ?? null, null, now).slice(2));
+    out.push(...initiative(teamHeat(x.digests.filter((d) => team.includes(d.rider))), f.teams[fr.side].name).map((l) => l.replace(/^### Initiative \(whole team\)/, `### ${f.teams[fr.side].name}: initiative (whole team, for context)`)));
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+}
+
 const GLOSSARY = `### How to read this
 - Attack: a surge that answers no group-mate's attack and gets the rider clear of the group or to its front; counter-attacks (answering an attack and getting clear of everyone, the attacker included) count as attacks. Sticks: still clear of the group they left 60 s later.
 - Follow: a surge within 15 s of an attack from the rider's group that doesn't get them clear. "Goes with": share of the opponents' attacks out of the rider's group that they followed. Gap close: bridging to the group ahead.

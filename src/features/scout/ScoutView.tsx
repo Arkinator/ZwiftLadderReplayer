@@ -15,7 +15,7 @@ import { radarScale, UnitSwitch } from './Radar';
 import { HeatBar, HeatCompare } from './Heat';
 import { TeamCompare, type CompareTeam } from './Compare';
 import { teamHeat } from '../../kernel/scout/heat';
-import { scoutMarkdown } from '../../kernel/scout/export';
+import { pairingMarkdown, scoutMarkdown } from '../../kernel/scout/export';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { ExportDialog } from './ExportDialog';
@@ -195,6 +195,18 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
     return { side, ids };
   });
   const headToHead = !isTeam && sections.length === 2 && !narrow;
+  // In the head to head: the rider in the same row on the other side, and both teams' scouted riders.
+  const pairingOf = (id: number): (() => string) | undefined => {
+    if (!headToHead) return undefined;
+    const col = sections.findIndex((x) => x.ids.includes(id));
+    const k = sections[col].ids.indexOf(id), opp = sections[1 - col];
+    if (opp.ids[k] === undefined) return undefined;
+    return () => pairingMarkdown({
+      lineup, mine, scouts, profiles, digests,
+      riders: [{ id, team: sections[col].ids }, { id: opp.ids[k], team: opp.ids }],
+      settings: { perRider: settings.perRider, days: settings.days },
+    });
+  };
   const card = (id: number) => (
     <RiderCard
       key={id}
@@ -207,6 +219,7 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
       onUnit={setUnit}
       loading={running}
       onWatch={(eventId, t) => watch(eventId, id, t)}
+      pairing={pairingOf(id)}
     />
   );
   const exportReport = () => setExported(scoutMarkdown({

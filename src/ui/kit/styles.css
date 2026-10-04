@@ -429,6 +429,16 @@ a:hover { color: #FF8A4A; }
 }
 
 .scout-card { scroll-margin-top: 76px; }
+/* Copy buttons tucked into the card's right edge: a sliver of the tab shows; hovering the card slides it out. */
+.sc-tools { position: absolute; top: 8px; right: 0; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding: 6px 8px 6px 10px; background: rgba(12,19,34,.97); border: 1px solid var(--line); border-right: 0; border-left: 3px solid var(--team); border-radius: 4px 0 0 4px; transform: translateX(calc(100% - 7px)); transition: transform .18s ease-out; }
+.sc-tools > * { opacity: 0; transition: opacity .12s; }
+.scout-card:hover .sc-tools, .sc-tools:focus-within, .sc-tools.open { transform: none; }
+.scout-card:hover .sc-tools > *, .sc-tools:focus-within > *, .sc-tools.open > * { opacity: 1; }
+.sc-tools .btn.sq { width: 32px; height: 32px; }
+.sc-tools-done { font-size: 10px; color: var(--ink-2); white-space: nowrap; }
+.scout-card { overflow-x: clip; overflow-clip-margin: 1.5px; }
+@media (hover: none) { .sc-tools { transform: none; } .sc-tools > * { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sc-tools, .sc-tools > * { transition: none; } }
 .scout-card:focus { outline: none; }
 .scout-card.flash { animation: cardflash 1.2s ease-out; }
 @keyframes cardflash { 0% { box-shadow: 0 0 0 2px var(--accent), 0 0 24px rgba(252,103,25,.5); } 100% { box-shadow: 0 0 0 0 transparent; } }

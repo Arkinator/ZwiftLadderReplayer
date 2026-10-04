@@ -7,7 +7,7 @@ import { PAGE_PATH, START_PATH } from '../src/kernel/ladder/routes';
 import { replayTtl, TTL } from '../src/kernel/pages/pages';
 import { gaussian, initiativeSentence, phases, teamHeat, type MoveKind } from '../src/kernel/scout/heat';
 import { CURVE_BINS } from '../src/kernel/scout/digest';
-import { scoutMarkdown } from '../src/kernel/scout/export';
+import { pairingMarkdown, scoutMarkdown } from '../src/kernel/scout/export';
 import type { Lineup } from '../src/kernel/model/lineup';
 
 // Saved pages hold personal data, so they stay out of git; skip without them.
@@ -186,6 +186,29 @@ describe.skipIf(REPLAYS.length < 2)('scouting digests from saved replays', () =>
       const cells = (r: string) => r.split('|').length;
       for (const r of rows) expect(cells(r), JSON.stringify(r)).toBe(cells(rows[0]));
     }
+  });
+
+  it('exports a pairing for an AI chat, from the side of the team the reader rides for', () => {
+    const team = digests[0].team;
+    const home = [...new Set(digests.filter((d) => d.team === team).map((d) => d.rider))];
+    const away = [...new Set(digests.filter((d) => d.team !== team).map((d) => d.rider))];
+    const blank = { wkg: {}, w: {} };
+    const r = (id: number, side: 'home' | 'away') => ({ id, name: `Rider ${id % 1000}`, side, notRacing: false, racesPlayed: null, bests: { d30: blank, d90: blank, all: blank } });
+    const lineup: Lineup = {
+      kind: 'fixture', id: 1, teams: { home: { name: team }, away: { name: 'The Others' } },
+      route: 'Test route', world: 'Watopia', date: '2099-01-01', distanceM: 30000,
+      riders: [...home.map((id) => r(id, 'home')), ...away.map((id) => r(id, 'away'))],
+    };
+    const md = pairingMarkdown({
+      lineup, riders: [{ id: home[0], team: home }, { id: away[0], team: away }], mine: 'away',
+      scouts: new Map([...home, ...away].map((id) => [id, aggregate(id, digests)])),
+      profiles: new Map(), digests, settings: { perRider: 5, days: 90 }, now: new Date('2099-01-01'),
+    });
+    expect(md).toContain(`# Head-to-head pairing: Rider ${home[0] % 1000} (${team}) vs Rider ${away[0] % 1000} (The Others)`);
+    expect(md).toContain(`I race for The Others. Work out how Rider ${away[0] % 1000} beats Rider ${home[0] % 1000}`);
+    expect(md.match(/^## /gm)?.length).toBe(3); // the task and the two riders
+    expect(md).toContain(`### ${team}: initiative`);
+    for (const id of [home[0], away[0]]) expect(md).not.toContain(String(id));
   });
 });
 

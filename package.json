@@ -12,6 +12,7 @@
     "bookmarklet": "node scripts/bookmarklet.mjs"
   },
   "dependencies": {
+    "html-to-image": "^1.11.13",
     "preact": "^11.0.0"
   },
   "devDependencies": {
