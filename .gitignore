@@ -5,3 +5,6 @@ dist/
 !index.html
 *_files/
 .DS_Store
+
+# hand labels name riders by Zwift id and only work with the (ignored) replay pages
+test/labels/*.json

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
 import { viteSingleFile } from 'vite-plugin-singlefile';
@@ -39,6 +39,63 @@ function riderProfiles(): Plugin {
 }
 
 /**
+ * Dev-only stand-in for the ladder tab: /dev-ladder/<path> serves the saved page for a ladder path
+ * (/profile/<id>, /flybyfitfiles/<id>, /fixture/<id>, /teamView/<team name or id>) from the *.html files in the project root and
+ * in DEV_LADDER_DIR, if set. 404 when there's no such page, like a replay that was never saved.
+ * Open the viewer with ?dev-ladder=/fixture/<id> to start as if the bookmarklet was clicked there.
+ */
+function devLadder(): Plugin {
+  const index = new Map<string, { mtime: number; paths: string[] }>();
+  const pathsOf = (file: string): string[] => {
+    const html = readFileSync(file, 'utf8');
+    // Team pages carry their id and name in the page script; the site addresses them by name.
+    const team = /\bTEAMID\s*=\s*(\d+)/.exec(html)?.[1];
+    if (team && /\bLadder\.roster\s*=/.test(html)) {
+      const name = /\bLadder\.thisteam\s*=\s*\{"id":\d+,"name":"((?:[^"\\]|\\.)*)"/.exec(html)?.[1];
+      return [`/teamView/${team}`, ...(name ? [`/teamView/${JSON.parse(`"${name}"`)}`] : [])];
+    }
+    const one = pathOf(html);
+    return one ? [one] : [];
+  };
+  const pathOf = (html: string): string | null => {
+    const saved = /saved from url=\(\d+\)\S*?(\/(?:(?:flybyfitfiles|fixture|profile)\/\d+|teamView\/[^\s/?#]+))/.exec(html.slice(0, 2000))?.[1];
+    if (saved) return decodeURIComponent(saved);
+    if (/_ptData/.test(html)) {
+      try { return `/profile/${parseProfile(html).id}`; } catch { return null; }
+    }
+    const fixture = /<meta property="og:url" content="[^"]*(\/fixture\/\d+)"/.exec(html)?.[1];
+    return fixture ?? null;
+  };
+  return {
+    name: 'dev-ladder',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/dev-ladder', (req, res) => {
+        const want = decodeURIComponent((req.url ?? '').split('?')[0]);
+        const dirs = [server.config.root, process.env.DEV_LADDER_DIR].filter((d): d is string => !!d);
+        for (const dir of dirs) {
+          for (const f of readdirSync(dir).filter((x) => x.endsWith('.html'))) {
+            const file = resolve(dir, f);
+            const mtime = statSync(file).mtimeMs;
+            let hit = index.get(file);
+            if (!hit || hit.mtime !== mtime) index.set(file, (hit = { mtime, paths: pathsOf(file) }));
+            if (hit.paths.includes(want)) {
+              res.setHeader('Content-Type', 'text/html; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store');
+              // A little latency, like the real site, so pacing and progress can be seen.
+              setTimeout(() => res.end(readFileSync(file)), 150);
+              return;
+            }
+          }
+        }
+        res.statusCode = 404;
+        res.end('not saved');
+      });
+    },
+  };
+}
+
+/**
  * Bookmarklet install page next to the viewer: emitted as dist/bookmarklet.html by the build and
  * served at /bookmarklet.html by the dev server. It targets the index.html beside it at runtime.
  */
@@ -61,7 +118,7 @@ function bookmarkletPage(): Plugin {
 // any folder of any web host; all links are relative.
 export default defineConfig({
   base: './',
-  plugins: [riderProfiles(), bookmarkletPage(), viteSingleFile()],
+  plugins: [riderProfiles(), devLadder(), bookmarkletPage(), viteSingleFile()],
   test: {
     environment: 'node',
   },

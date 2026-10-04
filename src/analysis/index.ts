@@ -2,17 +2,18 @@ import type { RaceData, Side } from '../model/types';
 import { buildChannels, type Channels, type RiderChannels } from './channels';
 import { DEFAULT_CONFIG, versionOf, type AnalysisConfig } from './config';
 import { draftStats, type DraftStats } from './draft';
-import { detectEvents, type RaceEvent } from './events';
+import { detectEvents, soloSide, type RaceEvent, type SoloSide } from './events';
 import { interpret, RULES, type Interpretation } from './interpret';
 import { profileBests, refPower, type RefPower } from './reference';
 import { allStates, toRuns, type StateRun } from './states';
 import { finalSprint, type FinalSprint } from './sprint';
 import { summarize, type RiderSummary } from './summary';
 
-export type { RaceEvent } from './events';
+export type { RaceEvent, SoloSide } from './events';
 export type { RiderSummary } from './summary';
 export type { DraftStats } from './draft';
-export type { Interpretation } from './interpret';
+export type { Interpretation, Reading } from './interpret';
+export { OFFENSIVE, DEFENSIVE } from './interpret';
 export type { RiderState, StateRun } from './states';
 export type { FinalSprint, SprintGroup, SprintRow } from './sprint';
 
@@ -31,6 +32,8 @@ export interface Analysis {
   finalSprint: FinalSprint | null;
   /** Per rider, stretches spent leading a group of two or more (first in it), s. */
   leading: Record<number, { t0: number; t1: number; groupSize: number }[]>;
+  /** Per rider, solo runs of at least states.soloSpellMinS: ahead of the group last ridden in, or dropped from it. */
+  solo: Record<number, { t0: number; t1: number; side: SoloSide | null }[]>;
 }
 
 /** Everything about a race the tactics view and the export need. Deterministic for a given config. */
@@ -48,6 +51,9 @@ export function analyzeRace(race: RaceData, config: AnalysisConfig = DEFAULT_CON
   const events = detectEvents({ race, ch, config, refs, pbs });
   const interpretations = interpret(events, config);
   const leading = Object.fromEntries(ch.riders.map((c) => [c.rider.id, leadingRuns(c, config)]));
+  const solo = Object.fromEntries(ch.riders.map((c) => [c.rider.id, runs.get(c.rider.id)!
+    .filter((r) => r.state === 'solo' && r.t1 - r.t0 + 1 >= config.states.soloSpellMinS)
+    .map((r) => ({ t0: r.t0, t1: r.t1, side: soloSide(ch, c, r.t0) }))]));
   return {
     version: versionOf(config),
     config,
@@ -67,6 +73,7 @@ export function analyzeRace(race: RaceData, config: AnalysisConfig = DEFAULT_CON
     draft: ch.riders.map((c) => draftStats(c, states.get(c.rider.id)!, config)),
     finalSprint: finalSprint(race, ch, events, config),
     leading,
+    solo,
   };
 }
 

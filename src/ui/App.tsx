@@ -4,15 +4,31 @@ import { keepInput, log, logError, logProfile, logRace, stage, StageError } from
 import type { RiderProfile } from '../model/types';
 import { withEnergy } from '../model/wbal';
 import { analyzeRace, type Analysis } from '../analysis';
+import { ladderVar } from '../parse/extract';
+import { FixtureParseError, isFixturePage, parseFixture, type Fixture } from '../parse/fixture';
+import { isTeamPage, parseTeam } from '../parse/team';
 import { attachProfiles, parseProfile } from '../parse/profile';
 import { parseReplay, ReplayParseError } from '../parse/replay';
+import { devFetcher, LADDER_ORIGIN, LadderLink, PACE, Pages, replayTtl, START_PATH, TTL, type Fetcher } from '../scout/pages';
 import { FileButton, Logo, Replay } from './Replay';
+import { Scout, type WatchRequest } from './Scout';
 import { TooltipLayer } from './Info';
 
 const TOAST_MS = 5000;
-/** The only origin the bookmarklet runs on; messages from anywhere else are ignored. */
-const LADDER_ORIGIN = 'https://ladder.cycleracing.club';
 
+/** Sent by the bookmarklet (version 2 on): the ladder page it was clicked on; it then fetches pages on request. */
+interface LadderHello {
+  type: 'zra-hello';
+  version: number;
+  page: string;
+}
+
+function isLadderHello(d: unknown): d is LadderHello {
+  const p = d as LadderHello | null;
+  return !!p && p.type === 'zra-hello' && typeof p.page === 'string' && START_PATH.test(p.page);
+}
+
+/** Sent by bookmarklets from before version 2: the replay and every profile in one message. */
 interface LadderPayload {
   type: 'zra-load';
   replay: string;
@@ -56,8 +72,12 @@ export function App() {
   const [toast, setToast] = useState('');
   const [dragging, setDragging] = useState(false);
   // Opened by the bookmarklet: data is on its way from the ladder tab.
-  const [waiting, setWaiting] = useState(() => new URLSearchParams(location.search).get('source') === 'ladder');
+  const [waiting, setWaiting] = useState(() => new URLSearchParams(location.search).get('source') === 'ladder' || !!devPage());
   const [progress, setProgress] = useState<Progress | null>(() => (waiting ? { label: 'Waiting for the ladder tab', frac: null } : null));
+  // Opponent scouting: the fixture and the page source it fetches through; the replay view sits on top when watching.
+  const [scout, setScout] = useState<{ fixture: Fixture; pages: Pages } | null>(null);
+  const [view, setView] = useState<'replay' | 'scout'>('replay');
+  const [start, setStart] = useState<{ t: number; rider: number; seq: number } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const showToast = (msg: string) => {
@@ -67,13 +87,13 @@ export function App() {
   };
 
   /** Shows a loading step, then yields so the bar is painted before the work starts. */
-  const step = async (label: string, frac: number) => {
+  const step = async (label: string, frac: number | null) => {
     setProgress({ label, frac });
     await paint();
   };
 
   /** Parses a replay, attaches profiles and W' estimates, analyses it, and shows it. */
-  const show = async (replayHtml: string, profiles: RiderProfile[], skipped: number) => {
+  const show = async (replayHtml: string, profiles: RiderProfile[], skipped: number, quiet = false) => {
     await step('Reading the race', 0.84);
     const parsed = stage('parse replay', () => parseReplay(replayHtml));
     const withProfiles = stage('attach profiles', () => attachProfiles(parsed.riders, profiles, parsed.date));
@@ -96,10 +116,11 @@ export function App() {
     setProgress({ label: 'Done', frac: 1 });
     setAnalysis(an);
     setRace(full);
+    setView('replay');
     setWaiting(false);
     setTimeout(() => setProgress(null), 400);
     const note = profiles.length || skipped ? ` · ${matched} of ${riders.length} rider profiles` : '';
-    showToast(`Loaded ${parsed.teams.home.name} vs ${parsed.teams.away.name}${note}`);
+    if (!quiet) showToast(`Loaded ${parsed.teams.home.name} vs ${parsed.teams.away.name}${note}`);
   };
 
   const fail = (what: string, e: unknown) => {
@@ -107,26 +128,93 @@ export function App() {
     setProgress(null);
     logError(what, e);
     const cause = e instanceof StageError ? e.cause : e;
-    showToast(cause instanceof ReplayParseError ? cause.message : `Could not read ${what}: ${e instanceof Error ? e.message : String(e)} (details in the console)`);
+    showToast(cause instanceof ReplayParseError || cause instanceof FixtureParseError ? cause.message : `Could not read ${what}: ${e instanceof Error ? e.message : String(e)} (details in the console)`);
+  };
+
+  /** Opens the scouting view for a fixture or team page. */
+  const openFixture = (html: string, pages: Pages) => {
+    const fixture = isTeamPage(html) ? stage('parse team', () => parseTeam(html)) : stage('parse fixture', () => parseFixture(html));
+    log(`${fixture.kind} ${fixture.id}: ${fixture.riders.length} riders`);
+    setScout({ fixture, pages });
+    setStart(null);
+    setView('scout');
+    setWaiting(false);
+    setProgress(null);
   };
 
   const load = async (file: File) => {
     try {
       setProgress({ label: `Reading ${file.name}`, frac: 0.1 });
-      const replay = await file.text();
-      log(`file ${file.name}: ${replay.length} chars`);
+      const html = await file.text();
+      log(`file ${file.name}: ${html.length} chars`);
+      if (isFixturePage(html) || isTeamPage(html)) {
+        // Scouting fetches every rider's races: that needs the ladder tab (or, in dev, the saved pages).
+        if (!import.meta.env.DEV) throw new Error('scouting needs the bookmarklet: click it on the fixture or team page on ladder.cycleracing.club');
+        openFixture(html, new Pages(devFetcher, PACE.normal));
+        return;
+      }
       const profiles = await fetchProfiles();
-      keepInput({ source: `file ${file.name}`, replay, profiles: [] });
-      await show(replay, profiles, 0);
+      keepInput({ source: `file ${file.name}`, replay: html, profiles: [] });
+      setStart(null);
+      await show(html, profiles, 0);
     } catch (e) {
       fail(file.name, e);
     }
   };
 
-  // Data from the bookmarklet on the ladder page: say we're ready, then accept its one message.
+  /** Loads the page the bookmarklet was clicked on, fetching through it and this browser's cache. */
+  const fromLadder = async (source: Fetcher, page: string) => {
+    const pages = new Pages(source, PACE.normal);
+    try {
+      if (page.startsWith('/fixture/') || page.startsWith('/teamView/')) {
+        await step(page.startsWith('/fixture/') ? 'Fetching the fixture' : 'Fetching the team', null);
+        openFixture((await pages.get(page, TTL.fixture)).html, pages);
+        return;
+      }
+      await step('Fetching the race replay', 0.05);
+      const replay = (await pages.get(page, replayTtl)).html;
+      const ids = [...new Set([...(ladderVar<number[]>(replay, 'home') ?? []), ...(ladderVar<number[]>(replay, 'away') ?? [])])];
+      let done = 0;
+      const tick = () => setProgress({ label: `Fetching rider profiles · ${done} / ${ids.length}`, frac: 0.1 + (done / Math.max(1, ids.length)) * (FETCH_SHARE - 0.1) });
+      tick();
+      const raw = await Promise.all(ids.map((id) =>
+        pages.get(`/profile/${id}`, TTL.profile)
+          .then((g) => ({ id, html: g.html }), (err: unknown) => ({ id, error: err instanceof Error ? err.message : String(err) }))
+          .finally(() => { done++; tick(); }),
+      ));
+      log(`ladder page ${page}: ${pages.fetched} pages fetched, the rest from the cache`);
+      keepInput({ source: 'bookmarklet', replay, profiles: raw });
+      await step('Reading rider profiles', FETCH_SHARE);
+      const { profiles, skipped } = readProfiles(raw);
+      setStart(null);
+      await show(replay, profiles, skipped);
+    } catch (e) {
+      fail(page.startsWith('/fixture/') ? 'the fixture' : page.startsWith('/teamView/') ? 'the team' : 'the race from the ladder page', e);
+    }
+  };
+
+  /** From a scouting card: the replay of that race (cached by then), at that moment. */
+  const watch = async (w: WatchRequest) => {
+    if (!scout) return;
+    try {
+      await step('Opening the race', 0.3);
+      const { html } = await scout.pages.get(`/flybyfitfiles/${w.eventId}`, replayTtl);
+      setStart({ t: w.t, rider: w.rider, seq: Date.now() });
+      await show(html, w.profiles, 0, true);
+    } catch (e) {
+      fail('the race', e);
+    }
+  };
+
+  // Data from the bookmarklet on the ladder page: say we're ready, then follow its lead.
   useEffect(() => {
     const onMessage = async (e: MessageEvent) => {
       if (e.origin !== LADDER_ORIGIN) return;
+      if (isLadderHello(e.data)) {
+        log(`ladder tab is on ${e.data.page} (bookmarklet v${e.data.version})`);
+        void fromLadder(new LadderLink(e.source as Window), e.data.page);
+        return;
+      }
       if (isLadderProgress(e.data)) {
         const p = e.data;
         const done = Math.min(p.done, p.total);
@@ -134,34 +222,27 @@ export function App() {
         return;
       }
       if (!isLadderPayload(e.data)) {
-        log('ignored a message from the ladder tab that is not race data:', e.data);
+        if ((e.data as { type?: string } | null)?.type !== 'zra-page') log('ignored a message from the ladder tab that is not race data:', e.data);
         return;
       }
+      // An older bookmarklet: everything arrives in one message, without the cache.
       const data = e.data;
       log(`received from ladder tab: replay ${data.replay.length} chars, ${data.profiles.length} profiles (${data.profiles.filter((p) => p.html).length} fetched, ${data.profiles.filter((p) => !p.html).length} failed)`);
       keepInput({ source: 'bookmarklet', replay: data.replay, profiles: data.profiles });
       try {
         await step('Reading rider profiles', FETCH_SHARE);
-        const profiles: RiderProfile[] = [];
-        let skipped = 0;
-        for (const p of data.profiles) {
-          try {
-            if (typeof p.html !== 'string') throw new Error(p.error ?? 'no page');
-            const profile = parseProfile(p.html, p.id);
-            logProfile(profile);
-            profiles.push(profile);
-          } catch (err) {
-            skipped++;
-            console.warn('[race-replay]', `skipped profile ${p.id}:`, err);
-          }
-        }
+        const { profiles, skipped } = readProfiles(data.profiles);
         await show(data.replay, profiles, skipped);
       } catch (err) {
         fail('the race from the ladder page', err);
       }
     };
     window.addEventListener('message', onMessage);
-    if (window.opener) {
+    const dev = devPage();
+    if (dev) {
+      log(`dev: loading ${dev} from the saved pages`);
+      void fromLadder(devFetcher, dev);
+    } else if (window.opener) {
       log('opened from another tab: asking the ladder tab for race data');
       window.opener.postMessage({ type: 'zra-ready' }, LADDER_ORIGIN);
     }
@@ -195,15 +276,68 @@ export function App() {
     };
   }, []);
 
+  const showReplay = !!race && (view === 'replay' || !scout);
+  useEffect(() => {
+    document.title = pageTitle(showReplay ? race : null, scout?.fixture ?? null);
+  }, [showReplay, race, scout]);
   return (
     <div class="app">
-      {race ? <Replay key={race.eventId} race={race} analysis={analysis} onFile={load} /> : <Landing onFile={load} waiting={waiting} progress={progress} />}
-      {race && progress && <div class="progtop" role="progressbar" aria-label={progress.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((progress.frac ?? 0) * 100)}><i style={{ width: `${(progress.frac ?? 0) * 100}%` }} /></div>}
+      {scout && <Scout fixture={scout.fixture} pages={scout.pages} hidden={showReplay} onWatch={(w) => void watch(w)} onFile={load} />}
+      {showReplay ? (
+        <Replay
+          key={`${race.eventId}:${start?.seq ?? 0}`}
+          race={race}
+          analysis={analysis}
+          onFile={load}
+          start={start ?? undefined}
+          onBack={scout ? () => { setView('scout'); setStart(null); } : undefined}
+        />
+      ) : (
+        !scout && <Landing onFile={load} waiting={waiting} progress={progress} />
+      )}
+      {(race || scout) && progress && <div class="progtop" role="progressbar" aria-label={progress.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((progress.frac ?? 0) * 100)}><i style={{ width: `${(progress.frac ?? 0) * 100}%` }} /></div>}
       {toast && <div class="toast" role="status">{toast}</div>}
       {dragging && <div class="dropzone"><span>DROP RACE HTML</span></div>}
       <TooltipLayer />
     </div>
   );
+}
+
+/** Profiles from raw pages; the ones that fail are counted and skipped. */
+function readProfiles(raw: { id: number; html?: string; error?: string }[]): { profiles: RiderProfile[]; skipped: number } {
+  const profiles: RiderProfile[] = [];
+  let skipped = 0;
+  for (const p of raw) {
+    try {
+      if (typeof p.html !== 'string') throw new Error(p.error ?? 'no page');
+      const profile = parseProfile(p.html, p.id);
+      logProfile(profile);
+      profiles.push(profile);
+    } catch (err) {
+      skipped++;
+      console.warn('[race-replay]', `skipped profile ${p.id}:`, err);
+    }
+  }
+  return { profiles, skipped };
+}
+
+/** The tab title for what's on screen: the replay's teams, the scouted fixture or team, or the app. */
+export function pageTitle(race: RaceData | null, fixture: Fixture | null): string {
+  const app = 'Race Replay';
+  const vs = (t: Record<'home' | 'away', { name: string }>) => `${t.home.name || 'Home'} vs ${t.away.name || 'Away'}`;
+  if (race) return `${vs(race.teams)} · ${app}`;
+  if (fixture) return `Scouting ${fixture.kind === 'team' ? fixture.teams.home.name || 'team' : vs(fixture.teams)} · ${app}`;
+  return app;
+}
+
+/** Dev only: ?dev-ladder=/fixture/<id> (or a replay path) loads from the saved pages as if the bookmarklet sent it. */
+function devPage(): string | null {
+  if (!import.meta.env.DEV) return null;
+  let p = new URLSearchParams(location.search).get('dev-ladder');
+  // The query string arrives decoded; team names go back to their encoded path form.
+  const team = p && /^\/teamView\/(.+)$/.exec(p)?.[1];
+  if (team) p = `/teamView/${encodeURIComponent(team)}`;
+  return p && START_PATH.test(p) ? p : null;
 }
 
 /** Rider profiles from the dev server's /riders.json helper; none in the built page. */
@@ -237,7 +371,7 @@ function Landing({ onFile, waiting, progress }: { onFile(file: File): void; wait
           <>
             <p>Replays a club ladder race from its saved replay page: map, groups, gaps and the live team score.</p>
             <ol>
-              <li>Open the race replay on <code>ladder.cycleracing.club</code> (<code>/flybyfitfiles/…</code>).</li>
+              <li>Open the race replay on <code>ladder.cycleracing.club</code> (<code>/flybyfitfiles/…</code>), a fixture (<code>/fixture/…</code>) or a team (<code>/teamView/…</code>) to scout the riders.</li>
               <li>Click the Race Replay bookmarklet, or save the page as HTML and drop the file here.</li>
             </ol>
             <p style={{ fontSize: '12px', color: '#8EA0BA' }}>Everything is read in your browser and never uploaded.</p>

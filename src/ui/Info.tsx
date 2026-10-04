@@ -9,6 +9,15 @@ interface Tip { title: string; text: string; x: number; y: number; below: boolea
 const EVENT = 'zra-tip';
 
 export function Info({ title, text }: { title: string; text: string }) {
+  return <TipMark title={title} text={text} cls="info" label="i" />;
+}
+
+/** A (!) marker: a number to read with care, e.g. one resting on a small sample. */
+export function Warn({ title, text }: { title: string; text: string }) {
+  return <TipMark title={title} text={text} cls="info warn" label="!" />;
+}
+
+function TipMark({ title, text, cls, label }: { title: string; text: string; cls: string; label: string }) {
   const show = (e: Event) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const below = r.top < 160;
@@ -18,15 +27,15 @@ export function Info({ title, text }: { title: string; text: string }) {
   return (
     <button
       type="button"
-      class="info"
-      aria-label={`About ${title}: ${text}`}
+      class={cls}
+      aria-label={`${label === '!' ? 'Note' : 'About'} ${title}: ${text}`}
       onMouseEnter={show}
       onFocus={show}
       onMouseLeave={hide}
       onBlur={hide}
       onClick={(e) => { e.stopPropagation(); show(e); }}
     >
-      i
+      {label}
     </button>
   );
 }
@@ -62,7 +71,7 @@ export const INFO = {
   sheltered: 'Share of racing time on a wheel: in a group with a rider ahead within 6 m, saving energy in their draft.',
   aerobic: 'Work done at or below the rider\'s threshold (W′ model CP, else FTP), per kg of body weight. The sustainable part of the effort.',
   anaerobic: 'Work done above the threshold (W′ model CP, else FTP), per kg of body weight. This is what drains W′: the attacks, kicks and hard climbs.',
-  attacks: 'Attacks / follows. Every surge is read as one or the other: a surge within 15 s after a group-mate\'s attack follows it; any other surge is an attack. Sprints to the line count separately.',
+  attacks: 'Attacks / follows. A surge within 15 s after a group-mate\'s attack follows it, or counters it if the rider gets clear (counters count as attacks here). Any other surge is an attack only if the rider gets clear of the group or to its front; otherwise it is hanging on to the pace. Surges while dropped are chases. Sprints to the line count separately.',
   wmin: 'The lowest point of the W′ balance in the race (model). The model sets CP so the hardest moment empties W′, so this is usually 0 %; when it happened is the telling part.',
   zone: 'Power zone from FTP, Zwift colours: Z1 < 60 %, Z2 < 76 %, Z3 < 90 %, Z4 < 105 %, Z5 < 119 %, Z6 above.',
   jumped: 'Distance to the line where the rider\'s sprint started: the effort they held to the line. An attack held to the line counts as the sprint.',

@@ -50,6 +50,10 @@ interface Props {
   race: RaceData;
   analysis: Analysis | null;
   onFile(file: File): void;
+  /** Opened from scouting: start here, following this rider. */
+  start?: { t: number; rider: number };
+  /** Back to the scouting view. */
+  onBack?(): void;
 }
 
 type PanelKey = 'card' | 'list' | 'tl' | 'lanes';
@@ -99,9 +103,11 @@ export class Replay extends Component<Props, State> {
     this.actions = props.analysis ? buildActions(race, props.analysis) : [];
     this.axis = buildAxis(race, this.T);
     this.leading = leadingStretches(race, props.analysis);
-    const first = race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);
+    const start = props.start && race.riders.some((r) => r.id === props.start!.rider && r.stream) ? props.start : null;
+    const first = (start && race.riders.find((r) => r.id === start.rider)) ?? race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);
     this.state = {
-      t: 0, playing: true, speed: 5, zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
+      // A few seconds of run-up before the moment to watch.
+      t: start ? Math.max(0, Math.min(this.T, start.t - 8)) : 0, playing: true, speed: start ? 1 : 5, zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
       open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: false,
     };
   }
@@ -116,7 +122,7 @@ export class Replay extends Component<Props, State> {
     window.removeEventListener('keydown', this.onKey);
   }
 
-  /** Space plays/pauses, ←/→ skip SKIP_S (SPRINT_SKIP_S in the sprint view), anywhere except while typing or choosing in a field. */
+  /** Space plays/pauses, ←/→ skip SKIP_S (SPRINT_SKIP_S in the sprint view), Escape closes the open window; anywhere except while typing or choosing in a field. */
   private onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const el = e.target as HTMLElement | null;
@@ -129,6 +135,9 @@ export class Replay extends Component<Props, State> {
       e.preventDefault();
       const step = this.state.overlay === 'sprint' ? SPRINT_SKIP_S : SKIP_S;
       this.seek(this.state.t + (e.key === 'ArrowLeft' ? -step : step));
+    } else if (e.key === 'Escape' && this.state.overlay !== 'none') {
+      // Closes the open window (sprint view, final tally, analysis) as its close button would.
+      this.setState({ overlay: 'none', ...(this.state.overlay === 'sprint' ? { chipGone: true } : {}) });
     }
   };
 
@@ -430,7 +439,14 @@ export class Replay extends Component<Props, State> {
                 Results
               </button>
             )}
-            <FileButton onFile={this.props.onFile} label="Load" />
+            {this.props.onBack ? (
+              <button class="btn" onClick={this.props.onBack} title="Back to scouting">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+                Scouting
+              </button>
+            ) : (
+              <FileButton onFile={this.props.onFile} label="Load" />
+            )}
           </div>
         </header>
 

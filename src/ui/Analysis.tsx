@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Analysis, RaceEvent } from '../analysis';
 import type { RaceData, Side } from '../model/types';
 import * as fmt from './format';
@@ -17,6 +17,29 @@ export const STATE_STYLE = {
 } as const;
 
 type Tab = 'events' | 'riders' | 'draft';
+const ALL_TYPES = Object.keys(EVENT_STYLE) as RaceEvent['type'][];
+
+/**
+ * What the panel showed last, so it reopens the same way: picking a row closes it to show that
+ * moment, and coming back should land on the same tab, filters, scroll position and row. Tab and
+ * filters are remembered in this browser; scroll and the picked row for the race on screen.
+ */
+interface View { tab: Tab; onlyTracked: boolean; types: RaceEvent['type'][]; race: number; scroll: Partial<Record<Tab, number>>; picked: string | null }
+const VIEW_KEY = 'zra-analysis-view';
+let view: View = (() => {
+  const v: View = { tab: 'events', onlyTracked: false, types: ALL_TYPES, race: 0, scroll: {}, picked: null };
+  try {
+    const s = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}');
+    if (['events', 'riders', 'draft'].includes(s.tab)) v.tab = s.tab;
+    if (typeof s.onlyTracked === 'boolean') v.onlyTracked = s.onlyTracked;
+    if (Array.isArray(s.types)) v.types = ALL_TYPES.filter((k) => s.types.includes(k));
+  } catch { /* per-viewer convenience only */ }
+  return v;
+})();
+function remember(change: Partial<View>) {
+  view = { ...view, ...change };
+  try { localStorage.setItem(VIEW_KEY, JSON.stringify({ tab: view.tab, onlyTracked: view.onlyTracked, types: view.types })); } catch { /* ignore */ }
+}
 
 interface Props {
   analysis: Analysis;
@@ -31,9 +54,19 @@ interface Props {
 }
 
 export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, right, onPick, onClose }: Props) {
-  const [tab, setTab] = useState<Tab>('events');
-  const [onlyTracked, setOnlyTracked] = useState(false);
-  const [types, setTypes] = useState<Set<RaceEvent['type']>>(() => new Set(['surge', 'sprint', 'gap_open', 'gap_close']));
+  if (view.race !== a.race.eventId) remember({ race: a.race.eventId, scroll: {}, picked: null });
+  const [tab, setTabState] = useState<Tab>(view.tab);
+  const [onlyTracked, setOnlyTrackedState] = useState(view.onlyTracked);
+  const [types, setTypesState] = useState<Set<RaceEvent['type']>>(() => new Set(view.types));
+  const setTab = (t: Tab) => { setTabState(t); remember({ tab: t }); };
+  const setOnlyTracked = (on: boolean) => { setOnlyTrackedState(on); remember({ onlyTracked: on }); };
+  const setTypes = (s: Set<RaceEvent['type']>) => { setTypesState(s); remember({ types: ALL_TYPES.filter((k) => s.has(k)) }); };
+  const scroller = useRef<HTMLDivElement>(null);
+  // Back to where the tab was scrolled to.
+  useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = view.scroll[tab] ?? 0; }, [tab]);
+  const onScroll = () => { if (scroller.current) remember({ scroll: { ...view.scroll, [tab]: scroller.current.scrollTop } }); };
+  const pick = (key: string, t: number, rider: number) => { remember({ picked: key }); onPick(t, rider); };
+  const picked = (key: string) => (view.picked === key ? ' picked' : '');
   const riders = new Map(race.riders.map((r) => [r.id, r]));
   const name = (id: number) => riders.get(id)?.name ?? String(id);
   const tags = { home: race.teams.home.tag, away: race.teams.away.tag };
@@ -76,7 +109,7 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
       {tab === 'events' && (
         <>
           <div class="an-filters">
-            {(Object.keys(EVENT_STYLE) as RaceEvent['type'][]).map((k) => {
+            {ALL_TYPES.map((k) => {
               const on = types.has(k);
               return (
                 <button key={k} class={'an-chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => { const s = new Set(types); if (on) s.delete(k); else s.add(k); setTypes(s); }}>
@@ -89,7 +122,7 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
               Only {name(tracked)}
             </label>
           </div>
-          <div class="an-scroll">
+          <div class="an-scroll" ref={scroller} onScroll={onScroll}>
             <table class="an-table">
               <thead>
                 <tr>
@@ -101,7 +134,7 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
               </thead>
               <tbody>
                 {events.map((e) => (
-                  <tr key={e.id} tabIndex={0} onClick={() => onPick(e.t0, e.rider)} onKeyDown={(k) => { if (k.key === 'Enter') onPick(e.t0, e.rider); }} title={`${gapMeaning(e)} · window ${e.t0}–${e.t1} s · ref ${e.power.ref} W (${e.power.refSource})`} class={e.rider === tracked ? 'me' : ''}>
+                  <tr key={e.id} tabIndex={0} onClick={() => pick(e.id, e.t0, e.rider)} onKeyDown={(k) => { if (k.key === 'Enter') pick(e.id, e.t0, e.rider); }} title={`${gapMeaning(e)} · window ${e.t0}–${e.t1} s · ref ${e.power.ref} W (${e.power.refSource})`} class={(e.rider === tracked ? 'me' : '') + picked(e.id)}>
                     <td class="mono">{fmt.clock(e.t0)}–{fmt.clock(e.t1)}</td>
                     <td><span class="an-type" style={{ color: EVENT_STYLE[e.type].color }}>{EVENT_STYLE[e.type].label}</span>{(readings.get(e.id) ?? []).map((r) => <span key={r} class="an-reading" title="Interpretation: a documented combination of events">{r}</span>)}</td>
                     <td>{who(e.rider)}</td>
@@ -123,7 +156,7 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
       )}
 
       {tab === 'riders' && (
-        <div class="an-scroll">
+        <div class="an-scroll" ref={scroller} onScroll={onScroll}>
           <table class="an-table">
             <thead>
               <tr>
@@ -137,7 +170,7 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
               {a.summary.map((s) => {
                 const total = s.states.following.seconds + s.states.front.seconds + s.states.solo.seconds || 1;
                 return (
-                  <tr key={s.rider} tabIndex={0} class={s.rider === tracked ? 'me' : ''} onClick={() => onPick(s.window[0], s.rider)} onKeyDown={(k) => { if (k.key === 'Enter') onPick(s.window[0], s.rider); }}>
+                  <tr key={s.rider} tabIndex={0} class={(s.rider === tracked ? 'me' : '') + picked(`riders:${s.rider}`)} onClick={() => pick(`riders:${s.rider}`, s.window[0], s.rider)} onKeyDown={(k) => { if (k.key === 'Enter') pick(`riders:${s.rider}`, s.window[0], s.rider); }}>
                     <td>{who(s.rider)}</td>
                     <td>
                       <div class="an-states" title={(['following', 'front', 'solo'] as const).map((k) => `${STATE_STYLE[k].label} ${fmt.clock(s.states[k].seconds)}`).join(' · ')}>
@@ -162,7 +195,7 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
       )}
 
       {tab === 'draft' && (
-        <div class="an-scroll">
+        <div class="an-scroll" ref={scroller} onScroll={onScroll}>
           <table class="an-table">
             <thead>
               <tr>
@@ -179,7 +212,7 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
                 const e = d.estimate;
                 const max = Math.max(...d.measured.bins.map((b) => b.share), 0.01);
                 return (
-                  <tr key={d.rider} tabIndex={0} class={d.rider === tracked ? 'me' : ''} onClick={() => onPick(0, d.rider)} onKeyDown={(k) => { if (k.key === 'Enter') onPick(0, d.rider); }}>
+                  <tr key={d.rider} tabIndex={0} class={(d.rider === tracked ? 'me' : '') + picked(`draft:${d.rider}`)} onClick={() => pick(`draft:${d.rider}`, 0, d.rider)} onKeyDown={(k) => { if (k.key === 'Enter') pick(`draft:${d.rider}`, 0, d.rider); }}>
                     <td>{who(d.rider)}</td>
                     <td>
                       <div class="an-hist" aria-label={d.measured.bins.map((b, i) => `${binLabel(a.config.draft.binsM, i)} m ${Math.round(b.share * 100)}%`).join(', ')}>

@@ -1,15 +1,23 @@
-// Race Replay bookmarklet. Runs on a ladder.cycleracing.club race replay page while you're logged
-// in: fetches the replay and every rider's profile page (same origin, your cookies) and hands the
-// raw HTML to the viewer window, which parses it like dropped files. Nothing leaves your browser.
+// Race Replay bookmarklet. Runs on a ladder.cycleracing.club race replay, fixture or team page while
+// you're logged in: opens the viewer and then fetches ladder pages for it (same origin, your
+// cookies), so the viewer can use its own cache and only ask for what it doesn't have yet.
+// It only fetches rider profiles, replays, fixtures and team pages, a few at a time, and only for
+// the viewer window it opened. Nothing leaves your browser.
 // Built into a javascript: URL by scripts/bookmarklet.mjs, which fills in the viewer URL.
 (() => {
   const VIEWER = '__VIEWER_URL__';
   const LADDER = 'https://ladder.cycleracing.club';
   const READY_TIMEOUT_MS = 30000;
+  // Team pages go by the team's name (/teamView/SRT%20Surfers): one path segment, percent-encoded.
+  const PAGE = /^\/(?:(?:profile|flybyfitfiles|fixture)\/\d+|teamView\/[^/?#\s]+)$/;
+  const START = /^\/(?:(?:flybyfitfiles|fixture)\/\d+|teamView\/[^/?#\s]+)$/;
+  const PARALLEL = 2;
+  const GAP_MS = 250;
   const fail = (msg) => alert('Race Replay: ' + msg);
 
-  if (location.origin !== LADDER || !/^\/flybyfitfiles\/\d+/.test(location.pathname)) {
-    fail('open a race replay on ladder.cycleracing.club (…/flybyfitfiles/<id>) first.');
+  const page = location.pathname.replace(/\/+$/, '');
+  if (location.origin !== LADDER || !START.test(page)) {
+    fail('open a race replay (…/flybyfitfiles/<id>), a fixture (…/fixture/<id>) or a team (…/teamView/<team name>) on ladder.cycleracing.club first.');
     return;
   }
 
@@ -21,52 +29,43 @@
     return;
   }
 
-  const ready = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('the viewer at ' + VIEWER + ' did not respond. Is it running?')), READY_TIMEOUT_MS);
-    const onMessage = (e) => {
-      if (e.origin !== viewerOrigin || e.source !== viewer || !e.data || e.data.type !== 'zra-ready') return;
-      clearTimeout(timer);
-      removeEventListener('message', onMessage);
-      resolve();
-    };
-    addEventListener('message', onMessage);
-  });
-
-  const get = (url) =>
-    fetch(url, { credentials: 'include' }).then((r) => {
-      if (!r.ok) throw new Error(url + ': HTTP ' + r.status);
-      return r.text();
-    });
-  const teamIds = (html, side) => {
-    const m = new RegExp('Ladder\\.' + side + '\\s*=\\s*(\\[[^\\]]*\\])').exec(html);
-    return m ? JSON.parse(m[1]) : [];
-  };
-
-  // Progress for the viewer's loading bar; sent once the viewer is listening, then on every page.
-  const progress = { type: 'zra-progress', done: 0, total: 1, label: 'race replay' };
-  let listening = false;
-  const report = (change) => {
-    Object.assign(progress, change);
-    if (listening) viewer.postMessage(progress, viewerOrigin);
-  };
-  ready.then(() => { listening = true; report({}); }, () => {});
-
-  (async () => {
-    try {
-      const replay = await get(location.pathname);
-      const ids = [...new Set([...teamIds(replay, 'home'), ...teamIds(replay, 'away')])];
-      report({ done: 1, total: 1 + ids.length, label: 'rider profiles' });
-      const profiles = await Promise.all(
-        ids.map((id) =>
-          get('/profile/' + id)
-            .then((html) => ({ id, html }), (err) => ({ id, error: String(err && err.message || err) }))
-            .then((p) => { report({ done: progress.done + 1 }); return p; }),
-        ),
-      );
-      await ready;
-      viewer.postMessage({ type: 'zra-load', replay, profiles }, viewerOrigin);
-    } catch (err) {
-      fail(err && err.message ? err.message : String(err));
+  // Fetch queue: at most PARALLEL requests, GAP_MS apart, whatever the viewer asks for.
+  const queue = [];
+  let active = 0, lastStart = 0, timer = null;
+  const pump = () => {
+    timer = null;
+    while (active < PARALLEL && queue.length) {
+      const wait = lastStart + GAP_MS - Date.now();
+      if (wait > 0) { timer = timer || setTimeout(pump, wait); return; }
+      const job = queue.shift();
+      lastStart = Date.now();
+      active++;
+      fetch(job.path, { credentials: 'include' })
+        .then((r) => { if (!r.ok) throw new Error(job.path + ': HTTP ' + r.status); return r.text(); })
+        .then((html) => ({ html }), (err) => ({ error: String((err && err.message) || err) }))
+        .then((res) => {
+          active--;
+          if (!viewer.closed) viewer.postMessage(Object.assign({ type: 'zra-page', id: job.id }, res), viewerOrigin);
+          pump();
+        });
     }
-  })();
+  };
+
+  let ready = false;
+  const timeout = setTimeout(() => { if (!ready) fail('the viewer at ' + VIEWER + ' did not respond. Is it running?'); }, READY_TIMEOUT_MS);
+  addEventListener('message', (e) => {
+    if (e.origin !== viewerOrigin || e.source !== viewer || !e.data) return;
+    const d = e.data;
+    if (d.type === 'zra-ready') {
+      // Also after the viewer reloads: it starts over from this page.
+      ready = true;
+      clearTimeout(timeout);
+      viewer.postMessage({ type: 'zra-hello', version: 2, page }, viewerOrigin);
+    } else if (d.type === 'zra-fetch' && typeof d.id === 'number' && typeof d.path === 'string' && PAGE.test(d.path)) {
+      queue.push({ id: d.id, path: d.path });
+      pump();
+    } else if (d.type === 'zra-stop') {
+      queue.length = 0;
+    }
+  });
 })();

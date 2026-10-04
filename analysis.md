@@ -73,7 +73,7 @@ which one it used (`power.refSource`).
 
 | Event | Measured as |
 | --- | --- |
-| `surge` | Power, 5 s centred average, stays ≥ `surge.endRatio` × reference (1.15) for at least `surge.minS` (5 s), with dips up to `surge.mergeS` (5 s) merged. It peaks ≥ `surge.startRatio` × reference (1.5) and ≥ `surge.riseRatio` (1.3) × the average of the `surge.baseWindowS` (30 s) before it. A qualifying surge then extends outwards over the riding at or above `surge.extendRatio` × reference (1.0), dips up to `surge.mergeS` allowed, so a ramp-up on a climb is part of the move; surges that now touch merge. |
+| `surge` | Power, 5 s centred average, stays ≥ `surge.endRatio` × reference (1.15) for at least `surge.minS` (5 s), with dips up to `surge.mergeS` (5 s) merged. It peaks ≥ `surge.startRatio` × reference (1.5) and ≥ `surge.riseRatio` (1.3) × the average of the `surge.baseWindowS` (30 s) before it. A qualifying surge then extends outwards over the riding at or above `surge.extendRatio` × reference (1.0), dips up to `surge.mergeS` allowed, so a ramp-up on a climb is part of the move; surges that now touch merge. Two surges with a lull of up to `surge.bridgeS` (15 s) between them are one effort when the lull averages at least `surge.bridgeRatio` × reference (0.9) and its 5 s power never drops below `surge.bridgeFloorRatio` × reference (0.75): a breath inside one move, not two moves; an easy spin ends it. |
 | `sprint` | The effort a rider held to the line. Walking back from their line crossing over the stretch ridden at or above `sprint.holdRatio` × reference (1.0, `sprint.holdSmoothS` = 10 s average, dips up to `sprint.holdMergeS` = 5 s), plus any surge ending within `sprint.toLineS` (5 s) of the line: every surge in there merges into one `sprint`, from the first one's start to the line. An attack held to the line is the sprint. Sprints only happen at the finish; a rider who sat up before the line has none. |
 | `gap_open` | Two riders in one group for at least `gap.minTogetherS` (10 s) end up in different groups for at least `gap.persistS` (10 s). The window runs from the smallest gap between them in the `gap.openLookbackS` (60 s) before, to the second the gap passed `groupGapS`. `rider` is the last rider on the front side; `open.behind` is the first on the back side. |
 | `gap_close` | A rider at the front of a group, apart from the group ahead for `gap.persistS`, joins it and stays for `gap.persistS`. The window runs from the largest gap in the `gap.closeLookbackS` (180 s) before, to the join. |
@@ -91,6 +91,7 @@ which one it used (`power.refSource`).
 | `gaps` | Gap `gapProbesS` (10/30/60 s) after `gapRefT`, measured as `gapMeasure` says (below) |
 | `responders` | Riders whose 5 s power rose to `response.riseRatio` (1.3) × their own 30 s base within `response.windowS` (15 s) after `t0`, with the latency. Riders already above that at `t0` don't count. |
 | `hr` | Average, max, first and last heart rate in the window |
+| `position` | Surges and sprints only. `bestRank`: the rider's best place in a group of two or more from `t0` to `attack.rankAfterS` (10 s) after `t1`. `alone`: when the rider was alone the second before, whether the group they last rode in is now ahead of them (`dropped`) or behind them (`away`), by most of its riders still racing |
 
 `gapMeasure` and `gapRefT` depend on the event type:
 
@@ -113,12 +114,23 @@ which one it used (`power.refSource`).
 ## Interpretations (`interpret.ts`)
 
 Interpretations are readings of intent. Nothing in them is measured directly: each is a fixed
-combination of events, listed with the ids it's built from. Every `surge` gets exactly one:
+combination of events, listed with the ids it's built from. A surge is read by its context, who
+moved first and where the rider ended up, so a hard effort just to stay on a wheel isn't an attack.
+Every `surge` gets exactly one, except surges from the start gun (no racing second before them), which get none.
+*Offensive* readings take the initiative (`attack`, `counter`); *defensive* ones answer someone
+else's move or pace (`follow`, `hold`, `chase`).
+
+**Clear** below means the `former_group` gap 10 or 30 s after the start is at least `attack.clearS`
+(0.5 s): ahead of every rider from the group, the attacker included.
 
 | Reading | Rule |
 | --- | --- |
-| `follow` | The surge starts within `attack.followWindowS` (15 s) after a surge by a rider who was in the same group the second before. It follows the attack that earlier surge belongs to (follows of follows trace back to the attack), unless that attack is the rider's own. `latencyS` is measured from the attack. Surges starting in the same second don't follow each other. |
-| `attack` | Every other surge |
+| `chase` | The rider was alone the second before, and the group they last rode in is ahead (`position.alone` = `dropped`) |
+| `attack` (alone) | The rider was alone the second before, ahead of the group they last rode in (`away`): pressing on or bridging |
+| `follow` | The surge starts within `attack.followWindowS` (15 s) after an `attack`, `counter` or `follow` by a rider who was in the same group the second before, and doesn't get the rider clear. It follows the attack that surge belongs to (follows of follows trace back to it; a counter is its own attack), unless that attack is the rider's own. `latencyS` is measured from the attack. Surges starting in the same second don't answer each other, and neither does a surge answer a `hold` or `chase`. |
+| `counter` | As `follow`, but the rider gets clear |
+| `attack` | Answers nothing, and the rider gets clear, or reaches first place in the group (`position.bestRank` 1) without falling behind it (no negative `former_group` gap at 10 or 30 s) |
+| `hold` | Answers nothing, and the rider gets neither clear nor first: keeping up with the pace, e.g. at the back of a group that speeds up |
 
 ## Per-rider summary (`summary.ts`)
 
@@ -127,7 +139,8 @@ combination of events, listed with the ids it's built from. Every `surge` gets e
 | `states.*.seconds` | Time in each state |
 | `states.*.vi` | NP ÷ average power over the seconds in that state, NP from the 30 s trailing average. Only with at least `states.viMinS` (60 s) in the state. |
 | `surges`, `sprints` | Counts |
-| `attacks`, `follows` | Surges read as attacks, and as following someone else's attack |
+| `attacks`, `follows` | Surges read as attacks (counters included), and as following someone else's attack |
+| `holds`, `chases` | Surges read as hanging on to the pace, and as chasing after being dropped |
 | `kjAboveCp` | Σ max(0, P − CP) over racing seconds, using the W' model's CP |
 | `peakPctPb` | Highest race best ÷ profile best over `pbDurations`, with the duration |
 | `wbalMin` | W' balance low point and when (model). CP is set so the hardest moment just empties W', so the low point is usually 0 and the time is the informative part. |
@@ -190,9 +203,15 @@ Finishers are split into arrival groups wherever consecutive official finish tim
 | Action | Source |
 | --- | --- |
 | Attack | An `attack` reading |
+| Counter | A `counter` reading |
 | Following | A `follow` reading |
+| Hanging on | A `hold` reading |
+| Chasing | A `chase` reading |
 | Sprint | A `sprint` event (to the line) |
-| Solo | A `solo` state run of at least `states.soloSpellMinS` (30 s) |
+| Solo ahead | A `solo` state run of at least `states.soloSpellMinS` (30 s), ahead of the group the rider last rode in (`solo[]`, side `away`) |
+| Dropped | The same, behind that group (side `dropped`) |
+
+Offensive actions are drawn solid, defensive ones (following, hanging on, chasing, dropped) outlined.
 
 Gap openings and closings are in the analysis panel only.
 
@@ -205,6 +224,81 @@ start to end, and each lane has a dot at that rider's current position.
 the seconds a rider was first in a group of two or more, as runs (gaps up to `states.minRunS`
 bridged, shorter runs dropped). The card shows the share of the rider's racing seconds so far
 spent leading, and for the whole race. Lanes are sorted by official finishing position.
+
+## Scouting (`src/scout/`)
+
+Scouting runs the same analysis on each rider's past replays and boils every rider in every race
+down to a digest (`digest.ts`), then combines a rider's digests (`aggregate.ts`). Only races with
+the rider's data count; a race listed on the profile without a replay is left out.
+
+Per race:
+
+| Field | Definition |
+| --- | --- |
+| attacks | The rider's `attack` and `counter` readings: where (share of the race distance), gradient, duration, W/kg, % of reference power, followers. **Sticks:** the `former_group` gap 60 s after the start is above 0, i.e. ahead of everyone from the group they left |
+| follows | The rider's `follow` readings, with their latency and whether the attack was by an opponent |
+| closes | The rider's `gap_close` events, with how many riders were towed |
+| holds, chases | The rider's `hold` and `chase` readings, with where |
+| chances | Opponents' attacks with the rider in `groupBefore`, and how many of them the rider followed |
+| sprint | The rider's row in a final sprint group: jump distance, peak W/kg, wind distance, place within the group, and whether it was the winner's group |
+| dropped | The second after the rider was last in or ahead of the front group (the first group of two or more), if they weren't there any more when the first rider reached the line. A DNF counts where their data ends |
+| riding | `leadingPct`, `shelteredPct` from the summary; solo = `solo` state seconds over the racing window |
+| energy | Aerobic / anaerobic split: the share of the race's work above the threshold (`totals.kjAnaerobic` ÷ all work). Smoothness over the race (`totals.smoothnessPct`). HR drift, average W/kg, best 5 s and 1 min W/kg |
+| pressure spells | Runs where the 30 s trailing average is at or above `PRESSURE.share` (88 %, sweet spot) of FTP (CP without one), dips up to `PRESSURE.bridgeS` (10 s) bridged, at least `PRESSURE.minS` (30 s) long. Each gets its own smoothness (average ÷ NP inside the spell, as in `model/power.ts` `smoothness`) |
+
+Combined over races: attacks, follows, closes, holds and chases per race; medians of attack duration, W/kg and
+% of reference, follow latency, sprint jump, peak and wind distance, anaerobic share, smoothness and
+HR drift; **smoothness under pressure** = the plain mean over all pressure spells of all races, so
+every spell counts once and one long solo doesn't outweigh many short fights; means of the riding shares; best of the 5 s and 1 min bests. Attacks by place in the race:
+first, second and last third, with the last 10 % counted on its own. **Goes with** = chances
+followed ÷ chances.
+
+**Power profile** (`phenotype.ts`): the fixture page's 90 and 30 day bests at 5 s, 15 s, 30 s,
+1 min, 2 min, 5 min and 20 min, ranked as percentiles of cyclists of the rider's gender (from their
+replays; men until one has loaded) in W/kg or W. All radars on a page share one scale: the
+outer ring is the highest percentile of any rider shown, rounded up to a multiple of 4. Reference: Cycling Analytics' percentile tables of
+power meter users at 5 s, 1 min, 5 min and 20 min, the ones ZwiftPower's phenotype chart uses; the
+other durations against the same rows interpolated on log duration. The rider type reads the shape:
+each best as a log ratio to the population median, against the rider's own average ratio. No
+duration more than `ALL_ROUNDER_MARGIN` (5 %) above the average is an all-rounder (zwiftracing.app's
+rule); otherwise the strongest names it: sprinter 5–30 s, puncheur 1–2 min, pursuiter 5 min, and at
+20 min a climber if the rider is lighter than the median rider at that W/kg, else a time trialist.
+A runner-up type within 5 % is shown as "close to". Race bests only show what a race asked for, so
+the type is a guess.
+
+**Turnout** (`turnout.ts`, team pages): the team's races are every ladder race any rider on the
+roster rode for the team (profile race lists, matched by team name) in the last
+`TURNOUT.windowDays` (56 days). A rider's turnout is the share of those they rode, each race
+weighted `0.5 ^ (age / TURNOUT.halfLifeDays)` (21 days), so recent line-ups count more. Bands:
+regular ≥ 66 %, often ≥ 40 %, sometimes ≥ 15 %, rarely below, not lately with none in the window.
+Under `TURNOUT_MIN_RACES` (3) team races it is flagged (!). Riders who have left the roster still
+count towards the team's races only through riders who are on it.
+
+**Initiative** (`heat.ts`, top of each team): every scouted rider-race of the team cut into
+`CURVE_BINS` (50) stretches of equal distance. Moves are *acting* (attacks and counters, sprint launches) or
+*reacting* (follows, gap closes, hanging on, chases); each is counted per rider-race in each stretch and
+Gaussian-smoothed (σ 1.5 stretches, renormalised at the ends). The headline split is over all
+moves. The bar's colour runs blue → orange with the acting share and brightens with the number of
+moves; the balance plot mirrors acting (up) and reacting (down).
+
+*Phases*: stretches where the smoothed moves stay at or above `PHASE_ON` (25 %) of the busiest
+stretch, split where the dip between two peaks falls below `PHASE_SPLIT` (60 %) of the smaller;
+quiet stretches of at least `QUIET_MIN_BINS` (5) between them. Neighbouring busy phases that lean
+the same way (also across a short lull) merge, and a busy sliver under `BUSY_MIN_BINS` (4) joins
+the phase it touches. Each is named by where its middle falls (early < 25 %, middle < 65 %, late,
+or finale when it runs to the line past 80 %) and labelled with its share of acting or reacting
+moves (raw counts). The sentence lists where the team acts and where it reacts.
+
+Under it, per stretch, the mean HR as % of that rider's average HR in that race (100 % is the race
+average, so the curve shows where races get hard, whatever anyone's HR level; plotted 80–120 %),
+and the mean W′ balance in % (model), each over the rider-races with data there, smoothed over
+three stretches. The shaded range runs from the lowest to the highest rider, each rider's own
+races averaged first (shown with 2 riders or more). Races differ in length and route, so all of
+this is by share of distance, not by place on a course: no climbs or sprint banners.
+
+Every combined number carries its sample size: races, or the attacks, follows, sprints or chances
+behind it. Under `SMALL_SAMPLE` (3) it is flagged with (!): once on the card for few races, on the
+number itself for few events.
 
 ## Hand labels
 
@@ -234,5 +328,11 @@ file must be in the project root. Times are race time as the replay shows it (`m
 | `states` | Share of labelled seconds where the analysis gives the same state must be ≥ `minStateAgreement` (default 0.9). Failures list the first disagreeing seconds. |
 | `events` | Each needs a detected event of that rider and type whose window overlaps `at ± tolS` (default 5 s) |
 | `noEvents` | Nothing of those types may be detected for that rider in the span, so over-detection fails too |
+| `readings` | `{ rider, type, from, to?, tolS? }`: a reading of that type starting at `from` ± `tolS` (default 5 s); with `to`, also ending there ± `tolS`, so one effort split in two fails |
+| `noReadings` | `{ rider, from, to, types }`: no reading of those types may start in the span |
+| `solo` | `{ rider, at, side }`: the rider's solo spell at `at` is `dropped` or `away` |
+
+Label files name riders by Zwift id and only work with the replay pages, which stay out of git, so
+they are ignored too.
 
 Rider ids are Zwift ids; the JSON export's `riders` list maps them to names.

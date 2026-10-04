@@ -27,7 +27,8 @@ code{background:#eef2f7;padding:1px 4px;border-radius:3px}.warn{background:#fff4
 <p>Drag this button to your bookmarks bar:</p>
 <p><a class="bm" id="bm" href="#">Race Replay</a></p>
 <p>It opens the viewer at <code id="viewer"></code>. Then open a race replay on
-<code>ladder.cycleracing.club</code> while logged in and click the bookmark.</p>
+<code>ladder.cycleracing.club</code> while logged in and click the bookmark. On a fixture page it opens
+opponent scouting.</p>
 <p>Safari can't drag <code>javascript:</code> links: right-click the button, <em>Copy Link</em>, and paste it as the address of a new bookmark.</p>
 <h2>With an icon</h2>
 <p>Browsers show no icon for a dragged bookmarklet. For one with the Race Replay icon,

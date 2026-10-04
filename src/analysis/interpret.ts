@@ -1,50 +1,82 @@
 import type { AnalysisConfig } from './config';
 import type { RaceEvent } from './events';
 
-// Readings of intent, each a documented combination of measured events (analysis.md). Every surge
-// that isn't a sprint to the line is read as either an attack or following one.
+// Readings of intent, each a documented combination of measured events (analysis.md). A surge is
+// read by its context: who moved first, and where the rider ended up. Offensive readings (attack,
+// counter) take the initiative; defensive ones (follow, hold, chase) answer someone else's.
+
+export type Reading = 'attack' | 'counter' | 'follow' | 'hold' | 'chase';
+
+/** Taking the initiative, and answering it. */
+export const OFFENSIVE: Reading[] = ['attack', 'counter'];
+export const DEFENSIVE: Reading[] = ['follow', 'hold', 'chase'];
 
 export interface Interpretation {
   id: string;
-  type: 'attack' | 'follow';
+  type: Reading;
   rider: number;
   t0: number;
   t1: number;
-  /** The events it's built from: the surge, and for a follow the surge it answered. */
+  /** The events it's built from: the surge, and for a follow or counter the surge it answered. */
   events: string[];
-  /** For a follow: the attack it follows (followed follows trace back to the attack). */
+  /** For a follow or counter: the attack it answers (follows of follows trace back to the attack). */
   of: string | null;
-  /** For a follow: seconds after the attack it follows started. */
+  /** For a follow or counter: seconds after the attack it answers started. */
   latencyS: number | null;
   rule: string;
 }
 
 export const RULES = {
-  attack: 'a surge by R that follows no other rider’s attack (see follow)',
-  follow: 'a surge by R starting within attack.followWindowS after a surge by a rider who was in R’s group; it follows the attack that surge belongs to, unless that is R’s own',
+  attack: 'a surge by R that answers no group-mate’s attack (see follow), after which R is clear of everyone from the group (former_group gap ≥ attack.clearS 10 or 30 s after the start), or first in it without falling behind the group; or a surge by R riding alone ahead of the group R last rode in',
+  counter: 'a surge by R that answers a group-mate’s attack (as for follow) and leaves R clear of everyone from the group, the attacker included',
+  follow: 'a surge by R starting within attack.followWindowS after an attack, counter or follow by a rider who was in R’s group, unless it traces back to R’s own attack, and that doesn’t leave R clear',
+  hold: 'a surge by R inside a group that answers no attack and leaves R neither clear nor first: keeping up with the pace',
+  chase: 'a surge by R riding alone behind the group R last rode in: dropped, and chasing',
 } as const;
+
+/** Readings another rider's surge can answer. */
+const ANSWERABLE: Reading[] = ['attack', 'counter', 'follow'];
 
 export function interpret(events: RaceEvent[], config: AnalysisConfig): Interpretation[] {
   const surges = events.filter((e) => e.type === 'surge').sort((a, b) => a.t0 - b.t0 || a.rider - b.rider);
   const out: Interpretation[] = [];
   const bySurge = new Map<string, Interpretation>();
-  const attacks = new Map<string, Interpretation>();
+  const byId = new Map<string, Interpretation>();
   for (const s of surges) {
-    const mates = new Set(s.groupBefore?.riders ?? []);
-    const attackOf = (x: RaceEvent) => {
-      const r = bySurge.get(x.id)!;
-      return r.type === 'attack' ? r : attacks.get(r.of!)!;
-    };
-    // The earliest group-mate surge this one answered; ties at the same second don't count (nobody
-    // led), and neither does a chain leading back to the rider's own attack.
-    const led = surges.find((x) => x.rider !== s.rider && x.t0 < s.t0 && s.t0 - x.t0 <= config.attack.followWindowS && mates.has(x.rider) && attackOf(x).rider !== s.rider);
-    const attack = led ? attackOf(led) : null;
-    const reading: Interpretation = attack
-      ? { id: `follow:${s.rider}:${s.t0}`, type: 'follow', rider: s.rider, t0: s.t0, t1: s.t1, events: [s.id, led!.id], of: attack.id, latencyS: s.t0 - attack.t0, rule: RULES.follow }
-      : { id: `attack:${s.rider}:${s.t0}`, type: 'attack', rider: s.rider, t0: s.t0, t1: s.t1, events: [s.id], of: null, latencyS: null, rule: RULES.attack };
-    if (reading.type === 'attack') attacks.set(reading.id, reading);
+    const before = s.groupBefore;
+    const alone = s.position?.alone ?? null;
+    // From the start gun, or alone without having ridden in a group yet: nothing to read.
+    if (!before || (before.size <= 1 && !alone)) continue;
+
+    const clear = s.gaps.some((g) => (g.afterS === 10 || g.afterS === 30) && g.gapS !== null && g.gapS >= config.attack.clearS);
+    const root = (x: Interpretation) => (x.type === 'follow' ? byId.get(x.of!)! : x);
+    let reading: Interpretation;
+    if (before.size <= 1) {
+      reading = alone === 'dropped' ? read('chase', s) : read('attack', s);
+    } else {
+      // The earliest group-mate surge this one answers; ties at the same second don't count (nobody
+      // led), and neither does a chain leading back to the rider's own attack.
+      const mates = new Set(before.riders);
+      const led = surges.find((x) => {
+        const r = bySurge.get(x.id);
+        return r && ANSWERABLE.includes(r.type) && x.rider !== s.rider && x.t0 < s.t0 && s.t0 - x.t0 <= config.attack.followWindowS && mates.has(x.rider) && root(r).rider !== s.rider;
+      });
+      if (led) {
+        const attack = root(bySurge.get(led.id)!);
+        reading = { ...read(clear ? 'counter' : 'follow', s), events: [s.id, led.id], of: attack.id, latencyS: s.t0 - attack.t0 };
+      } else {
+        // First in the group counts only if the rider didn't lose the group while at it.
+        const lost = s.gaps.some((g) => (g.afterS === 10 || g.afterS === 30) && g.gapS !== null && g.gapS < 0);
+        reading = read(clear || (s.position?.bestRank === 1 && !lost) ? 'attack' : 'hold', s);
+      }
+    }
     bySurge.set(s.id, reading);
+    byId.set(reading.id, reading);
     out.push(reading);
   }
   return out;
+}
+
+function read(type: Reading, s: RaceEvent): Interpretation {
+  return { id: `${type}:${s.rider}:${s.t0}`, type, rider: s.rider, t0: s.t0, t1: s.t1, events: [s.id], of: null, latencyS: null, rule: RULES[type] };
 }

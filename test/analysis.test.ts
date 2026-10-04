@@ -82,6 +82,9 @@ interface Labels {
   states?: { rider: number; from: string; to: string; state: RiderState }[];
   events?: { rider: number; type: string; at: string; tolS?: number }[];
   noEvents?: { rider: number; from: string; to: string; types: string[] }[];
+  readings?: { rider: number; type: string; from: string; to?: string; tolS?: number }[];
+  noReadings?: { rider: number; from: string; to: string; types: string[] }[];
+  solo?: { rider: number; at: string; side: 'dropped' | 'away' }[];
 }
 
 const labelDir = new URL('labels/', import.meta.url);
@@ -126,6 +129,32 @@ describe.skipIf(!labelFiles.length)('hand labels', () => {
         for (const l of labels.noEvents!) {
           const extra = a.events.filter((e) => e.rider === l.rider && l.types.includes(e.type) && e.t0 <= secs(l.to) && e.t1 >= secs(l.from));
           expect(extra.map((e) => e.id), `${l.rider} ${l.from}–${l.to}`).toEqual([]);
+        }
+      });
+
+      // A labelled reading needs one reading of that type starting at `from` (± tolS) and, with
+      // `to`, lasting until then (± tolS): one effort, not two.
+      it.skipIf(!labels.readings?.length)('reads the labelled moves the same way', () => {
+        for (const l of labels.readings!) {
+          const from = secs(l.from), tol = l.tolS ?? 5;
+          const hit = a.interpretations.find((i) => i.rider === l.rider && i.type === l.type && Math.abs(i.t0 - from) <= tol && (l.to === undefined || Math.abs(i.t1 - secs(l.to)) <= tol));
+          const near = a.interpretations.filter((i) => i.rider === l.rider && i.t1 >= from - 30 && i.t0 <= (l.to ? secs(l.to) : from) + 30).map((i) => `${i.type} ${i.t0}–${i.t1}`);
+          expect(hit, `${l.type} by ${l.rider} at ${l.from}${l.to ? `–${l.to}` : ''}; nearby: ${near.join(', ') || 'none'}`).toBeTruthy();
+        }
+      });
+
+      it.skipIf(!labels.noReadings?.length)('reads nothing where the labels say so', () => {
+        for (const l of labels.noReadings!) {
+          const extra = a.interpretations.filter((i) => i.rider === l.rider && l.types.includes(i.type) && i.t0 >= secs(l.from) && i.t0 <= secs(l.to));
+          expect(extra.map((i) => i.id), `${l.rider} ${l.from}–${l.to}`).toEqual([]);
+        }
+      });
+
+      it.skipIf(!labels.solo?.length)('tells riding away from being dropped', () => {
+        for (const l of labels.solo!) {
+          const at = secs(l.at);
+          const spell = a.solo[l.rider]?.find((x) => x.t0 <= at && at <= x.t1);
+          expect(spell?.side, `${l.rider} alone at ${l.at}`).toBe(l.side);
         }
       });
     });

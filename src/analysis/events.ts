@@ -12,6 +12,9 @@ export type EventType = 'surge' | 'sprint' | 'gap_open' | 'gap_close';
 
 export interface TeamSplit { home: number[]; away: number[] }
 
+/** Riding alone: `dropped` behind the group last ridden in, or `away` ahead of it. */
+export type SoloSide = 'dropped' | 'away';
+
 export interface RaceEvent {
   id: string;
   type: EventType;
@@ -40,6 +43,16 @@ export interface RaceEvent {
   gapRefT: number;
   gaps: { afterS: number; gapS: number | null }[];
   responders: { rider: number; latencyS: number }[];
+  /** Surges and sprints: where the rider rode relative to the others (interpret.ts reads intent from it). */
+  position?: {
+    /** Best place in a group of two or more from t0 to attack.rankAfterS after t1 (1 = first); null if never in one. */
+    bestRank: number | null;
+    /**
+     * Alone the second before: whether the group the rider last rode in is now ahead of them
+     * (`dropped`) or behind them (`away`); null when not alone, or never in a group yet.
+     */
+    alone: SoloSide | null;
+  };
   close?: {
     gapStartS: number;
     target: { kind: 'rider' | 'group'; riders: number[]; size: number; teams: TeamSplit; teammates: number; loneTeammate: boolean };
@@ -102,10 +115,19 @@ function surges(ctx: Ctx, c: RiderChannels): RaceEvent[] {
     }
     found.push([a0, b0]);
   }
-  // Extended efforts may now touch; merge them.
+  // Extended efforts may now touch; merge them. So do efforts with only a short lull between them
+  // that never drops far below threshold: one move with a breath in it, not two.
   found.sort((x, y) => x[0] - y[0]);
+  const lullHeld = (a: number, b: number) => {
+    for (let t = a; t <= b; t++) if (!(c.powerSmooth[t] >= config.surge.bridgeFloorRatio * R)) return false;
+    return (mean(c.power, a, b) ?? 0) >= config.surge.bridgeRatio * R;
+  };
   for (let k = found.length - 1; k > 0; k--) {
-    if (found[k][0] <= found[k - 1][1] + config.surge.mergeS) { found[k - 1][1] = Math.max(found[k - 1][1], found[k][1]); found.splice(k, 1); }
+    const prevEnd = found[k - 1][1], start = found[k][0];
+    if (start <= prevEnd + config.surge.mergeS || (start - prevEnd - 1 <= config.surge.bridgeS && lullHeld(prevEnd + 1, start - 1))) {
+      found[k - 1][1] = Math.max(prevEnd, found[k][1]);
+      found.splice(k, 1);
+    }
   }
 
   // The sprint: the effort the rider held to the line. Walking back from the line over the stretch
@@ -136,6 +158,7 @@ function surges(ctx: Ctx, c: RiderChannels): RaceEvent[] {
     ev.gapRefT = a;
     ev.gaps = config.gapProbesS.map((k) => ({ afterS: k, gapS: round(formerGroupGap(ctx.ch, c, mates, a + k), 1) }));
     ev.responders = responders(ctx, mates, a);
+    ev.position = { bestRank: bestRank(c, a, Math.min(ctx.ch.T, b + config.attack.rankAfterS)), alone: a > 0 && c.racing[a - 1] && c.groupSize[a - 1] <= 1 ? soloSide(ctx.ch, c, a - 1) : null };
     out.push(ev);
   }
   return out;
@@ -250,6 +273,28 @@ function describe(ctx: Ctx, c: RiderChannels, type: EventType, t0: number, t1: n
     gaps: [],
     responders: [],
   };
+}
+
+/** Best place in a group of two or more over [from, to]; null if the rider was never in one. */
+function bestRank(c: RiderChannels, from: number, to: number): number | null {
+  let best: number | null = null;
+  for (let t = from; t <= to; t++) if (c.racing[t] && c.groupSize[t] > 1) best = Math.min(best ?? Infinity, c.groupRank[t]);
+  return best;
+}
+
+/**
+ * A rider alone at t: is the group they last rode in ahead of them (dropped) or behind them (away)?
+ * Judged by most of its riders still racing at t; null if the rider hasn't been in a group yet.
+ */
+export function soloSide(ch: Channels, c: RiderChannels, t: number): SoloSide | null {
+  for (let k = t; k >= 0; k--) {
+    if (!c.racing[k] || c.groupSize[k] <= 1) continue;
+    const mates = groupMates(ch, c, k).filter((m) => m.racing[t]);
+    if (!mates.length) return null;
+    const ahead = mates.filter((m) => gapBetween(m, c, t) > 0).length; // >0: m ahead of c
+    return ahead * 2 >= mates.length ? 'dropped' : 'away';
+  }
+  return null;
 }
 
 /** Riders in c's group at t, other than c. */

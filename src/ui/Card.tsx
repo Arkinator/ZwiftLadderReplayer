@@ -7,6 +7,7 @@ import { valueAt } from '../parse/profile';
 import { ACTION_STYLE, type Action } from './actions';
 import * as fmt from './format';
 import { gradeTextColor, ZOOM_WINDOW_M, ZoomProfile } from './Profile';
+import { swipe } from './swipe';
 import { TEAM_COLOR } from './theme';
 
 /** Zwift power zones as shares of FTP. */
@@ -55,7 +56,8 @@ export function RiderCard(p: Props) {
   const smooth = racing ? smoothness(s, tEnd - 30, tEnd) : null;
 
   return (
-    <section class={'panel card' + (p.open ? '' : ' min')} aria-label="Tracked rider">
+    // On touch screens, swiping the card sideways steps through the riders: left to the rider behind.
+    <section class={'panel card' + (p.open ? '' : ' min')} aria-label="Tracked rider (swipe for the next rider)" {...swipe({ left: p.onNext, right: p.onPrev })}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <span class="lbl">Tracking · {p.modeLabel}</span>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: '4px' }}>

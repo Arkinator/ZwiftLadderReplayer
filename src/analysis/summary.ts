@@ -14,9 +14,12 @@ export interface RiderSummary {
   states: Record<RiderState, { seconds: number; avgPower: number | null; vi: number | null }>;
   surges: number;
   sprints: number;
-  /** Surges read as attacks, and as following someone else's attack. */
+  /** Surges read as attacks (counter-attacks included), and as following someone else's attack. */
   attacks: number;
   follows: number;
+  /** Surges read as keeping up with the pace inside a group, and as chasing after being dropped. */
+  holds: number;
+  chases: number;
   /** Work above the W' model's CP, kJ; null without the model. */
   kjAboveCp: { kj: number; cp: number } | null;
   /** Highest race best as % of the profile best, over config.pbDurations. */
@@ -112,8 +115,10 @@ export function summarize(
     states: per,
     surges: events.filter((x) => x.rider === id && x.type === 'surge').length,
     sprints: events.filter((x) => x.rider === id && x.type === 'sprint').length,
-    attacks: readings.filter((x) => x.rider === id && x.type === 'attack').length,
+    attacks: readings.filter((x) => x.rider === id && (x.type === 'attack' || x.type === 'counter')).length,
     follows: readings.filter((x) => x.rider === id && x.type === 'follow').length,
+    holds: readings.filter((x) => x.rider === id && x.type === 'hold').length,
+    chases: readings.filter((x) => x.rider === id && x.type === 'chase').length,
     kjAboveCp: kj,
     peakPctPb: peak,
     wbalMin: wmin,

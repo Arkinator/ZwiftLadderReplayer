@@ -49,7 +49,6 @@ const AER = '#7FE3FF', ANA = '#FF8DA1';
 export function Tally({ race, analysis: a, teamColor, tracked, left, right, onPick, onClose }: Props) {
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'pos', dir: 'asc' });
   const sum = new Map(a.summary.map((s) => [s.rider, s]));
-  const readings = (id: number, type: 'attack' | 'follow') => a.interpretations.filter((i) => i.rider === id && i.type === type).length;
   const winner = race.riders.find((r) => r.finishPos === 1);
   const { home, away } = race.teams;
   const result = home.score === away.score ? 'Draw' : `${(home.score > away.score ? home : away).name} win`;
@@ -57,7 +56,7 @@ export function Tally({ race, analysis: a, teamColor, tracked, left, right, onPi
   const finishOrder = (x: Rider, y: Rider) => (x.finishPos ?? Infinity) - (y.finishPos ?? Infinity) || Number(x.dq) - Number(y.dq) || x.id - y.id;
   const rows: Row[] = race.riders.map((r) => {
     const s = sum.get(r.id);
-    return { r, s, t: s?.totals ?? null, atk: readings(r.id, 'attack'), fol: readings(r.id, 'follow') };
+    return { r, s, t: s?.totals ?? null, atk: s?.attacks ?? 0, fol: s?.follows ?? 0 };
   });
   const col = COLS.find((c) => c.key === sort.key) ?? COLS[0];
   rows.sort((x, y) => {
@@ -82,7 +81,7 @@ export function Tally({ race, analysis: a, teamColor, tracked, left, right, onPi
         <span class="mono tscore" style={{ fontSize: '22px', color: away.score >= home.score ? '#fff' : '#6B7A90' }}>{away.score}</span>
         <span class="tname" style={{ color: teamColor.away }}>{away.tag}</span>
         <span class="mono" style={{ fontSize: '11px', color: '#8EA0BA' }}>{result}{winner?.finishTime ? ` · won in ${fmt.clock(winner.finishTime)}` : ''}</span>
-        <button class="minbtn" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close final tally">
+        <button class="minbtn" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close final tally" title="Close (Esc)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </div>

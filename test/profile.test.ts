@@ -60,3 +60,34 @@ describe('valueAt', () => {
     expect(valueAt([], '2026-01-01')).toBeNull();
   });
 });
+
+describe('parseProfile, page as served', () => {
+  // A race row as the server sends it: an extra empty column after the date, unrounded power.
+  const row = `<tr data-rider-id="295877"
+data-is-nonladder="false"
+data-riderPlayedYet="0"
+class="hoverMe raceFresh"
+onclick="locationOpen('/resultForResult/5721590')">
+<td class=" sticky-col" data-sticky-col="0"> 01 Oct 2026 </td>
+<td class=" sticky-col" data-sticky-col="1">  </td>
+<td class=" "> Team A <br><small class="text-muted">vs Team B</small> </td>
+<td class=" "> <a class="raceRouteLink" href="/routeHelper/1">Scotland Smash</a><br><small class="text-muted raceWorld">Scotland</small> </td>
+<td class="text-center "> <span class="matchResult"><span class="badge bg-danger">L</span> <span class="text-nowrap">22–30</span></span> </td>
+<td class="text-center "> 5 </td>
+<td class="text-center "> 6 </td>
+<td class=" "> <div class="riderRank4elo" data-rider-rank="7">7</div> </td>
+<td data-group=power_avg_wkg class=" text-center"> 3.0 </td>
+<td class=" text-center"> 143.4 </td>
+<td class="d-none" data-format="wkg" data-time="30" data-power-time="5" data-power-isAlt> 5.938517179023508 </td>
+<td class="d-none" data-format="w" data-time="30" data-power-time="5" data-power-isAlt> 328.4 </td>
+</tr>`;
+  const html = `<title>x</title><script>var _ptData = { ftp: [] };</script><table class="table-sm newPowerTable">${row}</table>`;
+  const r = parseProfile(html, 1000001).races[0];
+
+  it('finds the columns from the team cell', () => {
+    expect(r).toMatchObject({ resultId: 295877, eventId: 5721590, date: '2026-10-01', team: 'Team A', opponent: 'Team B', route: 'Scotland Smash', world: 'Scotland' });
+    expect(r).toMatchObject({ result: 'L', teamScore: 22, opponentScore: 30, position: 5, points: 6, avgWkg: 3, avgHr: 143.4 });
+    expect(r.curveWkg[5]).toBeCloseTo(5.94, 2);
+    expect(r.curveW[5]).toBeCloseTo(328.4, 1);
+  });
+});

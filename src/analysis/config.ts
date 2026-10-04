@@ -3,7 +3,7 @@
 // threshold shows up as a different version. Definitions: analysis.md.
 
 /** Bump when a definition changes (not just a threshold value). */
-export const ANALYSIS_VERSION = '4';
+export const ANALYSIS_VERSION = '5';
 
 export interface AnalysisConfig {
   /** A time gap above this splits riders into separate groups, s. */
@@ -36,6 +36,14 @@ export interface AnalysisConfig {
     mergeS: number;
     /** A qualifying surge extends outwards over the riding at or above this × reference power, with dips up to mergeS. */
     extendRatio: number;
+    /**
+     * Two surges with a lull of at most bridgeS between them are one effort when the lull averages
+     * at least bridgeRatio × reference and its smoothed power never drops below bridgeFloorRatio ×
+     * reference (an easy spin ends the move), s.
+     */
+    bridgeS: number;
+    bridgeRatio: number;
+    bridgeFloorRatio: number;
   };
   sprint: {
     /** A surge still going this close to the rider's line crossing is part of their sprint, s. */
@@ -104,6 +112,10 @@ export interface AnalysisConfig {
   attack: {
     /** A surge starting within this many seconds after a group-mate's attack follows it, s. */
     followWindowS: number;
+    /** Clear of the group: ahead of every rider from it by at least this much 10 or 30 s after the start, s. */
+    clearS: number;
+    /** The rider's best place in the group is looked for until this long after the surge ends, s. */
+    rankAfterS: number;
   };
 }
 
@@ -111,7 +123,7 @@ export const DEFAULT_CONFIG: AnalysisConfig = {
   groupGapS: 2,
   states: { followMaxGapM: 6, minRunS: 3, frontSpellMinS: 10, viMinS: 60, soloSpellMinS: 30 },
   powerSmoothS: 5,
-  surge: { startRatio: 1.5, endRatio: 1.15, riseRatio: 1.3, baseWindowS: 30, minS: 5, mergeS: 5, extendRatio: 1.0 },
+  surge: { startRatio: 1.5, endRatio: 1.15, riseRatio: 1.3, baseWindowS: 30, minS: 5, mergeS: 5, extendRatio: 1.0, bridgeS: 15, bridgeRatio: 0.9, bridgeFloorRatio: 0.75 },
   sprint: { toLineS: 5, holdRatio: 1.0, holdSmoothS: 10, holdMergeS: 5 },
   gap: { minTogetherS: 10, persistS: 10, openLookbackS: 60, closeLookbackS: 180, towedMinShare: 0.5 },
   response: { windowS: 15, riseRatio: 1.3 },
@@ -121,7 +133,7 @@ export const DEFAULT_CONFIG: AnalysisConfig = {
   draft: { binsM: [1, 2, 3, 5, 10], rho: 1.225, crr: 0.004, bikeKg: 8, drivetrainEff: 0.976, windowS: 10, minSoloFitS: 120 },
   drift: { trimStartS: 60, trimEndS: 60, minS: 600 },
   finalSprint: { windowM: 500, maxWindowM: 2000, arriveGapS: 3, windLookbackS: 90, sideBySideM: 0.5 },
-  attack: { followWindowS: 15 },
+  attack: { followWindowS: 15, clearS: 0.5, rankAfterS: 10 },
 };
 
 /** "1+3f2a9c01": definition version plus a hash of the thresholds. */

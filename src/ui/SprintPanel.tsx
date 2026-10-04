@@ -37,7 +37,7 @@ export function SprintPanel(p: Props) {
         <span class="mono" style={{ fontSize: '11px', color: '#8EA0BA' }}>last {W} m of each group · draft = a wheel within {sprint?.draftM ?? 6} m · ← → 5 s</span>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: '10px', alignItems: 'center' }}>
           <span class="mono" style={{ fontSize: '11px', color: '#8EA0BA' }}>{n} {n === 1 ? 'group sprint' : 'group sprints'}</span>
-          <button class="minbtn" onClick={p.onClose} aria-label="Close sprint view">
+          <button class="minbtn" onClick={p.onClose} aria-label="Close sprint view" title="Close (Esc)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>

@@ -2,16 +2,28 @@
 
 The bookmarklet opens a ladder race straight from `ladder.cycleracing.club` in the Race Replay
 viewer: replay, map, groups, live score, and every rider's profile (FTP, vELO, race history, W').
+On a fixture or team page it opens opponent scouting instead (see [Scouting](#scouting)).
 No saving HTML files by hand.
 
 ## How it works
 
-You click it on a race replay page while logged in. It then:
+You click it on a race replay or fixture page while logged in. It then:
 
-1. opens the viewer in a new tab,
-2. fetches the replay page and `/profile/<id>` for each rider, from the ladder site itself, with
-   your login,
+1. opens the viewer in a new tab and tells it which page you're on,
+2. fetches ladder pages for the viewer from the ladder site itself, with your login: the replay or
+   fixture or team page, `/profile/<id>` for riders, and for scouting their past replays,
 3. hands the raw pages to the viewer, which parses them in your browser.
+
+The bookmarklet only fetches `/profile/<n>`, `/flybyfitfiles/<n>`, `/fixture/<n>` and
+`/teamView/<team name>`, at most two
+at a time and a quarter second apart, and only for the viewer window it opened. Keep the ladder tab
+open while the viewer loads.
+
+The viewer keeps the pages it got in your browser (IndexedDB), gzipped, so it doesn't fetch them
+again: replays of finished races for good, rider profiles for 30 days, pages the site doesn't have
+for a day. The cache is capped at 100 MB; past that the pages used least recently are dropped. The
+scouting setup shows its size and can clear it. It holds other riders' race data: clear it on a
+shared computer.
 
 Nothing is uploaded anywhere. The viewer only accepts data sent from
 `https://ladder.cycleracing.club` and never runs code from it; it only reads the data out of the
@@ -67,14 +79,69 @@ location.
 2. Open a race replay (the page address looks like `…/flybyfitfiles/5719825`).
 3. Click **Race Replay** in your bookmarks bar.
 
-The viewer opens and shows "Loading the race and rider profiles from the ladder tab…". After a few
-seconds the race appears, with a note like "8 of 8 rider profiles".
+The viewer opens and shows its progress. After a few seconds the race appears, with a note like
+"8 of 8 rider profiles". Races and profiles you've opened before load from the cache.
+
+Bookmarklets installed before scouting existed still open replays, without the cache. Install it
+again for scouting and the cache.
+
+## Scouting
+
+On a fixture page (`…/fixture/17117`), the bookmarklet opens opponent scouting:
+
+1. **Setup.** Tick the riders to look at. *My team* ticks the other team's riders and is
+   remembered for next time. Choose how many races per rider (3–12), how far back (30 days to all),
+   and the pace: *Gentle* fetches one page a second, *Normal* two at a time. The dialog shows the
+   most it will fetch; pages in the cache are free.
+2. **Loading.** Each rider's profile, then the replays of their last races. Riders who raced
+   together share a replay. Each replay is analysed as it arrives. *Stop* keeps what has loaded.
+3. **Cards.** One per rider: FTP, weight, vELO and its trend, power bests (30 days, 90 days, all
+   time), then attacks, counters, sprint, riding style and energy over the scouted races, and one
+   line per race with its attacks, follows, sprint and the moment they were dropped. Click a mark
+   to watch that moment in the replay; *Scouting* in the replay's top bar goes back.
+
+### Early scouting: a team page
+
+Before the fixture is set, click the bookmarklet on the opposing team's page (`…/teamView/SRT%20Surfers`).
+Setup lists the whole roster with each rider's category, last ladder race and races for this team;
+riders whose last ladder race was for this team in the last 30 days are ticked, and *other team*
+marks riders who last raced for another team. Every rider's profile is loaded (cached profiles are
+reused if under two days old) to work out **turnout**; replays only for the ticked riders. With
+nobody ticked, *Turnout only* loads just the profiles.
+
+The **Likely line-up** table lists the roster by turnout: the share of the team's ladder races in
+the last 8 weeks the rider rode, recent races weighted more, with a band (regular, often,
+sometimes, rarely, not lately), races ridden, the last race for the team, other teams they rode
+for, category, ELO (zwiftracing.app category rating; hover for the current one), FTP (with
+W/kg), weight and rider type. Click a name to jump to that rider's card. The cards below are
+sorted by turnout too.
+
+Each team section starts with **Initiative**: does the team act (attack, launch the sprint) or
+react (follow, close gaps, hang on to the pace, chase after being dropped), and where? The headline split and a sentence, a bar from start to
+finish (orange where it acts, blue where it reacts, brighter where busier), the balance of both,
+the phases of the race (early, middle, late, finale) with their share, and heart rate (as % of
+each race's average, so you see where races get hard) and W′ balance underneath, shaded with the
+range across riders. Hover a stretch of the bar or a phase for its counts.
+
+The W/kg / Watts switch (top bar or any radar) changes every radar on the page and is remembered.
+
+A (!) marks a number resting on a small sample: a card from fewer than 3 races, or a figure from
+fewer than 3 attacks, sprints and the like. How each number is defined: [analysis.md](analysis.md#scouting).
+
+**Export** (top bar) puts the whole page into Markdown for an AI chat: a short glossary of the
+metrics, then per team the initiative (phases, and moves, HR and W′ in tenths of the race), the
+line-up table, and per rider the numbers of the card with their sample sizes, the power bests and
+percentiles, and a table of the scouted races. *Copy* puts it on the clipboard, *Download .md*
+saves it. It holds names and race data of other riders (no Zwift ids or emails): share it only
+where you mean to.
 
 ## Troubleshooting
 
 | Message | Fix |
 | --- | --- |
-| *open a race replay … first* | You're not on a `/flybyfitfiles/<id>` page. |
+| *open a race replay … first* | You're not on a `/flybyfitfiles/<id>`, `/fixture/<id>` or `/teamView/<team name>` page. |
+| *the ladder tab did not answer* | The ladder tab was closed or navigated away while loading. Click the bookmarklet again. |
+| *n of m replays aren't available* | The ladder site has no replay for those races; they're left out. |
 | *the viewer window was blocked* | Allow pop-ups for `ladder.cycleracing.club`, then click again. |
 | *the viewer at … did not respond* | The viewer isn't reachable at that address: check both files were uploaded to the folder the message names, or reinstall the bookmarklet from where they are now. |
 | *HTTP 401/403* | You're logged out of the ladder site. |
@@ -89,6 +156,11 @@ replay page as HTML and dropping it on the viewer keeps working as a fallback.
 `npm run dev` serves the viewer at `http://localhost:5173/` and the install page at
 `http://localhost:5173/bookmarklet.html`, which targets the dev server. In dev, dropped replay files
 also pick up rider profiles from any `rider*.html` in the project root.
+
+Scouting in dev: `/dev-ladder/<path>` stands in for the ladder tab and serves saved pages from the
+project root (and from `DEV_LADDER_DIR`, if set) by the address they were saved from. Open
+`http://localhost:5173/?dev-ladder=/fixture/<id>` with that fixture saved, or drop a saved fixture
+page on the viewer. Replays that aren't saved count as not available.
 
 For a fixed viewer address, e.g. `npx vite preview`:
 
