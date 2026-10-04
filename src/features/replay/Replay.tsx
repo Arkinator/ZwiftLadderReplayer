@@ -434,9 +434,10 @@ export class Replay extends Component<Props, State> {
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '18px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: '10px 18px' }}>
             <div><div class="lbl" style={{ fontSize: '9px' }}>Lap</div><div class="mono" style={{ fontSize: '15px', fontWeight: 700 }}>{lapText}</div></div>
             <div><div class="lbl" style={{ fontSize: '9px' }}>Leader to go</div><div class="mono" style={{ fontSize: '15px', fontWeight: 700 }}>{lead?.state === 'finished' ? 'FIN' : fmt.km(leadToGo)}</div></div>
+            <div title="Race clock: time since the start"><div class="lbl" style={{ fontSize: '9px' }}>Elapsed</div><div class="mono" style={{ fontSize: '15px', fontWeight: 700, minWidth: '5ch' }}>{fmt.clock(t)}</div></div>
             <button
               class={'btn' + (st.overlay === 'move' ? ' on' : '')}
               onClick={() => this.setState({ overlay: st.overlay === 'move' ? 'none' : 'move', playing: false })}
