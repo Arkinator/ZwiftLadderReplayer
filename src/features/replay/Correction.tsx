@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
-import { BAR_S, BARS, standingWith, WINDOW_S, type Capped, type Changes, type CorrectionModel } from '../../kernel/model/correction';
+import { BAR_S, BARS, CHECK_M, standingWith, WINDOW_S, type Capped, type Changes, type CorrectionModel } from '../../kernel/model/correction';
 import type { RaceData, Side } from '../../kernel/model/types';
+import { Choice } from '../../ui/kit/Dialog';
 import * as fmt from '../../ui/kit/format';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { ZONES, zoneOf } from '../../ui/kit/zones';
@@ -30,8 +31,12 @@ const LEAD_S = 30;
 const SCROLL_S = 30;
 /** The whole-race strip averages power over this long, s. */
 const BLOCK_S = 15;
-/** The gap graph starts this long before the window, s. */
+/** The gap graph starts this long before the window, s, and its zooms. */
 const GAP_LEAD_S = 30;
+type GapZoom = 'window' | 'next' | 'line' | 'race';
+const GAP_ZOOMS: [GapZoom, string][] = [['window', 'Window'], ['next', '+5 km'], ['line', 'To the line'], ['race', 'Whole race']];
+/** "+5 km": that far past the window, m. */
+const NEXT_M = 5000;
 
 interface Props {
   race: RaceData;
@@ -108,6 +113,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   const [capped, setCapped] = useState<Capped | null>(null);
   const [hover, setHover] = useState(-1);
   const [dragK, setDragK] = useState(-1);
+  const [gapZoom, setGapZoom] = useState<GapZoom>('line');
   // Where the window is; the changes don't depend on it.
   const [start, setStart] = useState(opening);
   const drag = useRef<{ k: number; w: number; rect: DOMRect; ymax: number } | null>(null);
@@ -178,22 +184,30 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   const swing = (after.score[side] - after.score[other]) - (before.score[side] - before.score[other]);
   const finRaced = r.finishTime ?? r.lineTime!;
 
-  // Gap to the race winner, from just before the window to the line, by when each reached each point
-  // (line times, not the official ones).
-  const xA = Math.max(0, m.racedAt(start - GAP_LEAD_S));
+  // Gap to the race winner by when each reached each point (line times, not the official ones),
+  // over the stretch the zoom shows.
+  const winA = Math.max(0, m.racedAt(start - GAP_LEAD_S)), winB = Math.min(total, m.racedAt(end + GAP_LEAD_S));
+  const [xA, xB] = gapZoom === 'window' ? [winA, winB]
+    : gapZoom === 'next' ? [winA, Math.min(total, m.racedAt(end) + NEXT_M)]
+    : gapZoom === 'line' ? [winA, total]
+    : [0, total];
   const gap = useMemo(() => {
     const idx: number[] = [];
-    for (let k = 0; k < m.xs.length; k++) if (m.xs[k] >= xA - 100) idx.push(k);
+    for (let k = 0; k < m.xs.length; k++) if (m.xs[k] >= xA - CHECK_M && m.xs[k] <= xB + CHECK_M) idx.push(k);
     const tW = idx.map((k) => c.arrival(winner.id, m.xs[k]));
     const othersG = race.riders.filter((x) => x.id !== riderId && x.stream).map((x) => ({ r: x, g: idx.map((k, j) => c.arrival(x.id, m.xs[k]) - tW[j]) }));
-    return { idx, tW, othersG };
-  }, [start]);
-  const X = (x: number) => Math.max(0, ((x - xA) / Math.max(1, total - xA)) * GW);
+    // The last point in view, for the labels on the right.
+    let last = idx.length - 1;
+    while (last > 0 && m.xs[idx[last]] > xB) last--;
+    return { idx, tW, othersG, last };
+  }, [xA, xB]);
+  const X = (x: number) => ((x - xA) / Math.max(1, xB - xA)) * GW;
   const gRaced = gap.idx.map((k, j) => m.tRaced[k] - gap.tW[j]);
   const gCorr = gap.idx.map((k, j) => ride.t[k] - gap.tW[j]);
-  const ref = [...gRaced, ...gCorr].filter(Number.isFinite);
+  const inView = (j: number) => m.xs[gap.idx[j]] >= xA && m.xs[gap.idx[j]] <= xB;
+  const ref = [...gRaced, ...gCorr].filter((g, j) => Number.isFinite(g) && inView(j % gap.idx.length));
   const gmin = Math.min(0, ...ref), gmax = Math.max(gmin + 10, ...ref);
-  const pad = Math.max(5, (gmax - gmin) * 0.35);
+  const pad = Math.max(gapZoom === 'window' ? 2 : 5, (gmax - gmin) * 0.35);
   const lo = gmin - pad * 0.5, hi = gmax + pad;
   const GY = (g: number) => Math.max(0, Math.min(GH, 6 + ((g - lo) / (hi - lo)) * (GH - 12)));
   const gpath = (arr: number[]) => {
@@ -205,21 +219,24 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
     });
     return d;
   };
-  const gStep = hi - lo > 120 ? 30 : hi - lo > 50 ? 10 : hi - lo > 20 ? 5 : 2;
+  const range = hi - lo;
+  const gStep = range > 120 ? 30 : range > 50 ? 10 : range > 20 ? 5 : range > 8 ? 2 : 1;
   const ggrid: number[] = [];
   for (let g = Math.ceil(lo / gStep) * gStep; g <= hi; g += gStep) ggrid.push(g);
   const winLine = winner.lineTime!, myLine = r.lineTime!;
-  const ends: { g: number; text: string; color: string; top?: number }[] = [{ g: myLine + dS - winLine, text: `${r.name} ${signed(myLine + dS - winLine)}`, color: ACCENT }];
-  if (Math.abs(dS) > 0.3) ends.push({ g: myLine - winLine, text: 'raced', color: RACED });
-  race.riders
-    .filter((x) => x.id !== riderId && x.lineTime !== null && !x.dq && x.lineTime - winLine >= lo && x.lineTime - winLine <= hi)
-    .sort((p, q) => Math.abs(p.lineTime! - (myLine + dS)) - Math.abs(q.lineTime! - (myLine + dS)))
+  // Labels on the right: the gaps where the view ends (the line, unless zoomed in).
+  const at = gap.last, atLine = xB >= total;
+  const ends: { g: number; text: string; color: string; top?: number }[] = [{ g: gCorr[at], text: `${r.name} ${signed(gCorr[at])}`, color: ACCENT }];
+  if (Math.abs(gCorr[at] - gRaced[at]) > 0.3) ends.push({ g: gRaced[at], text: 'raced', color: RACED });
+  gap.othersG
+    .filter((o) => !o.r.dq && Number.isFinite(o.g[at]) && o.g[at] >= lo && o.g[at] <= hi)
+    .sort((p, q) => Math.abs(p.g[at] - gCorr[at]) - Math.abs(q.g[at] - gCorr[at]))
     .slice(0, 4)
-    .forEach((x) => ends.push({ g: x.lineTime! - winLine, text: x.name, color: TEAM_COLOR[x.side] }));
+    .forEach((o) => ends.push({ g: o.g[at], text: o.r.name, color: TEAM_COLOR[o.r.side] }));
   ends.sort((p, q) => p.g - q.g);
   let lastTop = -100;
   for (const e of ends) { let tp = (GY(e.g) / GH) * 100; if (tp - lastTop < 8) tp = lastTop + 8; lastTop = tp; e.top = Math.min(100, tp); }
-  const gxlabels = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ left: f * 100, text: f === 1 ? 'finish' : `km ${((xA + f * (total - xA)) / 1000).toFixed(1)}`, color: f === 1 ? RACED : MUTED }));
+  const gxlabels = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ left: f * 100, text: f === 1 && atLine ? 'finish' : `km ${((xA + f * (xB - xA)) / 1000).toFixed(1)}`, color: f === 1 ? RACED : MUTED }));
   const wx0 = X(m.racedAt(start)), wx1 = X(m.racedAt(end));
 
   const save = () => {
@@ -439,8 +456,9 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
 
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
-          <span class="lbl">Time gap to the race winner · from the window to the line</span>
+          <span class="lbl">Time gap to the race winner</span>
           <span class="mono" style={{ fontSize: '11px', color: MUTED }}>other riders as raced · they don’t react to the correction</span>
+          <Choice label="Zoom" value={gapZoom} options={GAP_ZOOMS} onPick={setGapZoom} />
           <span class="legend" style={{ marginLeft: 'auto' }}>
             <span><i style={{ background: ACCENT }} />{r.name} corrected</span>
             <span><i style={{ background: 'transparent', borderTop: `2px dashed ${RACED}`, height: 0 }} />{r.name} raced</span>
@@ -448,11 +466,14 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
         </div>
         <div class="cgap">
           <svg viewBox={`0 0 ${GW} ${GH}`} preserveAspectRatio="none" class="cfill" role="img" aria-label={`${r.name} reaches the line ${signed(myLine + dS - winLine)} after the winner with the correction, ${signed(myLine - winLine)} as raced`}>
+            <defs><clipPath id="cgap-view"><rect x={0} y={0} width={GW} height={GH} /></clipPath></defs>
             <rect x={wx0} y={0} width={Math.max(2, wx1 - wx0)} height={GH} fill="#FFFFFF" fill-opacity="0.07" />
             {ggrid.map((g) => <line key={g} x1={0} y1={GY(g)} x2={GW} y2={GY(g)} stroke="#FFFFFF" stroke-opacity={g === 0 ? 0.18 : 0.06} vector-effect="non-scaling-stroke" />)}
-            {gap.othersG.map((o) => <path key={o.r.id} d={gpath(o.g)} fill="none" stroke={TEAM_COLOR[o.r.side]} stroke-opacity="0.35" stroke-width="1" vector-effect="non-scaling-stroke" />)}
-            <path d={gpath(gRaced)} fill="none" stroke={RACED} stroke-width="1.6" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />
-            <path d={gpath(gCorr)} fill="none" stroke={ACCENT} stroke-width="2.6" vector-effect="non-scaling-stroke" />
+            <g clip-path="url(#cgap-view)">
+              {gap.othersG.map((o) => <path key={o.r.id} d={gpath(o.g)} fill="none" stroke={TEAM_COLOR[o.r.side]} stroke-opacity="0.35" stroke-width="1" vector-effect="non-scaling-stroke" />)}
+              <path d={gpath(gRaced)} fill="none" stroke={RACED} stroke-width="1.6" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />
+              <path d={gpath(gCorr)} fill="none" stroke={ACCENT} stroke-width="2.6" vector-effect="non-scaling-stroke" />
+            </g>
           </svg>
           {ggrid.map((g) => <span key={g} class="cyl" style={{ top: `${(GY(g) / GH) * 100}%` }}>{g === 0 ? 'winner' : `${g > 0 ? '+' : '−'}${Math.abs(g)} s`}</span>)}
           {ends.map((e) => <span key={e.text} class="cend" style={{ top: `${e.top}%`, color: e.color }}>{e.text}</span>)}

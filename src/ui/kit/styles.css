@@ -528,7 +528,7 @@ a:hover { color: #FF8A4A; }
 .csum > div { background: rgba(7,11,20,.98); padding: 10px 12px; }
 .csv { font-family: 'JetBrains Mono', monospace; font-size: 17px; font-weight: 700; color: #fff; margin-top: 3px; white-space: nowrap; }
 .csd { font-family: 'JetBrains Mono', monospace; font-size: 11px; margin-top: 2px; }
-.cgap { position: relative; height: 200px; margin-left: 44px; margin-right: 160px; }
+.cgap { position: relative; height: 300px; margin-left: 44px; margin-right: 160px; }
 .cend { position: absolute; right: -4px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; transform: translate(100%,-50%); font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; white-space: nowrap; padding-left: 6px; box-sizing: border-box; }
 .ghostnote { margin-top: 8px; width: 100%; justify-content: flex-start; height: 30px; border-style: dashed; }
 .ghostnote span { text-transform: none; letter-spacing: 0; font-family: 'JetBrains Mono', monospace; }
