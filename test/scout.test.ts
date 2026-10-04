@@ -8,7 +8,7 @@ import { replayTtl, TTL } from '../src/kernel/pages/pages';
 import { gaussian, initiativeSentence, phases, teamHeat, type MoveKind } from '../src/kernel/scout/heat';
 import { CURVE_BINS } from '../src/kernel/scout/digest';
 import { scoutMarkdown } from '../src/kernel/scout/export';
-import type { Fixture } from '../src/kernel/ladder/fixture';
+import type { Lineup } from '../src/kernel/model/lineup';
 
 // Saved pages hold personal data, so they stay out of git; skip without them.
 const root = new URL('../', import.meta.url);
@@ -164,13 +164,13 @@ describe.skipIf(REPLAYS.length < 2)('scouting digests from saved replays', () =>
     const team = digests[0].team;
     const ids = [...new Set(digests.filter((d) => d.team === team).map((d) => d.rider))];
     const blank = { wkg: {}, w: {} };
-    const fixture: Fixture = {
+    const lineup: Lineup = {
       kind: 'fixture', id: 1, teams: { home: { name: team }, away: { name: digests[0].opponent } },
       route: 'Test route', world: 'Watopia', date: '2099-01-01', distanceM: 30000,
       riders: ids.map((id) => ({ id, name: `Rider ${id % 1000}`, side: 'home' as const, notRacing: false, racesPlayed: null, bests: { d30: blank, d90: blank, all: blank } })),
     };
     const md = scoutMarkdown({
-      fixture, sections: [{ side: 'home', riders: ids }],
+      lineup, sections: [{ side: 'home', riders: ids }],
       scouts: new Map(ids.map((id) => [id, aggregate(id, digests)])),
       profiles: new Map(profiles.map((p) => [p.id, p])), turnouts: null, digests,
       settings: { perRider: 5, days: 90 }, now: new Date('2099-01-01'),

@@ -28,9 +28,10 @@ npm install
 npm run build
 ```
 
-This writes `dist/index.html` (the viewer) and `dist/bookmarklet.html` (the install page for the
-bookmarklet). Upload both to the same folder on any web host; all links are relative. Re-upload
-after each build.
+This writes one self-contained file per viewer page into `dist/`: `index.html` (the start page the
+bookmarklet opens; it sends each ladder page on to its viewer page), `replay.html`, `fixture.html`
+and `team.html`, plus `bookmarklet.html` (the install page for the bookmarklet). Upload all of
+`dist/` to the same folder on any web host; all links are relative. Re-upload after each build.
 
 ## Develop
 
@@ -44,12 +45,21 @@ Code lives in `src/`:
 
 | Folder | Contents |
 | --- | --- |
-| `src/parse/` | Reading replay and rider profile pages |
-| `src/model/` | Course, map matching, power, W′ balance |
-| `src/analysis/` | Rider states, events, interpretations and summaries ([analysis.md](analysis.md)) |
-| `src/scout/` | Scouting: page cache, fetching through the ladder tab, per-race digests and their aggregation |
-| `src/ui/` | Preact components |
+| `src/kernel/` | Everything without UI, shared by every page; runs in Node and is tested there |
+| `src/kernel/ladder/` | The ladder site: its pages and paths (`routes.ts`, the one list the bookmarklet and dev server use too) and their parsers |
+| `src/kernel/model/` | Course, map matching, power, W′ balance, line-ups |
+| `src/kernel/analysis/` | Rider states, events, interpretations and summaries ([analysis.md](analysis.md)) |
+| `src/kernel/pages/` | Ladder pages for the viewer: the browser cache, the ladder tab link, pacing |
+| `src/kernel/scout/` | Scouting: the run, per-race digests, their aggregation, turnout, rider type, the report |
+| `src/kernel/race.ts` | A replay page read and analysed, as every view needs it |
+| `src/shell/` | The frame every page shares: how it was started (bookmarklet, dev server, a handed-over file), landing page, loading bar, file drops |
+| `src/features/` | One folder per kind of page: `replay/`, `scout/` (fixture and team pages) |
+| `src/ui/kit/` | Bits every page uses: info tips, formatting, colours, styles |
 | `src/bookmarklet/` | The bookmarklet source |
+
+A new kind of page (a rider page, say) is a route in `src/kernel/ladder/routes.ts`, a parser in
+`src/kernel/ladder/`, a folder in `src/features/` that calls `mountPage`, and its `.html` entry in
+the project root.
 
 ### Test fixtures and personal data
 

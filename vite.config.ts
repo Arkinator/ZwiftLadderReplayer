@@ -1,14 +1,14 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { parseProfile } from './src/kernel/ladder/profile';
-import { ladderPath, PAGE_SOURCE } from './src/kernel/ladder/routes';
+import { ladderPath, PAGE_SOURCE, VIEWER_PAGES } from './src/kernel/ladder/routes';
 // @ts-expect-error plain JS helper shared with the CLI
 import { installPage } from './scripts/bookmarklet-page.mjs';
 
-/** Saved rider profile pages picked up from the project root. */
-const RIDER_FILE = /^rider.*\.html$/i;
+/** Saved rider profile pages picked up from the project root (not a viewer page like a future rider.html). */
+const isRiderFile = (f: string) => /^rider.*\.html$/i.test(f) && !VIEWER_PAGES.includes(f);
 
 /**
  * Dev-only helper: serves /riders.json, parsed fresh on each request from every rider*.html in the
@@ -24,7 +24,7 @@ function riderProfiles(): Plugin {
         const root = server.config.root;
         const profiles = [];
         const errors = [];
-        for (const file of readdirSync(root).filter((f) => RIDER_FILE.test(f)).sort()) {
+        for (const file of readdirSync(root).filter(isRiderFile).sort()) {
           try {
             profiles.push(parseProfile(readFileSync(resolve(root, file), 'utf8')));
           } catch (e) {
@@ -75,7 +75,7 @@ function devLadder(): Plugin {
         const want = decodeURIComponent((req.url ?? '').split('?')[0]);
         const dirs = [server.config.root, process.env.DEV_LADDER_DIR].filter((d): d is string => !!d);
         for (const dir of dirs) {
-          for (const f of readdirSync(dir).filter((x) => x.endsWith('.html'))) {
+          for (const f of readdirSync(dir).filter((x) => x.endsWith('.html') && !VIEWER_PAGES.includes(x))) {
             const file = resolve(dir, f);
             const mtime = statSync(file).mtimeMs;
             let hit = index.get(file);
@@ -97,12 +97,17 @@ function devLadder(): Plugin {
 }
 
 /**
- * Bookmarklet install page next to the viewer: emitted as dist/bookmarklet.html by the build and
- * served at /bookmarklet.html by the dev server. It targets the index.html beside it at runtime.
+ * Bookmarklet install page next to the viewer: emitted as dist/bookmarklet.html with the start page
+ * and served at /bookmarklet.html by the dev server. It targets the index.html beside it at runtime.
  */
 function bookmarkletPage(): Plugin {
+  let withStartPage = false;
   return {
     name: 'bookmarklet-page',
+    configResolved(config) {
+      const input = config.build.rollupOptions.input;
+      withStartPage = !input || (typeof input === 'string' && basename(input) === 'index.html');
+    },
     configureServer(server) {
       server.middlewares.use('/bookmarklet.html', (_req, res) => {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -110,13 +115,14 @@ function bookmarkletPage(): Plugin {
       });
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'bookmarklet.html', source: installPage() });
+      if (withStartPage) this.emitFile({ type: 'asset', fileName: 'bookmarklet.html', source: installPage() });
     },
   };
 }
 
-// Builds dist/index.html (the whole viewer in one file) and dist/bookmarklet.html. Upload both to
-// any folder of any web host; all links are relative.
+// Builds one viewer page into one self-contained file in dist/; scripts/build.mjs runs it for each
+// page (Rolldown can't inline several inputs at once), and the start page brings
+// dist/bookmarklet.html along. Upload dist/ to any folder of any web host; all links are relative.
 export default defineConfig({
   base: './',
   plugins: [riderProfiles(), devLadder(), bookmarkletPage(), viteSingleFile()],

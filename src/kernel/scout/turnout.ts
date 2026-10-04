@@ -1,3 +1,4 @@
+import { log } from '../debug';
 import type { RiderProfile } from '../model/types';
 
 // Turnout: how likely a rider is to be in the team's line-up, from who rode the team's recent
@@ -65,4 +66,19 @@ export function turnout(teamName: string, profiles: RiderProfile[], now = Date.n
 /** Team names compare on letters and digits only: case, spacing, punctuation and emoji (🏆) aside. */
 export function norm(s: string): string {
   return s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+/**
+ * When turnout finds none of the team's races, says what the profiles did hold, in the page and the
+ * console, so a name or date mismatch is easy to spot.
+ */
+export function turnoutDiagnosis(team: string, profiles: RiderProfile[], t: Map<number, Turnout>): string | null {
+  const races = profiles.flatMap((p) => p.races);
+  const teamRaces = Math.max(0, ...[...t.values()].map((x) => x.teamRaces));
+  const recent = [...races].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+  log(`turnout for "${team}": ${profiles.length} profiles, ${races.length} races in them, ${teamRaces} team races in the window; newest: ${recent.map((r) => `${r.date} "${r.team}"`).join(', ')}`);
+  if (teamRaces > 0 || !profiles.length) return null;
+  if (!races.length) return `Turnout: the ${profiles.length} rider profiles came without a race list, so turnout can't be worked out. Details in the console; zraDebug.download() saves the pages.`;
+  const names = [...new Set(races.map((r) => r.team))].slice(0, 4).map((n) => `"${n}"`).join(', ');
+  return `Turnout: no race for "${team}" in the last ${TURNOUT.windowDays / 7} weeks in the riders' profiles. They list ${races.length} races, newest ${recent[0]?.date}, for ${names}. Details in the console.`;
 }

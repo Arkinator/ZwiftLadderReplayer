@@ -3,6 +3,10 @@ dist/
 # saved Zwift/ladder pages contain other riders' personal data
 *.html
 !index.html
+# the viewer pages (src/kernel/ladder/routes.ts names them)
+!replay.html
+!fixture.html
+!team.html
 *_files/
 .DS_Store
 

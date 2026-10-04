@@ -23,6 +23,9 @@ export const ROUTES: readonly Route[] = [
   { kind: 'profile', path: String.raw`/profile/\d+`, viewer: null },
 ];
 
+/** The viewer's own pages: the start page the bookmarklet opens, and one per kind of ladder page. */
+export const VIEWER_PAGES = ['index.html', ...ROUTES.flatMap((r) => (r.viewer ? [r.viewer] : []))];
+
 const anyOf = (rs: readonly Route[]) => `(?:${rs.map((r) => r.path).join('|')})`;
 
 /** Any ladder page the viewer may fetch, unanchored: for finding one in a saved page's header. */

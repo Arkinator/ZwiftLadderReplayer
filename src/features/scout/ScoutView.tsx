@@ -1,0 +1,308 @@
+import * as fmt from '../../ui/kit/format';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { keepInput } from '../../kernel/debug';
+import { type RiderProfile, type Side } from '../../kernel/model/types';
+import { stripTags } from '../../kernel/ladder/fixture';
+import { type Lineup } from '../../kernel/model/lineup';
+import { aggregate, type RiderScout } from '../../kernel/scout/aggregate';
+import type { RaceDigest } from '../../kernel/scout/digest';
+import { runScout, type ScoutProgress } from '../../kernel/scout/run';
+import { scores, type Unit } from '../../kernel/scout/phenotype';
+import { turnout, turnoutDiagnosis, type Turnout } from '../../kernel/scout/turnout';
+import { PACE, type Pages } from '../../kernel/pages/pages';
+import { radarScale, UnitSwitch } from './Radar';
+import { HeatBar } from './Heat';
+import { teamHeat } from '../../kernel/scout/heat';
+import { scoutMarkdown } from '../../kernel/scout/export';
+import { FileButton, Logo } from '../../ui/kit/Chrome';
+import { TEAM_COLOR } from '../../ui/kit/theme';
+import { ExportDialog } from './ExportDialog';
+import { RiderCard } from './RiderCard';
+import { RosterTable } from './Roster';
+import { Setup, type Settings } from './Setup';
+import { DAY, other, MY_TEAMS_KEY, stored, store, myTeams, recentForTeam, genderOf, nameOf } from './common';
+
+export interface WatchRequest {
+  eventId: number;
+  rider: number;
+  t: number;
+  profiles: RiderProfile[];
+}
+
+interface Props {
+  lineup: Lineup;
+  pages: Pages;
+  hidden: boolean;
+  onWatch(w: WatchRequest): void;
+  onFile(file: File): void;
+}
+
+const SETTINGS_KEY = 'zra-scout-settings';
+
+/** Team scouting needs the roster's latest races, so profiles older than this are fetched again. */
+const TEAM_PROFILE_MAX_AGE = 2 * DAY;
+
+const UNIT_KEY = 'zra-radar-unit';
+
+export function Scout({ lineup, pages, hidden, onWatch, onFile }: Props) {
+  const mine0 = (['home', 'away'] as Side[]).find((s) => myTeams().includes(lineup.teams[s].name)) ?? null;
+  const [mine, setMine] = useState<Side | null>(mine0);
+  const isTeam = lineup.kind === 'team';
+  const [settings, setSettings] = useState<Settings>(() => {
+    const s = stored<Omit<Settings, 'riders'>>(SETTINGS_KEY, { perRider: 5, days: 90, pace: 'gentle' });
+    const riders = isTeam
+      ? lineup.riders.filter((r) => recentForTeam(r, lineup)).map((r) => r.id)
+      : mine0 ? lineup.riders.filter((r) => r.side === other(mine0) && !r.notRacing).map((r) => r.id) : [];
+    return { ...s, riders };
+  });
+  const [dialog, setDialog] = useState(true);
+  const [exported, setExported] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState<ScoutProgress | null>(null);
+  const [profiles, setProfiles] = useState<Map<number, RiderProfile>>(new Map());
+  const [digests, setDigests] = useState<RaceDigest[]>([]);
+  const [scouted, setScouted] = useState<number[]>([]);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [turnouts, setTurnouts] = useState<Map<number, Turnout> | null>(null);
+  // W/kg or watts for every radar on the page; remembered in this browser.
+  const [unit, setUnitState] = useState<Unit>(() => stored<{ unit: Unit }>(UNIT_KEY, { unit: 'wkg' }).unit === 'w' ? 'w' : 'wkg');
+  const setUnit = (u: Unit) => { setUnitState(u); store(UNIT_KEY, { unit: u }); };
+  const run = useRef<AbortController | null>(null);
+
+  useEffect(() => () => { run.current?.abort(); pages.stop(); }, []);
+
+  const pickMine = (side: Side | null) => {
+    setMine(side);
+    const names = myTeams().filter((n) => n !== lineup.teams.home.name && n !== lineup.teams.away.name);
+    store(MY_TEAMS_KEY, side ? [...names, lineup.teams[side].name] : names);
+    if (side) setSettings((s) => ({ ...s, riders: lineup.riders.filter((r) => r.side === other(side) && !r.notRacing).map((r) => r.id) }));
+  };
+
+  const start = async (s: Settings) => {
+    store(SETTINGS_KEY, { perRider: s.perRider, days: s.days, pace: s.pace });
+    setDialog(false);
+    run.current?.abort();
+    pages.stop();
+    const ctl = new AbortController();
+    run.current = ctl;
+    pages.pace = PACE[s.pace];
+    setRunning(true);
+    setScouted(s.riders);
+    setDigests([]);
+    setNotes([]);
+    const extra: string[] = [];
+    const res = await runScout(pages, {
+      riders: s.riders,
+      // A team page needs the whole roster's profiles, fairly fresh, for turnout.
+      profileIds: isTeam ? lineup.riders.map((r) => r.id) : s.riders,
+      profileMaxAgeMs: isTeam ? TEAM_PROFILE_MAX_AGE : undefined,
+      perRider: s.perRider,
+      days: s.days,
+      before: lineup.date,
+      nameOf: (id) => nameOf(lineup, id),
+    }, {
+      progress: (p) => setProgress(p),
+      profiles: (profs, raw) => {
+        setProfiles(profs);
+        // zraDebug.download() saves the profile pages, to report a parsing problem.
+        keepInput({ source: `scouting ${lineup.kind} ${lineup.id}`, replay: '', profiles: raw });
+        if (!isTeam) return;
+        const all = [...profs.values()];
+        const t = turnout(lineup.teams.home.name, all);
+        setTurnouts(t);
+        const why = turnoutDiagnosis(lineup.teams.home.name, all, t);
+        if (why) extra.push(why);
+      },
+      digests: (ds) => setDigests((prev) => [...prev, ...ds]),
+    }, ctl.signal);
+    if (res.stopped) return;
+    setNotes([...res.notes, ...extra]);
+    setRunning(false);
+    setProgress(null);
+    run.current = null;
+  };
+
+  const cancel = () => {
+    run.current?.abort();
+    run.current = null;
+    pages.stop();
+    setRunning(false);
+    setProgress(null);
+    setNotes((n) => [...n, 'Stopped. Showing what had loaded.']);
+  };
+
+  // Escape closes the setup dialog once there is something behind it.
+  useEffect(() => {
+    if (hidden) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (exported !== null) setExported(null);
+      else if (dialog && (scouted.length || turnouts)) setDialog(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hidden, dialog, exported, scouted.length, turnouts]);
+
+  const scouts = useMemo(() => new Map(scouted.map((id) => [id, aggregate(id, digests)])), [scouted, digests]);
+  // One radar scale for the page: the highest percentile of any rider shown, per unit.
+  const radarMax = useMemo(() => {
+    const max: Record<Unit, number> = { wkg: 0, w: 0 };
+    for (const id of scouted) {
+      const fr = lineup.riders.find((r) => r.id === id);
+      if (!fr) continue;
+      const { gender } = genderOf(fr, scouts.get(id) ?? null);
+      for (const unit of ['wkg', 'w'] as Unit[]) {
+        for (const b of [fr.bests.d90, fr.bests.d30]) for (const v of scores(b, gender, unit)) if (v !== null) max[unit] = Math.max(max[unit], v);
+      }
+    }
+    return { wkg: radarScale(max.wkg), w: radarScale(max.w) };
+  }, [scouted, scouts, lineup]);
+  const sides = (['home', 'away'] as Side[]).filter((side) => (isTeam && turnouts && side === 'home') || scouted.some((id) => lineup.riders.find((r) => r.id === id)?.side === side));
+  const sections = sides.map((side) => {
+    const ids = scouted.filter((id) => lineup.riders.find((r) => r.id === id)?.side === side);
+    if (turnouts) ids.sort((a, b) => (turnouts.get(b)?.pct ?? -1) - (turnouts.get(a)?.pct ?? -1));
+    return { side, ids };
+  });
+  const exportReport = () => setExported(scoutMarkdown({
+    lineup, scouts, profiles, turnouts, digests,
+    sections: sections.map(({ side, ids }) => ({ side, riders: ids })),
+    settings: { perRider: settings.perRider, days: settings.days },
+  }));
+  const watch = (eventId: number, rider: number, t: number) => onWatch({ eventId, rider, t, profiles: [...profiles.values()] });
+
+  return (
+    <div class="scout" hidden={hidden}>
+      <div class="backdrop" />
+      <header class="scout-top" aria-label="Fixture">
+        <Logo />
+        <div style={{ minWidth: 0, flex: '1 1 auto' }}>
+          <div class="lbl" style={{ color: '#3FD7FF' }}>{isTeam ? 'Team scouting' : 'Opponent scouting'}</div>
+          <div class="ttl">{isTeam ? lineup.teams.home.name : `${lineup.teams.home.name} vs ${lineup.teams.away.name}`}</div>
+          <div class="mono sub">
+            {isTeam
+              ? [lineup.team?.club, lineup.team?.races != null && `${lineup.team.races} races, ${lineup.team.won ?? 0} won`, lineup.team?.lastRace && `last race ${fmt.date(lineup.team.lastRace)}`, `${lineup.riders.length} riders`].filter(Boolean).join(' · ')
+              : [lineup.route, lineup.world, lineup.date && fmt.date(lineup.date), lineup.distanceM && fmt.km(lineup.distanceM)].filter(Boolean).join(' · ')}
+          </div>
+        </div>
+        <UnitSwitch unit={unit} onUnit={setUnit} />
+        {running && <button class="btn" onClick={cancel}>Stop</button>}
+        <button class="btn" onClick={() => setDialog(true)} disabled={running}>Setup</button>
+        <button class="btn" onClick={exportReport} disabled={running || !sections.length} title="The scouting report as text for an AI chat (Markdown)">Export</button>
+        <FileButton onFile={onFile} label="Load" />
+      </header>
+
+      {progress && (
+        <div class="scout-prog" role="status">
+          <div class="loadbar" role="progressbar" aria-label={progress.label} aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
+            <i style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
+          </div>
+          <span class="mono">{progress.label} · {progress.done} / {progress.total}</span>
+        </div>
+      )}
+
+      <main class="scout-main">
+        {!scouted.length && !turnouts && !dialog && <p class="scout-empty">No riders chosen yet. Open <b>Setup</b> to pick who to scout.</p>}
+        {notes.length > 0 && (
+          <div class="scout-notes" role="note">
+            {notes.map((n) => <div key={n}>{n}</div>)}
+          </div>
+        )}
+        {sections.map(({ side, ids }) => {
+          return (
+            <section key={side} class="scout-team" aria-label={lineup.teams[side].name}>
+              <h2 class="h2" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</h2>
+              <HeatBar h={teamHeat(digests.filter((d) => ids.includes(d.rider)))} team={lineup.teams[side].name} />
+              {isTeam && turnouts && <RosterTable lineup={lineup} turnouts={turnouts} profiles={profiles} scouted={scouted} />}
+              <TeamStrip lineup={lineup} scouts={ids.map((id) => scouts.get(id)!)} profiles={profiles} />
+              {/* A new order (by turnout) starts the strip again at the first rider: scroll snapping would otherwise follow the card that was in view. */}
+              <Carousel key={ids.join(',')} names={ids.map((id) => stripTags(profiles.get(id)?.name || nameOf(lineup, id)))}>
+                {ids.map((id) => (
+                  <RiderCard
+                    key={id}
+                    fr={lineup.riders.find((r) => r.id === id)!}
+                    profile={profiles.get(id) ?? null}
+                    s={scouts.get(id)!}
+                    turnout={turnouts?.get(id) ?? null}
+                    radarMax={radarMax}
+                    unit={unit}
+                    onUnit={setUnit}
+                    loading={running}
+                    onWatch={(eventId, t) => watch(eventId, id, t)}
+                  />
+                ))}
+              </Carousel>
+            </section>
+          );
+        })}
+      </main>
+
+      {exported !== null && <ExportDialog text={exported} name={lineup.kind === 'team' ? lineup.teams.home.name : `${lineup.teams.home.name} vs ${lineup.teams.away.name}`} onClose={() => setExported(null)} />}
+
+      {dialog && (
+        <Setup
+          lineup={lineup}
+          settings={settings}
+          mine={mine}
+          canClose={scouted.length > 0 || !!turnouts}
+          onMine={pickMine}
+          onChange={setSettings}
+          onStart={() => void start(settings)}
+          onClose={() => setDialog(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The rider cards: a grid on wide screens; on phones a row of full-width cards to swipe through
+ * (native scroll snapping), with the rider's name and arrows above to show where you are.
+ */
+function Carousel({ names, children }: { names: string[]; children: preact.ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  const onScroll = () => {
+    const el = ref.current;
+    if (el && el.clientWidth) setAt(Math.max(0, Math.min(names.length - 1, Math.round(el.scrollLeft / el.clientWidth))));
+  };
+  const go = (k: number) => {
+    const el = ref.current;
+    if (el) el.scrollTo({ left: k * el.clientWidth, behavior: 'smooth' });
+  };
+  return (
+    <>
+      {names.length > 1 && (
+        <div class="sc-pager" aria-hidden="true">
+          <button class="btn sq" tabIndex={-1} onClick={() => go(at - 1)} disabled={at === 0}>‹</button>
+          <span class="nm">{names[at]}</span>
+          <span class="mono dim">{at + 1} / {names.length}</span>
+          <button class="btn sq" tabIndex={-1} onClick={() => go(at + 1)} disabled={at >= names.length - 1}>›</button>
+        </div>
+      )}
+      <div class="scout-grid" ref={ref} onScroll={onScroll}>{children}</div>
+    </>
+  );
+}
+
+function TeamStrip({ lineup, scouts, profiles }: { lineup: Lineup; scouts: RiderScout[]; profiles: Map<number, RiderProfile> }) {
+  const withRaces = scouts.filter((s) => s.races.length);
+  if (!withRaces.length) return null;
+  const name = (id: number) => stripTags(profiles.get(id)?.name || nameOf(lineup, id));
+  const top = (score: (s: RiderScout) => number | null) => {
+    let best: RiderScout | null = null, bv = -Infinity;
+    for (const s of withRaces) { const v = score(s); if (v !== null && v > bv) { bv = v; best = s; } }
+    return best && bv > 0 ? best : null;
+  };
+  const attacker = top((s) => s.attacks.perRace.value);
+  const sprinter = top((s) => (s.sprint.n ? s.sprint.won * 100 + (s.sprint.peakWkg.value ?? 0) : null));
+  const marker = top((s) => s.follows.responsePct.value);
+  const races = new Set(withRaces.flatMap((s) => s.races.map((r) => r.eventId))).size;
+  return (
+    <div class="scout-strip">
+      <span><span class="lbl">Races scouted</span><b class="mono">{races}</b></span>
+      {attacker && <span><span class="lbl">Most attacks</span>{name(attacker.rider)}<span class="mono dim">{attacker.attacks.perRace.value!.toFixed(1)} / race</span></span>}
+      {sprinter && <span><span class="lbl">Sprinter</span>{name(sprinter.rider)}<span class="mono dim">won {sprinter.sprint.won} of {sprinter.sprint.n}</span></span>}
+      {marker && <span><span class="lbl">Marks attacks</span>{name(marker.rider)}<span class="mono dim">goes with {Math.round(marker.follows.responsePct.value!)} %</span></span>}
+    </div>
+  );
+}

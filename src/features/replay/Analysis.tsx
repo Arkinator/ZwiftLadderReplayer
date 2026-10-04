@@ -237,7 +237,7 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
         </div>
       )}
 
-      <div class="an-foot mono">Analysis v{a.version} · thresholds in src/analysis/config.ts · definitions in analysis.md</div>
+      <div class="an-foot mono">Analysis v{a.version} · thresholds in src/kernel/analysis/config.ts · definitions in analysis.md</div>
     </section>
   );
 }

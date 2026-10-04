@@ -36,15 +36,16 @@ npm install
 npm run build
 ```
 
-This writes two files:
+This writes these files, each complete on its own:
 
-- `dist/index.html`: the whole viewer in one file
+- `dist/index.html`: the start page the bookmarklet opens; it passes each ladder page on to its viewer page
+- `dist/replay.html`, `dist/fixture.html`, `dist/team.html`: the viewer for races, fixtures and teams
 - `dist/bookmarklet.html`: the install page
 
 ## 2. Upload to your web space
 
-Upload **both files into the same folder** on your web space with your FTP client, for example
-`https://example.com/race-replay/`. Any folder works; all links are relative. Re-upload both
+Upload **all of them into the same folder** on your web space with your FTP client, for example
+`https://example.com/race-replay/`. Any folder works; all links are relative. Re-upload them
 after each `npm run build`.
 
 The files contain no race or rider data. That only travels from the ladder tab to the viewer tab in
@@ -143,12 +144,12 @@ where you mean to.
 | *the ladder tab did not answer* | The ladder tab was closed or navigated away while loading. Click the bookmarklet again. |
 | *n of m replays aren't available* | The ladder site has no replay for those races; they're left out. |
 | *the viewer window was blocked* | Allow pop-ups for `ladder.cycleracing.club`, then click again. |
-| *the viewer at … did not respond* | The viewer isn't reachable at that address: check both files were uploaded to the folder the message names, or reinstall the bookmarklet from where they are now. |
+| *the viewer at … did not respond* | The viewer isn't reachable at that address: check all the files in dist/ were uploaded to the folder the message names, or reinstall the bookmarklet from where they are now. |
 | *HTTP 401/403* | You're logged out of the ladder site. |
 | Fewer rider profiles than riders | Those profile pages failed to load or couldn't be read. |
 | Anything else | Open the browser console in the viewer tab: lines starting with `[race-replay]` say what arrived and which step failed. `zraDebug.download()` saves the received pages as a file for a bug report (it contains other riders' data). |
 
-If the ladder site changes its page layout, the parsers in `src/parse/` may need updating. Saving a
+If the ladder site changes its page layout, the parsers in `src/kernel/ladder/` may need updating. Saving a
 replay page as HTML and dropping it on the viewer keeps working as a fallback.
 
 ## Development

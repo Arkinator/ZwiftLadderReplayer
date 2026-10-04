@@ -5,7 +5,7 @@ It runs in the browser when a race loads. The timeline at the bottom shows the m
 rider; the **Analysis** button there opens every event, the rider summary and draft, and **JSON**
 downloads the whole result.
 
-Code: `src/analysis/`. Thresholds: `src/analysis/config.ts`.
+Code: `src/kernel/analysis/`. Thresholds: `src/kernel/analysis/config.ts`.
 
 ## Versions and traceability
 
@@ -198,7 +198,7 @@ Finishers are split into arrival groups wherever consecutive official finish tim
 | `peak` | Best 1 s power from the jump (or the last 40 s) to the line, W and W/kg |
 | `gapS` | Behind the group's first rider, by official time |
 
-## Timeline actions (`src/ui/actions.ts`)
+## Timeline actions (`src/features/replay/actions.ts`)
 
 | Action | Source |
 | --- | --- |
@@ -225,7 +225,7 @@ the seconds a rider was first in a group of two or more, as runs (gaps up to `st
 bridged, shorter runs dropped). The card shows the share of the rider's racing seconds so far
 spent leading, and for the whole race. Lanes are sorted by official finishing position.
 
-## Scouting (`src/scout/`)
+## Scouting (`src/kernel/scout/`)
 
 Scouting runs the same analysis on each rider's past replays and boils every rider in every race
 down to a digest (`digest.ts`), then combines a rider's digests (`aggregate.ts`). Only races with

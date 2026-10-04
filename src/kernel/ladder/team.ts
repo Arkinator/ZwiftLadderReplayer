@@ -1,6 +1,7 @@
 import type { Bests } from '../model/types';
 import { ladderVar } from './extract';
-import { FixtureParseError, numOr, readBests, stripTags, type Fixture, type FixtureRider } from './fixture';
+import type { Lineup, LineupRider } from '../model/lineup';
+import { FixtureParseError, numOr, readBests, stripTags } from './fixture';
 import { cells, rows, text } from './html';
 
 // Parses a ladder.cycleracing.club team page (/teamView/<team name>) into the scouting view's shape: the
@@ -38,7 +39,7 @@ export function isTeamPage(html: string): boolean {
   return /\bLadder\.thisteam\s*=\s*\{/.test(html) && /\bLadder\.roster\s*=\s*\[/.test(html);
 }
 
-export function parseTeam(html: string): Fixture {
+export function parseTeam(html: string): Lineup {
   const team = ladderVar<RawTeam | null>(html, 'thisteam');
   const roster = ladderVar<RawRosterRider[]>(html, 'roster');
   if (!team || !Array.isArray(roster) || !roster.length) {
@@ -46,7 +47,7 @@ export function parseTeam(html: string): Fixture {
   }
 
   // Power bests from the roster's power table, by Zwift id.
-  const bests = new Map<number, FixtureRider['bests']>();
+  const bests = new Map<number, LineupRider['bests']>();
   const body = html.replace(/<script[\s\S]*?<\/script>/g, '');
   for (const table of body.match(/<table[^>]*newPowerTable[\s\S]*?<\/table>/g) ?? []) {
     for (const row of rows(table)) {
@@ -64,7 +65,7 @@ export function parseTeam(html: string): Fixture {
   };
   const empty = (): Bests => ({ wkg: {}, w: {} });
 
-  const riders: FixtureRider[] = roster.filter((r) => typeof r.id === 'number' && r.id > 0).map((r) => ({
+  const riders: LineupRider[] = roster.filter((r) => typeof r.id === 'number' && r.id > 0).map((r) => ({
     id: r.id,
     name: stripTags(r.ZPName || nameCell(r.id) || String(r.id)),
     side: 'home',

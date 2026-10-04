@@ -1,5 +1,6 @@
 import type { RiderProfile, Side } from '../model/types';
-import { stripTags, type Fixture, type FixtureRider } from '../ladder/fixture';
+import { stripTags } from '../ladder/fixture';
+import type { Lineup, LineupRider } from '../model/lineup';
 import { valueAt } from '../ladder/profile';
 import { SMALL_SAMPLE, type RiderScout, type Stat } from './aggregate';
 import { CURVE_BINS, type RaceDigest } from './digest';
@@ -12,7 +13,7 @@ import { band, TURNOUT, type Turnout } from './turnout';
 // metrics the way the page means them. Only what the page shows; no Zwift ids, emails or raw pages.
 
 export interface ExportInput {
-  fixture: Fixture;
+  lineup: Lineup;
   /** The team sections shown, with their riders in page order. */
   sections: { side: Side; riders: number[] }[];
   scouts: Map<number, RiderScout>;
@@ -28,7 +29,7 @@ export interface ExportInput {
 const CURVE_STEP = 5;
 
 export function scoutMarkdown(x: ExportInput): string {
-  const { fixture: f } = x;
+  const { lineup: f } = x;
   const now = x.now ?? new Date();
   const isTeam = f.kind === 'team';
   const out: string[] = [];
@@ -107,7 +108,7 @@ function bandAt(b: Band, ks: number[]): string {
   return lo !== null && hi !== null ? `${Math.round(mean)} (${Math.round(lo)}–${Math.round(hi)})` : `${Math.round(mean)}`;
 }
 
-function lineUp(f: Fixture, turnouts: Map<number, Turnout>, profiles: Map<number, RiderProfile>, scouted: number[]): string[] {
+function lineUp(f: Lineup, turnouts: Map<number, Turnout>, profiles: Map<number, RiderProfile>, scouted: number[]): string[] {
   const rows = [...f.riders].sort((a, b) => (turnouts.get(b.id)?.pct ?? -1) - (turnouts.get(a.id)?.pct ?? -1) || (b.roster?.lastRace ?? '').localeCompare(a.roster?.lastRace ?? ''));
   const teamRaces = Math.max(0, ...rows.map((r) => turnouts.get(r.id)?.teamRaces ?? 0));
   const out = ['### Likely line-up', '', `By turnout over the team's ${teamRaces} ladder races in the last ${TURNOUT.windowDays / 7} weeks.`, ''];
@@ -133,7 +134,7 @@ function lineUp(f: Fixture, turnouts: Map<number, Turnout>, profiles: Map<number
   return out;
 }
 
-function strip(f: Fixture, scouts: RiderScout[], profiles: Map<number, RiderProfile>): string[] {
+function strip(f: Lineup, scouts: RiderScout[], profiles: Map<number, RiderProfile>): string[] {
   const withRaces = scouts.filter((s) => s.races.length);
   if (!withRaces.length) return [];
   const name = (id: number) => { const r = f.riders.find((x) => x.id === id); return r ? nameOf(r, profiles) : '?'; };
@@ -154,7 +155,7 @@ function strip(f: Fixture, scouts: RiderScout[], profiles: Map<number, RiderProf
   return out;
 }
 
-function rider(fr: FixtureRider, s: RiderScout, p: RiderProfile | null, to: Turnout | null, now: Date): string[] {
+function rider(fr: LineupRider, s: RiderScout, p: RiderProfile | null, to: Turnout | null, now: Date): string[] {
   const iso = now.toISOString();
   const ftp = p ? valueAt(p.ftp, iso) ?? valueAt(p.zftp, iso) : null;
   const kg = p ? valueAt(p.weightKg, iso) : null;
@@ -199,7 +200,7 @@ function rider(fr: FixtureRider, s: RiderScout, p: RiderProfile | null, to: Turn
   return out;
 }
 
-function power(fr: FixtureRider, gender: Gender): string[] {
+function power(fr: LineupRider, gender: Gender): string[] {
   if (!Object.keys(fr.bests.d90.wkg).length) return [];
   const t = phenotype(fr.bests.d90, gender);
   const out: string[] = [];
@@ -233,7 +234,7 @@ const day = (iso: string) => iso.slice(0, 10);
 /** A table row; pipes in names would break the table. */
 const row = (cells: string[]) => `| ${cells.map((c) => c.replace(/\|/g, '/')).join(' | ')} |`;
 
-function nameOf(r: FixtureRider, p: RiderProfile | Map<number, RiderProfile> | null): string {
+function nameOf(r: LineupRider, p: RiderProfile | Map<number, RiderProfile> | null): string {
   const prof = p instanceof Map ? p.get(r.id) : p;
   return stripTags(prof?.name || r.name);
 }
