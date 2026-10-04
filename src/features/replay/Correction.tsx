@@ -4,8 +4,9 @@ import { interp } from '../../kernel/model/course';
 import type { RaceData, Side } from '../../kernel/model/types';
 import { Choice } from '../../ui/kit/Dialog';
 import * as fmt from '../../ui/kit/format';
+import { tipHandlers } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
-import { ZONES, zoneOf } from '../../ui/kit/zones';
+import { ZONE_INFO, zoneOf, ZONES, zoneRange } from '../../ui/kit/zones';
 import { ACTION_STYLE, liveAction, type Action } from './actions';
 import type { Corrections } from './corrections';
 
@@ -173,6 +174,27 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   const ymax = Math.ceil(Math.max(m.cp * 1.8, Math.max(...base) * 1.4, Math.max(...watts) * 1.08) / 100) * 100;
   const Y = (w: number) => EH - (Math.min(w, ymax) / ymax) * EH;
   const zone = (w: number) => zoneOf(w / m.ftp);
+  /** A zone's hint: its range for this rider, and how much of the window is in it. */
+  const zoneTip = (name: string) => {
+    const [a, b] = zoneRange(name);
+    const z = ZONES.find((x) => x[1] === name)!;
+    const pct = b === Infinity ? `${Math.round(a * 100)} % and up` : `${Math.round(a * 100)}–${Math.round(b * 100) - 1} %`;
+    const w = (f: number) => Math.round(f * m.ftp);
+    const watt = b === Infinity ? `${w(a)} W and up` : `${w(a)}–${w(b) - 1} W`;
+    const wkg = kg ? (b === Infinity ? `${(w(a) / kg).toFixed(1)} and up` : `${(w(a) / kg).toFixed(1)}–${((w(b) - 1) / kg).toFixed(1)}`) : '—';
+    const n = watts.filter((x) => zone(x)[1] === name).length, nRaced = base.filter((x) => zone(x)[1] === name).length;
+    return {
+      title: `${name} · ${ZONE_INFO[name].name}`,
+      text: ZONE_INFO[name].text,
+      color: z[2],
+      rows: [
+        ['Share of FTP', pct],
+        ['Watts', watt],
+        ['W/kg', wkg],
+        ['In this window', `${n * BAR_S} s${n !== nRaced ? ` (raced ${nRaced * BAR_S} s)` : ''}`],
+      ] as [string, string][],
+    };
+  };
   const iAt = (clientX: number, rect: DOMRect) => Math.max(0, Math.min(BARS - 1, Math.floor(((clientX - rect.left) / rect.width) * BARS)));
   const wAt = (clientY: number, rect: DOMRect, ym: number) => (1 - (clientY - rect.top) / rect.height) * ym;
   const xlabels = [0, 30, 60, 90, 120, 150].map((s) => ({ left: (s / WINDOW_S) * 100, text: fmt.clock(start + s), color: s === 0 || s === WINDOW_S ? RACED : MUTED }));
@@ -360,7 +382,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
           <span class="lbl">Power per {BAR_S} s · drag to set, sweep to paint</span>
           <span class="legend" style={{ flexWrap: 'wrap' }}>
-            {ZONES.map((z) => <span key={z[1]} class="zl" style={{ background: z[2], color: z[1] === 'Z6' ? '#fff' : undefined, marginRight: 0 }}>{z[1]}</span>)}
+            {ZONES.map((z) => <button key={z[1]} type="button" class="zl" style={{ background: z[2], color: z[1] === 'Z6' ? '#fff' : undefined, marginRight: 0 }} aria-label={`${z[1]} ${ZONE_INFO[z[1]].name}`} {...tipHandlers(zoneTip(z[1]))}>{z[1]}</button>)}
             <span><i style={{ background: 'transparent', borderTop: `2px dashed ${RACED}`, height: 0 }} />raced</span>
             <span><i style={{ background: 'transparent', borderTop: `1.5px dashed ${CP_COLOR}`, height: 0 }} />CP</span>
             <span><i style={{ background: 'transparent', borderTop: `2px solid ${WBAL_COLOR}`, height: 0 }} />W′ balance</span>

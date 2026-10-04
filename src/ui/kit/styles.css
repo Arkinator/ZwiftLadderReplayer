@@ -268,8 +268,12 @@ a:hover { color: #FF8A4A; }
 .info { display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; margin-left: 5px; padding: 0; vertical-align: middle; border: 1px solid #4A6A8E; border-radius: 50%; background: transparent; color: #8EA0BA; font: italic 700 9px/1 Georgia, 'Times New Roman', serif; letter-spacing: 0; text-transform: none; cursor: help; flex: 0 0 auto; position: relative; }
 .info::before { content: ""; position: absolute; inset: -8px; }
 .info:hover, .info:focus-visible { border-color: var(--accent); color: #fff; background: rgba(252,103,25,.15); outline: none; }
-.tip { position: fixed; z-index: 50; padding: 10px 12px 11px; box-sizing: border-box; background: rgba(9,15,27,.98); border: 1px solid rgba(110,160,210,.35); border-radius: 3px; box-shadow: 0 12px 32px rgba(0,0,0,.55); pointer-events: none; }
+.tip { position: fixed; z-index: 50; padding: 10px 12px 11px; box-sizing: border-box; background: #090F1B; border: 1px solid rgba(110,160,210,.35); border-radius: 3px; box-shadow: 0 12px 32px rgba(0,0,0,.55); pointer-events: none; }
 .tip-title { font: 700 10px 'Chakra Petch', sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.tip-rows { display: grid; gap: 3px; margin: 8px 0 0; padding-top: 7px; border-top: 1px solid rgba(110,160,210,.18); }
+.tip-rows > div { display: flex; justify-content: space-between; gap: 12px; }
+.tip-rows dt { font: 600 10px 'Chakra Petch', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.tip-rows dd { margin: 0; font-size: 12px; color: #fff; }
 .tip-text { font-size: 12.5px; line-height: 1.45; color: var(--ink-2); text-transform: none; letter-spacing: 0; font-weight: 400; font-family: 'Barlow', system-ui, sans-serif; }
 
 /* Loading progress */
@@ -523,7 +527,7 @@ a:hover { color: #FF8A4A; }
 .chip { height: 30px; padding: 0 10px; border: 1px solid rgba(110,160,210,.25); border-radius: 15px; background: transparent; color: #B9C6D8; font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .08em; cursor: pointer; white-space: nowrap; }
 .chip:hover { border-color: var(--accent); color: #fff; }
 .chip.on { background: #E6EEF8; color: #05080F; border-color: #E6EEF8; }
-.zl { display: inline-block; padding: 1px 5px; border-radius: 2px; font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; color: #0A0F18; }
+.zl { display: inline-block; border: 0; cursor: help; padding: 1px 5px; border-radius: 2px; font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; color: #0A0F18; }
 .cyr { position: absolute; right: -40px; width: 36px; transform: translateY(-50%); font-family: 'JetBrains Mono', monospace; font-size: 9px; color: #6F819B; pointer-events: none; }
 .cyr.unit { color: var(--muted); }
 .cwl { position: absolute; right: 4px; transform: translateY(-50%); font-family: 'JetBrains Mono', monospace; font-size: 9px; color: #4ADE80; opacity: .8; pointer-events: none; }

@@ -4,7 +4,19 @@ import { useEffect, useState } from 'preact/hooks';
 // shared layer at the app root: the panels use backdrop blur, which would clip anything
 // positioned inside them.
 
-interface Tip { title: string; text: string; x: number; y: number; below: boolean }
+interface Tip {
+  title: string;
+  text: string;
+  x: number;
+  y: number;
+  below: boolean;
+  /** A colour for the title and edge, and rows of label and value under the text. */
+  color?: string;
+  rows?: [string, string][];
+}
+
+/** What a hint shows: the title, its text, and optionally a colour and rows of values. */
+export type TipContent = Pick<Tip, 'title' | 'text' | 'color' | 'rows'>;
 
 const EVENT = 'zra-tip';
 
@@ -15,6 +27,17 @@ export function Info({ title, text }: { title: string; text: string }) {
 /** A (!) marker: a number to read with care, e.g. one resting on a small sample. */
 export function Warn({ title, text }: { title: string; text: string }) {
   return <TipMark title={title} text={text} cls="info warn" label="!" />;
+}
+
+/** Event handlers that show `content` as a hint at the element (hover or keyboard focus) and hide it again. */
+export function tipHandlers(content: TipContent) {
+  const show = (e: Event) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const below = r.top < 200;
+    window.dispatchEvent(new CustomEvent<Tip>(EVENT, { detail: { ...content, x: r.left + r.width / 2, y: below ? r.bottom + 8 : r.top - 8, below } }));
+  };
+  const hide = () => window.dispatchEvent(new CustomEvent<Tip | null>(EVENT, { detail: null }));
+  return { onMouseEnter: show, onFocus: show, onMouseLeave: hide, onBlur: hide };
 }
 
 function TipMark({ title, text, cls, label }: { title: string; text: string; cls: string; label: string }) {
@@ -54,9 +77,14 @@ export function TooltipLayer() {
   if (!tip) return null;
   const left = Math.max(8, Math.min(window.innerWidth - TIP_W - 8, tip.x - TIP_W / 2));
   return (
-    <div class="tip" role="tooltip" style={{ left: `${left}px`, width: `${TIP_W}px`, ...(tip.below ? { top: `${tip.y}px` } : { bottom: `${window.innerHeight - tip.y}px` }) }}>
-      <div class="tip-title">{tip.title}</div>
+    <div class="tip" role="tooltip" style={{ left: `${left}px`, width: `${TIP_W}px`, ...(tip.below ? { top: `${tip.y}px` } : { bottom: `${window.innerHeight - tip.y}px` }), ...(tip.color ? { borderColor: tip.color, borderTopWidth: '3px' } : {}) }}>
+      <div class="tip-title" style={tip.color ? { color: tip.color } : undefined}>{tip.title}</div>
       <div class="tip-text">{tip.text}</div>
+      {tip.rows && (
+        <dl class="tip-rows">
+          {tip.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="mono">{v}</dd></div>)}
+        </dl>
+      )}
     </div>
   );
 }
