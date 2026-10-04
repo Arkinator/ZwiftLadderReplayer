@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { type Side } from '../../kernel/model/types';
 import { type Lineup, type LineupRider } from '../../kernel/model/lineup';
-import { ladderPath } from '../../kernel/ladder/routes';
+import { LADDER_ORIGIN, ladderPath } from '../../kernel/ladder/routes';
 import { parseTeam } from '../../kernel/ladder/team';
 import { TTL, type Pages } from '../../kernel/pages/pages';
+import { log, logError, stage } from '../../kernel/debug';
 import { SMALL_SAMPLE } from '../../kernel/scout/aggregate';
 import { CACHE_LIMIT_BYTES, cacheClear, cacheUsage, type CacheUsage } from '../../kernel/pages/cache';
 import { Choice } from '../../ui/kit/Dialog';
@@ -38,14 +39,17 @@ export function Setup({ lineup, pages, onGuess, settings: s, mine, canClose, onM
 }) {
   const [usage, setUsage] = useState<CacheUsage | null>(null);
   useEffect(() => { void cacheUsage().then(setUsage); }, []);
-  // Loading a team's roster, per side: true while it loads, else what came of it.
-  const [roster, setRoster] = useState<Partial<Record<Side, true | string>>>({});
+  // Loading a team's roster, per side: the page and since when while it loads, else what came of it.
+  const [roster, setRoster] = useState<Partial<Record<Side, { path: string; since: number } | string>>>({});
   const loadRoster = async (side: Side) => {
-    setRoster((r) => ({ ...r, [side]: true }));
+    const path = ladderPath.team(lineup.teams[side].name), since = Date.now();
+    setRoster((r) => ({ ...r, [side]: { path, since } }));
+    log(`roster: fetching ${path}`);
     let note: string;
     try {
-      const { html } = await pages.get(ladderPath.team(lineup.teams[side].name), TTL.team);
-      const team = parseTeam(html);
+      const { html } = await pages.get(path, TTL.team);
+      log(`roster: ${path} came in after ${((Date.now() - since) / 1000).toFixed(1)} s, ${html.length} chars`);
+      const team = stage('parse roster', () => parseTeam(html));
       const teamId = team.team?.id ?? 0;
       const more = team.riders
         .filter((r) => !lineup.riders.some((x) => x.id === r.id))
@@ -54,6 +58,7 @@ export function Setup({ lineup, pages, onGuess, settings: s, mine, canClose, onM
       onGuess(more);
       note = more.length ? `${more.length} more on the roster: tick who you expect to start.` : 'Everyone on the roster is signed up already.';
     } catch (e) {
+      logError(`the roster ${path}`, e);
       note = `Could not load the roster: ${e instanceof Error ? e.message : String(e)}`;
     }
     setRoster((r) => ({ ...r, [side]: note }));
@@ -104,12 +109,12 @@ export function Setup({ lineup, pages, onGuess, settings: s, mine, canClose, onM
                   <div class="scout-roster">
                     {guessed.length > 0 && <div class="lbl">From the roster, not signed up</div>}
                     {guessed.map((r) => <RiderPick key={r.id} r={r} teamId={r.guess!.teamId} checked={chosen.has(r.id)} onToggle={() => toggle(r.id)} />)}
-                    {!guessed.length && ro !== true && (
+                    {!guessed.length && typeof ro !== 'object' && (
                       <button class="btn sm" onClick={() => void loadRoster(side)} title={`Load ${lineup.teams[side].name}'s roster from the ladder site, to add riders who haven't signed up`}>
                         Add from roster
                       </button>
                     )}
-                    {ro === true && <span class="mono dim">Loading the roster…</span>}
+                    {typeof ro === 'object' && <RosterWait path={ro.path} since={ro.since} />}
                     {typeof ro === 'string' && <span class="hint">{ro}</span>}
                   </div>
                 )}
@@ -139,6 +144,22 @@ export function Setup({ lineup, pages, onGuess, settings: s, mine, canClose, onM
         </button>
       </section>
     </div>
+  );
+}
+
+/** While a roster loads: how long it has taken, and the page, to try in the ladder tab. */
+function RosterWait({ path, since }: { path: string; since: number }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const s = Math.round((Date.now() - since) / 1000);
+  return (
+    <span class="hint">
+      Loading the roster through the ladder tab… <span class="mono">{s} s</span>
+      {s >= 10 && <> · slow? <a class="linkbtn" href={LADDER_ORIGIN + path} target="_blank" rel="noopener">open the team page</a> to see if the ladder site has it</>}
+    </span>
   );
 }
 
