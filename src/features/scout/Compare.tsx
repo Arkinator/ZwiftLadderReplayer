@@ -60,6 +60,8 @@ const ROWS: (Row | PowerRow)[] = [
     w: { k: 'Best 5 s', x: 'W · top rider', dir: 1, f: watts, v: (t) => max(raced(t).map((s) => bestW(s.races, (r) => r.best5sWkg))) } },
   { wkg: { k: 'Avg 1 min', x: 'W/kg · best in race', dir: 1, f: (v) => v.toFixed(1), v: (t) => mean(raced(t).map((s) => s.power.best1mWkg.value)) },
     w: { k: 'Avg 1 min', x: 'W · best in race', dir: 1, f: watts, v: (t) => mean(raced(t).map((s) => bestW(s.races, (r) => r.best1mWkg))) } },
+  { wkg: { k: 'Avg 5 min', x: 'W/kg · 90-day best', dir: 1, f: (v) => v.toFixed(2), v: (t) => mean(t.riders.map((r) => r.bests.d90.wkg[300])) },
+    w: { k: 'Avg 5 min', x: 'W · 90-day best', dir: 1, f: watts, v: (t) => mean(t.riders.map((r) => r.bests.d90.w[300])) } },
   { k: 'Avg finish', x: 'position · lower is better', dir: -1, f: (v) => 'P' + v.toFixed(1), v: (t) => mean(raced(t).map((s) => s.avgPos.value)) },
   { k: 'Sprints won', x: 'of group sprints', dir: 1, f: (v) => Math.round(v) + '%',
     v: (t) => { const n = raced(t).reduce((a, s) => a + s.sprint.n, 0); return n ? (raced(t).reduce((a, s) => a + s.sprint.won, 0) / n) * 100 : null; } },
