@@ -57,6 +57,13 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
     }
     setRoster((r) => ({ ...r, [side]: note }));
   };
+  // A side with nobody signed up: its roster is the only way to pick riders, so load it at once.
+  useEffect(() => {
+    if (lineup.kind !== 'fixture') return;
+    for (const side of ['home', 'away'] as Side[]) {
+      if (!lineup.riders.some((r) => r.side === side) && roster[side] === undefined) void loadRoster(side);
+    }
+  }, []);
   const chosen = new Set(s.riders);
   const toggle = (id: number) => onChange({ ...s, riders: chosen.has(id) ? s.riders.filter((x) => x !== id) : [...s.riders, id] });
   // All: the side's signed-up riders; None: everyone on the side, roster guesses too.
@@ -85,7 +92,7 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
         </p>
 
         <div class="scout-teams">
-          {(['home', 'away'] as Side[]).filter((side) => lineup.riders.some((r) => r.side === side)).map((side) => {
+          {(['home', 'away'] as Side[]).filter((side) => lineup.kind === 'fixture' || lineup.riders.some((r) => r.side === side)).map((side) => {
             const list = lineup.riders.filter((r) => r.side === side && !r.guess);
             if (lineup.kind === 'team') list.sort((a, b) => (b.roster?.lastRace ?? '').localeCompare(a.roster?.lastRace ?? ''));
             const guessed = lineup.riders.filter((r) => r.side === side && r.guess);
@@ -98,6 +105,7 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
                   {lineup.kind === 'fixture' && <button class={'btn sm' + (mine === side ? ' on' : '')} aria-pressed={mine === side} onClick={() => onMine(mine === side ? null : side)} title="Your team: scouting ticks the other one">My team</button>}
                   <button class="btn sm" onClick={() => setSide(side, !any)} title={any ? 'Untick everyone on this side' : 'Tick the signed-up riders'}>{any ? 'None' : 'All'}</button>
                 </div>
+                {lineup.kind === 'fixture' && !list.length && <p class="hint">Nobody has signed up yet.</p>}
                 {list.map((r) => <RiderPick key={r.id} r={r} teamId={lineup.team?.id ?? null} checked={chosen.has(r.id)} onToggle={() => toggle(r.id)} />)}
                 {lineup.kind === 'fixture' && (
                   <div class="scout-roster">
