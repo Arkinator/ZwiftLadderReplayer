@@ -1,6 +1,5 @@
 import * as fmt from '../../ui/kit/format';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { keepInput } from '../../kernel/debug';
 import { type RiderProfile, type Side } from '../../kernel/model/types';
 import { stripTags } from '../../kernel/ladder/fixture';
 import { valueAt } from '../../kernel/ladder/profile';
@@ -10,7 +9,10 @@ import type { RaceDigest } from '../../kernel/scout/digest';
 import { runScout, type ScoutProgress } from '../../kernel/scout/run';
 import { scores, type Unit } from '../../kernel/scout/phenotype';
 import { turnout, turnoutDiagnosis, type Turnout } from '../../kernel/scout/turnout';
-import { PACE, type Pages } from '../../kernel/pages/pages';
+import { PACE, TTL, type Pages } from '../../kernel/pages/pages';
+import { ladderPath } from '../../kernel/ladder/routes';
+import { parseTeam } from '../../kernel/ladder/team';
+import { keepInput, log, logError, stage } from '../../kernel/debug';
 import { radarScale, UnitSwitch } from './Radar';
 import { HeatBar, HeatCompare } from './Heat';
 import { TeamCompare, type CompareTeam } from './Compare';
@@ -49,6 +51,9 @@ const UNIT_KEY = 'zra-radar-unit';
 /** Below this width two cards don't fit side by side, and each team gets its own strip of cards. */
 const H2H_MIN_PX = 900;
 
+/** Listed by Zwift id only: the fixture page had no name for them. */
+const unnamed = (r: LineupRider) => r.name === String(r.id);
+
 /** The rider's vELO now, as their card shows it, for ordering; unrated last. */
 function eloOf(p: RiderProfile | undefined): number {
   return (p && valueAt(p.velo1, new Date().toISOString())) ?? -Infinity;
@@ -71,7 +76,40 @@ function useNarrow(px: number): boolean {
 export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Props) {
   // Riders added from the teams' rosters, as a guess at who will start.
   const [guesses, setGuesses] = useState<LineupRider[]>([]);
-  const lineup = useMemo(() => (guesses.length ? { ...signedUp, riders: [...signedUp.riders, ...guesses] } : signedUp), [signedUp, guesses]);
+  // Names from the teams' rosters, for riders the fixture page lists by Zwift id only.
+  const [names, setNames] = useState<Map<number, string>>(new Map());
+  const lineup = useMemo(() => {
+    const named = (r: LineupRider) => (unnamed(r) && names.has(r.id) ? { ...r, name: names.get(r.id)! } : r);
+    return { ...signedUp, riders: [...signedUp.riders, ...guesses].map(named) };
+  }, [signedUp, guesses, names]);
+  // Each team's roster page, fetched once: for the names, and for guessing the line-up.
+  const rosters = useRef(new Map<Side, Promise<Lineup>>());
+  const roster = (side: Side): Promise<Lineup> => {
+    let p = rosters.current.get(side);
+    if (!p) {
+      const path = ladderPath.team(signedUp.teams[side].name), since = Date.now();
+      log(`roster: fetching ${path}`);
+      p = pages.get(path, TTL.team).then(({ html }) => {
+        log(`roster: ${path} came in after ${((Date.now() - since) / 1000).toFixed(1)} s, ${html.length} chars`);
+        return stage('parse roster', () => parseTeam(html));
+      });
+      // A failed fetch can be tried again.
+      p.catch((e) => { logError(`the roster ${path}`, e); rosters.current.delete(side); });
+      rosters.current.set(side, p);
+    }
+    return p;
+  };
+  useEffect(() => {
+    if (signedUp.kind !== 'fixture') return;
+    for (const side of ['home', 'away'] as Side[]) {
+      if (!signedUp.riders.some((r) => r.side === side && unnamed(r))) continue;
+      roster(side).then((team) => setNames((m) => {
+        const next = new Map(m);
+        for (const r of team.riders) if (!unnamed(r)) next.set(r.id, r.name);
+        return next;
+      }), () => {});
+    }
+  }, [signedUp]);
   const mine0 = (['home', 'away'] as Side[]).find((s) => myTeams().includes(lineup.teams[s].name)) ?? null;
   const [mine, setMine] = useState<Side | null>(mine0);
   const isTeam = lineup.kind === 'team';
@@ -318,7 +356,7 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
       {dialog && (
         <Setup
           lineup={lineup}
-          pages={pages}
+          roster={roster}
           onGuess={(rs) => {
             setGuesses((g) => [...g, ...rs.filter((r) => !lineup.riders.some((x) => x.id === r.id))]);
           }}

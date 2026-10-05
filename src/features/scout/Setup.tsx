@@ -2,9 +2,6 @@ import { useEffect, useState } from 'preact/hooks';
 import { type Side } from '../../kernel/model/types';
 import { type Lineup, type LineupRider } from '../../kernel/model/lineup';
 import { LADDER_ORIGIN, ladderPath } from '../../kernel/ladder/routes';
-import { parseTeam } from '../../kernel/ladder/team';
-import { TTL, type Pages } from '../../kernel/pages/pages';
-import { log, logError, stage } from '../../kernel/debug';
 import { SMALL_SAMPLE } from '../../kernel/scout/aggregate';
 import { CACHE_LIMIT_BYTES, cacheClear, cacheUsage, type CacheUsage } from '../../kernel/pages/cache';
 import { Choice } from '../../ui/kit/Dialog';
@@ -24,9 +21,10 @@ export const PER_RIDER = [3, 5, 8, 12];
 
 export const DAYS: (number | null)[] = [30, 90, 180, null];
 
-export function Setup({ lineup, pages, onGuess, settings: s, mine, canClose, onMine, onChange, onStart, onClose }: {
+export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine, canClose, onMine, onChange, onStart, onClose }: {
   lineup: Lineup;
-  pages: Pages;
+  /** A team's roster from its team page, fetched once per side. */
+  roster(side: Side): Promise<Lineup>;
   /** Riders from a team's roster who aren't signed up, to pick from. */
   onGuess(riders: LineupRider[]): void;
   settings: Settings;
@@ -44,12 +42,9 @@ export function Setup({ lineup, pages, onGuess, settings: s, mine, canClose, onM
   const loadRoster = async (side: Side) => {
     const path = ladderPath.team(lineup.teams[side].name), since = Date.now();
     setRoster((r) => ({ ...r, [side]: { path, since } }));
-    log(`roster: fetching ${path}`);
     let note: string;
     try {
-      const { html } = await pages.get(path, TTL.team);
-      log(`roster: ${path} came in after ${((Date.now() - since) / 1000).toFixed(1)} s, ${html.length} chars`);
-      const team = stage('parse roster', () => parseTeam(html));
+      const team = await fetchRoster(side);
       const teamId = team.team?.id ?? 0;
       const more = team.riders
         .filter((r) => !lineup.riders.some((x) => x.id === r.id))
@@ -58,7 +53,6 @@ export function Setup({ lineup, pages, onGuess, settings: s, mine, canClose, onM
       onGuess(more);
       note = more.length ? `${more.length} more on the roster: tick who you expect to start.` : 'Everyone on the roster is signed up already.';
     } catch (e) {
-      logError(`the roster ${path}`, e);
       note = `Could not load the roster: ${e instanceof Error ? e.message : String(e)}`;
     }
     setRoster((r) => ({ ...r, [side]: note }));
