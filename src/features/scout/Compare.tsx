@@ -54,6 +54,8 @@ const ROWS: (Row | PowerRow)[] = [
     v: (t) => mean(t.riders.map((r) => { const p = t.profiles.get(r.id); return p ? valueAt(p.velo1, new Date().toISOString()) : null; })) },
   { wkg: { k: 'Avg FTP', x: 'W/kg · Zwift profile', dir: 1, f: (v) => v.toFixed(2), v: (t) => mean(t.riders.map((r) => ftpOf(t, r.id, true))) },
     w: { k: 'Avg FTP', x: 'W · Zwift profile', dir: 1, f: watts, v: (t) => mean(t.riders.map((r) => ftpOf(t, r.id, false))) } },
+  { k: 'Avg weight', x: 'kg · Zwift profile', dir: 0, f: (v) => v.toFixed(1),
+    v: (t) => mean(t.riders.map((r) => { const p = t.profiles.get(r.id); return p ? valueAt(p.weightKg, new Date().toISOString()) : null; })) },
   { wkg: { k: 'Best 5 s', x: 'W/kg · top rider', dir: 1, f: (v) => v.toFixed(1), v: (t) => max(raced(t).map((s) => s.power.best5sWkg.value)) },
     w: { k: 'Best 5 s', x: 'W · top rider', dir: 1, f: watts, v: (t) => max(raced(t).map((s) => bestW(s.races, (r) => r.best5sWkg))) } },
   { wkg: { k: 'Avg 1 min', x: 'W/kg · best in race', dir: 1, f: (v) => v.toFixed(1), v: (t) => mean(raced(t).map((s) => s.power.best1mWkg.value)) },
