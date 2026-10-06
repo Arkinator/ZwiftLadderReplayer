@@ -1,0 +1,16 @@
+// zwiftpower.com in one place, like ladder/routes.ts: what the viewer may ask a ZwiftPower tab for.
+// The viewer, the bookmarklet (filled in by scripts/bookmarklet-page.mjs) and the tests read it.
+// Plain TypeScript without imports, so Node can load it as it is.
+
+/** The ZwiftPower origin the bookmarklet runs on; messages from anywhere else are ignored. */
+export const ZP_ORIGIN = 'https://zwiftpower.com';
+
+/** Paths the viewer may ask for: a rider's power profile. */
+export const ZP_PATH = /^\/api3\.php\?do=critical_power_profile&zwift_id=\d+&zwift_event_id=&type=watts$/;
+
+export const zpPath = {
+  /** A rider's best power by duration over the last 30 and 90 days, with the race each came from. */
+  powerProfile: (zwiftId: number) => `/api3.php?do=critical_power_profile&zwift_id=${zwiftId}&zwift_event_id=&type=watts`,
+  /** The event's page, to open for the bookmarklet. */
+  event: (eventId: number) => `${ZP_ORIGIN}/events.php?zid=${eventId}`,
+};

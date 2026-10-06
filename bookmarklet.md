@@ -112,7 +112,18 @@ activities private have no ride data: they show in the results but not on the ma
 What Zwift doesn't say about the route (its lead-in, lap and where the sprints and KOMs are) comes
 from [zwift-data](https://github.com/andipaetzold/zwift-data), loaded from jsDelivr when a
 zwift.com race opens. A route it doesn't know yet still plays, without lap line or banners. There
-are no rider profiles (FTP history, W′) and no ladder points for these races.
+are no ladder points for these races.
+
+### W′ from ZwiftPower
+
+Zwift's results carry no power history, so W′ and CP start out empty. **ZwiftPower** in the
+replay's top bar (phone: the ⋯ menu) opens the race on `zwiftpower.com`. Log in there if needed and
+click **Race Replay** in that tab: the bookmarklet sees that the replay opened the tab and fetches,
+for it, each rider's ZwiftPower power profile (best power by duration over the last 90 days, one
+request a rider). The replay closes the ZwiftPower tab, which brings you back, and carries on where
+it was with W′ and CP for every rider ZwiftPower has efforts for. Only efforts from before the
+race day count, as with ladder profiles. Profiles are cached for a week and go along when the
+race is shared.
 
 ## Scouting
 

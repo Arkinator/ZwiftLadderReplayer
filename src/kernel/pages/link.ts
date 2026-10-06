@@ -1,5 +1,6 @@
 import { LADDER_ORIGIN, PAGE_PATH } from '../ladder/routes';
 import { ZWIFT_API_PATH, ZWIFT_ORIGIN } from '../zwift/routes';
+import { ZP_ORIGIN, ZP_PATH } from '../zwiftpower/routes';
 import { CancelledError } from './pages';
 
 // Where pages come from when they aren't cached: the tab the bookmarklet was clicked in, which has
@@ -18,6 +19,7 @@ export interface Site {
 
 export const LADDER_SITE: Site = { origin: LADDER_ORIGIN, allowed: PAGE_PATH, name: 'ladder' };
 export const ZWIFT_SITE: Site = { origin: ZWIFT_ORIGIN, allowed: ZWIFT_API_PATH, name: 'zwift.com' };
+export const ZP_SITE: Site = { origin: ZP_ORIGIN, allowed: ZP_PATH, name: 'ZwiftPower' };
 
 /** Fetches pages through the bookmarklet's tab: request/response over postMessage. */
 export class TabLink {

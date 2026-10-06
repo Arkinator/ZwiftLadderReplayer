@@ -34,7 +34,8 @@ tab to the viewer tab and is never uploaded anywhere.
 - **Any Zwift race:** click the same bookmarklet on a race's event page or a rider's activity on
   `zwift.com` while logged in. It fetches the results and every rider's ride data from Zwift's API
   with the login zwift.com gives its own pages, for every category on the same course, coloured by
-  category. See [bookmarklet.md](bookmarklet.md#any-zwift-race-zwiftcom).
+  category. *ZwiftPower* in the replay then adds the riders' power profiles from zwiftpower.com,
+  for W′ and CP. See [bookmarklet.md](bookmarklet.md#any-zwift-race-zwiftcom).
 - **Saved page:** save a replay page as HTML and drop it onto the viewer. This works without
   hosting anything, but without rider profiles.
 

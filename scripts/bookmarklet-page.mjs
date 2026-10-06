@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { PAGE_PATH, START_PATH } from '../src/kernel/ladder/routes.ts';
 import { ZWIFT_API, ZWIFT_API_PATH, ZWIFT_ORIGIN } from '../src/kernel/zwift/routes.ts';
+import { ZP_ORIGIN, ZP_PATH } from '../src/kernel/zwiftpower/routes.ts';
 
 const SOURCE_URL = new URL('../src/bookmarklet/bookmarklet.js', import.meta.url);
 
@@ -19,7 +20,9 @@ export function installPage(fixedViewer = null) {
     .replace('__START_PATH__', String(START_PATH))
     .replace('__ZWIFT_API_PATH__', String(ZWIFT_API_PATH))
     .replace('__ZWIFT_ORIGIN__', ZWIFT_ORIGIN)
-    .replace('__ZWIFT_API__', ZWIFT_API);
+    .replace('__ZWIFT_API__', ZWIFT_API)
+    .replace('__ZP_PATH__', String(ZP_PATH))
+    .replace('__ZP_ORIGIN__', ZP_ORIGIN);
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -38,7 +41,8 @@ code{background:#eef2f7;padding:1px 4px;border-radius:3px}.warn{background:#fff4
 opponent scouting.</p>
 <p>It also replays any Zwift race: open the event's results (or one rider's activity from it) on
 <code>zwift.com</code> while logged in and click the bookmark. Every category that rode the same course
-comes along, each in its own colour.</p>
+comes along, each in its own colour. For the riders' power profiles (and W′), press <em>ZwiftPower</em>
+in the replay and click the bookmark in the ZwiftPower tab it opens.</p>
 <p>Safari can't drag <code>javascript:</code> links: right-click the button, <em>Copy Link</em>, and paste it as the address of a new bookmark.</p>
 <h2>With an icon</h2>
 <p>Browsers show no icon for a dragged bookmarklet. For one with the Race Replay icon,

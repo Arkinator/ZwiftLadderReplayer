@@ -8,7 +8,7 @@ import { ACTION_STYLE, buildActions, liveAction, type Action } from './actions';
 import { AnalysisPanel } from './Analysis';
 import { CorrectionWindow } from './Correction';
 import { Corrections } from './corrections';
-import { raceName, type RaceSource } from './load';
+import { raceName, type RaceSource, type Start } from './load';
 import { NotesPanel, raceShare, ShareWindow } from './Share';
 import { fetchNotes, savedLogin, type GistRef, type Note } from '../../kernel/share/gist';
 import { groupLabel, MinButton, RiderCard } from './Card';
@@ -64,8 +64,10 @@ interface Props {
   race: RaceData;
   analysis: Analysis | null;
   onFile(file: File): void;
-  /** Opened from scouting: start here, following this rider. */
-  start?: { t: number; rider: number };
+  /** Opened from scouting: start here, following this rider; or reopened where it was. */
+  start?: Start;
+  /** An open race: get the riders' power profiles from ZwiftPower, then reopen here. */
+  onZwiftPower?(at: Start): void;
   /** Back to the scouting view. */
   onBack?(): void;
   /** What the race was read from, for sharing it. */
@@ -155,7 +157,7 @@ export class Replay extends Component<Props, State> {
     const first = (start && race.riders.find((r) => r.id === start.rider)) ?? race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);
     this.state = {
       // A few seconds of run-up before the moment to watch.
-      t: start ? Math.max(0, Math.min(this.T, start.t - 8)) : 0, playing: true, speed: start ? 1 : 5, zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
+      t: start ? Math.max(0, Math.min(this.T, start.resume ? start.t : start.t - 8)) : 0, playing: start?.resume?.playing ?? true, speed: start?.resume?.speed ?? (start ? 1 : 5), zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
       open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: [], corrSaved: 0, tab: 'map', menu: false,
       gist: props.source?.gist ?? null, notes: null, notesErr: '',
     };
@@ -738,6 +740,12 @@ export class Replay extends Component<Props, State> {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
               </button>
             )}
+            {this.zpWanted() && (
+              <button class="btn" onClick={() => this.zwiftPower()} title="Riders' power profiles from ZwiftPower, for their W′ and CP: opens the race on zwiftpower.com, then click the Race Replay bookmark there">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>
+                ZwiftPower
+              </button>
+            )}
             {analysis && (
               <button class={'btn' + (st.overlay === 'tally' ? ' on' : '')} onClick={() => { this.tallyShown = true; this.setState({ overlay: st.overlay === 'tally' ? 'none' : 'tally' }); }} aria-pressed={st.overlay === 'tally'}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3" /></svg>
@@ -835,6 +843,19 @@ export class Replay extends Component<Props, State> {
       </div>
     );
   }
+  /** An open race with riders still lacking a power profile, and a page that can fetch them. */
+  private zpWanted(): boolean {
+    const { race, onZwiftPower } = this.props;
+    return !!onZwiftPower && !!race.categories && race.riders.some((r) => r.stream && !r.profile);
+  }
+
+  /** Off to ZwiftPower; the race comes back with profiles, opened where it is now. Must run in the click, for the tab. */
+  private zwiftPower() {
+    const st = this.state;
+    this.setState({ playing: false });
+    this.props.onZwiftPower?.({ t: st.t, rider: st.tracked, resume: { speed: st.speed, playing: st.playing } });
+  }
+
   /** Phone: the map with a bottom sheet per tab, a playback dock and a tab bar (design: Race Replay — mobile). */
   private renderPhone(v: {
     mapEl: preact.JSX.Element; standings: preact.JSX.Element; card: preact.JSX.Element | null | undefined; overlays: preact.JSX.Element;
@@ -912,6 +933,7 @@ export class Replay extends Component<Props, State> {
         {st.menu && (
           <nav class="panel mmenu" aria-label="More views">
             {analysis && menuItem('Results', () => { this.tallyShown = true; this.setState({ overlay: 'tally' }); }, 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3')}
+            {this.zpWanted() && menuItem('ZwiftPower: W′', () => this.zwiftPower(), 'M13 2 4 14h7l-1 8 9-12h-7z')}
             {analysis && menuItem('Analysis', () => this.setState({ overlay: 'analysis' }), 'M4 20V10M10 20V4M16 20v-7M22 20H2')}
             {this.props.source && menuItem('Share', () => this.setState({ overlay: 'share', playing: false }), 'M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0z')}
             {st.gist && menuItem('Notes', () => this.setState({ overlay: 'notes', playing: false }), 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')}

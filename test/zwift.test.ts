@@ -4,6 +4,9 @@ import { packShare, slimReplay, unpackShare, SHARE_VERSION } from '../src/kernel
 import type { ZEntry, ZRideData, ZSubgroup } from '../src/kernel/zwift/api';
 import { routeFrom, toReplayPage } from '../src/kernel/zwift/convert';
 import { toMeta } from '../src/kernel/zwift/routeData';
+import { attachProfiles } from '../src/kernel/ladder/profile';
+import { withEnergy } from '../src/kernel/model/wbal';
+import { zpProfile } from '../src/kernel/zwiftpower/profiles';
 import { devZwiftFile, ZWIFT_API_PATH, ZWIFT_START, zwiftPath, zwiftStart } from '../src/kernel/zwift/routes';
 
 /** A straight ride east at 10 m/s from (0, 0), n seconds, climbing 1 % after `climbAt` m. */
@@ -131,5 +134,45 @@ describe('zwift.com paths', () => {
 
   it('names saved answers for the dev server', () => {
     expect(devZwiftFile('/api/race-results/entries?event_subgroup_id=1&limit=50&start=0')).toBe('race_results_entries_event_subgroup_id_1_limit_50_start_0.json');
+  });
+});
+
+describe('ZwiftPower power profiles', () => {
+  const day = (iso: string) => Date.parse(iso) / 1000;
+  const zp = {
+    efforts: {
+      '90days': [
+        { x: 120, y: 420, date: day('2026-09-20T18:00:00Z'), zid: '111' },
+        { x: 300, y: 380, date: day('2026-09-20T18:00:00Z'), zid: '111' },
+        { x: 600, y: 330, date: day('2026-08-01T18:00:00Z'), zid: '222' },
+        { x: 1260, y: 300, date: day('2026-08-01T18:00:00Z'), zid: '222' },
+      ],
+      '30days': [{ x: 300, y: 370, date: day('2026-09-25T18:00:00Z'), zid: '333' }],
+    },
+  };
+
+  it('files each best effort under the race it came from', () => {
+    const p = zpProfile(7, 'Rider', zp)!;
+    expect(p.races.map((r) => [r.eventId, r.date, r.curveW])).toEqual([
+      [111, '2026-09-20', { 120: 420, 300: 380 }],
+      [222, '2026-08-01', { 600: 330, 1200: 300 }], // 1260 s stands in for 20 min
+    ]);
+  });
+
+  it('gives the W′ model enough to estimate from', () => {
+    const r = parseReplay(toReplayPage({
+      event: { id: 42, name: 'Open race', eventStart: START },
+      groups: [{ sg: sg(1, 'A'), entries: [entry(11, 1, 300)] }],
+      rides: { 11: ride(320) },
+      starts: {},
+      route: null,
+    })).riders[0];
+    const [withW] = withEnergy(attachProfiles([r], [zpProfile(11, 'Rider', zp)!], START), START);
+    expect(withW.energy?.cp).toBeGreaterThan(250);
+    expect(withW.energy?.history.map((h) => h.eventId)).toEqual([222, 111]);
+  });
+
+  it('has nothing without efforts', () => {
+    expect(zpProfile(7, 'Rider', { efforts: {} })).toBeNull();
   });
 });

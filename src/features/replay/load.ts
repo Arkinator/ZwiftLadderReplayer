@@ -14,11 +14,18 @@ import { adoptCorrections } from './corrections';
 // Getting a race on screen: the replay page and every rider's profile, from the ladder tab (through
 // the cache) or from a file, or a zwift.com race from Zwift's API, then read and analysed.
 
+/** Where a replay opens: a moment to watch (with a few seconds' run-up), or, with `resume`, exactly where it was. */
+export interface Start {
+  t: number;
+  rider: number;
+  resume?: { speed: number; playing: boolean };
+}
+
 export interface Shown {
   race: RaceData;
   analysis: Analysis | null;
   /** Opened at a moment: start here, following this rider. */
-  start?: { t: number; rider: number };
+  start?: Start;
   /** What the race was read from, to share it. */
   source: RaceSource;
 }

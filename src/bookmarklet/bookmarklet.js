@@ -1,7 +1,8 @@
 // Race Replay bookmarklet. Runs on a ladder.cycleracing.club race replay, fixture or team page, or on
 // a zwift.com event or activity, while you're logged in: opens the viewer and then fetches for it
 // (ladder pages with your cookies; Zwift's API with the login zwift.com put in its page), so the
-// viewer can use its own cache and only ask for what it doesn't have yet.
+// viewer can use its own cache and only ask for what it doesn't have yet. On zwiftpower.com it opens
+// nothing: it serves the replay that opened that tab (its ZwiftPower button), with riders' power profiles.
 // It only fetches the pages and API paths the viewer may ask for, a few at a time, and only for
 // the viewer window it opened. Nothing leaves your browser.
 // Built into a javascript: URL by scripts/bookmarklet-page.mjs, which fills in the paths and the viewer URL.
@@ -10,18 +11,23 @@
   const LADDER = 'https://ladder.cycleracing.club';
   const ZWIFT = '__ZWIFT_ORIGIN__';
   const ZWIFT_API = '__ZWIFT_API__';
+  const ZP = '__ZP_ORIGIN__';
   const READY_TIMEOUT_MS = 30000;
-  // Filled in from src/kernel/ladder/routes.ts and src/kernel/zwift/routes.ts: what the viewer may
+  // Filled in from src/kernel/ladder/, zwift/ and zwiftpower/routes.ts: what the viewer may
   // ask for, and the pages it can start on.
   const PAGE = __PAGE_PATH__;
   const START = __START_PATH__;
   const ZWIFT_PATH = __ZWIFT_API_PATH__;
+  const ZP_PATH = __ZP_PATH__;
   const PARALLEL = 2;
   const GAP_MS = 250;
   const fail = (msg) => alert('Race Replay: ' + msg);
 
   let site = null, page = null, token = null;
-  if (location.origin === LADDER) {
+  if (location.origin === ZP) {
+    site = 'zwiftpower';
+    page = '/';
+  } else if (location.origin === LADDER) {
     site = 'ladder';
     page = location.pathname.replace(/\/+$/, '');
     if (!START.test(page)) page = null;
@@ -54,16 +60,26 @@
     }
   };
 
-  // Open the viewer right away: pop-up blockers only allow it during the click.
   const viewerOrigin = new URL(VIEWER).origin;
-  const viewer = window.open(VIEWER + (VIEWER.includes('?') ? '&' : '?') + 'source=' + site, '_blank');
-  if (!viewer) {
-    fail('the viewer window was blocked. Allow pop-ups for this site and try again.');
-    return;
+  let viewer;
+  if (site === 'zwiftpower') {
+    // The replay opened this tab; a message for any other page that might be the opener is dropped.
+    viewer = window.opener;
+    if (!viewer || viewer.closed) {
+      fail('open ZwiftPower from the replay: its ZwiftPower button opens this race here; then click the bookmark in that tab.');
+      return;
+    }
+  } else {
+    // Open the viewer right away: pop-up blockers only allow it during the click.
+    viewer = window.open(VIEWER + (VIEWER.includes('?') ? '&' : '?') + 'source=' + site, '_blank');
+    if (!viewer) {
+      fail('the viewer window was blocked. Allow pop-ups for this site and try again.');
+      return;
+    }
   }
 
   const get = (path) => {
-    if (site === 'ladder') return fetch(path, { credentials: 'include' });
+    if (site !== 'zwift') return fetch(path, { credentials: 'include' });
     if (tokenLeft() < 30) return Promise.reject(new Error('the zwift.com login ran out: reload the zwift.com page and click the bookmark again'));
     return fetch(ZWIFT_API + path, { headers: { Accept: 'application/json', Source: 'zwift-web', Authorization: 'Bearer ' + token } });
   };
@@ -90,9 +106,9 @@
     }
   };
 
-  const allowed = site === 'ladder' ? PAGE : ZWIFT_PATH;
-  let ready = false;
-  const timeout = setTimeout(() => { if (!ready) fail('the viewer at ' + VIEWER + ' did not respond. Is it running?'); }, READY_TIMEOUT_MS);
+  const allowed = site === 'ladder' ? PAGE : site === 'zwift' ? ZWIFT_PATH : ZP_PATH;
+  let ready = site === 'zwiftpower';
+  const timeout = ready ? null : setTimeout(() => { if (!ready) fail('the viewer at ' + VIEWER + ' did not respond. Is it running?'); }, READY_TIMEOUT_MS);
   addEventListener('message', (e) => {
     if (e.origin !== viewerOrigin || e.source !== viewer || !e.data) return;
     const d = e.data;
@@ -108,4 +124,6 @@
       queue.length = 0;
     }
   });
+  // The replay is already waiting for this tab.
+  if (site === 'zwiftpower') viewer.postMessage({ type: 'zra-hello', version: 3, page }, viewerOrigin);
 })();

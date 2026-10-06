@@ -96,7 +96,7 @@ export function RiderCard(p: Props) {
 
           <ActionBox action={p.shown} selected={p.selected} next={p.next} t={t} rider={r} onClear={p.onClearSel} />
 
-          <Energy frame={tr} t={tEnd} />
+          <Energy frame={tr} t={tEnd} open={!!race.categories} />
 
           <div class="sec" style={{ display: 'flex', alignItems: 'flex-end', gap: '16px' }}>
             <div>
@@ -191,13 +191,13 @@ function ActionBox({ action: a, selected, next, t, rider, onClear }: { action: A
   );
 }
 
-function Energy({ frame, t }: { frame: RiderFrame; t: number }) {
+function Energy({ frame, t, open }: { frame: RiderFrame; t: number; open: boolean }) {
   const e = frame.rider.energy, s = frame.rider.stream!;
   if (!e) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px' }}>
         <span class="lbl" style={{ color: '#E6EEF8' }}>W′</span>
-        <span class="mono" style={{ fontSize: '11px', color: '#6F819B' }}>no estimate · needs recent profile races</span>
+        <span class="mono" style={{ fontSize: '11px', color: '#6F819B' }}>no estimate · {open ? (frame.rider.profile ? 'no ZwiftPower efforts before this race' : 'needs a power profile: ZwiftPower in the top bar') : 'needs recent profile races'}</span>
       </div>
     );
   }

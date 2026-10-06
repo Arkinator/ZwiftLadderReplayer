@@ -15,6 +15,8 @@ export const TTL = {
   freshReplay: 3600 * 1000,
   fixture: 0,
   team: 0,
+  /** A ZwiftPower power profile: its 90-day bests move with every race. */
+  zwiftPower: 7 * DAY,
 };
 
 export interface Pace {

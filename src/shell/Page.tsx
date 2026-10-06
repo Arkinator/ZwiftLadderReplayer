@@ -57,7 +57,7 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
   const [toast, setToast] = useState('');
   const [dragging, setDragging] = useState(false);
   const [waiting, setWaiting] = useState(expectsInput);
-  const [progress, setProgress] = useState<Progress | null>(() => (waiting ? { label: 'Waiting for the ladder tab', frac: null } : null));
+  const [progress, setProgress] = useState<Progress | null>(() => (waiting ? { label: new URLSearchParams(location.search).get('source') === 'zwift' ? 'Waiting for the zwift.com tab' : 'Waiting for the ladder tab', frac: null } : null));
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hasData = useRef(false);
 
