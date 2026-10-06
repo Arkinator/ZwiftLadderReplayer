@@ -1,15 +1,10 @@
-import type { RawProfile } from '../kernel/race';
-
 // Hands a page's input to another viewer page in the same browser: a file dropped on the replay
-// page that turns out to be a fixture, say, or an old bookmarklet's one-message payload arriving at
-// the start page. It goes into IndexedDB (sessionStorage as a fallback; replays can be several MB)
+// page that turns out to be a fixture, say. It goes into IndexedDB (sessionStorage as a fallback; replays can be several MB)
 // under a one-time key that travels in the URL, and is taken out again on arrival.
 
 export interface Parcel {
   /** The page itself: a replay, fixture or team page. */
   html: string;
-  /** Rider profiles that came with it (old bookmarklets send them along with the replay). */
-  profiles?: RawProfile[];
   /** Where it came from, for the console and zraDebug. */
   source: string;
 }

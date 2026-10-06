@@ -40,11 +40,10 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
   }
   if (input.from === 'parcel') {
     const { parcel } = input;
-    const raw = parcel.profiles ?? [];
-    keepInput({ source: parcel.source, replay: parcel.html, profiles: raw });
+    // A dropped file: no profiles, except the dev server's saved ones.
+    keepInput({ source: parcel.source, replay: parcel.html, profiles: [] });
     await ui.step('Reading rider profiles', FETCH_SHARE);
-    const { profiles, skipped } = raw.length ? readProfiles(raw) : { profiles: await devProfiles(), skipped: 0 };
-    return show(parcel.html, profiles, skipped, ui);
+    return show(parcel.html, await devProfiles(), 0, ui);
   }
   const { pages, path } = input;
   await ui.step('Fetching the race replay', 0.05);

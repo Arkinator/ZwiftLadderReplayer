@@ -126,7 +126,7 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
   };
 
   useEffect(() => {
-    void waitForInput(feature?.kind ?? null, setProgress).then((input) => {
+    void waitForInput(feature?.kind ?? null).then((input) => {
       if (input) void show(input);
       else {
         setWaiting(false);
