@@ -199,11 +199,17 @@ export function Timeline(p: Props) {
   return (
     <section class={'panel tl' + (p.open ? '' : ' min')} aria-label="Race timeline" style={p.height ? { height: `${p.height}px` } : undefined}>
       <div class="tlhead">
-        <button class="play" onClick={p.onPlay} aria-label={p.playing ? 'Pause' : 'Play'} title={`${p.playing ? 'Pause' : 'Play'} (Space) · ← → skip 30 s`}>
-          {p.playing
-            ? <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" /><rect x="14" y="5" width="4" height="14" /></svg>
-            : <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>}
-        </button>
+        {!p.playing && p.t >= T ? (
+          <button class="play" onClick={p.onPlay} aria-label="Replay from the start" title="Replay from the start">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 3v6h6" /></svg>
+          </button>
+        ) : (
+          <button class="play" onClick={p.onPlay} aria-label={p.playing ? 'Pause' : 'Play'} title={`${p.playing ? 'Pause' : 'Play'} (Space) · ← → skip 30 s`}>
+            {p.playing
+              ? <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" /><rect x="14" y="5" width="4" height="14" /></svg>
+              : <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>}
+          </button>
+        )}
         <div class="mono" style={{ fontSize: '13px', color: '#8EA0BA', minWidth: '104px' }}><span style={{ color: '#fff', fontWeight: 700 }}>{fmt.clock(p.t)}</span> / {fmt.clock(T)}</div>
         <div class="seg" role="group" aria-label="Playback speed">
           {SPEEDS.map((v) => <button key={v} class={p.speed === v ? 'on' : ''} onClick={() => p.onSpeed(v)} aria-pressed={p.speed === v}>{v}×</button>)}

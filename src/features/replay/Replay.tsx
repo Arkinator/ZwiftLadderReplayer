@@ -156,7 +156,8 @@ export class Replay extends Component<Props, State> {
     if ((this.state.overlay === 'share' || this.state.overlay === 'notes' || this.state.overlay === 'correct') && e.key !== 'Escape') return;
     if (e.key === ' ') {
       e.preventDefault(); // also stops the space from clicking a focused button
-      this.togglePlay();
+      // At the end Space does nothing: starting over takes the replay button.
+      if (this.state.playing || this.state.t < this.T) this.togglePlay();
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       const step = this.state.overlay === 'sprint' ? SPRINT_SKIP_S : SKIP_S;
@@ -167,9 +168,10 @@ export class Replay extends Component<Props, State> {
     }
   };
 
+  /** Play/pause; at the end, the play button (now a replay button) starts over. */
   private togglePlay() {
     const st = this.state;
-    if (!st.playing && st.t >= this.T) this.setState({ t: 0, playing: true });
+    if (!st.playing && st.t >= this.T) { this.panelAt = 0; this.setState({ t: 0, playing: true }); }
     else this.setState({ playing: !st.playing });
   }
 
