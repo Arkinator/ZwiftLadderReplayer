@@ -64,7 +64,8 @@ export function logProfile(p: RiderProfile) {
 export function logRace(race: RaceData) {
   const c = race.course;
   log(`race ${race.eventId} "${race.eventName}" ${race.routeName} (${race.world}), ${race.laps} laps, stated ${race.distance} m, course ${Math.round(c.total)} m, lap starts ${c.lapStarts.map(Math.round).join('/')}, ${c.climbs.length} climbs, ${c.marks.length} marks`);
-  log(`${race.teams.home.name} [${race.teams.home.tag}] ${race.teams.home.score} : ${race.teams.away.score} ${race.teams.away.name} [${race.teams.away.tag}]`);
+  if (race.categories) log(`open race, categories ${race.categories.join(', ')}`);
+  else log(`${race.teams.home.name} [${race.teams.home.tag}] ${race.teams.home.score} : ${race.teams.away.score} ${race.teams.away.name} [${race.teams.away.tag}]`);
   console.table(
     race.riders.map((r) => ({
       id: r.id,

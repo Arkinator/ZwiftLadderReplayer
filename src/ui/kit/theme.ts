@@ -1,6 +1,22 @@
-import type { Side } from '../../kernel/model/types';
+import type { RaceData, Rider, Side } from '../../kernel/model/types';
 
 export const TEAM_COLOR: Record<Side, string> = { home: '#FC6719', away: '#3FD7FF' };
+
+/** Zwift's category colours (A red, B green, C blue, D yellow, E purple), toned to the replay's. */
+export const CATEGORY_COLOR: Record<string, string> = { A: '#FF5A4E', B: '#4ADE80', C: '#3FD7FF', D: '#F2C230', E: '#B79CFF' };
+const OTHER_CATEGORY = '#C8D3E0';
+
+/** A rider's colour in a race: their team's in a ladder race, their category's in an open one. */
+export type ColorOf = (r: Rider) => string;
+
+export function colorOf(race: RaceData): ColorOf {
+  return race.categories ? (r) => CATEGORY_COLOR[r.category ?? ''] ?? OTHER_CATEGORY : (r) => TEAM_COLOR[r.side];
+}
+
+/** What a rider's colour stands for, short: the team tag or the category. */
+export function tagOf(race: RaceData, r: Rider): string {
+  return race.categories ? (r.category ?? '') : race.teams[r.side].tag;
+}
 
 /**
  * How a rider rode, as the replay shows it: leading a group (the tracking card, the timeline's

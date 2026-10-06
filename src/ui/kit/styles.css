@@ -951,3 +951,11 @@ a:hover { color: #FF8A4A; }
 .kickoff-who { font-size: 11px; }
 .kickoff-note { margin-top: 6px; font-size: 11px; white-space: normal; }
 @media (max-width: 600px) { .kickoff-pop { min-width: 0; width: calc(100vw - 32px); left: -40px; } .kickoff-row { grid-template-columns: minmax(0, 1fr) 46px 76px; } .kickoff-who { grid-column: 1 / -1; margin-top: -2px; } }
+
+/* Open races (zwift.com): categories in place of the team score */
+.catscore{display:flex;align-items:baseline;gap:6px}
+.catscore .mono{font-size:15px;font-weight:700;color:#fff}
+.catchips{display:flex;align-items:baseline;gap:12px}
+.catchip{display:flex;align-items:baseline;gap:4px}
+.catchip b{font-size:15px;font-weight:800}
+.catchip .mono{font-size:12px;color:#8EA0BA}

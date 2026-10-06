@@ -9,7 +9,7 @@ import * as fmt from '../../ui/kit/format';
 import { gradeTextColor, ZOOM_WINDOW_M, ZoomProfile } from './Profile';
 import { swipe } from '../../ui/kit/swipe';
 import { ZONES, zoneOf } from '../../ui/kit/zones';
-import { TEAM_COLOR } from '../../ui/kit/theme';
+import { colorOf, type ColorOf } from '../../ui/kit/theme';
 
 const POWER_WINDOW_S = 150;
 /** Power chart top in W/kg (or W without a weight). */
@@ -81,7 +81,7 @@ export function RiderCard(p: Props) {
       {p.open && (
         <>
           <div class="mono" style={{ fontSize: '11px', color: '#8EA0BA', marginTop: '2px' }}>
-            {g ? `${groupLabel(g.kind)} · ${g.members.indexOf(tr) + 1} of ${g.members.length}${p.stateLabel ? ` · ${p.stateLabel}` : ''} · worth ${tr.points} pts` : ''}
+            {g ? `${groupLabel(g.kind)} · ${g.members.indexOf(tr) + 1} of ${g.members.length}${p.stateLabel ? ` · ${p.stateLabel}` : ''} · ${race.categories ? `${fr.rows.filter((x) => x.rider.category === tr.rider.category).indexOf(tr) + 1}. in ${tr.rider.category}` : `worth ${tr.points} pts`}` : ''}
           </div>
           {r.profile && <div class="mono" style={{ fontSize: '10px', color: '#6F819B', marginTop: '2px' }}>{profileLine(r, race.date).join(' · ')}</div>}
 
@@ -113,7 +113,7 @@ export function RiderCard(p: Props) {
 
           <RideStats race={race} tr={tr} tEnd={tEnd} />
           <PowerChart rider={r} t={t} tEnd={tEnd} ftp={ftp} />
-          <NextKm course={race.course} fr={fr} tracked={tr} />
+          <NextKm course={race.course} fr={fr} tracked={tr} color={colorOf(race)} />
         </>
       )}
     </section>
@@ -306,7 +306,7 @@ function close(b: { color: string; pts: [number, number][] }): { d: string; colo
   return { color: b.color, d: 'M' + b.pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L') + ` L${l[0].toFixed(1)} 60 L${f[0].toFixed(1)} 60 Z` };
 }
 
-function NextKm({ course, fr, tracked }: { course: Course; fr: Frame; tracked: RiderFrame }) {
+function NextKm({ course, fr, tracked, color }: { course: Course; fr: Frame; tracked: RiderFrame; color: ColorOf }) {
   const nx = nextFeature(course, tracked.d);
   const text = nx && nx.at - tracked.d <= ZOOM_WINDOW_M - 600 ? `${nx.name} in ${fmt.km(nx.at - tracked.d)}` : '';
   return (
@@ -315,7 +315,7 @@ function NextKm({ course, fr, tracked }: { course: Course; fr: Frame; tracked: R
         <span class="lbl" style={{ fontSize: '10px' }}>Next 3 km</span>
         <span class="mono" style={{ marginLeft: 'auto', fontSize: '10px', color: '#8EA0BA' }}>{text}</span>
       </div>
-      <ZoomProfile course={course} rows={fr.rows} tracked={tracked} teamColor={TEAM_COLOR} />
+      <ZoomProfile course={course} rows={fr.rows} tracked={tracked} colorOf={color} />
     </div>
   );
 }

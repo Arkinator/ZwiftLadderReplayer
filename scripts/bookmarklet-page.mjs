@@ -3,6 +3,7 @@
 // browser for the index.html next to it, so dist/ can be uploaded to any folder on any host.
 import { readFileSync } from 'node:fs';
 import { PAGE_PATH, START_PATH } from '../src/kernel/ladder/routes.ts';
+import { ZWIFT_API, ZWIFT_API_PATH, ZWIFT_ORIGIN } from '../src/kernel/zwift/routes.ts';
 
 const SOURCE_URL = new URL('../src/bookmarklet/bookmarklet.js', import.meta.url);
 
@@ -15,7 +16,10 @@ const scriptJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 export function installPage(fixedViewer = null) {
   const source = readFileSync(SOURCE_URL, 'utf8')
     .replace('__PAGE_PATH__', String(PAGE_PATH))
-    .replace('__START_PATH__', String(START_PATH));
+    .replace('__START_PATH__', String(START_PATH))
+    .replace('__ZWIFT_API_PATH__', String(ZWIFT_API_PATH))
+    .replace('__ZWIFT_ORIGIN__', ZWIFT_ORIGIN)
+    .replace('__ZWIFT_API__', ZWIFT_API);
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -32,6 +36,9 @@ code{background:#eef2f7;padding:1px 4px;border-radius:3px}.warn{background:#fff4
 <p>It opens the viewer at <code id="viewer"></code>. Then open a race replay on
 <code>ladder.cycleracing.club</code> while logged in and click the bookmark. On a fixture page it opens
 opponent scouting.</p>
+<p>It also replays any Zwift race: open the event's results (or one rider's activity from it) on
+<code>zwift.com</code> while logged in and click the bookmark. Every category that rode the same course
+comes along, each in its own colour.</p>
 <p>Safari can't drag <code>javascript:</code> links: right-click the button, <em>Copy Link</em>, and paste it as the address of a new bookmark.</p>
 <h2>With an icon</h2>
 <p>Browsers show no icon for a dragged bookmarklet. For one with the Race Replay icon,

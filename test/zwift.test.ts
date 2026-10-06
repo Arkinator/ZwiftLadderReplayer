@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { parseReplay } from '../src/kernel/ladder/replay';
+import { packShare, slimReplay, unpackShare, SHARE_VERSION } from '../src/kernel/share/gist';
+import type { ZEntry, ZRideData, ZSubgroup } from '../src/kernel/zwift/api';
+import { routeFrom, toReplayPage } from '../src/kernel/zwift/convert';
+import { toMeta } from '../src/kernel/zwift/routeData';
+import { devZwiftFile, ZWIFT_API_PATH, ZWIFT_START, zwiftPath, zwiftStart } from '../src/kernel/zwift/routes';
+
+/** A straight ride east at 10 m/s from (0, 0), n seconds, climbing 1 % after `climbAt` m. */
+function ride(n: number, climbAt = Infinity): ZRideData {
+  const r: ZRideData = { timeInSec: [], distanceInCm: [], latlng: [], powerInWatts: [], heartRate: [], cadencePerMin: [], speedInCmPerSec: [], altitudeInCm: [] };
+  for (let i = 0; i < n; i++) {
+    const d = i * 10;
+    r.timeInSec.push(i);
+    r.distanceInCm.push(d * 100);
+    r.latlng.push([0, d / 111_320]);
+    r.powerInWatts.push(250);
+    r.heartRate.push(150);
+    r.cadencePerMin.push(90);
+    r.speedInCmPerSec.push(1000);
+    r.altitudeInCm.push(Math.max(0, d - climbAt) * 1);
+  }
+  return r;
+}
+
+const START = '2026-10-06T13:15:00.000Z';
+const sg = (id: number, label: string, start = START): ZSubgroup => ({ id, subgroupLabel: label, routeId: 7, laps: 1, eventSubgroupStart: start });
+const entry = (id: number, rank: number, s: number, startIso = START): ZEntry => ({
+  profileId: id,
+  rank,
+  activityData: { activityId: String(id), durationInMilliseconds: s * 1000, endDate: new Date(Date.parse(startIso) + s * 1000).toISOString(), segmentDistanceInMeters: 3000 },
+  profileData: { firstName: 'Rider', lastName: `${id} [TAG]`, weightInGrams: 70000, gender: 'MALE' },
+  criticalP: { criticalP15Seconds: 600, criticalP1Minute: 450, criticalP5Minutes: 350, criticalP20Minutes: 300 },
+});
+
+describe('a zwift.com race as a replay page', () => {
+  // A in 300 s, B a minute later on the same road.
+  const page = toReplayPage({
+    event: { id: 42, name: 'Open race', eventStart: START },
+    groups: [
+      { sg: sg(1, 'A'), entries: [entry(11, 1, 300), entry(12, 2, 305)] },
+      { sg: sg(2, 'B', '2026-10-06T13:16:00.000Z'), entries: [entry(21, 1, 310, '2026-10-06T13:16:00.000Z')] },
+    ],
+    rides: { 11: ride(320), 12: ride(320), 21: ride(330) },
+    starts: { 21: '2026-10-06T13:16:00.000Z' },
+    route: { name: 'Flat Road', world: 'Watopia', distanceKm: 2.5, leadInKm: 0.5, segments: [{ name: 'Test Sprint', type: 'sprint', fromKm: 1.8, toKm: 2 }] },
+  });
+  const race = parseReplay(page);
+
+  it('reads as an open race with categories and no teams', () => {
+    expect(race.categories).toEqual(['A', 'B']);
+    expect(race.eventName).toBe('Open race');
+    expect(race.routeName).toBe('Flat Road');
+    expect(race.riders.map((r) => [r.id, r.category, r.finishPos])).toEqual([[11, 'A', 1], [12, 'A', 2], [21, 'B', 1]]);
+    expect(race.teams.home.score + race.teams.away.score).toBe(0);
+    expect(race.riders.every((r) => r.points === 0)).toBe(true);
+  });
+
+  it('keeps Zwift results data on the riders', () => {
+    const r = race.riders[0];
+    expect(r.name).toBe('Rider 11');
+    expect(r.weightKg).toBe(70);
+    expect(r.critical?.p5m).toBe(350);
+  });
+
+  it('puts every category on one clock from the first start', () => {
+    const b = race.riders.find((r) => r.id === 21)!;
+    expect(b.stream!.t[0]).toBe(60);
+    expect(b.finishTime).toBe(370);
+    expect(race.riders[0].finishTime).toBe(300);
+  });
+
+  it('builds the course from the winner with the lead-in, lap line and banners', () => {
+    expect(race.course.total).toBe(3000); // the winner's stated distance
+    expect(race.course.lapStarts[0]).toBeCloseTo(500, -1); // after the lead-in
+    // Banners sit at the segment's end: 0.5 km lead-in + 2 km into the lap.
+    expect(race.course.marks.find((m) => m.label === 'TEST SPRINT')?.d).toBeCloseTo(2500, -1);
+  });
+
+  it('shares the categories along with the race', async () => {
+    const shared = await unpackShare(await packShare({ v: SHARE_VERSION, eventId: 42, replay: slimReplay(page), profiles: [], corrections: {} }));
+    const again = parseReplay(shared.replay);
+    expect(again.categories).toEqual(['A', 'B']);
+    expect(again.riders.map((r) => r.category)).toEqual(['A', 'A', 'B']);
+  });
+});
+
+describe('the route from a ride', () => {
+  it('cuts the lead-in off at its length and stops after the lap', () => {
+    const r = routeFrom(ride(400), { name: 'x', world: 'w', distanceKm: 2, leadInKm: 0.5, segments: [] });
+    expect(r.leadIn.length).toBe(50);
+    expect(r.lap.length).toBe(201);
+  });
+
+  it('takes the whole track as the route without route data', () => {
+    const r = routeFrom(ride(100), null);
+    expect(r.leadIn).toEqual([]);
+    expect(r.lap.length).toBe(100);
+  });
+});
+
+describe('zwift-data', () => {
+  it('names segments without their direction and keeps their places', () => {
+    const m = toMeta(
+      { id: 1, name: 'Sand And Sequoias', world: 'watopia', distance: 20.149, leadInDistance: 2.28, segmentsOnRoute: [{ from: 10.251, to: 12.859, segment: 'titans-grove-kom-rev' }] },
+      [{ slug: 'titans-grove-kom-rev', name: 'Titans Grove KOM Rev.', type: 'climb' }],
+      'Watopia',
+    );
+    expect(m.segments).toEqual([{ name: 'Titans Grove KOM', type: 'climb', fromKm: 10.251, toKm: 12.859 }]);
+    expect(m.leadInKm).toBe(2.28);
+  });
+});
+
+describe('zwift.com paths', () => {
+  it('hands over events and activities without the locale or tab', () => {
+    expect(zwiftStart('/uk/events/view/5723633/7374517/1')).toBe('/events/view/5723633/7374517');
+    expect(zwiftStart('/events/view/5723633')).toBe('/events/view/5723633');
+    expect(zwiftStart('/activity/2242977748190560304')).toBe('/activity/2242977748190560304');
+    expect(zwiftStart('/feed')).toBeNull();
+    for (const p of ['/events/view/1/2', '/events/view/1', '/activity/3']) expect(ZWIFT_START.test(p)).toBe(true);
+  });
+
+  it('lets the viewer ask only for the API paths it needs', () => {
+    expect(ZWIFT_API_PATH.test(zwiftPath.event(5723633))).toBe(true);
+    expect(ZWIFT_API_PATH.test(zwiftPath.results(7374517, 50))).toBe(true);
+    expect(ZWIFT_API_PATH.test(zwiftPath.activity('2242977748190560304'))).toBe(true);
+    expect(ZWIFT_API_PATH.test('/api/activities/1/file/2')).toBe(true);
+    expect(ZWIFT_API_PATH.test('/api/profiles/me')).toBe(false);
+    expect(ZWIFT_API_PATH.test('/api/activities/1?x=1')).toBe(false);
+  });
+
+  it('names saved answers for the dev server', () => {
+    expect(devZwiftFile('/api/race-results/entries?event_subgroup_id=1&limit=50&start=0')).toBe('race_results_entries_event_subgroup_id_1_limit_50_start_0.json');
+  });
+});

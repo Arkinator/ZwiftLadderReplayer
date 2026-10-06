@@ -8,14 +8,14 @@ import { ACTION_STYLE, buildActions, liveAction, type Action } from './actions';
 import { AnalysisPanel } from './Analysis';
 import { CorrectionWindow } from './Correction';
 import { Corrections } from './corrections';
-import type { RaceSource } from './load';
+import { raceName, type RaceSource } from './load';
 import { NotesPanel, raceShare, ShareWindow } from './Share';
 import { fetchNotes, savedLogin, type GistRef, type Note } from '../../kernel/share/gist';
 import { groupLabel, MinButton, RiderCard } from './Card';
 import * as fmt from '../../ui/kit/format';
 import { SprintPanel, SprintSheet } from './SprintPanel';
 import { Tally } from './Tally';
-import { TEAM_COLOR } from '../../ui/kit/theme';
+import { colorOf, tagOf, TEAM_COLOR, type ColorOf } from '../../ui/kit/theme';
 import { buildAxis, MODES, SPEEDS, timelineHeight, Timeline, TimelineBody, type Axis, type Mode } from './Timeline';
 
 const ACCENT = TEAM_COLOR.home;
@@ -362,6 +362,7 @@ export class Replay extends Component<Props, State> {
 
   render() {
     const { race, analysis } = this.props;
+    const color = colorOf(race);
     const st = this.state;
     const geo = this.geo;
     const t = st.t;
@@ -490,7 +491,7 @@ export class Replay extends Component<Props, State> {
         ))}
 
         {dots.map(({ r, isT, act, label, x, y }) => {
-          const fill = TEAM_COLOR[r.rider.side];
+          const fill = color(r.rider);
           return (
             <g key={r.rider.id} transform={scaled(x, y)} class="dot" opacity={r.state === 'out' ? 0.4 : 1} onClick={() => this.pickRider(r.rider.id)}>
               {isT && <circle r="11" fill="none" stroke="#FFFFFF" stroke-width="1.5" />}
@@ -567,7 +568,7 @@ export class Replay extends Component<Props, State> {
                   <button key={r.rider.id} class={'row' + (r === trackedP ? ' on' : '') + (r.rider.isViewer ? ' you' : '')} onClick={() => this.pickRider(r.rider.id)} aria-pressed={r === trackedP}>
                     <span class="c-pos">{r.rider.dq ? 'DQ' : r.pos}</span>
                     <span class="c-name" title={r.rider.fullName}>
-                      <span class="sw" style={{ background: TEAM_COLOR[r.rider.side] }} />
+                      <span class="sw" style={{ background: color(r.rider) }} />
                       <span class="nm">{r.rider.isViewer ? `${r.rider.name} (you)` : r.rider.name}</span>
                       {act && <span class="abadge" style={{ background: ACTION_STYLE[act.type].color }}>{ACTION_STYLE[act.type].short}</span>}
                     </span>
@@ -585,7 +586,7 @@ export class Replay extends Component<Props, State> {
               {fp.missing.map((rider) => (
                 <div key={rider.id} class="row nodata">
                   <span class="c-pos">—</span>
-                  <span class="c-name"><span class="sw" style={{ background: TEAM_COLOR[rider.side] }} /><span class="nm">{rider.name}</span></span>
+                  <span class="c-name"><span class="sw" style={{ background: color(rider) }} /><span class="nm">{rider.name}</span></span>
                   <span class="c-num">—</span>
                   <span />
                   <span class="c-gap">{rider.finishPos === null ? 'DNF' : '—'}</span>
@@ -610,8 +611,8 @@ export class Replay extends Component<Props, State> {
         selected={!!selected}
         next={next}
         open={o.card}
-        teamColor={TEAM_COLOR[trackedP.rider.side]}
-        teamTag={race.teams[trackedP.rider.side].tag}
+        teamColor={color(trackedP.rider)}
+        teamTag={tagOf(race, trackedP.rider)}
         onPrev={() => this.pickRider(fp.rows[Math.max(0, trackedP.pos - 2)].rider.id)}
         onNext={() => this.pickRider(fp.rows[Math.min(fp.rows.length - 1, trackedP.pos)].rider.id)}
         onToggle={() => this.toggle('card')}
@@ -628,7 +629,7 @@ export class Replay extends Component<Props, State> {
           <Tally
             race={race}
             analysis={analysis}
-            teamColor={TEAM_COLOR}
+            colorOf={color}
             tracked={st.tracked}
             left={16}
             right={16}
@@ -672,7 +673,7 @@ export class Replay extends Component<Props, State> {
           <AnalysisPanel
             analysis={analysis}
             race={race}
-            teamColor={TEAM_COLOR}
+            colorOf={color}
             tracked={st.tracked}
             left={sideL}
             right={sideR}
@@ -693,12 +694,12 @@ export class Replay extends Component<Props, State> {
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
               <Logo />
               <div style={{ minWidth: 0 }}>
-                <div class="ttl" title={race.eventName}>{race.teams.home.name} vs {race.teams.away.name}</div>
+                <div class="ttl" title={race.eventName}>{raceName(race)}</div>
                 <div class="mono sub" title={`${race.eventName} · ${fmt.date(race.date)}`}>{race.routeName} · {race.world} · {race.laps} {race.laps === 1 ? 'lap' : 'laps'} · {fmt.km(race.distance)}</div>
               </div>
           </div>
 
-          <div class="scorebox" aria-label="Ladder live score">
+          {race.categories ? <CategoryScore race={race} fp={fp} color={color} allFin={allFin} anyFin={anyFin} /> : <div class="scorebox" aria-label="Ladder live score">
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
               <span class="tname" style={{ color: TEAM_COLOR.home }} title={race.teams.home.name}>{race.teams.home.tag}</span>
               <span class="mono tscore" style={{ color: diff >= 0 ? '#FFFFFF' : '#6B7A90' }}>{fp.score.home}</span>
@@ -707,9 +708,9 @@ export class Replay extends Component<Props, State> {
               <span class="tname" style={{ color: TEAM_COLOR.away }} title={race.teams.away.name}>{race.teams.away.tag}</span>
             </div>
             <div style={{ display: 'flex', gap: '2px', width: '100%' }} aria-hidden="true">
-              {fp.rows.map((r) => <div key={r.rider.id} style={{ flex: '1 1 0', height: '3px', background: TEAM_COLOR[r.rider.side], opacity: r.state === 'finished' ? 1 : 0.5 }} />)}
+              {fp.rows.map((r) => <div key={r.rider.id} style={{ flex: '1 1 0', height: '3px', background: color(r.rider), opacity: r.state === 'finished' ? 1 : 0.5 }} />)}
             </div>
-          </div>
+          </div>}
 
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: '10px 18px' }}>
             <div><div class="lbl" style={{ fontSize: '9px' }}>Lap</div><div class="mono" style={{ fontSize: '15px', fontWeight: 700 }}>{lapText}</div></div>
@@ -783,7 +784,7 @@ export class Replay extends Component<Props, State> {
             sprint={analysis.finalSprint}
             t={t}
             tracked={st.tracked}
-            teamColor={TEAM_COLOR}
+            colorOf={color}
             left={sideL}
             right={sideR}
             onPick={(id) => this.pickRider(id)}
@@ -814,7 +815,7 @@ export class Replay extends Component<Props, State> {
           open={o.tl}
           lanesOpen={o.lanes}
           height={this.wide ? tlH : undefined}
-          teamColor={TEAM_COLOR}
+          colorOf={color}
           sprintOpen={st.overlay === 'sprint'}
           analysisOpen={st.overlay === 'analysis'}
           hasAnalysis={!!analysis}
@@ -841,6 +842,7 @@ export class Replay extends Component<Props, State> {
     anyFin: boolean; allFin: boolean; diff: number; lapText: string; lead: RiderFrame | undefined; leadToGo: number;
   }) {
     const { race, analysis } = this.props;
+    const color = colorOf(race);
     const st = this.state;
     const { fp, trackedP: tr } = v;
     const tab = st.tab === 'sprint' && !analysis ? 'map' : st.tab;
@@ -865,16 +867,28 @@ export class Replay extends Component<Props, State> {
 
         <header class="panel mtop" aria-label="Race overview">
           <Logo />
-          <div class="mscore" aria-label="Ladder live score">
+          <div class="mscore" aria-label={race.categories ? 'Riders home by category' : 'Ladder live score'}>
             <div class="msrow">
-              <span class="mtag" style={{ color: TEAM_COLOR.home }}>{race.teams.home.tag}</span>
-              <span class="mono mpts" style={{ color: v.diff >= 0 ? '#FFFFFF' : '#6B7A90' }}>{fp.score.home}</span>
-              <span class="lbl" style={{ fontSize: '9px', color: v.allFin ? ACCENT : '#8EA0BA' }}>{v.allFin ? 'FINAL' : v.anyFin ? 'FINISHING' : 'LIVE'}</span>
-              <span class="mono mpts" style={{ color: v.diff <= 0 ? '#FFFFFF' : '#6B7A90' }}>{fp.score.away}</span>
-              <span class="mtag" style={{ color: TEAM_COLOR.away }}>{race.teams.away.tag}</span>
+              {race.categories ? (
+                <>
+                  {race.categories.map((k) => {
+                    const rows = fp.rows.filter((r) => r.rider.category === k);
+                    return <span key={k} class="mtag" style={{ color: rows[0] ? color(rows[0].rider) : undefined }} title={`${k}: ${rows.filter((r) => r.state === 'finished').length} of ${rows.length} home`}>{k}<span class="mono" style={{ color: '#8EA0BA', marginLeft: '3px', fontWeight: 400 }}>{rows.length}</span></span>;
+                  })}
+                  <span class="lbl" style={{ fontSize: '9px', color: v.allFin ? ACCENT : '#8EA0BA' }}>{v.allFin ? 'FINAL' : v.anyFin ? 'FINISHING' : 'LIVE'}</span>
+                </>
+              ) : (
+                <>
+                  <span class="mtag" style={{ color: TEAM_COLOR.home }}>{race.teams.home.tag}</span>
+                  <span class="mono mpts" style={{ color: v.diff >= 0 ? '#FFFFFF' : '#6B7A90' }}>{fp.score.home}</span>
+                  <span class="lbl" style={{ fontSize: '9px', color: v.allFin ? ACCENT : '#8EA0BA' }}>{v.allFin ? 'FINAL' : v.anyFin ? 'FINISHING' : 'LIVE'}</span>
+                  <span class="mono mpts" style={{ color: v.diff <= 0 ? '#FFFFFF' : '#6B7A90' }}>{fp.score.away}</span>
+                  <span class="mtag" style={{ color: TEAM_COLOR.away }}>{race.teams.away.tag}</span>
+                </>
+              )}
             </div>
             <div class="mpips" aria-hidden="true">
-              {fp.rows.map((r) => <div key={r.rider.id} style={{ flex: '1 1 0', height: '3px', background: TEAM_COLOR[r.rider.side], opacity: r.state === 'finished' ? 1 : 0.5 }} />)}
+              {fp.rows.map((r) => <div key={r.rider.id} style={{ flex: '1 1 0', height: '3px', background: color(r.rider), opacity: r.state === 'finished' ? 1 : 0.5 }} />)}
             </div>
             <div class="mono msub">LAP {v.lapText} · {v.lead?.state === 'finished' ? 'LEADER FINISHED' : `${fmt.km(v.leadToGo)} TO GO`}</div>
           </div>
@@ -929,7 +943,7 @@ export class Replay extends Component<Props, State> {
           <button class="panel mpeek" onClick={() => setTab('rider')} aria-label={`Open rider details for ${tr.rider.name}`}>
             <span class="mpk-l">
               <span class="lbl" style={{ fontSize: '9px' }}>Tracking · {modeLabel}</span>
-              <span class="mpk-n">{tr.rider.isViewer ? `${tr.rider.name} (you)` : tr.rider.name} <span class="mono" style={{ fontSize: '10px', fontWeight: 400, color: TEAM_COLOR[tr.rider.side] }}>{race.teams[tr.rider.side].tag}</span></span>
+              <span class="mpk-n">{tr.rider.isViewer ? `${tr.rider.name} (you)` : tr.rider.name} <span class="mono" style={{ fontSize: '10px', fontWeight: 400, color: color(tr.rider) }}>{tagOf(race, tr.rider)}</span></span>
               <span class="acttype" style={{ fontSize: '10px', color: act ? act.color : '#8EA0BA' }}>{act ? act.label.toUpperCase() : v.stateNow ? STATE_WORDS[v.stateNow].toUpperCase() : tr.state === 'finished' ? 'FINISHED' : 'RIDING'}</span>
             </span>
             <span class="mpk-s"><span class="mpk-v">{tr.state === 'racing' && tr.wkg !== null ? tr.wkg.toFixed(1) : '—'}</span><span class="slbl">W/kg</span></span>
@@ -970,7 +984,7 @@ export class Replay extends Component<Props, State> {
                     selAct={st.selAct}
                     lanesOpen
                     compact
-                    teamColor={TEAM_COLOR}
+                    colorOf={color}
                     onScrub={(at) => this.seek(at)}
                     onPick={(id) => this.pickRider(id)}
                     onJump={(a) => this.jumpTo(a)}
@@ -991,7 +1005,7 @@ export class Replay extends Component<Props, State> {
                     sprint={analysis.finalSprint}
                     t={st.t}
                     tracked={st.tracked}
-                    teamColor={TEAM_COLOR}
+                    colorOf={color}
                     onPick={(id) => this.pickRider(id)}
                     onReplay={(g) => { this.panelAt = 0; this.setState({ t: Math.max(0, g.startT - 12), speed: 1, playing: true, tracked: g.riders[0].rider, mode: 'group', selAct: null }); }}
                     onShift={(at) => { this.seek(at); this.setState({ playing: false }); }}
@@ -1154,4 +1168,28 @@ function buildGeometry(race: RaceData): Geometry {
   for (const cl of c.climbs) addMark(cl.to, `CLIMB ${cl.grade.toFixed(1)}%`, '#FF6B86');
 
   return { toView, routeD, climbDs, marks };
+}
+
+/** An open race's header: each category with how many of its riders are home, over the same pips. */
+function CategoryScore({ race, fp, color, allFin, anyFin }: { race: RaceData; fp: Frame; color: ColorOf; allFin: boolean; anyFin: boolean }) {
+  return (
+    <div class="scorebox" aria-label="Riders home by category">
+      <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+        {(race.categories ?? []).map((k) => {
+          const rows = fp.rows.filter((r) => r.rider.category === k);
+          const home = rows.filter((r) => r.state === 'finished').length;
+          return (
+            <span key={k} class="catscore" title={`${k}: ${home} of ${rows.length} riders home`}>
+              <span class="tname" style={{ color: rows[0] ? color(rows[0].rider) : undefined }}>{k}</span>
+              <span class="mono">{home}<span style={{ color: '#6B7A90' }}>/{rows.length}</span></span>
+            </span>
+          );
+        })}
+        <span class="lbl" style={{ fontSize: '9px', color: allFin ? ACCENT : '#8EA0BA' }}>{allFin ? 'FINAL' : anyFin ? 'FINISHING' : 'LIVE'}</span>
+      </div>
+      <div style={{ display: 'flex', gap: '2px', width: '100%' }} aria-hidden="true">
+        {fp.rows.map((r) => <div key={r.rider.id} style={{ flex: '1 1 0', height: '3px', background: color(r.rider), opacity: r.state === 'finished' ? 1 : 0.5 }} />)}
+      </div>
+    </div>
+  );
 }

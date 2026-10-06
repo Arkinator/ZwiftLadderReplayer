@@ -1,5 +1,6 @@
 import { interp } from '../../kernel/model/course';
-import type { RaceData, Side } from '../../kernel/model/types';
+import type { RaceData } from '../../kernel/model/types';
+import type { ColorOf } from '../../ui/kit/theme';
 import { ACTION_STYLE, type Action } from './actions';
 import { MinButton, titleCase } from './Card';
 import * as fmt from '../../ui/kit/format';
@@ -128,7 +129,7 @@ interface Props {
   open: boolean;
   lanesOpen: boolean;
   height: number | undefined;
-  teamColor: Record<Side, string>;
+  colorOf: ColorOf;
   sprintOpen: boolean;
   analysisOpen: boolean;
   hasAnalysis: boolean;
@@ -213,7 +214,7 @@ export function Timeline(p: Props) {
   );
 }
 
-type BodyProps = Pick<Props, 'race' | 'actions' | 'leading' | 'axis' | 't' | 'tracked' | 'notes' | 'onNote' | 'positions' | 'selAct' | 'lanesOpen' | 'teamColor' | 'onScrub' | 'onPick' | 'onJump'> & {
+type BodyProps = Pick<Props, 'race' | 'actions' | 'leading' | 'axis' | 't' | 'tracked' | 'notes' | 'onNote' | 'positions' | 'selAct' | 'lanesOpen' | 'colorOf' | 'onScrub' | 'onPick' | 'onJump'> & {
   /** Narrow (the phone): every other distance label, and the finish. */
   compact?: boolean;
 };
@@ -310,7 +311,7 @@ export function TimelineBody(p: BodyProps) {
         {p.lanesOpen ? lanes.map((r) => (
           <div key={r.id} class={'lane' + (r.id === p.tracked ? ' on' : '')}>
             <button class="lane-name" onClick={() => p.onPick(r.id)} aria-label={`Track ${r.name}`}>
-              <span class="sw" style={{ background: p.teamColor[r.side] }} />
+              <span class="sw" style={{ background: p.colorOf(r) }} />
               <span class="nm">{r.isViewer ? `${r.name} (you)` : r.name}</span>
               <span class="lpos">{p.positions.has(r.id) ? `P${p.positions.get(r.id)!.pos}` : ''}</span>
             </button>
@@ -318,7 +319,7 @@ export function TimelineBody(p: BodyProps) {
               {(p.leading.get(r.id) ?? []).map(([d0, d1]) => <span key={d0} class="shel" style={{ left: `${(axis.xOfD(d0) * 100).toFixed(3)}%`, width: `${((axis.xOfD(d1) - axis.xOfD(d0)) * 100).toFixed(3)}%` }} aria-hidden="true" />)}
               {actions.filter((a) => a.rider === r.id).map((a) => bar(a, true))}
               {timed.filter((n) => n.rider === r.id).map(pin)}
-              {p.positions.has(r.id) && <span class="lanedot" style={{ left: `${(axis.xOfD(p.positions.get(r.id)!.d) * 100).toFixed(2)}%`, background: p.teamColor[r.side] }} aria-hidden="true" />}
+              {p.positions.has(r.id) && <span class="lanedot" style={{ left: `${(axis.xOfD(p.positions.get(r.id)!.d) * 100).toFixed(2)}%`, background: p.colorOf(r) }} aria-hidden="true" />}
             </div>
           </div>
         )) : (

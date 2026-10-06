@@ -9,7 +9,8 @@ No saving HTML files by hand.
 
 You click it on a race replay or fixture page while logged in. It then:
 
-1. opens the viewer in a new tab and tells it which page you're on,
+1. opens the viewer in a new tab and tells it which page you're on (on zwift.com: see
+   [Any Zwift race](#any-zwift-race-zwiftcom)),
 2. fetches ladder pages for the viewer from the ladder site itself, with your login: the replay or
    fixture or team page, `/profile/<id>` for riders, and for scouting their past replays,
 3. hands the raw pages to the viewer, which parses them in your browser.
@@ -85,6 +86,33 @@ The viewer opens and shows its progress. After a few seconds the race appears, w
 
 Bookmarklets installed before scouting existed still open replays, without the cache. Install it
 again for scouting and the cache.
+
+## Any Zwift race: zwift.com
+
+The same bookmarklet replays races that aren't on the ladder, straight from Zwift (install it again
+if yours is older than this):
+
+1. Log in on `zwift.com`.
+2. Open the race's event page with its results (`zwift.com/…/events/view/<event>/<category>`), or
+   one rider's activity from the race (`zwift.com/activity/<id>`).
+3. Click **Race Replay**.
+
+It loads the event, the results of every category that rode the same course as the one you're on,
+then each rider's activity and ride data: two requests a rider, two at a time. A race of 50 takes
+about half a minute the first time, then it's cached. Categories are coloured as on Zwift (A red,
+B green, C blue, D yellow, E purple); places, gaps and the results table count within a category.
+Categories on another course (more laps, another route) are left out and the note says so.
+
+How: zwift.com puts your login to Zwift's API (`us-or-rly101.zwift.com`) in every page it serves,
+`window.ZPageData.sessionTokens`. The bookmarklet uses it for these requests only, from the
+zwift.com tab, as zwift.com's own pages do; it never leaves your browser and isn't stored. It runs
+out six hours after the page was loaded: reload zwift.com and click again. Riders who keep their
+activities private have no ride data: they show in the results but not on the map.
+
+What Zwift doesn't say about the route (its lead-in, lap and where the sprints and KOMs are) comes
+from [zwift-data](https://github.com/andipaetzold/zwift-data), loaded from jsDelivr when a
+zwift.com race opens. A route it doesn't know yet still plays, without lap line or banners. There
+are no rider profiles (FTP history, W′) and no ladder points for these races.
 
 ## Scouting
 

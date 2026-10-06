@@ -1,13 +1,14 @@
 import { useState } from 'preact/hooks';
 import type { Analysis } from '../../kernel/analysis';
-import type { RaceData, Rider, Side } from '../../kernel/model/types';
+import type { RaceData, Rider } from '../../kernel/model/types';
+import { TEAM_COLOR, type ColorOf } from '../../ui/kit/theme';
 import * as fmt from '../../ui/kit/format';
 import { Info, INFO } from '../../ui/kit/Info';
 
 interface Props {
   race: RaceData;
   analysis: Analysis;
-  teamColor: Record<Side, string>;
+  colorOf: ColorOf;
   tracked: number;
   left: number;
   right: number;
@@ -43,23 +44,33 @@ const COLS: Col[] = [
   { key: 'wmin', label: 'W′ min', info: { title: 'W′ low point', text: INFO.wmin }, value: (x) => x.s?.wbalMin?.pct ?? null, first: 'asc' },
 ];
 
+/** In an open race, the category takes the points' place. */
+const CAT_COL: Col = { key: 'cat', label: 'Cat', info: { title: 'Category', text: 'The category the rider raced in; places and gaps count within it.' }, value: (x) => x.r.category ?? null, first: 'asc' };
+
 const AER = '#7FE3FF', ANA = '#FF8DA1';
 
 /** End-of-race numbers for every rider, in finishing order; any column sorts. */
-export function Tally({ race, analysis: a, teamColor, tracked, left, right, onPick, onClose }: Props) {
+export function Tally({ race, analysis: a, colorOf, tracked, left, right, onPick, onClose }: Props) {
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'pos', dir: 'asc' });
   const sum = new Map(a.summary.map((s) => [s.rider, s]));
+  const cats = race.categories;
+  const cols = cats ? COLS.map((c) => (c.key === 'pts' ? CAT_COL : c)) : COLS;
+  // Gaps run to the winner of the rider's own category.
+  const winnerOf = (r: Rider) => race.riders.find((x) => x.finishPos === 1 && x.category === r.category);
   const winner = race.riders.find((r) => r.finishPos === 1);
   const { home, away } = race.teams;
   const result = home.score === away.score ? 'Draw' : `${(home.score > away.score ? home : away).name} win`;
 
-  const finishOrder = (x: Rider, y: Rider) => (x.finishPos ?? Infinity) - (y.finishPos ?? Infinity) || Number(x.dq) - Number(y.dq) || x.id - y.id;
+  const catIdx = (r: Rider) => (cats && r.category ? cats.indexOf(r.category) : 0);
+  const finishOrder = (x: Rider, y: Rider) => catIdx(x) - catIdx(y) || (x.finishPos ?? Infinity) - (y.finishPos ?? Infinity) || Number(x.dq) - Number(y.dq) || x.id - y.id;
   const rows: Row[] = race.riders.map((r) => {
     const s = sum.get(r.id);
     return { r, s, t: s?.totals ?? null, atk: s?.attacks ?? 0, fol: s?.follows ?? 0 };
   });
-  const col = COLS.find((c) => c.key === sort.key) ?? COLS[0];
+  const col = cols.find((c) => c.key === sort.key) ?? cols[0];
   rows.sort((x, y) => {
+    // Places count per category: by place is category by category.
+    if (cats && col.key === 'pos') return (sort.dir === 'asc' ? 1 : -1) * finishOrder(x.r, y.r);
     const vx = col.value(x), vy = col.value(y);
     if (vx === null || vy === null) return vx === vy ? finishOrder(x.r, y.r) : vx === null ? 1 : -1;
     const c = typeof vx === 'string' ? vx.localeCompare(vy as string) : vx - (vy as number);
@@ -75,12 +86,18 @@ export function Tally({ race, analysis: a, teamColor, tracked, left, right, onPi
   return (
     <section class="panel analysis tally" style={{ left: `${left}px`, right: `${right}px` }} aria-label="Final tally">
       <div class="an-head">
-        <span class="stitle">FINAL TALLY</span>
-        <span class="tname" style={{ color: teamColor.home }}>{home.tag}</span>
-        <span class="mono tscore" style={{ fontSize: '22px', color: home.score >= away.score ? '#fff' : '#6B7A90' }}>{home.score}</span>
-        <span class="mono tscore" style={{ fontSize: '22px', color: away.score >= home.score ? '#fff' : '#6B7A90' }}>{away.score}</span>
-        <span class="tname" style={{ color: teamColor.away }}>{away.tag}</span>
-        <span class="mono" style={{ fontSize: '11px', color: '#8EA0BA' }}>{result}{winner?.finishTime ? ` · won in ${fmt.clock(winner.finishTime)}` : ''}</span>
+        <span class="stitle">{cats ? 'RESULTS' : 'FINAL TALLY'}</span>
+        {cats ? (
+          <CategoryChips race={race} colorOf={colorOf} />
+        ) : (
+          <>
+            <span class="tname" style={{ color: TEAM_COLOR.home }}>{home.tag}</span>
+            <span class="mono tscore" style={{ fontSize: '22px', color: home.score >= away.score ? '#fff' : '#6B7A90' }}>{home.score}</span>
+            <span class="mono tscore" style={{ fontSize: '22px', color: away.score >= home.score ? '#fff' : '#6B7A90' }}>{away.score}</span>
+            <span class="tname" style={{ color: TEAM_COLOR.away }}>{away.tag}</span>
+            <span class="mono" style={{ fontSize: '11px', color: '#8EA0BA' }}>{result}{winner?.finishTime ? ` · won in ${fmt.clock(winner.finishTime)}` : ''}</span>
+          </>
+        )}
         <button class="minbtn" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close final tally" title="Close (Esc)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
@@ -89,7 +106,7 @@ export function Tally({ race, analysis: a, teamColor, tracked, left, right, onPi
         <table class="an-table">
           <thead>
             <tr>
-              {COLS.map((c) => {
+              {cols.map((c) => {
                 const on = sort.key === c.key;
                 return (
                   <th key={c.key} class={c.key === 'rider' ? '' : 'num'} aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
@@ -104,15 +121,16 @@ export function Tally({ race, analysis: a, teamColor, tracked, left, right, onPi
           </thead>
           <tbody>
             {rows.map(({ r, s, t, atk, fol }) => {
-              const time = r.finishPos === 1 && r.finishTime ? fmt.clock(r.finishTime) : r.finishTime && winner?.finishTime ? `+${fmt.clock(r.finishTime - winner.finishTime)}` : r.dq ? 'DQ' : 'DNF';
+              const first = cats ? winnerOf(r) : winner;
+              const time = r.finishPos === 1 && r.finishTime ? fmt.clock(r.finishTime) : r.finishTime && first?.finishTime ? `+${fmt.clock(r.finishTime - first.finishTime)}` : r.dq ? 'DQ' : 'DNF';
               const aer = t?.kjAerobic ?? null, ana = t?.kjAnaerobic ?? null;
               const thr = t?.threshold ? `threshold ${t.threshold.w} W (${t.threshold.source === 'cp' ? "W' model CP" : 'FTP'})` : '';
               return (
                 <tr key={r.id} tabIndex={0} class={r.id === tracked ? 'me' : ''} onClick={() => onPick(r.id)} onKeyDown={(k) => { if (k.key === 'Enter') onPick(r.id); }}>
                   <td class="num mono">{r.finishPos ?? (r.dq ? 'DQ' : '—')}</td>
-                  <td><span class="an-who"><i style={{ background: teamColor[r.side] }} />{r.isViewer ? `${r.name} (you)` : r.name}</span></td>
+                  <td><span class="an-who"><i style={{ background: colorOf(r) }} />{r.isViewer ? `${r.name} (you)` : r.name}</span></td>
                   <td class="num mono">{time}</td>
-                  <td class="num mono">{r.points}</td>
+                  <td class="num mono" style={cats ? { color: colorOf(r), fontWeight: 700 } : undefined}>{cats ? r.category : r.points}</td>
                   {t ? (
                     <>
                       <td class="num mono hi">{t.avgW}</td>
@@ -154,5 +172,22 @@ export function Tally({ race, analysis: a, teamColor, tracked, left, right, onPi
         </div>
       </div>
     </section>
+  );
+}
+
+/** An open race's categories with their colour and rider count, in place of the team score. */
+export function CategoryChips({ race, colorOf }: { race: RaceData; colorOf: ColorOf }) {
+  return (
+    <span class="catchips">
+      {(race.categories ?? []).map((c) => {
+        const riders = race.riders.filter((r) => r.category === c);
+        return (
+          <span key={c} class="catchip" title={`${riders.length} riders in ${c}`}>
+            <b style={{ color: riders[0] ? colorOf(riders[0]) : undefined }}>{c}</b>
+            <span class="mono">{riders.length}</span>
+          </span>
+        );
+      })}
+    </span>
   );
 }

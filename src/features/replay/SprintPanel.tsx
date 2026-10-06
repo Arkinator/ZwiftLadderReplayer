@@ -2,7 +2,8 @@ import { useMemo } from 'preact/hooks';
 import type { FinalSprint, SprintGroup, SprintRow } from '../../kernel/analysis';
 import { interp } from '../../kernel/model/course';
 import { timeAtDistance } from '../../kernel/model/frame';
-import type { RaceData, Rider, Side } from '../../kernel/model/types';
+import type { RaceData, Rider } from '../../kernel/model/types';
+import type { ColorOf } from '../../ui/kit/theme';
 import * as fmt from '../../ui/kit/format';
 import { Info, INFO } from '../../ui/kit/Info';
 import { ZONES, zoneOf } from '../../ui/kit/zones';
@@ -17,7 +18,7 @@ interface Props {
   sprint: FinalSprint | null;
   t: number;
   tracked: number;
-  teamColor: Record<Side, string>;
+  colorOf: ColorOf;
   left: number;
   right: number;
   onPick(rider: number): void;
@@ -91,13 +92,13 @@ export function SprintPanel(p: Props) {
                       <div key={x.rider} class={'srow sgrid' + (x.rider === p.tracked ? ' on' : '')}>
                         <button class="sname" onClick={() => p.onPick(x.rider)} aria-label={`Track ${r.name}`}>
                           <span class="sp">P{x.pos}</span>
-                          <span class="sw" style={{ background: p.teamColor[r.side] }} />
+                          <span class="sw" style={{ background: p.colorOf(r) }} />
                           <span class="nm" style={{ fontSize: '13px' }}>{r.isViewer ? `${r.name} (you)` : r.name}</span>
                         </button>
                         <div class="strack">
                           <PowerTrail rider={r} row={x} windowM={W} total={race.course.total} toLineNow={p.t >= x.lineT ? 0 : now} />
                           {x.jump && x.jump.toLineM <= W && <div class="sjump" style={{ left: `${toL(x.jump.toLineM).toFixed(2)}%` }} />}
-                          {live && <div class="sdot" style={{ left: `${toL(now).toFixed(2)}%`, background: p.teamColor[r.side] }} />}
+                          {live && <div class="sdot" style={{ left: `${toL(now).toFixed(2)}%`, background: p.colorOf(r) }} />}
                         </div>
                         <span class="snum" style={{ color: '#B8F23A', fontWeight: 700 }}>{x.jump ? `${x.jump.toLineM} m` : '—'}</span>
                         <span class="snum hi">{x.wind ? `${x.wind.toLineM} m` : 'on a wheel'}</span>
@@ -157,7 +158,7 @@ export function SprintSheet(p: Omit<Props, 'left' | 'right' | 'onClose'>) {
                   <div class="srtop">
                     <button class="sname" onClick={() => p.onPick(x.rider)} aria-label={`Track ${r.name}`}>
                       <span class="sp">P{x.pos}</span>
-                      <span class="sw" style={{ background: p.teamColor[r.side] }} />
+                      <span class="sw" style={{ background: p.colorOf(r) }} />
                       <span class="nm" style={{ fontSize: '13px' }}>{r.isViewer ? `${r.name} (you)` : r.name}</span>
                     </button>
                     <span class="snum">{x.gapS === 0 ? '—' : `+${x.gapS.toFixed(2)}`}</span>
@@ -165,7 +166,7 @@ export function SprintSheet(p: Omit<Props, 'left' | 'right' | 'onClose'>) {
                   <div class="mstrack">
                     <PowerTrail rider={r} row={x} windowM={W} total={race.course.total} toLineNow={p.t >= x.lineT ? 0 : now} />
                     {x.jump && x.jump.toLineM <= W && <div class="sjump" style={{ left: `${toL(x.jump.toLineM).toFixed(2)}%`, top: '1px' }} />}
-                    {live && <div class="sdot" style={{ left: `${toL(now).toFixed(2)}%`, background: p.teamColor[r.side] }} />}
+                    {live && <div class="sdot" style={{ left: `${toL(now).toFixed(2)}%`, background: p.colorOf(r) }} />}
                   </div>
                   <div class="sstats">
                     <div><b style={{ color: '#B8F23A' }}>{x.jump ? `${x.jump.toLineM} m` : '—'}</b><span>Jumped</span></div>

@@ -32,7 +32,7 @@ const LATLNG_DP = 8;
 const SERIES_DP = 3;
 
 /** The replay page's data the viewer reads; the rest of the page (and who was logged in) stays out. */
-const REPLAY_VARS = ['result', 'riders', 'route', 'zResult', 'home', 'away'];
+const REPLAY_VARS = ['result', 'riders', 'route', 'zResult', 'home', 'away', 'open'];
 
 /** A gist, by its owner's login and id: the share link's #gist=owner/id. */
 export interface GistRef {

@@ -1,8 +1,10 @@
 import { buildCourse, makeProjection, matchToCourse, type Projection, type RawRoute, type ReferenceTrack } from '../model/course';
 import type { RaceData, Rider, Side, Stream, Team } from '../model/types';
+import type { OpenVar } from '../zwift/convert';
 import { ladderVar } from './extract';
 
-// Parses a saved ladder.cycleracing.club replay page (/flybyfitfiles/<eventId>).
+// Parses a saved ladder.cycleracing.club replay page (/flybyfitfiles/<eventId>), or a zwift.com
+// race written as one (zwift/convert.ts), which also has Ladder.open with the riders' categories.
 // Only the data blobs are read; Ladder.user is touched for the viewer's Zwift id and nothing else.
 
 interface RawStream {
@@ -78,6 +80,7 @@ export function parseReplay(html: string): RaceData {
   const homeIds = ladderVar<number[]>(html, 'home') ?? [];
   const awayIds = ladderVar<number[]>(html, 'away') ?? [];
   const viewerId = ladderVar<{ zwiftid?: number }>(html, 'user')?.zwiftid ?? null;
+  const open = ladderVar<OpenVar>(html, 'open');
 
   const zd = result.zwiftDirectData ?? {};
   const dqIds = new Set(Array.isArray(result.DQRiders) ? result.DQRiders : []);
@@ -94,10 +97,12 @@ export function parseReplay(html: string): RaceData {
   const course = buildCourse(route, laps, project, ref, zResult.distanceInMeters);
 
   const namesOf = (ids: number[]) => ids.map((id) => scored.find((sp) => sp.zwiftId === id)?.ZPName ?? '');
-  const teams: Record<Side, Team> = {
-    home: { id: result.homeTeam, name: result.homeTeamName, tag: teamTag(result.homeTeamName, namesOf(homeIds)), score: result.homeScore },
-    away: { id: result.awayTeam, name: result.awayTeamName, tag: teamTag(result.awayTeamName, namesOf(awayIds)), score: result.awayScore },
-  };
+  const teams: Record<Side, Team> = open
+    ? { home: { id: 0, name: result.homeTeamName, tag: '', score: 0 }, away: { id: 0, name: '', tag: '', score: 0 } }
+    : {
+        home: { id: result.homeTeam, name: result.homeTeamName, tag: teamTag(result.homeTeamName, namesOf(homeIds)), score: result.homeScore },
+        away: { id: result.awayTeam, name: result.awayTeamName, tag: teamTag(result.awayTeamName, namesOf(awayIds)), score: result.awayScore },
+      };
 
   const ids = new Set<number>([...homeIds, ...awayIds, ...scored.map((s) => s.zwiftId)]);
   const riders: Rider[] = [];
@@ -118,6 +123,7 @@ export function parseReplay(html: string): RaceData {
       name: cleanName(fullName),
       fullName,
       side,
+      ...(open ? { category: open.categories[id] ?? '?' } : {}),
       isViewer: id === viewerId,
       gender: gender === 'MALE' || gender === 'FEMALE' ? gender : null,
       weightKg: op?.profileData?.weightInGrams ? op.profileData.weightInGrams / 1000 : null,
@@ -140,7 +146,9 @@ export function parseReplay(html: string): RaceData {
     const r = riders[riders.length - 1];
     r.lineTime = finishTime !== null && r.stream ? lineCrossing(r.stream, course.total) ?? finishTime : finishTime;
   }
-  riders.sort((a, b) => (a.finishPos ?? Infinity) - (b.finishPos ?? Infinity));
+  // Places count per category in an open race: A's, then B's, and so on.
+  const catIdx = (r: Rider) => (open && r.category ? open.labels.indexOf(r.category) : 0);
+  riders.sort((a, b) => catIdx(a) - catIdx(b) || (a.finishPos ?? Infinity) - (b.finishPos ?? Infinity));
 
   return {
     eventId: result.zwiftEventId,
@@ -151,6 +159,7 @@ export function parseReplay(html: string): RaceData {
     laps,
     distance: zResult.distanceInMeters ?? course.total,
     teams,
+    ...(open ? { categories: open.labels } : {}),
     riders,
     course,
   };

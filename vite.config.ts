@@ -4,6 +4,7 @@ import { defineConfig, type Plugin } from 'vitest/config';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { parseProfile } from './src/kernel/ladder/profile';
 import { ladderPath, PAGE_SOURCE, VIEWER_PAGES } from './src/kernel/ladder/routes';
+import { devZwiftFile, ZWIFT_API_PATH } from './src/kernel/zwift/routes';
 // @ts-expect-error plain JS helper shared with the CLI
 import { installPage } from './scripts/bookmarklet-page.mjs';
 
@@ -97,6 +98,38 @@ function devLadder(): Plugin {
 }
 
 /**
+ * Dev-only stand-in for the zwift.com tab: /dev-zwift/<api path> serves a saved Zwift API answer
+ * from zwift-saved/ in the project root, or DEV_ZWIFT_DIR if set, named by devZwiftFile. 404 when
+ * it isn't saved. Open the replay with ?dev-zwift=/events/view/<id>[/<category id>].
+ */
+function devZwift(): Plugin {
+  return {
+    name: 'dev-zwift',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/dev-zwift', (req, res) => {
+        const want = req.url ?? '';
+        const file = resolve(process.env.DEV_ZWIFT_DIR ?? resolve(server.config.root, 'zwift-saved'), devZwiftFile(want));
+        let body: Buffer | null = null;
+        try {
+          if (ZWIFT_API_PATH.test(want)) body = readFileSync(file);
+        } catch {
+          body = null;
+        }
+        if (!body) {
+          res.statusCode = 404;
+          res.end('not saved');
+          return;
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-store');
+        setTimeout(() => res.end(body), 60);
+      });
+    },
+  };
+}
+
+/**
  * Bookmarklet install page next to the viewer: emitted as dist/bookmarklet.html with the start page
  * and served at /bookmarklet.html by the dev server. It targets the index.html beside it at runtime.
  */
@@ -125,7 +158,7 @@ function bookmarkletPage(): Plugin {
 // dist/bookmarklet.html along. Upload dist/ to any folder of any web host; all links are relative.
 export default defineConfig({
   base: './',
-  plugins: [riderProfiles(), devLadder(), bookmarkletPage(), viteSingleFile()],
+  plugins: [riderProfiles(), devLadder(), devZwift(), bookmarkletPage(), viteSingleFile()],
   test: {
     environment: 'node',
   },

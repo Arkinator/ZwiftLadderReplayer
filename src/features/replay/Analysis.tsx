@@ -1,4 +1,4 @@
-import { RIDING_COLOR } from '../../ui/kit/theme';
+import { RIDING_COLOR, type ColorOf } from '../../ui/kit/theme';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Analysis, RaceEvent } from '../../kernel/analysis';
 import type { RaceData, Side } from '../../kernel/model/types';
@@ -46,7 +46,7 @@ function remember(change: Partial<View>) {
 interface Props {
   analysis: Analysis;
   race: RaceData;
-  teamColor: Record<Side, string>;
+  colorOf: ColorOf;
   tracked: number;
   /** Space left free for the side panels, px. */
   left: number;
@@ -55,7 +55,7 @@ interface Props {
   onClose(): void;
 }
 
-export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, right, onPick, onClose }: Props) {
+export function AnalysisPanel({ analysis: a, race, colorOf, tracked, left, right, onPick, onClose }: Props) {
   if (view.race !== a.race.eventId) remember({ race: a.race.eventId, scroll: {}, picked: null });
   const [tab, setTabState] = useState<Tab>(view.tab);
   const [onlyTracked, setOnlyTrackedState] = useState(view.onlyTracked);
@@ -71,8 +71,9 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
   const picked = (key: string) => (view.picked === key ? ' picked' : '');
   const riders = new Map(race.riders.map((r) => [r.id, r]));
   const name = (id: number) => riders.get(id)?.name ?? String(id);
-  const tags = { home: race.teams.home.tag, away: race.teams.away.tag };
-  const who = (id: number) => <span class="an-who"><i style={{ background: teamColor[riders.get(id)?.side ?? 'home'] }} />{name(id)}</span>;
+  // An open race has no teams to split groups by.
+  const tags = race.categories ? null : { home: race.teams.home.tag, away: race.teams.away.tag };
+  const who = (id: number) => { const r = riders.get(id); return <span class="an-who"><i style={{ background: r ? colorOf(r) : '#8EA0BA' }} />{name(id)}</span>; };
   const readings = new Map<string, string[]>();
   for (const i of a.interpretations) for (const id of i.events) readings.set(id, [...(readings.get(id) ?? []), i.type]);
 
@@ -244,18 +245,18 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
   );
 }
 
-function context(e: RaceEvent, name: (id: number) => string, tags: Record<Side, string>): string {
-  const side = (s: { home: number[]; away: number[] }) => `${s.home.length} ${tags.home} / ${s.away.length} ${tags.away}`;
+function context(e: RaceEvent, name: (id: number) => string, tags: Record<Side, string> | null): string {
+  const side = (s: { home: number[]; away: number[] }) => (tags ? `${s.home.length} ${tags.home} / ${s.away.length} ${tags.away}` : `${s.home.length + s.away.length}`);
   const parts: string[] = [];
   if (e.close) {
     const t = e.close.target;
-    parts.push(`onto ${t.kind === 'rider' ? name(t.riders[0]) : `group of ${t.size} (${side(t.teams)})`}`);
+    parts.push(`onto ${t.kind === 'rider' ? name(t.riders[0]) : `group of ${t.size}${tags ? ` (${side(t.teams)})` : ''}`}`);
     parts.push(`from ${e.close.gapStartS.toFixed(1)} s`);
-    if (t.loneTeammate) parts.push('lone teammate');
+    if (t.loneTeammate && tags) parts.push('lone teammate');
     if (e.close.towed.length) parts.push(`towed ${e.close.towed.map((x) => name(x.rider)).join(', ')}`);
   }
   if (e.open) {
-    parts.push(`front ${side(e.open.front)} · back ${side(e.open.back)}`);
+    parts.push(tags ? `front ${side(e.open.front)} · back ${side(e.open.back)}` : `front ${side(e.open.front)} · back ${side(e.open.back)} riders`);
   }
   if (e.responders.length) parts.push(`resp ${e.responders.map((r) => `${name(r.rider)} +${r.latencyS}s`).join(', ')}`);
   return parts.join(' · ');

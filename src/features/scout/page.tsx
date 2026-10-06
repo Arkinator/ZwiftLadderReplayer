@@ -38,6 +38,8 @@ export function mountScouting(kind: 'fixture' | 'team') {
         html = (await input.pages.get(input.path, read.ttl)).html;
       } else if (input.from === 'parcel') {
         html = input.parcel.html;
+      } else if (input.from === 'zwift') {
+        throw new Error('a zwift.com race opens on the replay page');
       } else {
         await ui.step('Fetching the shared report', null);
         const snap = await fetchScout(input.gist, savedLogin());

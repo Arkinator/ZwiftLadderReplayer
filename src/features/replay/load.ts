@@ -6,12 +6,13 @@ import type { RaceData, RiderProfile } from '../../kernel/model/types';
 import { replayTtl, TTL, type Pages } from '../../kernel/pages/pages';
 import { analyseRace, readProfiles, readRace, type RawProfile } from '../../kernel/race';
 import { fetchShare, savedLogin, type GistRef } from '../../kernel/share/gist';
+import { fetchZwiftRace } from '../../kernel/zwift/fetch';
 import type { PageUi } from '../../shell/Page';
 import { FETCH_SHARE, type Input } from '../../shell/start';
 import { adoptCorrections } from './corrections';
 
 // Getting a race on screen: the replay page and every rider's profile, from the ladder tab (through
-// the cache) or from a file, then read and analysed.
+// the cache) or from a file, or a zwift.com race from Zwift's API, then read and analysed.
 
 export interface Shown {
   race: RaceData;
@@ -45,6 +46,16 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
     await ui.step('Reading rider profiles', FETCH_SHARE);
     return show(parcel.html, await devProfiles(), 0, ui);
   }
+  if (input.from === 'zwift') {
+    // No ladder profiles for an open race: the riders' data is what Zwift's results carry.
+    const z = await fetchZwiftRace(input.pages, input.path, (label, frac) => ui.progress(label, frac));
+    keepInput({ source: `zwift.com ${input.path}`, replay: z.html, profiles: [] });
+    const extra = [
+      z.noData ? `${z.noData} without ride data (private)` : '',
+      z.skipped.length ? `${z.skipped.join(', ')} left out: another course` : '',
+    ].filter(Boolean).join(' · ');
+    return show(z.html, [], 0, ui, false, null, extra);
+  }
   const { pages, path } = input;
   await ui.step('Fetching the race replay', 0.05);
   const replay = (await pages.get(path, replayTtl)).html;
@@ -73,7 +84,7 @@ export async function openRace(pages: Pages, eventId: number, profiles: RiderPro
   return { ...shown, start };
 }
 
-async function show(html: string, profiles: RiderProfile[], skipped: number, ui: PageUi, quiet = false, gist: GistRef | null = null): Promise<Shown> {
+async function show(html: string, profiles: RiderProfile[], skipped: number, ui: PageUi, quiet = false, gist: GistRef | null = null, extra = ''): Promise<Shown> {
   await ui.step('Reading the race', 0.84);
   const race = readRace(html, profiles);
   logRace(race);
@@ -81,7 +92,7 @@ async function show(html: string, profiles: RiderProfile[], skipped: number, ui:
   const analysis = analyseRace(race);
   const matched = race.riders.filter((r) => r.profile).length;
   const note = profiles.length || skipped ? ` · ${matched} of ${race.riders.length} rider profiles` : '';
-  if (!quiet) ui.toast(`Loaded ${race.teams.home.name} vs ${race.teams.away.name}${note}`);
+  if (!quiet) ui.toast(`Loaded ${raceName(race)}${race.categories ? ` · ${race.riders.length} riders in ${race.categories.join(', ')}` : ''}${note}${extra ? ` · ${extra}` : ''}`);
   return { race, analysis, source: { html, profiles, gist } };
 }
 
@@ -100,7 +111,12 @@ async function devProfiles(): Promise<RiderProfile[]> {
   }
 }
 
+/** What a race is called: the two teams, or an open race's event name. */
+export function raceName(race: RaceData): string {
+  return race.categories ? race.eventName : `${race.teams.home.name || 'Home'} vs ${race.teams.away.name || 'Away'}`;
+}
+
 /** The tab title for a race. */
 export function raceTitle(race: RaceData): string {
-  return `${race.teams.home.name || 'Home'} vs ${race.teams.away.name || 'Away'} · Race Replay`;
+  return `${raceName(race)} · Race Replay`;
 }

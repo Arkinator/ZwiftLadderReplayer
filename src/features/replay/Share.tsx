@@ -7,7 +7,7 @@ import {
 import { Modal } from '../../ui/kit/Dialog';
 import * as fmt from '../../ui/kit/format';
 import { savedCorrections } from './corrections';
-import type { RaceSource } from './load';
+import { raceName, type RaceSource } from './load';
 
 // Sharing a race as a link, and notes on it: both through GitHub gists (kernel/share/gist.ts).
 
@@ -144,7 +144,7 @@ export function ShareWindow({ what: w, onShared, onClose }: { what: ShareWhat; o
 
 /** Sharing a race: its replay data, the riders' profiles and this browser's power corrections. */
 export function raceShare(race: RaceData, source: RaceSource): ShareWhat {
-  const title = `${race.teams.home.name} vs ${race.teams.away.name} · ${fmt.date(race.date)}`;
+  const title = `${raceName(race)} · ${fmt.date(race.date)}`;
   return {
     noun: 'race', extra: ', with your power corrections', page: 'replay', from: source.gist,
     share: (l) => shareRace(l, { v: SHARE_VERSION, eventId: race.eventId, replay: slimReplay(source.html), profiles: source.profiles, corrections: savedCorrections(race.eventId) }, title, source.gist),

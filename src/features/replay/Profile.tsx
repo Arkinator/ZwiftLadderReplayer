@@ -1,6 +1,7 @@
 import { interp } from '../../kernel/model/course';
 import type { RiderFrame } from '../../kernel/model/frame';
-import type { Course, Side } from '../../kernel/model/types';
+import type { Course } from '../../kernel/model/types';
+import type { ColorOf } from '../../ui/kit/theme';
 
 /** Fill colour of a profile stretch by gradient, %. */
 export function bandColor(g: number): string {
@@ -70,8 +71,8 @@ export function zoomStart(d: number): number {
   return d - ZOOM_BEHIND_M;
 }
 
-export function RaceProfile(props: { course: Course; strip: StripGeometry; rows: RiderFrame[]; tracked: RiderFrame | undefined; teamColor: Record<Side, string> }) {
-  const { course: c, strip, rows, tracked, teamColor } = props;
+export function RaceProfile(props: { course: Course; strip: StripGeometry; rows: RiderFrame[]; tracked: RiderFrame | undefined; colorOf: ColorOf }) {
+  const { course: c, strip, rows, tracked, colorOf } = props;
   const sx = (d: number) => (d / c.total) * 1000;
   const z0 = tracked ? Math.max(0, zoomStart(tracked.d)) : 0;
   return (
@@ -83,14 +84,14 @@ export function RaceProfile(props: { course: Course; strip: StripGeometry; rows:
       {tracked && <rect x={sx(z0)} y="0" width={sx(ZOOM_WINDOW_M)} height="70" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="1" vector-effect="non-scaling-stroke" />}
       {rows.map((r) => {
         const me = r === tracked;
-        return <rect key={r.rider.id} x={(sx(Math.max(0, r.d)) - 1.5).toFixed(1)} y={me ? 0 : 8} width="3" height={me ? 70 : 20} fill={me ? '#FFFFFF' : teamColor[r.rider.side]} />;
+        return <rect key={r.rider.id} x={(sx(Math.max(0, r.d)) - 1.5).toFixed(1)} y={me ? 0 : 8} width="3" height={me ? 70 : 20} fill={me ? '#FFFFFF' : colorOf(r.rider)} />;
       })}
     </svg>
   );
 }
 
-export function ZoomProfile(props: { course: Course; rows: RiderFrame[]; tracked: RiderFrame; teamColor: Record<Side, string> }) {
-  const { course: c, rows, tracked, teamColor } = props;
+export function ZoomProfile(props: { course: Course; rows: RiderFrame[]; tracked: RiderFrame; colorOf: ColorOf }) {
+  const { course: c, rows, tracked, colorOf } = props;
   const z0 = zoomStart(tracked.d);
   const px = (d: number) => ((d - z0) / ZOOM_WINDOW_M) * 600;
 
@@ -137,7 +138,7 @@ export function ZoomProfile(props: { course: Course; rows: RiderFrame[]; tracked
           <span
             key={r.rider.id}
             class={me ? 'zdot me' : 'zdot'}
-            style={{ left: `${((px(r.d) / 600) * 100).toFixed(2)}%`, top: `${((zy(interp(c.d, c.ele, r.d)) / 72) * 100 - 6).toFixed(2)}%`, background: me ? '#FFFFFF' : teamColor[r.rider.side] }}
+            style={{ left: `${((px(r.d) / 600) * 100).toFixed(2)}%`, top: `${((zy(interp(c.d, c.ele, r.d)) / 72) * 100 - 6).toFixed(2)}%`, background: me ? '#FFFFFF' : colorOf(r.rider) }}
           />
         );
       })}

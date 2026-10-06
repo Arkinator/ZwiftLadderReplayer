@@ -1,5 +1,5 @@
 // Normalized race data. Everything the viewer renders comes from here, whatever the source
-// (dropped replay file today, bookmarklet later).
+// (a ladder replay page, or a race from zwift.com written as one).
 
 import type { Energy } from './wbal';
 
@@ -54,6 +54,8 @@ export interface Rider {
   /** Name as Zwift shows it. */
   fullName: string;
   side: Side;
+  /** Category (A–E) in an open race; none in a ladder race. */
+  category?: string;
   isViewer: boolean;
   gender: 'MALE' | 'FEMALE' | null;
   weightKg: number | null;
@@ -169,7 +171,10 @@ export interface RaceData {
   routeName: string;
   laps: number;
   distance: number; // m, as Zwift states it
+  /** In a ladder race the two teams; in an open race only home is filled, with the event's name. */
   teams: Record<Side, Team>;
+  /** An open race (from zwift.com, not the ladder): no teams or points, riders in these categories. */
+  categories?: string[];
   riders: Rider[];
   course: Course;
 }

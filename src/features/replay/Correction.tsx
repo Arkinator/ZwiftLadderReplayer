@@ -5,7 +5,7 @@ import type { RaceData, Side } from '../../kernel/model/types';
 import { Choice } from '../../ui/kit/Dialog';
 import * as fmt from '../../ui/kit/format';
 import { tipHandlers } from '../../ui/kit/Info';
-import { TEAM_COLOR } from '../../ui/kit/theme';
+import { colorOf } from '../../ui/kit/theme';
 import { ZONE_INFO, zoneOf, ZONES, zoneRange } from '../../ui/kit/zones';
 import { ACTION_STYLE, liveAction, type Action } from './actions';
 import type { Corrections } from './corrections';
@@ -114,6 +114,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   onClose(): void;
 }) {
   const r = m.rider, riderId = r.id;
+  const color = colorOf(race);
   const [capped, setCapped] = useState<Capped | null>(null);
   const [hover, setHover] = useState(-1);
   const [dragK, setDragK] = useState(-1);
@@ -259,7 +260,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
     .filter((o) => !o.r.dq && Number.isFinite(o.g[at]) && o.g[at] >= lo && o.g[at] <= hi)
     .sort((p, q) => Math.abs(p.g[at] - gCorr[at]) - Math.abs(q.g[at] - gCorr[at]))
     .slice(0, 4)
-    .forEach((o) => ends.push({ g: o.g[at], text: o.r.name, color: TEAM_COLOR[o.r.side] }));
+    .forEach((o) => ends.push({ g: o.g[at], text: o.r.name, color: color(o.r) }));
   ends.sort((p, q) => p.g - q.g);
   let lastTop = -100;
   for (const e of ends) { let tp = (GY(e.g) / GH) * 100; if (tp - lastTop < 8) tp = lastTop + 8; lastTop = tp; e.top = Math.min(100, tp); }
@@ -504,13 +505,15 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
             {before.place && after.place ? (after.place < before.place ? `gains ${before.place - after.place} ${before.place - after.place === 1 ? 'place' : 'places'}` : after.place > before.place ? `loses ${after.place - before.place} ${after.place - before.place === 1 ? 'place' : 'places'}` : 'no change') : r.dq ? 'disqualified' : ''}
           </div>
         </div>
-        <div>
-          <div class="lbl" style={{ fontSize: '9px' }}>Ladder score</div>
-          <div class="csv">{race.teams.home.tag} {after.score.home} : {after.score.away} {race.teams.away.tag}</div>
-          <div class="csd" style={{ color: swing > 0 ? GOOD : swing < 0 ? BAD : MUTED }}>
-            was {before.score.home} : {before.score.away}{swing ? ` · ${swing > 0 ? '+' : '−'}${Math.abs(swing)} swing for ${race.teams[side].tag}` : ''}
+        {!race.categories && (
+          <div>
+            <div class="lbl" style={{ fontSize: '9px' }}>Ladder score</div>
+            <div class="csv">{race.teams.home.tag} {after.score.home} : {after.score.away} {race.teams.away.tag}</div>
+            <div class="csd" style={{ color: swing > 0 ? GOOD : swing < 0 ? BAD : MUTED }}>
+              was {before.score.home} : {before.score.away}{swing ? ` · ${swing > 0 ? '+' : '−'}${Math.abs(swing)} swing for ${race.teams[side].tag}` : ''}
+            </div>
           </div>
-        </div>
+        )}
         <div>
           <div class="lbl" style={{ fontSize: '9px' }}>Time in the draft</div>
           <div class="csv">{Math.round(ride.draft * 100)}%</div>
@@ -538,7 +541,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
             <rect x={wx0} y={0} width={Math.max(2, wx1 - wx0)} height={GH} fill="#FFFFFF" fill-opacity="0.07" />
             {ggrid.map((g) => <line key={g} x1={0} y1={GY(g)} x2={GW} y2={GY(g)} stroke="#FFFFFF" stroke-opacity={g === 0 ? 0.18 : 0.06} vector-effect="non-scaling-stroke" />)}
             <g clip-path="url(#cgap-view)">
-              {gap.othersG.map((o) => <path key={o.r.id} d={gpath(o.g)} fill="none" stroke={TEAM_COLOR[o.r.side]} stroke-opacity="0.35" stroke-width="1" vector-effect="non-scaling-stroke" />)}
+              {gap.othersG.map((o) => <path key={o.r.id} d={gpath(o.g)} fill="none" stroke={color(o.r)} stroke-opacity="0.35" stroke-width="1" vector-effect="non-scaling-stroke" />)}
               <path d={gpath(gRaced)} fill="none" stroke={RACED} stroke-width="1.6" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />
               <path d={gpath(gCorr)} fill="none" stroke={ACCENT} stroke-width="2.6" vector-effect="non-scaling-stroke" />
             </g>
