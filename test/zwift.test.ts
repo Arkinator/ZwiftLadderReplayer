@@ -4,7 +4,7 @@ import { packShare, slimReplay, unpackShare, SHARE_VERSION } from '../src/kernel
 import type { ZEntry, ZRideData, ZSubgroup } from '../src/kernel/zwift/api';
 import { routeFrom, toReplayPage } from '../src/kernel/zwift/convert';
 import { bundledRoute, routeMeta, toMeta, worldMap } from '../src/kernel/zwift/routeData';
-import watopia from '../src/kernel/zwift/watopia.json';
+import bundled from '../src/kernel/zwift/worlds.json';
 import { attachProfiles } from '../src/kernel/ladder/profile';
 import { withEnergy } from '../src/kernel/model/wbal';
 import { zpProfile } from '../src/kernel/zwiftpower/profiles';
@@ -121,22 +121,25 @@ describe('zwift-data', () => {
   });
 });
 
-describe('Watopia, bundled', () => {
+describe('zwift-data, bundled', () => {
   it('places the map image at the world corners, from Zwift and not ZwiftMap', () => {
     const m = worldMap(' watopia ')!;
     expect(m.bounds).toEqual([[-11.62597, 166.87747], [-11.74087, 167.03255]]);
     expect(new URL(m.imageUrl).host).toBe('cdn.zwift.com');
-    expect(worldMap('Scotland')).toBeNull();
+    expect(worldMap('Makuri Islands')?.imageUrl).toMatch(/^https:\/\/cdn\.zwift\.com\//);
+    expect(bundled.worlds.every((w) => new URL(w.imageUrl).host === 'cdn.zwift.com')).toBe(true);
+    expect(worldMap('Atlantis')).toBeNull();
   });
 
   it('knows a route by name, with its KOM and sprint', () => {
     const r = bundledRoute('Watopia Hilly Route', 'Watopia')!;
     expect(r.segments.filter((x) => x.type !== 'segment').map((x) => [x.name, x.type])).toEqual([['Zwift KOM', 'climb'], ['Watopia Sprint', 'sprint']]);
     expect(bundledRoute('Watopia Hilly Route', 'Scotland')).toBeNull();
+    expect(bundledRoute('rolling highlands', 'Scotland')?.world).toBe('Scotland');
   });
 
-  it('answers a Watopia route id without loading anything', async () => {
-    const id = watopia.routes.find((r) => r.name === 'Volcano Flat')!.id;
+  it('answers a route id without loading anything', async () => {
+    const id = bundled.routes.find((r) => r.name === 'Volcano Flat')!.id;
     expect((await routeMeta(id, 1))?.leadInKm).toBe(0.492);
   });
 });

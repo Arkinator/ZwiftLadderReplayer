@@ -1,12 +1,11 @@
 import { log } from '../debug';
-import watopia from './watopia.json';
+import bundled from './worlds.json';
 
 // What Zwift's API doesn't say about a route: its lead-in, its length and where its sprints and
-// KOMs are. That comes from zwift-data (github.com/andipaetzold/zwift-data, MIT), the route
-// database ZwiftMap uses. Watopia's routes, and where its map image sits, are bundled
-// (watopia.json, from scripts/watopia-extract.mjs). Other worlds' routes are loaded from jsDelivr
-// when a zwift.com race is opened: only then, and any 1.x version, so new routes arrive without a
-// new build.
+// KOMs are, and each world's map. That comes from zwift-data (github.com/andipaetzold/zwift-data,
+// MIT), the route database ZwiftMap uses, bundled (worlds.json, from
+// scripts/zwift-data-extract.mjs). A route newer than the bundle is looked up in the latest 1.x
+// on jsDelivr when a zwift.com race on it is opened.
 
 const ZWIFT_DATA = 'https://cdn.jsdelivr.net/npm/zwift-data@1/lib/esm/';
 
@@ -46,26 +45,34 @@ export interface WorldMap {
   imageUrl: string;
 }
 
-const WATOPIA = watopia.world as unknown as WorldMap;
+const WORLDS = bundled.worlds as unknown as (WorldMap & ZdWorld)[];
+const ROUTES = bundled.routes as ZdRoute[];
+const SEGMENTS = bundled.segments as ZdSegment[];
 const sameId = (a: number | undefined, b: number) => a !== undefined && (a === b || a >>> 0 === b >>> 0);
 
-/** The world's map, if it's bundled: Watopia's. */
-export function worldMap(world: string): WorldMap | null {
-  return world.trim().toLowerCase() === WATOPIA.name.toLowerCase() ? WATOPIA : null;
+function worldOf(world: string): (WorldMap & ZdWorld) | null {
+  const key = world.trim().toLowerCase();
+  return WORLDS.find((w) => w.name.toLowerCase() === key || w.slug === key) ?? null;
 }
 
-/** A bundled route by its name, as the race names it, with its sprints and KOMs. */
+/** The world's map, by its name as a race gives it ("Watopia", "Makuri Islands"). */
+export function worldMap(world: string): WorldMap | null {
+  return worldOf(world);
+}
+
+/** A route by its name and world, as the race names them, with its sprints and KOMs. */
 export function bundledRoute(name: string, world: string): RouteMeta | null {
-  if (!worldMap(world)) return null;
+  const w = worldOf(world);
+  if (!w) return null;
   const key = name.trim().toLowerCase();
-  const route = (watopia.routes as ZdRoute[]).find((r) => r.name.toLowerCase() === key);
-  return route ? toMeta(route, watopia.segments as ZdSegment[], WATOPIA.name) : null;
+  const route = ROUTES.find((r) => r.world === w.slug && r.name.toLowerCase() === key);
+  return route ? toMeta(route, SEGMENTS, w.name) : null;
 }
 
 /** The route's metadata, or null if zwift-data doesn't know it or can't be loaded. */
 export async function routeMeta(routeId: number, mapId?: number): Promise<RouteMeta | null> {
-  const own = (watopia.routes as ZdRoute[]).find((r) => sameId(r.id, routeId));
-  if (own) return toMeta(own, watopia.segments as ZdSegment[], WATOPIA.name);
+  const own = ROUTES.find((r) => sameId(r.id, routeId));
+  if (own) return toMeta(own, SEGMENTS, (WORLDS.find((w) => w.id === mapId) ?? WORLDS.find((w) => w.slug === own.world))?.name ?? own.world);
   try {
     const load = <T>(file: string) => import(/* @vite-ignore */ ZWIFT_DATA + file) as Promise<T>;
     const [{ routes }, { segments }, { worlds }] = await Promise.all([

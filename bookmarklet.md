@@ -110,8 +110,8 @@ out six hours after the page was loaded: reload zwift.com and click again. Rider
 activities private have no ride data: they show in the results but not on the map.
 
 What Zwift doesn't say about the route (its lead-in, lap and where the sprints and KOMs are) comes
-from [zwift-data](https://github.com/andipaetzold/zwift-data): bundled for Watopia, loaded from
-jsDelivr for the other worlds when a zwift.com race opens. A route it doesn't know yet still plays, without lap line or banners. There
+from [zwift-data](https://github.com/andipaetzold/zwift-data), bundled with the viewer; a route
+newer than the bundle is looked up on jsDelivr when a zwift.com race on it opens. A route it doesn't know yet still plays, without lap line or banners. There
 are no ladder points for these races.
 
 ### W′ from the riders' rides

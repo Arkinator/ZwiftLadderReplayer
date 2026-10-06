@@ -23,10 +23,16 @@ const ACCENT = TEAM_COLOR.home;
 const CLIMB_COLOR = '#C93E58';
 const BANNER_COLOR = '#4ADE80';
 const LINE_COLOR = '#E6EEF8';
-/** The world map's navy: sea, plus land (the first mask) and roads (the second) over it, 0–1. */
+/**
+ * Zwift's world maps in navy, for every world's style (islands, cities): three masks from the
+ * image's colours, then each mask pulls the colour from land towards its own, 0–1.
+ * Water: blue over red. Light: brightness above the grass, squared, so city streets stand out from
+ * their blocks. Dark: Zwift's darker roads, as in Watopia.
+ */
+const WORLD_MASKS = '-3 0 3 0 -0.6  0.4677 1.5734 0.1588 0 -0.99  -1.667 -1.667 -1.667 0 2  0 0 0 1 0';
 const WORLD_TINT = (() => {
-  const sea = [6, 11, 22], land = [17, 34, 58], road = [52, 80, 110];
-  return [0, 1, 2].map((i) => `${(land[i] - sea[i]) / 255} ${(road[i] - sea[i]) / 255} 0 0 ${sea[i] / 255}`).join('  ') + '  0 0 0 1 0';
+  const land = [15, 30, 50], water = [6, 11, 22], light = [58, 88, 122], dark = [72, 106, 142];
+  return [0, 1, 2].map((i) => `${(water[i] - land[i]) / 255} ${(light[i] - land[i]) / 255} ${(dark[i] - land[i]) / 255} 0 ${land[i] / 255}`).join('  ') + '  0 0 0 1 0';
 })();
 
 const GROUP_COLOR: Record<GroupKind, string> = {
@@ -390,6 +396,7 @@ export class Replay extends Component<Props, State> {
     const trackedP = this.trackedRow(fp);
     const o = st.open;
     const tlH = this.tlHeight();
+    const withWorld = !!geo.world && !st.noWorld;
     const live = (id: number, at: number) => liveAction(this.actions, id, at);
 
     // Map overlays
@@ -481,22 +488,23 @@ export class Replay extends Component<Props, State> {
             <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#10283F" stroke-width={u.toFixed(4)} />
           </pattern>
           <filter id="rr-world" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
-            {/* Zwift's colours to two masks: land (red over blue) in R, roads (dark) in G; then those to navy. */}
-            <feColorMatrix type="matrix" values="2.5 0 -2.5 0 1.4  -1.667 -1.667 -1.667 0 2  0 0 0 0 0  0 0 0 1 0" />
+            <feColorMatrix type="matrix" values={WORLD_MASKS} />
+            <feComponentTransfer><feFuncG type="gamma" amplitude="1" exponent="2" offset="0" /></feComponentTransfer>
             <feColorMatrix type="matrix" values={WORLD_TINT} />
           </filter>
         </defs>
         <rect x="-3000" y="-3000" width="8000" height="7000" fill="#05080F" />
-        {geo.world && !st.noWorld && (
+        {withWorld && geo.world && (
           <image
             href={geo.world.href} x={geo.world.x} y={geo.world.y} width={geo.world.w} height={geo.world.h}
             preserveAspectRatio="none" filter="url(#rr-world)" style={{ pointerEvents: 'none' }}
             onError={() => this.setState({ noWorld: true })}
           />
         )}
-        <rect x="-3000" y="-3000" width="8000" height="7000" fill="url(#rr-grid)" opacity={geo.world && !st.noWorld ? 0.3 : 0.55} />
-        <path d={geo.routeD} fill="none" stroke="#0D1828" stroke-width="11" stroke-linejoin="round" />
-        <path d={geo.routeD} fill="none" stroke="#263F5B" stroke-width="7" stroke-linejoin="round" />
+        <rect x="-3000" y="-3000" width="8000" height="7000" fill="url(#rr-grid)" opacity={withWorld ? 0.3 : 0.55} />
+        {/* Over a world map the route needs more contrast than over the plain grid. */}
+        <path d={geo.routeD} fill="none" stroke={withWorld ? '#04070D' : '#0D1828'} stroke-width="11" stroke-linejoin="round" />
+        <path d={geo.routeD} fill="none" stroke={withWorld ? '#3A6690' : '#263F5B'} stroke-width="7" stroke-linejoin="round" />
         {geo.stretches.map((x, i) => <path key={i} d={x.d} fill="none" stroke={x.color} stroke-width="7" stroke-linecap="round" />)}
         <path d={geo.routeD} fill="none" stroke="#6FB6E8" stroke-opacity="0.4" stroke-width={u.toFixed(4)} stroke-dasharray={`${(u * 6).toFixed(3)} ${(u * 6).toFixed(3)}`} />
 
@@ -558,7 +566,7 @@ export class Replay extends Component<Props, State> {
         ))}
       </svg>
       <div class="vignette" />
-      {geo.world && !st.noWorld && <div class="mapcredit" style={{ bottom: `${this.wide ? tlH + 52 : this.phone ? PHONE_DOCK + (st.tab === 'map' ? PHONE_PEEK : this.sheetH()) + 6 : 8}px` }}>Map © Zwift · routes: zwift-data (MIT)</div>}
+      {withWorld && <div class="mapcredit" style={{ bottom: `${this.wide ? tlH + 52 : this.phone ? PHONE_DOCK + (st.tab === 'map' ? PHONE_PEEK : this.sheetH()) + 6 : 8}px` }}>Map © Zwift · routes: zwift-data (MIT)</div>}
       {raceNotes.length > 0 && (
         <div class="mapnote-bar" role="status">
           {raceNotes.map((n) => (
