@@ -1,7 +1,7 @@
 import { Component } from 'preact';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
 import type { Analysis, StateRun } from '../../kernel/analysis';
-import { interp, pathBetween, pointAt } from '../../kernel/model/course';
+import { interp, makeProjection, pathBetween, pointAt } from '../../kernel/model/course';
 import { computeFrame, raceDuration, topPoints, type Frame, type GroupKind, type RiderFrame } from '../../kernel/model/frame';
 import type { Course, RaceData } from '../../kernel/model/types';
 import { ACTION_STYLE, buildActions, liveAction, type Action } from './actions';
@@ -16,12 +16,18 @@ import * as fmt from '../../ui/kit/format';
 import { SprintPanel, SprintSheet } from './SprintPanel';
 import { Tally } from './Tally';
 import { colorOf, tagOf, TEAM_COLOR, type ColorOf } from '../../ui/kit/theme';
+import { bundledRoute, worldMap } from '../../kernel/zwift/routeData';
 import { buildAxis, MODES, SPEEDS, timelineHeight, Timeline, TimelineBody, type Axis, type Mode } from './Timeline';
 
 const ACCENT = TEAM_COLOR.home;
 const CLIMB_COLOR = '#C93E58';
 const BANNER_COLOR = '#4ADE80';
 const LINE_COLOR = '#E6EEF8';
+/** The world map's navy: sea, plus land (the first mask) and roads (the second) over it, 0–1. */
+const WORLD_TINT = (() => {
+  const sea = [6, 11, 22], land = [17, 34, 58], road = [52, 80, 110];
+  return [0, 1, 2].map((i) => `${(land[i] - sea[i]) / 255} ${(road[i] - sea[i]) / 255} 0 0 ${sea[i] / 255}`).join('  ') + '  0 0 0 1 0';
+})();
 
 const GROUP_COLOR: Record<GroupKind, string> = {
   lead: '#FFD166', solo: '#FFD166', break: '#FFD166', peloton: '#E6EEF8', chase: '#A3B3C8', dropped: '#7C8AA3', finished: ACCENT, out: '#6B7A90',
@@ -53,11 +59,16 @@ const NOTE_CHARS = 140;
 
 interface MapMark { x: number; y: number; label: string; color: string }
 
+/** The world's map image, where it sits in view units. */
+interface WorldImage { href: string; x: number; y: number; w: number; h: number }
+
 interface Geometry {
   toView(x: number, y: number): [number, number];
   routeD: string;
-  climbDs: string[];
+  /** Stretches drawn over the route: the route's KOMs and sprints where known, else the climbs found in it. */
+  stretches: { d: string; color: string }[];
   marks: MapMark[];
+  world: WorldImage | null;
 }
 
 interface Props {
@@ -109,6 +120,8 @@ interface State {
   /** Phone layout: the open tab, and whether the menu of the other views is open. */
   tab: PhoneTab;
   menu: boolean;
+  /** The world's map image didn't load (offline, or blocked): the map is drawn without it. */
+  noWorld: boolean;
 }
 
 export class Replay extends Component<Props, State> {
@@ -158,7 +171,7 @@ export class Replay extends Component<Props, State> {
     this.state = {
       // A few seconds of run-up before the moment to watch.
       t: start ? Math.max(0, Math.min(this.T, start.resume ? start.t : start.t - 8)) : 0, playing: start?.resume?.playing ?? true, speed: start?.resume?.speed ?? (start ? 1 : 5), zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
-      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: [], corrSaved: 0, tab: 'map', menu: false,
+      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: [], corrSaved: 0, tab: 'map', menu: false, noWorld: false,
       gist: props.source?.gist ?? null, notes: null, notesErr: '',
     };
   }
@@ -467,12 +480,24 @@ export class Replay extends Component<Props, State> {
           <pattern id="rr-grid" width="40" height="40" patternUnits="userSpaceOnUse">
             <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#10283F" stroke-width={u.toFixed(4)} />
           </pattern>
+          <filter id="rr-world" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+            {/* Zwift's colours to two masks: land (red over blue) in R, roads (dark) in G; then those to navy. */}
+            <feColorMatrix type="matrix" values="2.5 0 -2.5 0 1.4  -1.667 -1.667 -1.667 0 2  0 0 0 0 0  0 0 0 1 0" />
+            <feColorMatrix type="matrix" values={WORLD_TINT} />
+          </filter>
         </defs>
         <rect x="-3000" y="-3000" width="8000" height="7000" fill="#05080F" />
-        <rect x="-3000" y="-3000" width="8000" height="7000" fill="url(#rr-grid)" opacity="0.55" />
+        {geo.world && !st.noWorld && (
+          <image
+            href={geo.world.href} x={geo.world.x} y={geo.world.y} width={geo.world.w} height={geo.world.h}
+            preserveAspectRatio="none" filter="url(#rr-world)" style={{ pointerEvents: 'none' }}
+            onError={() => this.setState({ noWorld: true })}
+          />
+        )}
+        <rect x="-3000" y="-3000" width="8000" height="7000" fill="url(#rr-grid)" opacity={geo.world && !st.noWorld ? 0.3 : 0.55} />
         <path d={geo.routeD} fill="none" stroke="#0D1828" stroke-width="11" stroke-linejoin="round" />
         <path d={geo.routeD} fill="none" stroke="#263F5B" stroke-width="7" stroke-linejoin="round" />
-        {geo.climbDs.map((d, i) => <path key={i} d={d} fill="none" stroke={CLIMB_COLOR} stroke-width="7" stroke-linecap="round" />)}
+        {geo.stretches.map((x, i) => <path key={i} d={x.d} fill="none" stroke={x.color} stroke-width="7" stroke-linecap="round" />)}
         <path d={geo.routeD} fill="none" stroke="#6FB6E8" stroke-opacity="0.4" stroke-width={u.toFixed(4)} stroke-dasharray={`${(u * 6).toFixed(3)} ${(u * 6).toFixed(3)}`} />
 
         {geo.marks.map((m) => (
@@ -533,6 +558,7 @@ export class Replay extends Component<Props, State> {
         ))}
       </svg>
       <div class="vignette" />
+      {geo.world && !st.noWorld && <div class="mapcredit" style={{ bottom: `${this.wide ? tlH + 52 : this.phone ? PHONE_DOCK + (st.tab === 'map' ? PHONE_PEEK : this.sheetH()) + 6 : 8}px` }}>Map © Zwift · routes: zwift-data (MIT)</div>}
       {raceNotes.length > 0 && (
         <div class="mapnote-bar" role="status">
           {raceNotes.map((n) => (
@@ -1177,7 +1203,15 @@ function buildGeometry(race: RaceData): Geometry {
     const [vx0, vy0] = toView(mx, c.mapY[i]);
     return (i ? 'L' : 'M') + vx0.toFixed(1) + ' ' + vy0.toFixed(1);
   }).join(' ');
-  const climbDs = c.climbs.map((cl) => pathBetween(view, cl.from, cl.to));
+  // The route's KOMs and sprints, on every lap, if its data is bundled; else the climbs found in it.
+  const route = bundledRoute(race.routeName, race.world);
+  const known = route?.segments.filter((sg) => sg.type !== 'segment') ?? [];
+  const stretches = known.length
+    ? Array.from({ length: c.laps }, (_, k) => c.lapStarts[k] ?? c.lapStarts[0] + k * route!.distanceKm * 1000).flatMap((at) =>
+      known.map((sg) => ({ from: at + sg.fromKm * 1000, to: Math.min(c.total, at + sg.toKm * 1000), color: sg.type === 'climb' ? CLIMB_COLOR : BANNER_COLOR })))
+      .filter((x) => x.from < x.to)
+      .map((x) => ({ d: pathBetween(view, x.from, x.to), color: x.color }))
+    : c.climbs.map((cl) => ({ d: pathBetween(view, cl.from, cl.to), color: CLIMB_COLOR }));
 
   const marks: MapMark[] = [];
   const addMark = (dv: number, label: string, color: string) => {
@@ -1189,7 +1223,17 @@ function buildGeometry(race: RaceData): Geometry {
   for (const m of c.marks) addMark(m.d, m.label, m.kind === 'banner' ? BANNER_COLOR : LINE_COLOR);
   for (const cl of c.climbs) addMark(cl.to, `CLIMB ${cl.grade.toFixed(1)}%`, '#FF6B86');
 
-  return { toView, routeD, climbDs, marks };
+  // Zwift's map image of the world, placed at its corners (latitude and longitude) like the riders.
+  const map = c.origin ? worldMap(race.world) : null;
+  let world: WorldImage | null = null;
+  if (map && c.origin) {
+    const project = makeProjection(c.origin[0], c.origin[1]);
+    const [[n, w], [so, e]] = map.bounds;
+    const [x0v, y0v] = toView(...project(n, w)), [x1v, y1v] = toView(...project(so, e));
+    world = { href: map.imageUrl, x: x0v, y: y0v, w: x1v - x0v, h: y1v - y0v };
+  }
+
+  return { toView, routeD, stretches, marks, world };
 }
 
 /** An open race's header: each category with how many of its riders are home, over the same pips. */

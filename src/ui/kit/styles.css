@@ -22,6 +22,7 @@ a:hover { color: #FF8A4A; }
 .map { position: absolute; inset: 0; }
 .mapsvg { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
 .mapsvg:active { cursor: grabbing; }
+.mapcredit { position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; font: 500 9px/1 'JetBrains Mono', monospace; letter-spacing: .04em; color: #4E6380; white-space: nowrap; }
 .vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 40%, rgba(5,8,15,0) 50%, rgba(5,8,15,.7) 100%); }
 .maptxt { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; }
 .dot { cursor: pointer; }

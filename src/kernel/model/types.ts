@@ -159,6 +159,8 @@ export interface Course {
   /** Clean route polyline (lead-in + one lap) for drawing the map. */
   mapX: Float64Array;
   mapY: Float64Array;
+  /** The latitude and longitude at map coords (0, 0), where the projection is centred. */
+  origin?: [number, number];
   marks: CourseMark[];
   climbs: Climb[];
 }

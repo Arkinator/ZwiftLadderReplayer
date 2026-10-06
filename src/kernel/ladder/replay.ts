@@ -95,6 +95,7 @@ export function parseReplay(html: string): RaceData {
   const ref = referenceTrack(rawRiders, scored, project);
   if (!ref) throw new ReplayParseError('This replay has no rider data to build the course from.');
   const course = buildCourse(route, laps, project, ref, zResult.distanceInMeters);
+  course.origin = [center[0], center[1]];
 
   const namesOf = (ids: number[]) => ids.map((id) => scored.find((sp) => sp.zwiftId === id)?.ZPName ?? '');
   const teams: Record<Side, Team> = open

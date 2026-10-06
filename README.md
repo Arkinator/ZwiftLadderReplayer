@@ -25,6 +25,12 @@ with each rider's turnout: how likely they are to ride.
 The whole viewer is one static HTML file. It runs in your browser: race data goes from the ladder
 tab to the viewer tab and is never uploaded anywhere.
 
+Races in Watopia are drawn over Zwift's own map of the island, recoloured to the viewer's navy,
+with the route's KOMs in red and sprints in green. Its placement and the route data come from
+[zwift-data](https://github.com/andipaetzold/zwift-data) (MIT), bundled
+(`src/kernel/zwift/watopia.json`, rebuilt by `node scripts/watopia-extract.mjs`); the image itself
+loads from Zwift's `cdn.zwift.com`, and without it the map is drawn as before. Map © Zwift.
+
 ## Getting a race into the viewer
 
 - **Bookmarklet (recommended):** click it on a race replay page on `ladder.cycleracing.club` while

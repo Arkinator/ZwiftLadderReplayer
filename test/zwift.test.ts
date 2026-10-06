@@ -3,7 +3,8 @@ import { parseReplay } from '../src/kernel/ladder/replay';
 import { packShare, slimReplay, unpackShare, SHARE_VERSION } from '../src/kernel/share/gist';
 import type { ZEntry, ZRideData, ZSubgroup } from '../src/kernel/zwift/api';
 import { routeFrom, toReplayPage } from '../src/kernel/zwift/convert';
-import { toMeta } from '../src/kernel/zwift/routeData';
+import { bundledRoute, routeMeta, toMeta, worldMap } from '../src/kernel/zwift/routeData';
+import watopia from '../src/kernel/zwift/watopia.json';
 import { attachProfiles } from '../src/kernel/ladder/profile';
 import { withEnergy } from '../src/kernel/model/wbal';
 import { zpProfile } from '../src/kernel/zwiftpower/profiles';
@@ -80,6 +81,11 @@ describe('a zwift.com race as a replay page', () => {
     expect(race.course.marks.find((m) => m.label === 'TEST SPRINT')?.d).toBeCloseTo(2500, -1);
   });
 
+  it('keeps where the map projection is centred: the lap line', () => {
+    expect(race.course.origin![0]).toBe(0);
+    expect(race.course.origin![1]).toBeCloseTo(500 / 111_320, 6);
+  });
+
   it('shares the categories along with the race', async () => {
     const shared = await unpackShare(await packShare({ v: SHARE_VERSION, eventId: 42, replay: slimReplay(page), profiles: [], corrections: {} }));
     const again = parseReplay(shared.replay);
@@ -111,6 +117,26 @@ describe('zwift-data', () => {
     );
     expect(m.segments).toEqual([{ name: 'Titans Grove KOM', type: 'climb', fromKm: 10.251, toKm: 12.859 }]);
     expect(m.leadInKm).toBe(2.28);
+  });
+});
+
+describe('Watopia, bundled', () => {
+  it('places the map image at the world corners, from Zwift and not ZwiftMap', () => {
+    const m = worldMap(' watopia ')!;
+    expect(m.bounds).toEqual([[-11.62597, 166.87747], [-11.74087, 167.03255]]);
+    expect(new URL(m.imageUrl).host).toBe('cdn.zwift.com');
+    expect(worldMap('Scotland')).toBeNull();
+  });
+
+  it('knows a route by name, with its KOM and sprint', () => {
+    const r = bundledRoute('Watopia Hilly Route', 'Watopia')!;
+    expect(r.segments.filter((x) => x.type !== 'segment').map((x) => [x.name, x.type])).toEqual([['Zwift KOM', 'climb'], ['Watopia Sprint', 'sprint']]);
+    expect(bundledRoute('Watopia Hilly Route', 'Scotland')).toBeNull();
+  });
+
+  it('answers a Watopia route id without loading anything', async () => {
+    const id = watopia.routes.find((r) => r.name === 'Volcano Flat')!.id;
+    expect((await routeMeta(id, 1))?.leadInKm).toBe(0.492);
   });
 });
 
