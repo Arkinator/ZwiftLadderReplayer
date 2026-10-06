@@ -12,6 +12,8 @@ import type { RaceSource } from './load';
 // Sharing a race as a link, and notes on it: both through GitHub gists (kernel/share/gist.ts).
 
 
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Asks for a GitHub token, checks it and keeps it in this browser. */
@@ -153,7 +155,7 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
 
   const add = async (e: Event) => {
     e.preventDefault();
-    if (!me || !text.trim()) return;
+    if (!me || busy || !text.trim()) return;
     setBusy(true);
     setErr('');
     try {
@@ -203,12 +205,18 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
       </ul>
       {me ? (
         <form class="note-form" onSubmit={(e) => void add(e)}>
-          <textarea class="share-input note-input" rows={3} maxLength={4000} placeholder="What happened, what to do next time…" value={text} onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)} aria-label="Note" />
+          <textarea class="share-input note-input" rows={3} maxLength={4000} placeholder={`What happened, what to do next time… (${MAC ? '⌘↵' : 'Ctrl+Enter'} adds it)`} value={text}
+            onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)}
+            // ⌘↵ (Ctrl+Enter elsewhere) adds the note.
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add(e); }}
+            aria-label="Note"
+            aria-keyshortcuts="Meta+Enter Control+Enter"
+          />
           <div class="share-row">
             <label class="hint">
               <input type="checkbox" checked={atNow} onChange={() => setAtNow(!atNow)} /> at <span class="mono">{fmt.clock(t)}</span>{rider && <>, on {rider.name}</>}
             </label>
-            <button class="btn" type="submit" disabled={busy || !text.trim()}>{busy ? 'Adding…' : 'Add note'}</button>
+            <button class="btn" type="submit" disabled={busy || !text.trim()} title={`Add note (${MAC ? '⌘↵' : 'Ctrl+Enter'})`}>{busy ? 'Adding…' : 'Add note'}</button>
           </div>
         </form>
       ) : (
