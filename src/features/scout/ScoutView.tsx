@@ -21,6 +21,8 @@ import { pairingMarkdown, scoutMarkdown } from '../../kernel/scout/export';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { ExportDialog } from './ExportDialog';
+import { fetchNotes, savedLogin, shareScout, type GistRef, type Note, type SharedScout } from '../../kernel/share/gist';
+import { NotesPanel, ShareWindow } from '../replay/Share';
 import { RiderCard } from './RiderCard';
 import { RosterTable } from './Roster';
 import { Setup, type Settings } from './Setup';
@@ -36,6 +38,8 @@ export interface WatchRequest {
 interface Props {
   lineup: Lineup;
   pages: Pages;
+  /** Opened from a share link: the report as it was shared, shown as is (no ladder site to scout with). */
+  shared: { gist: GistRef; snap: SharedScout } | null;
   hidden: boolean;
   onWatch(w: WatchRequest): void;
   onFile(file: File): void;
@@ -73,7 +77,8 @@ function useNarrow(px: number): boolean {
   return narrow;
 }
 
-export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Props) {
+export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile }: Props) {
+  const snap = shared?.snap ?? null;
   // Riders added from the teams' rosters, as a guess at who will start.
   const [guesses, setGuesses] = useState<LineupRider[]>([]);
   // Names from the teams' rosters, for riders the fixture page lists by Zwift id only.
@@ -100,7 +105,8 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
     return p;
   };
   useEffect(() => {
-    if (signedUp.kind !== 'fixture') return;
+    // A shared report has its names already, and no ladder site to fetch from.
+    if (signedUp.kind !== 'fixture' || snap) return;
     for (const side of ['home', 'away'] as Side[]) {
       if (!signedUp.riders.some((r) => r.side === side && unnamed(r))) continue;
       roster(side).then((team) => setNames((m) => {
@@ -110,25 +116,35 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
       }), () => {});
     }
   }, [signedUp]);
-  const mine0 = (['home', 'away'] as Side[]).find((s) => myTeams().includes(lineup.teams[s].name)) ?? null;
+  const mine0 = snap ? snap.mine : (['home', 'away'] as Side[]).find((s) => myTeams().includes(lineup.teams[s].name)) ?? null;
   const [mine, setMine] = useState<Side | null>(mine0);
   const isTeam = lineup.kind === 'team';
   const [settings, setSettings] = useState<Settings>(() => {
     const s = stored<Omit<Settings, 'riders'>>(SETTINGS_KEY, { perRider: 5, days: 90, pace: 'gentle' });
+    if (snap) return { ...s, ...snap.settings, riders: snap.scouted };
     const riders = isTeam
       ? lineup.riders.filter((r) => recentForTeam(r, lineup)).map((r) => r.id)
       : mine0 ? lineup.riders.filter((r) => r.side === other(mine0) && !r.notRacing).map((r) => r.id) : [];
     return { ...s, riders };
   });
-  const [dialog, setDialog] = useState(true);
+  const [dialog, setDialog] = useState(!snap);
   const [exported, setExported] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ScoutProgress | null>(null);
-  const [profiles, setProfiles] = useState<Map<number, RiderProfile>>(new Map());
-  const [digests, setDigests] = useState<RaceDigest[]>([]);
-  const [scouted, setScouted] = useState<number[]>([]);
-  const [notes, setNotes] = useState<string[]>([]);
-  const [turnouts, setTurnouts] = useState<Map<number, Turnout> | null>(null);
+  const [profiles, setProfiles] = useState<Map<number, RiderProfile>>(() => new Map((snap?.profiles ?? []).map((p) => [p.id, p])));
+  const [digests, setDigests] = useState<RaceDigest[]>(snap?.digests ?? []);
+  const [scouted, setScouted] = useState<number[]>(snap?.scouted ?? []);
+  const [notes, setNotes] = useState<string[]>(snap?.notes ?? []);
+  const [turnouts, setTurnouts] = useState<Map<number, Turnout> | null>(() => (snap && isTeam ? turnout(lineup.teams.home.name, snap.profiles) : null));
+  // Sharing, and the notes on the shared report (the gist's comments).
+  const [overlay, setOverlay] = useState<'none' | 'share' | 'notes'>('none');
+  const [gist, setGist] = useState<GistRef | null>(shared?.gist ?? null);
+  const [gNotes, setGNotes] = useState<Note[] | null>(null);
+  const [gNotesErr, setGNotesErr] = useState('');
+  useEffect(() => {
+    if (!gist) return;
+    fetchNotes(gist, savedLogin()).then((n) => { setGNotes(n); setGNotesErr(''); }, (e: unknown) => setGNotesErr(e instanceof Error ? e.message : String(e)));
+  }, [gist]);
   // W/kg or watts for every radar on the page; remembered in this browser.
   const [unit, setUnitState] = useState<Unit>(() => stored<{ unit: Unit }>(UNIT_KEY, { unit: 'wkg' }).unit === 'w' ? 'w' : 'wkg');
   const setUnit = (u: Unit) => { setUnitState(u); store(UNIT_KEY, { unit: u }); };
@@ -203,12 +219,13 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
     if (hidden) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (exported !== null) setExported(null);
+      if (overlay !== 'none') setOverlay('none');
+      else if (exported !== null) setExported(null);
       else if (dialog && (scouted.length || turnouts)) setDialog(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [hidden, dialog, exported, scouted.length, turnouts]);
+  }, [hidden, dialog, exported, scouted.length, turnouts, overlay]);
 
   const scouts = useMemo(() => new Map(scouted.map((id) => [id, aggregate(id, digests)])), [scouted, digests]);
   // One radar scale for the page: the highest percentile of any rider shown, per unit.
@@ -266,6 +283,13 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
     sections: sections.map(({ side, ids }) => ({ side, riders: ids })),
     settings: { perRider: settings.perRider, days: settings.days },
   }));
+  const title = `Scouting ${isTeam ? lineup.teams.home.name : `${lineup.teams.home.name} vs ${lineup.teams.away.name}`}${lineup.date ? ` · ${fmt.date(lineup.date)}` : ''}`;
+  const shareWhat = {
+    noun: 'scouting report', extra: '', page: lineup.kind, from: shared?.gist ?? null,
+    share: (l: Parameters<typeof shareScout>[0]) => shareScout(l, {
+      v: 1, lineup, profiles: [...profiles.values()], digests, scouted, settings: { perRider: settings.perRider, days: settings.days }, mine, notes,
+    }, title, shared?.gist ?? null),
+  };
   const watch = (eventId: number, rider: number, t: number) => onWatch({ eventId, rider, t, profiles: [...profiles.values()] });
 
   return (
@@ -288,7 +312,17 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
         </div>
         <UnitSwitch unit={unit} onUnit={setUnit} />
         {running && <button class="btn" onClick={cancel}>Stop</button>}
-        <button class="btn" onClick={() => setDialog(true)} disabled={running}>Setup</button>
+        {!snap && <button class="btn" onClick={() => setDialog(true)} disabled={running}>Setup</button>}
+        <button class="btn" onClick={() => setOverlay('share')} disabled={running || !sections.length} title="A link to this report, for anyone to read: shared through GitHub">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
+          Share
+        </button>
+        {gist && (
+          <button class="btn" onClick={() => setOverlay('notes')} aria-label="Notes" title="Notes on this report, from everyone it's shared with">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+            {gNotes?.length ? <span class="mono">{gNotes.length}</span> : null}
+          </button>
+        )}
         <button class="btn" onClick={exportReport} disabled={running || !sections.length} title="The scouting report as text for an AI chat (Markdown)">Export</button>
         <FileButton onFile={onFile} label="Load" />
       </header>
@@ -350,6 +384,22 @@ export function Scout({ lineup: signedUp, pages, hidden, onWatch, onFile }: Prop
           );
         })}
       </main>
+
+      {overlay === 'share' && <ShareWindow what={shareWhat} onShared={(g) => setGist(g)} onClose={() => setOverlay('none')} />}
+      {overlay === 'notes' && gist && (
+        <NotesPanel
+          gist={gist}
+          notes={gNotes}
+          loadErr={gNotesErr}
+          t={null}
+          rider={null}
+          nameOf={(id) => nameOf(lineup, id)}
+          onAdded={(n) => setGNotes((x) => [...(x ?? []), n])}
+          onRemoved={(id) => setGNotes((x) => (x ?? []).filter((n) => n.id !== id))}
+          onPick={() => {}}
+          onClose={() => setOverlay('none')}
+        />
+      )}
 
       {exported !== null && <ExportDialog text={exported} name={lineup.kind === 'team' ? lineup.teams.home.name : `${lineup.teams.home.name} vs ${lineup.teams.away.name}`} onClose={() => setExported(null)} />}
 

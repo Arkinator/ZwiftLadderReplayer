@@ -9,7 +9,7 @@ import { AnalysisPanel } from './Analysis';
 import { CorrectionWindow } from './Correction';
 import { Corrections } from './corrections';
 import type { RaceSource } from './load';
-import { NotesPanel, ShareWindow } from './Share';
+import { NotesPanel, raceShare, ShareWindow } from './Share';
 import { fetchNotes, savedLogin, type GistRef, type Note } from '../../kernel/share/gist';
 import { groupLabel, MinButton, RiderCard } from './Card';
 import * as fmt from '../../ui/kit/format';
@@ -651,7 +651,7 @@ export class Replay extends Component<Props, State> {
         )}
 
         {st.overlay === 'share' && this.props.source && (
-          <ShareWindow race={race} source={this.props.source} onShared={(gist) => { this.setState({ gist }); this.loadNotes(gist); }} onClose={() => this.setState({ overlay: 'none' })} />
+          <ShareWindow what={raceShare(race, this.props.source)} onShared={(gist) => { this.setState({ gist }); this.loadNotes(gist); }} onClose={() => this.setState({ overlay: 'none' })} />
         )}
         {st.overlay === 'notes' && st.gist && (
           <NotesPanel

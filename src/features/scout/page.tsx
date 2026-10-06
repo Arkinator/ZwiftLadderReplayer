@@ -8,6 +8,7 @@ import { mountPage, type PageUi } from '../../shell/Page';
 import type { Input } from '../../shell/start';
 import { openRace, raceTitle, type Shown } from '../replay/load';
 import { Replay } from '../replay/Replay';
+import { fetchScout, savedLogin, type GistRef, type SharedScout } from '../../kernel/share/gist';
 import { Scout, type WatchRequest } from './ScoutView';
 
 // fixture.html and team.html: scouting a fixture's two line-ups or a team's roster. A moment picked
@@ -16,6 +17,8 @@ import { Scout, type WatchRequest } from './ScoutView';
 interface Scouting {
   lineup: Lineup;
   pages: Pages;
+  /** Opened from a share link: the report as it was shared. */
+  shared: { gist: GistRef; snap: SharedScout } | null;
 }
 
 const READ = {
@@ -36,17 +39,21 @@ export function mountScouting(kind: 'fixture' | 'team') {
       } else if (input.from === 'parcel') {
         html = input.parcel.html;
       } else {
-        throw new Error('a shared race opens on the replay page');
+        await ui.step('Fetching the shared report', null);
+        const snap = await fetchScout(input.gist, savedLogin());
+        log(`shared scouting ${input.gist.owner}/${input.gist.id}: ${snap.lineup.kind} ${snap.lineup.id}, ${snap.digests.length} digests`);
+        if (snap.lineup.kind !== kind) location.replace(new URL(`${snap.lineup.kind}.html${location.hash}`, location.href).href);
+        return { lineup: snap.lineup, pages: input.pages, shared: { gist: input.gist, snap } };
       }
       const lineup = read.parse(html);
       log(`${lineup.kind} ${lineup.id}: ${lineup.riders.length} riders`);
-      return { lineup, pages: input.pages };
+      return { lineup, pages: input.pages, shared: null };
     },
     view: (s, ui) => <ScoutPage key={`${s.lineup.kind}:${s.lineup.id}`} scouting={s} ui={ui} />,
   });
 }
 
-function ScoutPage({ scouting: { lineup, pages }, ui }: { scouting: Scouting; ui: PageUi }) {
+function ScoutPage({ scouting: { lineup, pages, shared }, ui }: { scouting: Scouting; ui: PageUi }) {
   const [watching, setWatching] = useState<(Shown & { seq: number }) | null>(null);
 
   const watch = async (w: WatchRequest) => {
@@ -54,7 +61,9 @@ function ScoutPage({ scouting: { lineup, pages }, ui }: { scouting: Scouting; ui
       const shown = await openRace(pages, w.eventId, w.profiles, { t: w.t, rider: w.rider }, ui);
       setWatching({ ...shown, seq: Date.now() });
     } catch (e) {
-      ui.fail('the race', e);
+      // A shared report holds no replays: only those already in this browser open.
+      if (shared) { ui.done(); ui.toast('Watching a race takes its replay from the ladder site: open this fixture or team from the ladder, with the bookmarklet.'); }
+      else ui.fail('the race', e);
     }
   };
 
@@ -64,7 +73,7 @@ function ScoutPage({ scouting: { lineup, pages }, ui }: { scouting: Scouting; ui
 
   return (
     <>
-      <Scout lineup={lineup} pages={pages} hidden={!!watching} onWatch={(w) => void watch(w)} onFile={ui.openFile} />
+      <Scout lineup={lineup} pages={pages} shared={shared} hidden={!!watching} onWatch={(w) => void watch(w)} onFile={ui.openFile} />
       {watching && (
         <Replay
           key={`${watching.race.eventId}:${watching.seq}`}

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseReplay } from '../src/kernel/ladder/replay';
-import { fromBase85, gistOf, noteBody, packShare, parseNoteBody, shareLink, slimReplay, toBase85, unpackShare, SHARE_VERSION } from '../src/kernel/share/gist';
+import { fromBase85, gistOf, noteBody, packScout, packShare, parseNoteBody, shareLink, slimReplay, toBase85, unpackScout, unpackShare, SCOUT_VERSION, SHARE_VERSION, type SharedScout } from '../src/kernel/share/gist';
 
 // Saved replay pages hold other riders' personal data, so they stay out of git; skip without them.
 const page = new URL('../replay1.html', import.meta.url);
@@ -45,10 +45,17 @@ describe('shared race', () => {
     expect(back).toEqual({ ...s, replay: replay.replace('165.6170000000002', '165.617'), corrections: { '12': { '3': 250 } } });
   });
 
+  it('round-trips a scouting report', async () => {
+    const s = { v: SCOUT_VERSION, lineup: { kind: 'fixture', id: 42, teams: { home: { name: 'A' }, away: { name: 'B' } }, riders: [] }, profiles: [], digests: [], scouted: [1, 2], settings: { perRider: 5, days: 90 }, mine: 'home', notes: ['x'] } as unknown as SharedScout;
+    expect(await unpackScout(await packScout(s))).toEqual(s);
+    await expect(unpackScout(await packShare({ v: SHARE_VERSION, eventId: 1, replay: '<script>\n</script>\n', profiles: [], corrections: {} }))).rejects.toThrow(/scouting report/);
+  });
+
   it('reads links', () => {
     const g = { owner: 'some-one', id: 'aa0123456789abcdef0123456789abcd' };
     expect(gistOf(new URL(shareLink(g, 'https://example.org/ladderReplay/replay.html')).hash)).toEqual(g);
     expect(shareLink(g, 'https://example.org/ladderReplay/index.html')).toBe(`https://example.org/ladderReplay/replay.html#gist=some-one/${g.id}`);
+    expect(shareLink(g, 'https://example.org/ladderReplay/replay.html', 'fixture')).toBe(`https://example.org/ladderReplay/fixture.html#gist=some-one/${g.id}`);
     expect(gistOf('#gist=../evil')).toBeNull();
     expect(gistOf('')).toBeNull();
   });

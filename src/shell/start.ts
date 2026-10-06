@@ -83,10 +83,10 @@ export function expectsInput(): boolean {
 export function waitForInput(here: PageKind | null): Promise<Input | null> {
   const params = new URLSearchParams(location.search);
 
-  // A shared race: a link to a gist, which only the replay page reads.
+  // A shared race or scouting report: a link to a gist, read by the page it names (the start page sends it to the replay page).
   const gist = gistOf(location.hash);
   if (gist) {
-    if (here === 'replay') return Promise.resolve({ from: 'gist', gist, pages: localPages() });
+    if (here === 'replay' || here === 'fixture' || here === 'team') return Promise.resolve({ from: 'gist', gist, pages: localPages() });
     location.replace(new URL(pageFor('replay') + location.hash, location.href).href);
     return new Promise(() => {});
   }

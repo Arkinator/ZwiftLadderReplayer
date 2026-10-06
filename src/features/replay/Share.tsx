@@ -75,22 +75,33 @@ function LinkBox({ link }: { link: string }) {
   );
 }
 
-/** Shares the race in a public gist (a new version of it, if this browser shared it before) and shows the link. */
-export function ShareWindow({ race, source, onShared, onClose }: { race: RaceData; source: RaceSource; onShared(g: GistRef): void; onClose(): void }) {
+/** What a share window shares: a race or a scouting report. */
+export interface ShareWhat {
+  /** "race", "scouting report". */
+  noun: string;
+  /** What goes along, for the hints: ", with your power corrections". */
+  extra: string;
+  /** The page the link opens. */
+  page: 'replay' | 'fixture' | 'team';
+  /** The gist it was opened from, if it was shared. */
+  from: GistRef | null;
+  share(l: GitHubLogin): Promise<GistRef>;
+}
+
+/** Shares a race or scouting report in a public gist (a new version of it, if this browser shared it before) and shows the link. */
+export function ShareWindow({ what: w, onShared, onClose }: { what: ShareWhat; onShared(g: GistRef): void; onClose(): void }) {
   const [me, setMe] = useState(savedLogin);
   const [gist, setGist] = useState<GistRef | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const from = source.gist;
-  const title = `${race.teams.home.name} vs ${race.teams.away.name} · ${fmt.date(race.date)}`;
+  const from = w.from;
+  const link = (g: GistRef) => shareLink(g, location.href, w.page);
 
   const share = async (l: GitHubLogin) => {
     setBusy(true);
     setErr('');
     try {
-      const g = await shareRace(l, {
-        v: SHARE_VERSION, eventId: race.eventId, replay: slimReplay(source.html), profiles: source.profiles, corrections: savedCorrections(race.eventId),
-      }, title, from);
+      const g = await w.share(l);
       setGist(g);
       onShared(g);
     } catch (e) {
@@ -100,25 +111,25 @@ export function ShareWindow({ race, source, onShared, onClose }: { race: RaceDat
   };
 
   return (
-    <Modal title="Share this race" onClose={onClose} class="share-panel">
+    <Modal title={`Share this ${w.noun}`} onClose={onClose} class="share-panel">
       {from && !gist && (
         <>
-          <p class="hint">This race was shared by <b>{from.owner}</b>. Its link:</p>
-          <LinkBox link={shareLink(from)} />
+          <p class="hint">This {w.noun} was shared by <b>{from.owner}</b>. Its link:</p>
+          <LinkBox link={link(from)} />
         </>
       )}
       {gist ? (
         <>
           <p class="hint">
-            Shared on GitHub, with your power corrections. Anyone with the link can watch it, no login needed; notes need a GitHub token.
+            Shared on GitHub{w.extra}. Anyone with the link can open it, no login needed; notes need a GitHub token.
             {' '}<a class="linkbtn" href={gistPage(gist)} target="_blank" rel="noopener">The gist</a>
           </p>
-          <LinkBox link={shareLink(gist)} />
+          <LinkBox link={link(gist)} />
         </>
       ) : me ? (
         <>
           <p class="hint">
-            {from ? 'Or share your own copy, with your power corrections: a fork of it on your GitHub account.' : 'The race goes into a public gist on your GitHub account, with your power corrections. Sharing it again later updates the same link.'}
+            {from ? `Or share your own copy${w.extra}: a fork of it on your GitHub account.` : `The ${w.noun} goes into a public gist on your GitHub account${w.extra}. Sharing it again later updates the same link.`}
           </p>
           <button class="btn primary" onClick={() => void share(me)} disabled={busy}>{busy ? 'Uploading…' : from ? 'Share my copy' : 'Share'}</button>
         </>
@@ -131,13 +142,23 @@ export function ShareWindow({ race, source, onShared, onClose }: { race: RaceDat
   );
 }
 
-/** Notes on a shared race: the gist's comments, each about a moment and a rider, or the race as a whole. */
+/** Sharing a race: its replay data, the riders' profiles and this browser's power corrections. */
+export function raceShare(race: RaceData, source: RaceSource): ShareWhat {
+  const title = `${race.teams.home.name} vs ${race.teams.away.name} · ${fmt.date(race.date)}`;
+  return {
+    noun: 'race', extra: ', with your power corrections', page: 'replay', from: source.gist,
+    share: (l) => shareRace(l, { v: SHARE_VERSION, eventId: race.eventId, replay: slimReplay(source.html), profiles: source.profiles, corrections: savedCorrections(race.eventId) }, title, source.gist),
+  };
+}
+
+/** Notes on a share: the gist's comments; on a race each about a moment and a rider, or the race as a whole. */
 export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, onRemoved, onPick, onClose }: {
   gist: GistRef;
   /** null while loading. */
   notes: Note[] | null;
   loadErr: string;
-  t: number;
+  /** Now in the race, for a note about this moment; null on a scouting report (notes about it as a whole). */
+  t: number | null;
   /** The rider followed: a new note is about them. */
   rider: { id: number; name: string } | null;
   nameOf(id: number): string;
@@ -162,7 +183,7 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
     setBusy(true);
     setErr('');
     try {
-      onAdded(await addNote(gist, me, atNow ? { t, rider, text: text.trim() } : { t: null, rider: null, text: text.trim() }));
+      onAdded(await addNote(gist, me, atNow && t !== null ? { t, rider, text: text.trim() } : { t: null, rider: null, text: text.trim() }));
       onClose();
       return;
     } catch (x) {
@@ -186,8 +207,8 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
   return (
     <Modal title="Notes" onClose={onClose} class="share-panel">
       <p class="hint">
-        Notes on this race, kept as comments on <a class="linkbtn" href={gistPage(gist)} target="_blank" rel="noopener">its gist</a>.
-        They pop up on the map and the timeline; click a time to jump there.
+        Notes on this {t === null ? 'report' : 'race'}, kept as comments on <a class="linkbtn" href={gistPage(gist)} target="_blank" rel="noopener">its gist</a>.
+        {t !== null && ' They pop up on the map and the timeline; click a time to jump there.'}
       </p>
       {notes === null && !loadErr && <p class="hint">Loading…</p>}
       {loadErr && <p class="hint share-err" role="alert">Could not load the notes: {loadErr}</p>}
@@ -209,7 +230,7 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
       </ul>
       {me ? (
         <form class="note-form" onSubmit={(e) => void add(e)}>
-          <textarea ref={box} class="share-input note-input" rows={3} maxLength={4000} placeholder={`What happened, what to do next time… (${MAC ? '⌘↵' : 'Ctrl+Enter'} adds it)`} value={text}
+          <textarea ref={box} class="share-input note-input" rows={3} maxLength={4000} placeholder={`${t === null ? 'How to race them, who to watch…' : 'What happened, what to do next time…'} (${MAC ? '⌘↵' : 'Ctrl+Enter'} adds it)`} value={text}
             onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)}
             // ⌘↵ (Ctrl+Enter elsewhere) adds the note.
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add(e); }}
@@ -217,9 +238,11 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
             aria-keyshortcuts="Meta+Enter Control+Enter"
           />
           <div class="share-row">
-            <label class="hint">
-              <input type="checkbox" checked={atNow} onChange={() => setAtNow(!atNow)} /> at <span class="mono">{fmt.clock(t)}</span>{rider && <>, on {rider.name}</>}
-            </label>
+            {t !== null ? (
+              <label class="hint">
+                <input type="checkbox" checked={atNow} onChange={() => setAtNow(!atNow)} /> at <span class="mono">{fmt.clock(t)}</span>{rider && <>, on {rider.name}</>}
+              </label>
+            ) : <span />}
             <button class="btn" type="submit" disabled={busy || !text.trim()} title={`Add note (${MAC ? '⌘↵' : 'Ctrl+Enter'})`}>{busy ? 'Adding…' : 'Add note'}</button>
           </div>
         </form>

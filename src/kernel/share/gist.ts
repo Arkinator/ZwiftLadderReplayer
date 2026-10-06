@@ -1,9 +1,13 @@
 import { ladderVar } from '../ladder/extract';
 import type { Changes } from '../model/correction';
-import type { RiderProfile } from '../model/types';
+import type { Lineup } from '../model/lineup';
+import type { RiderProfile, Side } from '../model/types';
+import type { RaceDigest } from '../scout/digest';
 
-// Sharing a race through a GitHub gist: the replay's data, the riders' profiles and the sharer's
-// power corrections, packed into one gzipped file. Anyone can read a public gist without logging
+// Sharing a race or a scouting report through a GitHub gist. A race: the replay's data, the riders'
+// profiles and the sharer's power corrections; a scouting report: what the scouting page worked out
+// (line-up, profiles, a digest per rider and race), not the pages it read. Each packed into one
+// gzipped file. Anyone can read a public gist without logging
 // in; writing it, and adding notes (the gist's comments), takes a GitHub token that may write
 // gists, kept in this browser only.
 //
@@ -16,10 +20,12 @@ import type { RiderProfile } from '../model/types';
 const API = 'https://api.github.com';
 const RAW = 'https://gist.githubusercontent.com';
 const FILE = 'race.zra';
+const SCOUT_FILE = 'scout.zrs';
 const TOKEN_KEY = 'zra-github';
 const MINE_KEY = 'zra-shares';
 /** The share file's format; a share in another one asks to be shared again. */
 export const SHARE_VERSION = 2;
+export const SCOUT_VERSION = 1;
 /** Map coordinates keep this many decimals, about 1 mm: at 6 or 7 the course builder can come out metres different. */
 const LATLNG_DP = 8;
 /** Other series keep this many: the ladder's own precision, under its float noise (165.6170000000002). */
@@ -42,6 +48,21 @@ export interface SharedRace {
   profiles: RiderProfile[];
   /** The sharer's power corrections, by rider id. */
   corrections: Record<string, Changes>;
+}
+
+/** A scouting report as the page had it: enough to show it again without the ladder site. */
+export interface SharedScout {
+  v: number;
+  /** The line-up shown, roster guesses and names included. */
+  lineup: Lineup;
+  profiles: RiderProfile[];
+  digests: RaceDigest[];
+  /** Riders looked at in depth. */
+  scouted: number[];
+  settings: { perRider: number; days: number | null };
+  mine: Side | null;
+  /** Problems the run noted. */
+  notes: string[];
 }
 
 export interface GitHubLogin {
@@ -92,15 +113,24 @@ export async function packShare(s: SharedRace): Promise<string> {
     if (v !== undefined) vars[name] = name === 'riders' ? mapValues(v as Record<string, Record<string, unknown>>, packStream) : v;
   }
   const file: SharedFile = { v: SHARE_VERSION, eventId: s.eventId, vars, profiles: s.profiles, corrections: s.corrections };
-  const gz = await new Response(new Blob([JSON.stringify(file)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  return pack(file);
+}
+
+/** JSON, gzipped, as base85 text. */
+async function pack(v: unknown): Promise<string> {
+  const gz = await new Response(new Blob([JSON.stringify(v)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
   return toBase85(new Uint8Array(gz));
+}
+
+async function unpack<T>(text: string): Promise<T> {
+  const json = await new Response(new Blob([fromBase85(text.trim())]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return JSON.parse(json) as T;
 }
 
 export async function unpackShare(text: string): Promise<SharedRace> {
   let f: SharedFile;
   try {
-    const json = await new Response(new Blob([fromBase85(text.trim())]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-    f = JSON.parse(json) as SharedFile;
+    f = await unpack<SharedFile>(text);
   } catch {
     throw new Error('this is not a shared race, or it was shared from an older version of Race Replay: ask for it to be shared again');
   }
@@ -110,6 +140,22 @@ export async function unpackShare(text: string): Promise<SharedRace> {
   if (vars.riders) vars.riders = mapValues(vars.riders as Record<string, Record<string, unknown>>, unpackStream);
   const replay = `<script>\n${Object.entries(vars).map(([k, v]) => `Ladder.${k} = ${JSON.stringify(v)};`).join('\n')}\n</script>\n`;
   return { v: f.v, eventId: f.eventId, replay, profiles: f.profiles, corrections: f.corrections ?? {} };
+}
+
+export function packScout(s: SharedScout): Promise<string> {
+  return pack({ ...s, v: SCOUT_VERSION });
+}
+
+export async function unpackScout(text: string): Promise<SharedScout> {
+  let f: SharedScout;
+  try {
+    f = await unpack<SharedScout>(text);
+  } catch {
+    throw new Error('this is not a shared scouting report');
+  }
+  if (!f.lineup || !Array.isArray(f.digests) || !Array.isArray(f.profiles)) throw new Error('this is not a shared scouting report');
+  if (f.v > SCOUT_VERSION) throw new Error('this report was shared from a newer version of Race Replay: reload the page');
+  return f;
 }
 
 const mapValues = <A, B>(o: Record<string, A>, f: (a: A) => B): Record<string, B> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
@@ -223,9 +269,9 @@ export function gistOf(hash: string): GistRef | null {
   return m ? { owner: m[1], id: m[2] } : null;
 }
 
-/** The replay page's link for a shared race. */
-export function shareLink(g: GistRef, base = location.href): string {
-  const u = new URL('replay.html', base);
+/** The link to a share: a race opens on the replay page, a scouting report on its own page. */
+export function shareLink(g: GistRef, base = location.href, page: 'replay' | 'fixture' | 'team' = 'replay'): string {
+  const u = new URL(`${page}.html`, base);
   u.hash = `gist=${g.owner}/${g.id}`;
   return u.href;
 }
@@ -254,7 +300,7 @@ export function saveLogin(l: GitHubLogin | null) {
   }
 }
 
-/** The gist this browser last shared a race in, by event id: sharing it again updates that gist. */
+/** The gist this browser last shared a race (by event id) or a scouting report (by "fixture:id" or "team:id") in: sharing it again updates that gist. */
 function myShares(): Record<string, GistRef> {
   try {
     const v = JSON.parse(localStorage.getItem(MINE_KEY) ?? '{}');
@@ -264,8 +310,8 @@ function myShares(): Record<string, GistRef> {
   }
 }
 
-function rememberShare(eventId: number, g: GistRef) {
-  try { localStorage.setItem(MINE_KEY, JSON.stringify({ ...myShares(), [eventId]: g })); } catch { /* not remembered: the next share makes a new gist */ }
+function rememberShare(key: string, g: GistRef) {
+  try { localStorage.setItem(MINE_KEY, JSON.stringify({ ...myShares(), [key]: g })); } catch { /* not remembered: the next share makes a new gist */ }
 }
 
 /* ── GitHub ── */
@@ -323,12 +369,23 @@ interface RawGist { id: string; owner: { login: string } | null; files: Record<s
  * shows where it came from), else a new public gist.
  */
 export async function shareRace(l: GitHubLogin, s: SharedRace, title: string, from: GistRef | null): Promise<GistRef> {
-  const content = await packShare(s);
-  const readme = (g: GistRef) => `# ${title}\n\nA race shared from Race Replay. Watch it: ${shareLink(g)}\n\nNotes on the race are this gist's comments.\n`;
-  const fill = (g: GistRef) => api(`/gists/${g.id}`, l.token, { method: 'PATCH', body: JSON.stringify({ description: title, files: { [FILE]: { content }, 'README.md': { content: readme(g) } } }) });
+  return publish(l, String(s.eventId), FILE, await packShare(s), title, (g) => `# ${title}\n\nA race shared from Race Replay. Watch it: ${shareLink(g)}\n\nNotes on the race are this gist's comments.\n`, from);
+}
+
+export async function shareScout(l: GitHubLogin, s: SharedScout, title: string, from: GistRef | null): Promise<GistRef> {
+  const page = s.lineup.kind;
+  return publish(l, `${page}:${s.lineup.id}`, SCOUT_FILE, await packScout(s), title, (g) => `# ${title}\n\nA scouting report shared from Race Replay. Read it: ${shareLink(g, location.href, page)}\n\nNotes on it are this gist's comments.\n`, from);
+}
+
+/**
+ * Writes a share: into the gist this browser shared the same thing in before, else a fork of the
+ * one it was opened from (someone else's), else a new public gist.
+ */
+async function publish(l: GitHubLogin, key: string, file: string, content: string, title: string, readme: (g: GistRef) => string, from: GistRef | null): Promise<GistRef> {
+  const fill = (g: GistRef) => api(`/gists/${g.id}`, l.token, { method: 'PATCH', body: JSON.stringify({ description: title, files: { [file]: { content }, 'README.md': { content: readme(g) } } }) });
   const gone = (e: unknown) => e instanceof GitHubError && e.status === 404;
 
-  const before = myShares()[s.eventId];
+  const before = myShares()[key];
   if (before?.owner === l.login) {
     try {
       await fill(before);
@@ -342,10 +399,10 @@ export async function shareRace(l: GitHubLogin, s: SharedRace, title: string, fr
     // GitHub refuses a second fork of the same gist: then a new one.
     made = await api<RawGist>(`/gists/${from.id}/forks`, l.token, { method: 'POST' }).catch(() => null);
   }
-  made ??= await api<RawGist>('/gists', l.token, { method: 'POST', body: JSON.stringify({ description: title, public: true, files: { [FILE]: { content } } }) });
+  made ??= await api<RawGist>('/gists', l.token, { method: 'POST', body: JSON.stringify({ description: title, public: true, files: { [file]: { content } } }) });
   const g = { owner: made.owner?.login ?? l.login, id: made.id };
   await fill(g);
-  rememberShare(s.eventId, g);
+  rememberShare(key, g);
   return g;
 }
 
@@ -354,21 +411,31 @@ export async function shareRace(l: GitHubLogin, s: SharedRace, title: string, fr
  * larger limit), else the raw file past GitHub's cache.
  */
 export async function fetchShare(g: GistRef, l: GitHubLogin | null): Promise<SharedRace> {
-  let text: string | null = null;
+  return unpackShare(await fetchFile(g, l, FILE, 'race'));
+}
+
+export async function fetchScout(g: GistRef, l: GitHubLogin | null): Promise<SharedScout> {
+  return unpackScout(await fetchFile(g, l, SCOUT_FILE, 'scouting report'));
+}
+
+/**
+ * A share's file, in the gist's latest version: from the API (with the token if logged in, for its
+ * larger limit), else the raw file past GitHub's cache.
+ */
+async function fetchFile(g: GistRef, l: GitHubLogin | null, file: string, what: string): Promise<string> {
   try {
     const gist = await api<RawGist>(`/gists/${g.id}`, l?.token ?? null);
-    const f = gist.files[FILE];
-    if (!f) throw new Error('this gist holds no shared race');
-    text = f.truncated || f.content === undefined ? await (await call(f.raw_url, null)).text() : f.content;
+    const f = gist.files[file];
+    if (!f) throw new Error(`this gist holds no shared ${what}`);
+    return f.truncated || f.content === undefined ? await (await call(f.raw_url, null)).text() : f.content;
   } catch (e) {
-    if (e instanceof GitHubError && e.status === 404) throw new Error('the shared race is gone (the gist was deleted, or the link is wrong)');
+    if (e instanceof GitHubError && e.status === 404) throw new Error(`the shared ${what} is gone (the gist was deleted, or the link is wrong)`);
     if (!(e instanceof GitHubError)) throw e;
     // Over the hourly limit, or GitHub's API is down: the raw file, with a query to get past its cache.
-    const res = await fetch(`${RAW}/${g.owner}/${g.id}/raw/${FILE}?at=${Date.now()}`);
-    if (!res.ok) throw new Error(`could not fetch the shared race (${res.status})`);
-    text = await res.text();
+    const res = await fetch(`${RAW}/${g.owner}/${g.id}/raw/${file}?at=${Date.now()}`);
+    if (!res.ok) throw new Error(`could not fetch the shared ${what} (${res.status})`);
+    return res.text();
   }
-  return unpackShare(text);
 }
 
 /* ── Notes: the gist's comments ── */
