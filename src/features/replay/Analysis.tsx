@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Analysis, RaceEvent } from '../../kernel/analysis';
 import type { RaceData, Side } from '../../kernel/model/types';
 import * as fmt from '../../ui/kit/format';
+import { Info } from '../../ui/kit/Info';
 
 export const EVENT_STYLE: Record<RaceEvent['type'], { label: string; color: string }> = {
   surge: { label: 'Surge', color: '#F2B630' },
@@ -127,8 +128,8 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
               <thead>
                 <tr>
                   <th>Window</th><th>Event</th><th>Rider</th><th class="num">km</th><th class="num">Grade</th>
-                  <th class="num" title="Average / best 5 s power">P avg / 5 s</th><th class="num" title="Average power as % of the rider's best for this duration in recent races">% PB</th>
-                  <th class="num" title="Group rank / size the second before">Grp</th><th class="num" title="Gap 10 / 30 / 60 s later; see the column's measure in the row tooltip">Gap +10/30/60</th>
+                  <th class="num">P avg / 5 s<Info title="P avg / 5 s" text="Average / best 5 s power" /></th><th class="num">% PB<Info title="% PB" text="Average power as % of the rider's best for this duration in recent races" /></th>
+                  <th class="num">Grp<Info title="Grp" text="Group rank / size the second before" /></th><th class="num">Gap +10/30/60<Info title="Gap +10/30/60" text="Gap 10 / 30 / 60 s later; see the column's measure in the row tooltip" /></th>
                   <th class="num">HR</th><th>Context</th>
                 </tr>
               </thead>
@@ -160,10 +161,10 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
           <table class="an-table">
             <thead>
               <tr>
-                <th>Rider</th><th>Time in state</th><th class="num" title="Variability index (NP / avg power) per state: following / front / solo">VI F/Fr/S</th>
-                <th class="num">Surges</th><th class="num">Sprints</th><th class="num" title="Work above the W' model's CP">kJ &gt; CP</th>
-                <th class="num" title="Highest race best as % of the profile best">Peak % PB</th><th class="num" title="W' balance low point (model)">W' min</th>
-                <th class="num" title="Power:HR decoupling, first vs second half; positive = HR drifted up">HR drift</th>
+                <th>Rider</th><th>Time in state</th><th class="num">VI F/Fr/S<Info title="VI F/Fr/S" text="Variability index (NP / avg power) per state: following / front / solo" /></th>
+                <th class="num">Surges</th><th class="num">Sprints</th><th class="num">kJ &gt; CP<Info title="kJ > CP" text="Work above the W' model's CP" /></th>
+                <th class="num">Peak % PB<Info title="Peak % PB" text="Highest race best as % of the profile best" /></th><th class="num">W' min<Info title="W' min" text="W' balance low point (model)" /></th>
+                <th class="num">HR drift<Info title="HR drift" text="Power:HR decoupling, first vs second half; positive = HR drifted up" /></th>
               </tr>
             </thead>
             <tbody>
@@ -200,11 +201,11 @@ export function AnalysisPanel({ analysis: a, race, teamColor, tracked, left, rig
             <thead>
               <tr>
                 <th>Rider</th>
-                <th title="Gap to the wheel ahead while in a group, share of seconds per bin">Gap to wheel (measured)</th>
-                <th class="num">Median</th>
-                <th class="num" title="Drag area fitted on the rider's own seconds without a wheel">CdA (est.)</th>
-                <th class="num" title="Modelled power without a wheel minus measured power, while following">Saved (est.)</th>
-                <th class="num" title="RMS error of the model on the seconds it was fitted on">Fit error</th>
+                <th>Gap to wheel (measured)<Info title="Gap to wheel (measured)" text="Gap to the wheel ahead while in a group, share of seconds per bin" /></th>
+                <th class="num">Median<Info title="Median" text="Median gap to the wheel ahead while in a group" /></th>
+                <th class="num">CdA (est.)<Info title="CdA (est.)" text="Drag area fitted on the rider's own seconds without a wheel" /></th>
+                <th class="num">Saved (est.)<Info title="Saved (est.)" text="Modelled power without a wheel minus measured power, while following" /></th>
+                <th class="num">Fit error<Info title="Fit error" text="RMS error of the model on the seconds it was fitted on" /></th>
               </tr>
             </thead>
             <tbody>

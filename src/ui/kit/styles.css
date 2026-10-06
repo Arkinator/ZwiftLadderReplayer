@@ -10,6 +10,8 @@
 }
 
 html, body { margin: 0; background: var(--bg); }
+/* Light text on the dark ground: grayscale antialiasing, not macOS's heavier subpixel rendering. */
+html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
 a { color: var(--accent); }
 a:hover { color: #FF8A4A; }
 
