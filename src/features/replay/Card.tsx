@@ -271,12 +271,16 @@ function PowerChart({ rider, t, tEnd, ftp }: { rider: Rider; t: number; tEnd: nu
   const line = smp.map((q, k) => (k ? 'L' : 'M') + q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' ');
   const ftpY = ftp ? 59.5 - (Math.min(top, ftp / per) / top) * 58 : null;
   const from = Math.max(0, tEnd - POWER_WINDOW_S);
+  const avgW = averagePower(s, from, tEnd), npW = normalizedPower(s, from, tEnd);
   const ticks = rider.weightKg ? [9, 6, 3, 0] : [top, (top * 2) / 3, top / 3, 0].map(Math.round);
   return (
     <div class="sec">
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span class="lbl" style={{ fontSize: '10px' }}>Power · last 2:30 · {rider.weightKg ? 'W/kg' : 'W'}</span>
-        <span class="mono" style={{ marginLeft: 'auto', fontSize: '10px', color: '#8EA0BA' }}>AVG <b style={{ color: '#fff' }}>{Math.round(averagePower(s, from, tEnd))}</b> W · NP <b style={{ color: '#fff' }}>{Math.round(normalizedPower(s, from, tEnd))}</b> W</span>
+        <span class="lbl" style={{ fontSize: '10px', whiteSpace: 'nowrap' }} title={`Power over the last 2:30, ${rider.weightKg ? 'W/kg' : 'W'}; average, NP and smoothness over the same`}>Power · {rider.weightKg ? 'W/kg' : 'W'}</span>
+        <span class="mono" style={{ marginLeft: 'auto', fontSize: '10px', color: '#8EA0BA', whiteSpace: 'nowrap' }}>
+          AVG <b style={{ color: '#fff' }}>{Math.round(avgW)}</b> · NP <b style={{ color: '#fff' }}>{Math.round(npW)}</b> W
+          {npW > 0 && <> · <span title="Smoothness over the last 2:30: average ÷ NP"><b style={{ color: '#fff' }}>{Math.round(smoothPct(avgW, npW))}</b>%</span></>}
+        </span>
       </div>
       <div class="pbox" aria-label="Power over the last two and a half minutes, coloured by power zone">
         {ticks.map((v, k) => <span key={k} class="pax" style={{ top: ['3%', '35%', '67%', '97%'][k] }}>{v}</span>)}
