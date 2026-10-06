@@ -9,7 +9,7 @@ import { Info, Warn } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { DAY, cardId, genderOf } from './common';
 import { PairRadar, type RadarScale } from './Radar';
-import { CardTools, Pattern, PHENOTYPE_INFO, ProfileLinks, SAMPLE_WORD } from './RiderCard';
+import { CardTools, PHENOTYPE_INFO, ProfileLinks, RaceLines, RacesFold, SAMPLE_WORD, Shares } from './RiderCard';
 
 // The head to head as one card: two riders paired up (strongest against strongest), every number
 // side by side, the stronger value in white with the longer bar, as in the teams' comparison.
@@ -73,7 +73,7 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
   const pw = (v: number) => (unit === 'wkg' ? v.toFixed(2) : `${Math.round(v)}`);
   const pUnit = unit === 'wkg' ? 'W/kg' : 'W';
 
-  const groups: { title: string; info?: string; rows: Duel[] }[] = [
+  const groups: { title: string; info?: string; top?: preact.JSX.Element; rows: Duel[] }[] = [
     {
       title: 'Rider', rows: [
         { k: 'FTP', x: pUnit, dir: 1, a: ftpOf(A), b: ftpOf(B), f: pw },
@@ -110,10 +110,21 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
       ],
     },
     {
-      title: 'Riding', rows: [
-        st('Leading', '% of racing', 0, (s) => s.style.leadingPct, pct),
-        st('On a wheel', '% of racing', 0, (s) => s.style.shelteredPct, pct),
-        st('Solo', '% of racing', 0, (s) => s.style.soloPct, pct),
+      title: 'Riding',
+      // Leading, on a wheel and solo: each rider's share of racing time as one bar, side by side.
+      top: (
+        <div class="pair-shares">
+          {sides.map((y) => (
+            <div key={y.fr.id}>
+              <div class="pair-shares-who" style={{ color: y.color }}>{y.name}</div>
+              {y.s.races.length
+                ? <Shares lead={y.s.style.leadingPct.value ?? 0} shel={y.s.style.shelteredPct.value ?? 0} solo={y.s.style.soloPct.value ?? 0} />
+                : <div class="mono dim">—</div>}
+            </div>
+          ))}
+        </div>
+      ),
+      rows: [
         { k: 'Dropped', x: '% of races', dir: -1, a: droppedIn(A.s), b: droppedIn(B.s), f: pct },
       ],
     },
@@ -173,21 +184,28 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
 
       {groups.map((g) => {
         const rows = g.rows.filter((r) => r.a !== null || r.b !== null);
-        if (!rows.length) return null;
+        if (!rows.length && !g.top) return null;
         return (
           <section key={g.title} class="sec">
             <div class="lbl">{g.title}{g.info && <Info title={g.title} text={g.info} />}</div>
+            {g.top}
             {rows.map((r) => <DuelRow key={r.k} r={r} ca={A.color} cb={B.color} />)}
           </section>
         );
       })}
 
-      {sides.map((y) => y.s.races.length > 0 && (
-        <div key={y.fr.id} class="pair-races">
-          <div class="pair-races-who" style={{ color: y.color }}>{y.name}</div>
-          <Pattern races={y.s.races} onWatch={(eventId, t) => onWatch(y.fr.id, eventId, t)} />
-        </div>
-      ))}
+      {sides.some((y) => y.s.races.length > 0) && (
+        <RacesFold n={A.s.races.length + B.s.races.length}>
+          <div class="pair-races">
+            {sides.map((y) => (
+              <div key={y.fr.id} class="pair-races-col">
+                <div class="pair-races-who" style={{ color: y.color }}>{y.name} <span class="mono dim">{y.s.races.length}</span></div>
+                {y.s.races.length ? <RaceLines races={y.s.races} onWatch={(eventId, t) => onWatch(y.fr.id, eventId, t)} /> : <p class="hint">No races scouted.</p>}
+              </div>
+            ))}
+          </div>
+        </RacesFold>
+      )}
     </article>
   );
 }

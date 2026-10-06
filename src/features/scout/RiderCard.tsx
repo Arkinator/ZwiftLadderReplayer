@@ -353,41 +353,64 @@ export function Shares({ lead, shel, solo }: { lead: number; shel: number; solo:
   );
 }
 
-/** One line per scouted race, start to finish, with a mark per attack, follow, sprint and drop. Marks open the replay there. */
+const PATTERN_INFO = 'One line per scouted race. ▲ attack, ● follow, ◆ sprint, ✕ dropped from the front group. Click a mark to watch that moment in the replay.';
+
+/** The races, folded away until opened: one line per race, start to finish, with a mark per attack, follow, sprint and drop. Marks open the replay there. */
 export function Pattern({ races, onWatch }: { races: RaceDigest[]; onWatch(eventId: number, t: number): void }) {
   return (
-    <section class="sec">
-      <div class="lbl">Races · start → finish<Info title="Race pattern" text="One line per scouted race. ▲ attack, ● follow, ◆ sprint, ✕ dropped from the front group. Click a mark to watch that moment in the replay." /></div>
+    <RacesFold n={races.length}>
+      <RaceLines races={races} onWatch={onWatch} />
+    </RacesFold>
+  );
+}
+
+/** The races section as a fold, closed at first; `n` races in its title. */
+export function RacesFold({ n, children }: { n: number; children: preact.ComponentChildren }) {
+  return (
+    <details class="sec sc-fold">
+      <summary class="lbl">
+        <svg class="sc-fold-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        Races · start → finish <span class="mono dim">{n}</span><Info title="Race pattern" text={PATTERN_INFO} />
+      </summary>
       <div class="sc-legend mono dim">
         <span style={{ color: MARK.attack }}>▲</span> attack <span style={{ color: MARK.follow }}>●</span> follow <span style={{ color: MARK.sprint }}>◆</span> sprint <span style={{ color: MARK.dropped }}>✕</span> dropped
       </div>
-      {races.map((r) => {
-        const marks: { frac: number; t: number; kind: keyof typeof MARK; label: string }[] = [
-          ...r.attacks.map((x) => ({ frac: x.frac, t: x.t, kind: 'attack' as const, label: `Attack at ${fmt.clock(x.t)}, ${x.durS} s` })),
-          ...r.follows.map((x) => ({ frac: x.frac, t: x.t, kind: 'follow' as const, label: `Follow at ${fmt.clock(x.t)}` })),
-          ...(r.sprint && r.sprint.t !== null ? [{ frac: Math.max(0, 1 - (r.sprint.toLineM ?? 0) / r.distanceM), t: r.sprint.t, kind: 'sprint' as const, label: `Sprint from ${r.sprint.toLineM} m, ${r.sprint.place} of ${r.sprint.groupSize}` }] : []),
-          ...(r.dropped ? [{ frac: r.dropped.frac, t: r.dropped.t, kind: 'dropped' as const, label: `Dropped at ${fmt.clock(r.dropped.t)}` }] : []),
-        ];
-        const pos = r.dq ? 'DQ' : r.finishPos ? `${r.finishPos}/${r.finishers}` : 'DNF';
-        return (
-          <div key={r.eventId} class="sc-race">
-            <div class="sc-race-l mono" title={`${r.team} vs ${r.opponent} · ${fmt.date(r.date)}`}>
-              <span class="dim">{r.date.slice(5, 10).replace('-', '/')}</span>{' '}
-              <span style={{ color: r.result === 'W' ? '#5BD08A' : r.result === 'L' ? '#FF6B81' : undefined }}>{r.result}</span>{' '}
-              {pos}
+      {children}
+    </details>
+  );
+}
+
+/** One line per race, start to finish. */
+export function RaceLines({ races, onWatch }: { races: RaceDigest[]; onWatch(eventId: number, t: number): void }) {
+  return (
+    <>
+        {races.map((r) => {
+          const marks: { frac: number; t: number; kind: keyof typeof MARK; label: string }[] = [
+            ...r.attacks.map((x) => ({ frac: x.frac, t: x.t, kind: 'attack' as const, label: `Attack at ${fmt.clock(x.t)}, ${x.durS} s` })),
+            ...r.follows.map((x) => ({ frac: x.frac, t: x.t, kind: 'follow' as const, label: `Follow at ${fmt.clock(x.t)}` })),
+            ...(r.sprint && r.sprint.t !== null ? [{ frac: Math.max(0, 1 - (r.sprint.toLineM ?? 0) / r.distanceM), t: r.sprint.t, kind: 'sprint' as const, label: `Sprint from ${r.sprint.toLineM} m, ${r.sprint.place} of ${r.sprint.groupSize}` }] : []),
+            ...(r.dropped ? [{ frac: r.dropped.frac, t: r.dropped.t, kind: 'dropped' as const, label: `Dropped at ${fmt.clock(r.dropped.t)}` }] : []),
+          ];
+          const pos = r.dq ? 'DQ' : r.finishPos ? `${r.finishPos}/${r.finishers}` : 'DNF';
+          return (
+            <div key={r.eventId} class="sc-race">
+              <div class="sc-race-l mono" title={`${r.team} vs ${r.opponent} · ${fmt.date(r.date)}`}>
+                <span class="dim">{r.date.slice(5, 10).replace('-', '/')}</span>{' '}
+                <span style={{ color: r.result === 'W' ? '#5BD08A' : r.result === 'L' ? '#FF6B81' : undefined }}>{r.result}</span>{' '}
+                {pos}
+              </div>
+              <div class="sc-lane">
+                {marks.map((m, k) => (
+                  <button key={k} class={'sc-mark ' + m.kind} style={{ left: `${m.frac * 100}%`, color: MARK[m.kind] }} onClick={() => onWatch(r.eventId, m.t)} aria-label={`${m.label} vs ${r.opponent}: watch`} title={`${m.label} vs ${r.opponent}: watch`}>
+                    {m.kind === 'attack' ? '▲' : m.kind === 'follow' ? '●' : m.kind === 'sprint' ? '◆' : '✕'}
+                  </button>
+                ))}
+              </div>
+              <button class="linkbtn" onClick={() => onWatch(r.eventId, 0)} aria-label={`Watch the race vs ${r.opponent}`}>Watch</button>
             </div>
-            <div class="sc-lane">
-              {marks.map((m, k) => (
-                <button key={k} class={'sc-mark ' + m.kind} style={{ left: `${m.frac * 100}%`, color: MARK[m.kind] }} onClick={() => onWatch(r.eventId, m.t)} aria-label={`${m.label} vs ${r.opponent}: watch`} title={`${m.label} vs ${r.opponent}: watch`}>
-                  {m.kind === 'attack' ? '▲' : m.kind === 'follow' ? '●' : m.kind === 'sprint' ? '◆' : '✕'}
-                </button>
-              ))}
-            </div>
-            <button class="linkbtn" onClick={() => onWatch(r.eventId, 0)} aria-label={`Watch the race vs ${r.opponent}`}>Watch</button>
-          </div>
-        );
-      })}
-    </section>
+          );
+        })}
+    </>
   );
 }
 
