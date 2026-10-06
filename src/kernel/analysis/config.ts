@@ -44,6 +44,14 @@ export interface AnalysisConfig {
     bridgeS: number;
     bridgeRatio: number;
     bridgeFloorRatio: number;
+    /**
+     * A lull of up to wheelBridgeS is also one effort when the rider spends at least wheelBridgeShare
+     * of it on one rider's wheel (within states.followMaxGapM) and that rider has been surging since
+     * the first effort began (5 s power ≥ endRatio × their reference, dips up to mergeS): resting in
+     * the draft of the move they went with, not leaving it.
+     */
+    wheelBridgeS: number;
+    wheelBridgeShare: number;
   };
   sprint: {
     /** A surge still going this close to the rider's line crossing is part of their sprint, s. */
@@ -123,7 +131,7 @@ export const DEFAULT_CONFIG: AnalysisConfig = {
   groupGapS: 2,
   states: { followMaxGapM: 6, minRunS: 3, frontSpellMinS: 10, viMinS: 60, soloSpellMinS: 30 },
   powerSmoothS: 5,
-  surge: { startRatio: 1.5, endRatio: 1.15, riseRatio: 1.3, baseWindowS: 30, minS: 5, mergeS: 5, extendRatio: 1.0, bridgeS: 15, bridgeRatio: 0.9, bridgeFloorRatio: 0.75 },
+  surge: { startRatio: 1.5, endRatio: 1.15, riseRatio: 1.3, baseWindowS: 30, minS: 5, mergeS: 5, extendRatio: 1.0, bridgeS: 15, bridgeRatio: 0.9, bridgeFloorRatio: 0.75, wheelBridgeS: 30, wheelBridgeShare: 0.75 },
   sprint: { toLineS: 5, holdRatio: 1.0, holdSmoothS: 10, holdMergeS: 5 },
   gap: { minTogetherS: 10, persistS: 10, openLookbackS: 60, closeLookbackS: 180, towedMinShare: 0.5 },
   response: { windowS: 15, riseRatio: 1.3 },

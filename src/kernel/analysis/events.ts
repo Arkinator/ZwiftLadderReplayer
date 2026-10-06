@@ -122,9 +122,30 @@ function surges(ctx: Ctx, c: RiderChannels): RaceEvent[] {
     for (let t = a; t <= b; t++) if (!(c.powerSmooth[t] >= config.surge.bridgeFloorRatio * R)) return false;
     return (mean(c.power, a, b) ?? 0) >= config.surge.bridgeRatio * R;
   };
+  // Or the rider sat on the wheel of someone who has been surging since the first effort began:
+  // resting in the draft of the move they went with, not leaving it.
+  const inTheDraft = (from: number, a: number, b: number) => {
+    const len = b - a + 1;
+    if (len > config.surge.wheelBridgeS) return false;
+    const on = new Map<number, number>();
+    for (let t = a; t <= b; t++) {
+      const w = c.wheel[t];
+      if (w >= 0 && c.wheelGapM[t] <= config.states.followMaxGapM) on.set(w, (on.get(w) ?? 0) + 1);
+    }
+    for (const [w, secs] of on) {
+      if (secs < config.surge.wheelBridgeShare * len) continue;
+      const wc = ctx.ch.byId.get(w), wr = ctx.refs.get(w)?.watts;
+      if (!wc || !wr) continue;
+      // Their move: above the surge's end bar all along, dips up to mergeS allowed.
+      let dip = 0, held = true;
+      for (let t = from; t <= b && held; t++) dip = wc.powerSmooth[t] >= config.surge.endRatio * wr ? 0 : dip + 1, held = dip <= config.surge.mergeS;
+      if (held) return true;
+    }
+    return false;
+  };
   for (let k = found.length - 1; k > 0; k--) {
     const prevEnd = found[k - 1][1], start = found[k][0];
-    if (start <= prevEnd + config.surge.mergeS || (start - prevEnd - 1 <= config.surge.bridgeS && lullHeld(prevEnd + 1, start - 1))) {
+    if (start <= prevEnd + config.surge.mergeS || (start - prevEnd - 1 <= config.surge.bridgeS && lullHeld(prevEnd + 1, start - 1)) || inTheDraft(found[k - 1][0], prevEnd + 1, start - 1)) {
       found[k - 1][1] = Math.max(prevEnd, found[k][1]);
       found.splice(k, 1);
     }
