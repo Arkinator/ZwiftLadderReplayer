@@ -52,6 +52,7 @@ export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUn
         <div class="cname">{name}{fr.guess && <span class="tag" style={{ marginLeft: "8px", verticalAlign: "middle" }} title="Not signed up for this fixture: added from the team's roster as a guess">not signed up</span>}</div>
         <div class="mono dim">{[p?.category && `Cat ${p.category}`, p?.country?.toUpperCase()].filter(Boolean).join(' · ')}</div>
       </header>
+      <ProfileLinks id={fr.id} name={name} />
 
       <div class="sc-nums">
         <Num label="FTP" value={ftp ? `${Math.round(ftp)}` : '—'} unit="W" sub={ftp && kg ? `${(ftp / kg).toFixed(2)} W/kg` : undefined} />
@@ -388,5 +389,28 @@ export function Pattern({ races, onWatch }: { races: RaceDigest[]; onWatch(event
         );
       })}
     </section>
+  );
+}
+
+/** The rider on ZwiftPower and Zwift Racing, both by Zwift id; their marks redrawn in this page's style. */
+function ProfileLinks({ id, name }: { id: number; name: string }) {
+  return (
+    <nav class="sc-links" aria-label={`${name} elsewhere`}>
+      <a class="extlink zr" href={`https://www.zwiftracing.app/riders/${id}`} target="_blank" rel="noopener" title={`${name} on Zwift Racing`}>
+        <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+          <rect x="0.75" y="0.75" width="16.5" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" />
+          <text x="9" y="10.2" text-anchor="middle" font-family="'Chakra Petch', sans-serif" font-weight="700" font-size="8.5" letter-spacing=".5" fill="currentColor">ZR</text>
+        </svg>
+        Zwift Racing
+      </a>
+      <a class="extlink zp" href={`https://zwiftpower.com/profile.php?z=${id}`} target="_blank" rel="noopener" title={`${name} on ZwiftPower`}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+          <path d="M4.2 17.5a9 9 0 1 1 15.6 0" />
+          <path d="M12 13.5l4.5-5" />
+          <circle cx="12" cy="13.5" r="1.6" fill="currentColor" stroke="none" />
+        </svg>
+        ZwiftPower
+      </a>
+    </nav>
   );
 }
