@@ -220,6 +220,12 @@ export const PHENOTYPE_INFO =
   'sprinter 5–30 s, puncheur 1–2 min, pursuiter 5 min, and at 20 min a climber if light for their power, else a time trialist. ' +
   'Bests from races only show what the rider needed in them, so read it as a guess.';
 
+/** Why a rider's bests aren't the fixture page's own. */
+export const BESTS_FROM = {
+  races: 'No recent bests on the fixture page: these are the best of their own ladder races in the last 90 (and 30) days.',
+  all: 'No recent bests on the fixture page, and no power data from a ladder race in the last 90 days: these are their all-time bests.',
+} as const;
+
 /** Rider type and power radar from the fixture or team page's 90 and 30 day bests. */
 export function PowerProfile({ fr, gender, genderKnown, scale, unit, onUnit }: {
   fr: LineupRider;
@@ -236,6 +242,7 @@ export function PowerProfile({ fr, gender, genderKnown, scale, unit, onUnit }: {
       <div class="lbl">Power profile<Info title="Power profile" text={PHENOTYPE_INFO} />
         {!genderKnown && <Warn title="Compared with men" text="The rider's gender comes from their replays; until one has loaded, the radar compares with men." />}
       </div>
+      {fr.bestsFrom && <div class="mono dim sc-bests-from">{BESTS_FROM[fr.bestsFrom]}</div>}
       {t && (
         <div class="sc-line">
           <span class="ptype">{t.type}</span>{' '}

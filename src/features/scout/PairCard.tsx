@@ -9,7 +9,7 @@ import { Info, Warn } from '../../ui/kit/Info';
 import { RIDING_COLOR, RIDING_INFO, TEAM_COLOR } from '../../ui/kit/theme';
 import { DAY, cardId, genderOf } from './common';
 import { PairRadar, type RadarScale } from './Radar';
-import { CardTools, PHENOTYPE_INFO, ProfileLinks, RaceLines, RacesFold, SAMPLE_WORD } from './RiderCard';
+import { BESTS_FROM, CardTools, PHENOTYPE_INFO, ProfileLinks, RaceLines, RacesFold, SAMPLE_WORD } from './RiderCard';
 
 // The head to head as one card: two riders paired up (strongest against strongest), every number
 // side by side, the stronger value in white with the longer bar, as in the teams' comparison.
@@ -168,6 +168,7 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
               <span class="lbl">Power profile</span><Info title="Power profile" text={PHENOTYPE_INFO} />
             </div>
             <PairRadar riders={sides.map((y) => ({ name: y.name, d90: y.fr.bests.d90, d30: y.fr.bests.d30, gender: y.gender, color: y.color }))} hover note={`90 days · ${pUnit} · outer ring = best on this page`} scale={radarMax} unit={unit} onUnit={onUnit} />
+            {sides.filter((y) => y.fr.bestsFrom).map((y) => <div key={y.fr.id} class="mono dim sc-bests-from"><span style={{ color: y.color }}>{y.name}</span>: {BESTS_FROM[y.fr.bestsFrom!]}</div>)}
           </div>
         )}
 

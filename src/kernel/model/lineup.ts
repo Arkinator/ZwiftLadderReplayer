@@ -31,6 +31,8 @@ export interface LineupRider {
   racesPlayed: number | null;
   /** Bests over the last 30 and 90 days and all time. */
   bests: { d30: Bests; d90: Bests; all: Bests };
+  /** Where the 30/90-day bests came from, when not the page itself (scout/bests.ts): the rider's ladder races, or all time. */
+  bestsFrom?: 'races' | 'all';
   /** From Zwift, where the page has it (team pages). */
   gender?: 'male' | 'female' | null;
   /** Team pages only. */

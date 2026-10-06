@@ -18,6 +18,7 @@ import { HeatBar, HeatCompare } from './Heat';
 import { TeamCompare, type CompareTeam } from './Compare';
 import { teamHeat } from '../../kernel/scout/heat';
 import { meetings } from '../../kernel/scout/history';
+import { withBests } from '../../kernel/scout/bests';
 import { pairingMarkdown, scoutMarkdown } from '../../kernel/scout/export';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
 import { TEAM_COLOR } from '../../ui/kit/theme';
@@ -100,7 +101,7 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
   const [guesses, setGuesses] = useState<LineupRider[]>([]);
   // Names from the teams' rosters, for riders the fixture page lists by Zwift id only.
   const [names, setNames] = useState<Map<number, string>>(new Map());
-  const lineup = useMemo(() => {
+  const lineup0 = useMemo(() => {
     const named = (r: LineupRider) => (unnamed(r) && names.has(r.id) ? { ...r, name: names.get(r.id)! } : r);
     return { ...signedUp, riders: [...signedUp.riders, ...guesses].map(named) };
   }, [signedUp, guesses, names]);
@@ -133,15 +134,15 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
       }), () => {});
     }
   }, [signedUp]);
-  const mine0 = snap ? snap.mine : (['home', 'away'] as Side[]).find((s) => myTeams().includes(lineup.teams[s].name)) ?? null;
+  const mine0 = snap ? snap.mine : (['home', 'away'] as Side[]).find((s) => myTeams().includes(lineup0.teams[s].name)) ?? null;
   const [mine, setMine] = useState<Side | null>(mine0);
-  const isTeam = lineup.kind === 'team';
+  const isTeam = lineup0.kind === 'team';
   const [settings, setSettings] = useState<Settings>(() => {
     const s = stored<Omit<Settings, 'riders'>>(SETTINGS_KEY, { perRider: 5, days: 90, pace: 'gentle' });
     if (snap) return { ...s, ...snap.settings, riders: snap.scouted };
     const riders = isTeam
-      ? lineup.riders.filter((r) => recentForTeam(r, lineup)).map((r) => r.id)
-      : mine0 ? lineup.riders.filter((r) => r.side === other(mine0) && !r.notRacing).map((r) => r.id) : [];
+      ? lineup0.riders.filter((r) => recentForTeam(r, lineup0)).map((r) => r.id)
+      : mine0 ? lineup0.riders.filter((r) => r.side === other(mine0) && !r.notRacing).map((r) => r.id) : [];
     return { ...s, riders };
   });
   const [dialog, setDialog] = useState(!snap);
@@ -149,6 +150,8 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ScoutProgress | null>(null);
   const [profiles, setProfiles] = useState<Map<number, RiderProfile>>(() => new Map((snap?.profiles ?? []).map((p) => [p.id, p])));
+  // Riders the page gave no recent bests for get them from their profile's ladder races (scout/bests.ts).
+  const lineup = useMemo(() => ({ ...lineup0, riders: lineup0.riders.map((r) => withBests(r, profiles.get(r.id))) }), [lineup0, profiles]);
   const [digests, setDigests] = useState<RaceDigest[]>(snap?.digests ?? []);
   const [scouted, setScouted] = useState<number[]>(snap?.scouted ?? []);
   const [notes, setNotes] = useState<string[]>(snap?.notes ?? []);
