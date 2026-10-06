@@ -147,7 +147,8 @@ export function computeFrame(race: RaceData, t: number): Frame {
       r.gapAhead = gapBetween(rows[k - 1], r, t);
     }
     const prev = rows[k - 1];
-    const split = k === 0 || (r.state === 'out') !== (prev.state === 'out') || r.gapAhead > GROUP_GAP_S;
+    // Everyone over the line is one group, in finishing order; racing riders split on gaps.
+    const split = k === 0 || r.state !== prev.state || (r.state === 'racing' && r.gapAhead > GROUP_GAP_S);
     if (split) groups.push({ idx: groups.length, kind: 'peloton', members: [], gapPrev: k === 0 ? 0 : r.gapAhead });
     r.group = groups.length - 1;
     groups[groups.length - 1].members.push(r);

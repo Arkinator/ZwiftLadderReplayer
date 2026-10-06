@@ -88,7 +88,8 @@ interface State {
   notesErr: string;
   /** Bumped after a power correction is saved, so the ghost and card note redraw. */
   corrSaved: number;
-  chipGone: boolean;
+  /** The sprint chip was closed while these riders came in: it shows again for the next group. */
+  chipGone: number[];
 }
 
 export class Replay extends Component<Props, State> {
@@ -130,7 +131,7 @@ export class Replay extends Component<Props, State> {
     this.state = {
       // A few seconds of run-up before the moment to watch.
       t: start ? Math.max(0, Math.min(this.T, start.t - 8)) : 0, playing: true, speed: start ? 1 : 5, zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
-      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: false, corrSaved: 0,
+      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: [], corrSaved: 0,
       gist: props.source?.gist ?? null, notes: null, notesErr: '',
     };
   }
@@ -164,7 +165,7 @@ export class Replay extends Component<Props, State> {
       this.seek(this.state.t + (e.key === 'ArrowLeft' ? -step : step));
     } else if (e.key === 'Escape' && this.state.overlay !== 'none') {
       // Closes the open window (sprint view, final tally, analysis) as its close button would.
-      this.setState({ overlay: 'none', ...(this.state.overlay === 'sprint' ? { chipGone: true } : {}) });
+      this.setState({ overlay: 'none', ...(this.state.overlay === 'sprint' ? { chipGone: this.arriving() } : {}) });
     }
   };
 
@@ -285,6 +286,13 @@ export class Replay extends Component<Props, State> {
     this.setState({ t: Math.max(0, n.t - 5), overlay: 'none', ...(rider !== null ? { tracked: rider, mode: this.followMode(), selAct: null } : {}) });
   }
 
+  /** The group nearest the line still racing, by rider id: whose sprint the chip is about now. */
+  private arriving(): number[] {
+    const fr = this.frameAt(this.panelT);
+    const next = fr.rows.find((r) => r.state === 'racing');
+    return next ? fr.groups[next.group].members.map((m) => m.rider.id) : [];
+  }
+
   private followMode(): Mode {
     const m = this.state.mode;
     return m === 'free' || m === 'race' ? 'rider' : m;
@@ -386,7 +394,10 @@ export class Replay extends Component<Props, State> {
     const leading = analysis && trackedP && runs.length ? leadingOf(analysis, trackedP.rider.id, runs, sec, trackedP, fp) : null;
 
     const sideL = this.wide ? (o.card ? CARD_W : 16) : 16, sideR = this.wide ? (o.list ? LIST_W : 16) : 16;
-    const chip = !!analysis && st.overlay !== 'sprint' && !st.chipGone && leadToGo > 0 && leadToGo < SPRINT_CHIP_M;
+    // The chip shows for each group nearing the line, the winner's and every one after it.
+    const comingIn = fp.rows.find((r) => r.state === 'racing');
+    const comingToGo = comingIn ? race.course.total - comingIn.d : 0;
+    const chip = !!analysis && st.overlay !== 'sprint' && !!comingIn && !st.chipGone.includes(comingIn.rider.id) && comingToGo > 0 && comingToGo < SPRINT_CHIP_M;
 
     return (
       <div class="replay" style={{ '--tlh': `${tlH + 32}px` }}>
@@ -650,7 +661,7 @@ export class Replay extends Component<Props, State> {
         {chip && (
           <button class="schip" onClick={() => this.setState({ overlay: 'sprint' })}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#B8F23A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>
-            Final kilometre · open sprint view
+            {anyFin ? 'Next group to the line' : 'Final kilometre'} · open sprint view
           </button>
         )}
 
@@ -666,7 +677,7 @@ export class Replay extends Component<Props, State> {
             onPick={(id) => this.pickRider(id)}
             onReplay={(g) => { this.panelAt = 0; this.setState({ t: Math.max(0, g.startT - 12), speed: 1, playing: true, tracked: g.riders[0].rider, mode: 'group', selAct: null }); }}
             onShift={(at) => { this.seek(at); this.setState({ playing: false }); }}
-            onClose={() => this.setState({ overlay: 'none', chipGone: true })}
+            onClose={() => this.setState({ overlay: 'none', chipGone: this.arriving() })}
           />
         )}
 
@@ -758,7 +769,7 @@ export class Replay extends Component<Props, State> {
           onPick={(id) => this.pickRider(id)}
           onJump={(a) => this.jumpTo(a)}
           onStep={(d) => this.step(d)}
-          onSprint={() => this.setState({ overlay: st.overlay === 'sprint' ? 'none' : 'sprint', chipGone: true })}
+          onSprint={() => this.setState({ overlay: st.overlay === 'sprint' ? 'none' : 'sprint', chipGone: this.arriving() })}
           onAnalysis={() => this.setState({ overlay: st.overlay === 'analysis' ? 'none' : 'analysis' })}
           onToggle={() => this.toggle('tl')}
           onToggleLanes={() => this.toggle('lanes')}
