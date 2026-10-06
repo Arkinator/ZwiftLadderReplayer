@@ -111,7 +111,7 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
     {
       title: 'Riding',
       rows: [
-        { k: 'Dropped', x: '% of races', dir: -1, a: droppedIn(A.s), b: droppedIn(B.s), f: pct },
+        { k: 'Dropped in', x: '% of races', dir: -1, a: droppedIn(A.s), b: droppedIn(B.s), f: pct },
       ],
     },
     {
@@ -185,20 +185,21 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
         <section class="vs-sec vs-riding" aria-label="Riding">
           <div class="vs-sh"><Ico d={ICONS.riding} /><span class="lbl">Riding</span><Info title="Riding" text={`${RIDING_INFO} Dropped: lost the front group for good before the first rider finished.`} /><span class="vs-edge">share of race time</span></div>
           {sides.map((y) => {
-            const lead = Math.round(y.s.style.leadingPct.value ?? 0), shel = Math.round(y.s.style.shelteredPct.value ?? 0), solo = Math.round(y.s.style.soloPct.value ?? 0);
-            const wind = Math.max(0, 100 - lead - shel - solo);
+            const lead = Math.round(y.s.style.leadingPct.value ?? 0), shel = Math.round(y.s.style.shelteredPct.value ?? 0), solo = Math.round(y.s.style.soloPct.value ?? 0), drop = Math.round(y.s.style.droppedPct.value ?? 0);
+            const wind = Math.max(0, 100 - lead - shel - solo - drop);
             return (
               <div key={y.fr.id} class="vs-ride">
                 <div class="vs-ride-who" style={{ color: y.color }}>{y.name}</div>
                 {y.s.races.length ? (
                   <>
-                    <div class="vs-stack" role="img" aria-label={`${y.name}: leading ${lead} %, on a wheel ${shel} %, solo ${solo} %, in the wind ${wind} %`}>
-                      <i style={{ width: `${lead}%`, background: RIDING_COLOR.leading }} /><i style={{ width: `${shel}%`, background: RIDING_COLOR.sheltered }} /><i style={{ width: `${solo}%`, background: RIDING_COLOR.solo }} /><i style={{ width: `${wind}%`, background: RIDING_COLOR.wind }} />
+                    <div class="vs-stack" role="img" aria-label={`${y.name}: leading ${lead} %, on a wheel ${shel} %, solo ${solo} %, dropped ${drop} %, in the wind ${wind} %`}>
+                      <i style={{ width: `${lead}%`, background: RIDING_COLOR.leading }} /><i style={{ width: `${shel}%`, background: RIDING_COLOR.sheltered }} /><i style={{ width: `${solo}%`, background: RIDING_COLOR.solo }} /><i style={{ width: `${drop}%`, background: RIDING_COLOR.dropped }} /><i style={{ width: `${wind}%`, background: RIDING_COLOR.wind }} />
                     </div>
                     <div class="vs-rleg">
                       <span><i style={{ background: RIDING_COLOR.leading }} />leading <b>{lead} %</b></span>
                       <span><i style={{ background: RIDING_COLOR.sheltered }} />on a wheel <b>{shel} %</b></span>
                       <span><i style={{ background: RIDING_COLOR.solo }} />solo <b>{solo} %</b></span>
+                      <span><i style={{ background: RIDING_COLOR.dropped }} />dropped <b>{drop} %</b></span>
                       <span><i style={{ background: RIDING_COLOR.wind }} />in the wind <b>{wind} %</b></span>
                     </div>
                   </>

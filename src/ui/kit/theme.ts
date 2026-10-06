@@ -7,7 +7,7 @@ export const TEAM_COLOR: Record<Side, string> = { home: '#FC6719', away: '#3FD7F
  * hatched stretches), on a wheel, alone, and in a group in the wind without leading it (the
  * analysis's "front" otherwise).
  */
-export const RIDING_COLOR = { leading: '#7DD3FC', sheltered: '#4ADE80', solo: '#B79CFF', wind: '#F2B630' } as const;
+export const RIDING_COLOR = { leading: '#7DD3FC', sheltered: '#4ADE80', solo: '#B79CFF', dropped: '#8EA0BA', wind: '#F2B630' } as const;
 
 /** What the riding shares mean, for the (i). */
-export const RIDING_INFO = 'Share of racing time, median over the scouted races. Leading: first in a group of two or more. On a wheel: in a group with a rider ahead within 6 m. Solo: alone, nobody within 2 s. In the wind: in a group, but neither first nor on a wheel (beside a rider, or with a gap to the one ahead); it also takes up what the medians leave over.';
+export const RIDING_INFO = 'Share of racing time, averaged over the scouted races. Leading: first in a group of two or more. On a wheel: in a group with a rider ahead within 6 m. Solo: alone, nobody within 2 s, ahead of or away from the group (short spells alone count here too). Dropped: alone for 30 s or more behind the group last ridden in. In the wind: in a group, but neither first nor on a wheel (beside a rider, or with a gap to the one ahead).';

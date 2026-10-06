@@ -104,7 +104,10 @@ export interface RaceDigest {
   /** Share of racing time leading a group, on a wheel, and alone, %. */
   leadingPct: number;
   shelteredPct: number;
+  /** Alone, all of it: ahead of the group and dropped from it. */
   soloPct: number;
+  /** The part of soloPct spent alone behind the group last ridden in (spells of states.soloSpellMinS or more). Missing in digests from before it was measured. */
+  droppedPct?: number;
   /** Opponents' attacks launched from the rider's group, and how many of them the rider followed. */
   oppAttacksSeen: number;
   oppAttacksFollowed: number;
@@ -225,6 +228,7 @@ export function digestRace(race: RaceData, a: Analysis, riderIds: number[]): Rac
     }
 
     const span = s.window[1] - s.window[0] + 1;
+    const droppedS = (a.solo[r.id] ?? []).filter((x) => x.side === 'dropped').reduce((n, x) => n + x.t1 - x.t0 + 1, 0);
     const tot = s.totals;
     const work = (tot.kjAerobic ?? 0) + (tot.kjAnaerobic ?? 0);
 
@@ -272,6 +276,7 @@ export function digestRace(race: RaceData, a: Analysis, riderIds: number[]): Rac
       leadingPct: tot.leadingPct,
       shelteredPct: tot.shelteredPct,
       soloPct: span > 0 ? (s.states.solo.seconds / span) * 100 : 0,
+      droppedPct: span > 0 ? (Math.min(droppedS, s.states.solo.seconds) / span) * 100 : 0,
       oppAttacksSeen: seen.length,
       oppAttacksFollowed: followed.length,
       curve: curves(r, total),
