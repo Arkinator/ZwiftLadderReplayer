@@ -11,7 +11,7 @@ import { ALL_ROUNDER_MARGIN, phenotype, type Gender, type Unit } from '../../ker
 import type { Turnout } from '../../kernel/scout/turnout';
 import { Info, Warn } from '../../ui/kit/Info';
 import { PowerRadar, type RadarScale } from './Radar';
-import { TEAM_COLOR } from '../../ui/kit/theme';
+import { RIDING_COLOR, TEAM_COLOR } from '../../ui/kit/theme';
 import { TurnoutLine } from './Roster';
 import { DAY, cardId, genderOf } from './common';
 
@@ -341,13 +341,13 @@ export function Shares({ lead, shel, solo }: { lead: number; shel: number; solo:
   return (
     <div class="sc-shares" aria-label={`Leading ${Math.round(lead)} %, sheltered ${Math.round(shel)} %, solo ${Math.round(solo)} %`}>
       <div class="sc-bar">
-        <i style={{ width: `${lead}%`, background: '#FC6719' }} />
-        <i style={{ width: `${shel}%`, background: '#3FD7FF' }} />
-        <i style={{ width: `${solo}%`, background: '#B98CFF' }} />
+        <i style={{ width: `${lead}%`, background: RIDING_COLOR.leading }} />
+        <i style={{ width: `${shel}%`, background: RIDING_COLOR.sheltered }} />
+        <i style={{ width: `${solo}%`, background: RIDING_COLOR.solo }} />
         <i style={{ width: `${rest}%`, background: '#24405F' }} />
       </div>
       <div class="mono dim" style={{ fontSize: '11px' }}>
-        <span style={{ color: '#FC6719' }}>■</span> leading {Math.round(lead)} % <span style={{ color: '#3FD7FF' }}>■</span> sheltered {Math.round(shel)} % <span style={{ color: '#B98CFF' }}>■</span> solo {Math.round(solo)} %
+        <span style={{ color: RIDING_COLOR.leading }}>■</span> leading {Math.round(lead)} % <span style={{ color: RIDING_COLOR.sheltered }}>■</span> on a wheel {Math.round(shel)} % <span style={{ color: RIDING_COLOR.solo }}>■</span> solo {Math.round(solo)} %
       </div>
     </div>
   );

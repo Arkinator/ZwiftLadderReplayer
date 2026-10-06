@@ -1,3 +1,4 @@
+import { RIDING_COLOR } from '../../ui/kit/theme';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Analysis, RaceEvent } from '../../kernel/analysis';
 import type { RaceData, Side } from '../../kernel/model/types';
@@ -12,9 +13,9 @@ export const EVENT_STYLE: Record<RaceEvent['type'], { label: string; color: stri
 };
 
 export const STATE_STYLE = {
-  following: { label: 'Following', color: '#4ADE80' },
+  following: { label: 'Following', color: RIDING_COLOR.sheltered },
   front: { label: 'Front', color: '#F2B630' },
-  solo: { label: 'Solo', color: '#B79CFF' },
+  solo: { label: 'Solo', color: RIDING_COLOR.solo },
 } as const;
 
 type Tab = 'events' | 'riders' | 'draft';

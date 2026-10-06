@@ -6,7 +6,7 @@ import { valueAt } from '../../kernel/ladder/profile';
 import { isSmall, SMALL_SAMPLE, type RiderScout, type Stat } from '../../kernel/scout/aggregate';
 import { phenotype, type RiderType, type Unit } from '../../kernel/scout/phenotype';
 import { Info, Warn } from '../../ui/kit/Info';
-import { TEAM_COLOR } from '../../ui/kit/theme';
+import { RIDING_COLOR, TEAM_COLOR } from '../../ui/kit/theme';
 import { DAY, cardId, genderOf } from './common';
 import { PairRadar, type RadarScale } from './Radar';
 import { CardTools, PHENOTYPE_INFO, ProfileLinks, RaceLines, RacesFold, SAMPLE_WORD } from './RiderCard';
@@ -191,13 +191,13 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
                 <div class="vs-ride-who" style={{ color: y.color }}>{y.name}</div>
                 {y.s.races.length ? (
                   <>
-                    <div class="vs-stack" role="img" aria-label={`${y.name}: leading ${lead} %, sheltered ${shel} %, solo ${solo} %`}>
-                      <i style={{ width: `${lead}%`, background: '#E6EEF8' }} /><i style={{ width: `${shel}%`, background: '#4A6A8E' }} /><i style={{ width: `${solo}%`, background: '#C4B5FD' }} />
+                    <div class="vs-stack" role="img" aria-label={`${y.name}: leading ${lead} %, on a wheel ${shel} %, solo ${solo} %`}>
+                      <i style={{ width: `${lead}%`, background: RIDING_COLOR.leading }} /><i style={{ width: `${shel}%`, background: RIDING_COLOR.sheltered }} /><i style={{ width: `${solo}%`, background: RIDING_COLOR.solo }} />
                     </div>
                     <div class="vs-rleg">
-                      <span><i style={{ background: '#E6EEF8' }} />leading <b>{lead} %</b></span>
-                      <span><i style={{ background: '#4A6A8E' }} />sheltered <b>{shel} %</b></span>
-                      <span><i style={{ background: '#C4B5FD' }} />solo <b>{solo} %</b></span>
+                      <span><i style={{ background: RIDING_COLOR.leading }} />leading <b>{lead} %</b></span>
+                      <span><i style={{ background: RIDING_COLOR.sheltered }} />on a wheel <b>{shel} %</b></span>
+                      <span><i style={{ background: RIDING_COLOR.solo }} />solo <b>{solo} %</b></span>
                     </div>
                   </>
                 ) : <div class="vs-sub">No races scouted.</div>}
