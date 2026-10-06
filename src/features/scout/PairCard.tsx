@@ -8,7 +8,7 @@ import { AXES, phenotype, type Unit } from '../../kernel/scout/phenotype';
 import { Info, Warn } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { DAY, cardId, genderOf } from './common';
-import { PairRadar } from './Radar';
+import { PairRadar, type RadarScale } from './Radar';
 import { CardTools, Pattern, PHENOTYPE_INFO, ProfileLinks, SAMPLE_WORD } from './RiderCard';
 
 // The head to head as one card: two riders paired up (strongest against strongest), every number
@@ -43,7 +43,7 @@ const one = (v: number) => v.toFixed(1);
 export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
   a: PairSide;
   b: PairSide;
-  radarMax: Record<Unit, number>;
+  radarMax: RadarScale;
   unit: Unit;
   onUnit(u: Unit): void;
   onWatch(rider: number, eventId: number, t: number): void;

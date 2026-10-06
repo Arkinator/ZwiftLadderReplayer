@@ -7,7 +7,7 @@ import { type Lineup, type LineupRider } from '../../kernel/model/lineup';
 import { aggregate, type RiderScout } from '../../kernel/scout/aggregate';
 import type { RaceDigest } from '../../kernel/scout/digest';
 import { runScout, type ScoutProgress } from '../../kernel/scout/run';
-import { scores, type Unit } from '../../kernel/scout/phenotype';
+import { type Unit } from '../../kernel/scout/phenotype';
 import { turnout, turnoutDiagnosis, type Turnout } from '../../kernel/scout/turnout';
 import { PACE, TTL, type Pages } from '../../kernel/pages/pages';
 import { ladderPath } from '../../kernel/ladder/routes';
@@ -27,7 +27,7 @@ import { RiderCard } from './RiderCard';
 import { PairCard } from './PairCard';
 import { RosterTable } from './Roster';
 import { Setup, type Settings } from './Setup';
-import { DAY, other, MY_TEAMS_KEY, stored, store, myTeams, recentForTeam, genderOf, nameOf } from './common';
+import { DAY, other, MY_TEAMS_KEY, stored, store, myTeams, recentForTeam, nameOf } from './common';
 
 export interface WatchRequest {
   eventId: number;
@@ -234,19 +234,11 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
   }, [hidden, dialog, exported, scouted.length, turnouts, overlay]);
 
   const scouts = useMemo(() => new Map(scouted.map((id) => [id, aggregate(id, digests)])), [scouted, digests]);
-  // One radar scale for the page: the highest percentile of any rider shown, per unit.
-  const radarMax = useMemo(() => {
-    const max: Record<Unit, number> = { wkg: 0, w: 0 };
-    for (const id of scouted) {
-      const fr = lineup.riders.find((r) => r.id === id);
-      if (!fr) continue;
-      const { gender } = genderOf(fr, scouts.get(id) ?? null);
-      for (const unit of ['wkg', 'w'] as Unit[]) {
-        for (const b of [fr.bests.d90, fr.bests.d30]) for (const v of scores(b, gender, unit)) if (v !== null) max[unit] = Math.max(max[unit], v);
-      }
-    }
-    return { wkg: radarScale(max.wkg), w: radarScale(max.w) };
-  }, [scouted, scouts, lineup]);
+  // One radar scale for the page: at each duration the best of any rider shown, per unit.
+  const radarMax = useMemo(() => radarScale(scouted.flatMap((id) => {
+    const fr = lineup.riders.find((r) => r.id === id);
+    return fr ? [fr.bests.d90, fr.bests.d30] : [];
+  })), [scouted, lineup]);
   const sides = (['home', 'away'] as Side[]).filter((side) => (isTeam && turnouts && side === 'home') || scouted.some((id) => lineup.riders.find((r) => r.id === id)?.side === side));
   const sections = sides.map((side) => {
     const ids = scouted.filter((id) => lineup.riders.find((r) => r.id === id)?.side === side);

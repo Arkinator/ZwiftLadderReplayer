@@ -10,7 +10,7 @@ import { type RaceDigest } from '../../kernel/scout/digest';
 import { ALL_ROUNDER_MARGIN, phenotype, type Gender, type Unit } from '../../kernel/scout/phenotype';
 import type { Turnout } from '../../kernel/scout/turnout';
 import { Info, Warn } from '../../ui/kit/Info';
-import { PowerRadar } from './Radar';
+import { PowerRadar, type RadarScale } from './Radar';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { TurnoutLine } from './Roster';
 import { DAY, cardId, genderOf } from './common';
@@ -23,7 +23,7 @@ export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUn
   profile: RiderProfile | null;
   s: RiderScout;
   turnout: Turnout | null;
-  radarMax: Record<Unit, number>;
+  radarMax: RadarScale;
   unit: Unit;
   onUnit(u: Unit): void;
   loading: boolean;
@@ -205,9 +205,9 @@ export function Num({ label, value, unit, sub, warn }: { label: string; value: s
 }
 
 export const PHENOTYPE_INFO =
-  'The radar ranks the bests from the fixture or team page (last 90 days filled, last 30 days dashed) as percentiles of cyclists of the same gender, scaled so the outer ring is the highest percentile of any rider on this page: ' +
-  "Cycling Analytics' tables of power meter users at 5 s, 1 min, 5 min and 20 min (the ones ZwiftPower uses), interpolated for 15 s, 30 s and 2 min. " +
-  'The type reads the shape, not the level: each best against the population median, compared with the rider\'s own average. ' +
+  'The radar shows the bests from the fixture or team page (last 90 days filled, last 30 days dashed) in W/kg or watts. ' +
+  'Each spoke runs from zero to the best of any rider on this page at that duration (the number under the spoke), so its length is the power itself: 15 % less power, a 15 % shorter spoke. ' +
+  "The type reads the shape, not the level: each best as a percentile of cyclists of the same gender (Cycling Analytics' tables of power meter users at 5 s, 1 min, 5 min and 20 min, the ones ZwiftPower uses, interpolated for 15 s, 30 s and 2 min; in each spoke's hover text), against the population median, compared with the rider's own average. " +
   'As on zwiftracing.app, no duration more than 5 % above the average is an all-rounder; otherwise the strongest names it: ' +
   'sprinter 5–30 s, puncheur 1–2 min, pursuiter 5 min, and at 20 min a climber if light for their power, else a time trialist. ' +
   'Bests from races only show what the rider needed in them, so read it as a guess.';
@@ -217,7 +217,7 @@ export function PowerProfile({ fr, gender, genderKnown, scale, unit, onUnit }: {
   fr: LineupRider;
   gender: Gender;
   genderKnown: boolean;
-  scale: Record<Unit, number>;
+  scale: RadarScale;
   unit: Unit;
   onUnit(u: Unit): void;
 }) {
