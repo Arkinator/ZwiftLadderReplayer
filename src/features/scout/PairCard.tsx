@@ -6,7 +6,7 @@ import { valueAt } from '../../kernel/ladder/profile';
 import { isSmall, SMALL_SAMPLE, type RiderScout, type Stat } from '../../kernel/scout/aggregate';
 import { phenotype, type RiderType, type Unit } from '../../kernel/scout/phenotype';
 import { Info, Warn } from '../../ui/kit/Info';
-import { RIDING_COLOR, TEAM_COLOR } from '../../ui/kit/theme';
+import { RIDING_COLOR, RIDING_INFO, TEAM_COLOR } from '../../ui/kit/theme';
 import { DAY, cardId, genderOf } from './common';
 import { PairRadar, type RadarScale } from './Radar';
 import { CardTools, PHENOTYPE_INFO, ProfileLinks, RaceLines, RacesFold, SAMPLE_WORD } from './RiderCard';
@@ -145,7 +145,6 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
 
   return (
     <article ref={card} class="panel scout-card pair-card vs-card" id={`${cardId(A.fr.id)}-${B.fr.id}`} tabIndex={-1} style={{ '--team-a': A.color, '--team-b': B.color }} aria-label={`${A.name} vs ${B.name}`}>
-      <CardTools card={card} name={`${A.name} vs ${B.name}`} pairing={pairing} side="right" />
       <div class="vs-stripe" aria-hidden="true"><i /><i /></div>
       <header class="vs-head">
         {who(A, 0)}
@@ -183,21 +182,23 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
         </div>
 
         <section class="vs-sec vs-riding" aria-label="Riding">
-          <div class="vs-sh"><Ico d={ICONS.riding} /><span class="lbl">Riding</span><span class="vs-edge">share of race time</span></div>
+          <div class="vs-sh"><Ico d={ICONS.riding} /><span class="lbl">Riding</span><Info title="Riding" text={`${RIDING_INFO} Dropped: lost the front group for good before the first rider finished.`} /><span class="vs-edge">share of race time</span></div>
           {sides.map((y) => {
             const lead = Math.round(y.s.style.leadingPct.value ?? 0), shel = Math.round(y.s.style.shelteredPct.value ?? 0), solo = Math.round(y.s.style.soloPct.value ?? 0);
+            const wind = Math.max(0, 100 - lead - shel - solo);
             return (
               <div key={y.fr.id} class="vs-ride">
                 <div class="vs-ride-who" style={{ color: y.color }}>{y.name}</div>
                 {y.s.races.length ? (
                   <>
-                    <div class="vs-stack" role="img" aria-label={`${y.name}: leading ${lead} %, on a wheel ${shel} %, solo ${solo} %`}>
-                      <i style={{ width: `${lead}%`, background: RIDING_COLOR.leading }} /><i style={{ width: `${shel}%`, background: RIDING_COLOR.sheltered }} /><i style={{ width: `${solo}%`, background: RIDING_COLOR.solo }} />
+                    <div class="vs-stack" role="img" aria-label={`${y.name}: leading ${lead} %, on a wheel ${shel} %, solo ${solo} %, in the wind ${wind} %`}>
+                      <i style={{ width: `${lead}%`, background: RIDING_COLOR.leading }} /><i style={{ width: `${shel}%`, background: RIDING_COLOR.sheltered }} /><i style={{ width: `${solo}%`, background: RIDING_COLOR.solo }} /><i style={{ width: `${wind}%`, background: RIDING_COLOR.wind }} />
                     </div>
                     <div class="vs-rleg">
                       <span><i style={{ background: RIDING_COLOR.leading }} />leading <b>{lead} %</b></span>
                       <span><i style={{ background: RIDING_COLOR.sheltered }} />on a wheel <b>{shel} %</b></span>
                       <span><i style={{ background: RIDING_COLOR.solo }} />solo <b>{solo} %</b></span>
+                      <span><i style={{ background: RIDING_COLOR.wind }} />in the wind <b>{wind} %</b></span>
                     </div>
                   </>
                 ) : <div class="vs-sub">No races scouted.</div>}
@@ -235,6 +236,7 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
           </RacesFold>
         )}
         <span class="vs-key">bright = better where a metric has a better side · dim = behind · both bright = style, not quality</span>
+        <CardTools card={card} name={`${A.name} vs ${B.name}`} pairing={pairing} side="inline" />
       </div>
     </article>
   );

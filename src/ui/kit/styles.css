@@ -872,7 +872,7 @@ a:hover { color: #FF8A4A; }
 @media (max-width: 600px) {
   .vs-card { padding: 0 14px 10px; }
   .vs-stripe { margin: 0 -14px; }
-  .vs-head { grid-template-columns: minmax(0, 1fr); gap: 8px; padding-right: 84px; }
+  .vs-head { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .vs-who.b { flex-direction: row; text-align: left; }
   .vs-who.b .vs-nameline { flex-direction: row; }
   .vs-who.b .sc-links { flex-direction: row; }
@@ -918,3 +918,12 @@ a:hover { color: #FF8A4A; }
   .tvs-grid .vs-mrow { grid-template-columns: minmax(0, 1fr) 54px 44px 54px; column-gap: 8px; }
   .tvs-key { text-align: left; }
 }
+
+/* The copy buttons in a wide card's own footer. */
+.sc-tools.inline { position: static; width: auto; flex: 0 0 auto; flex-direction: row; align-self: center; padding: 0; border: 0; background: none; transform: none; clip-path: none; }
+.sc-tools.inline > * { opacity: 1; }
+.vs-foot .sc-tools.inline { margin-top: 4px; }
+.vs-foot .vs-key { margin-left: auto; }
+.tvs-foot { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.tvs-foot .tvs-key { margin: 0 0 0 auto; }
+@media (max-width: 600px) { .vs-foot .sc-tools.inline { align-self: flex-start; } }

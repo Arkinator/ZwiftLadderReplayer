@@ -1,3 +1,4 @@
+import { useRef } from 'preact/hooks';
 import type { Bests, RiderProfile } from '../../kernel/model/types';
 import type { LineupRider } from '../../kernel/model/lineup';
 import { valueAt } from '../../kernel/ladder/profile';
@@ -7,6 +8,7 @@ import type { Meeting } from '../../kernel/scout/history';
 import { AXES, type Unit } from '../../kernel/scout/phenotype';
 import { ICONS, Ico, judge, MRow, type Duel, type Judged } from './PairCard';
 import { PairRadar, radarScale } from './Radar';
+import { CardTools } from './RiderCard';
 
 // The two teams side by side, numbers only, no rider names (the "Team VS card" of the design
 // canvas): rating, a team power profile and racing, each counting which team is ahead, and in the
@@ -91,11 +93,12 @@ export function TeamCompare({ teams: [a, b], days, unit, onUnit, history }: { te
       </svg>
     </span>
   );
+  const card = useRef<HTMLElement>(null);
   const last = history.slice(-5);
   const hA = last.filter((m) => m.a > m.b).length, hB = last.filter((m) => m.a < m.b).length;
 
   return (
-    <section class="panel vs-card team-vs" style={{ '--team-a': a.color, '--team-b': b.color }} aria-label="Teams head to head">
+    <section ref={card} class="panel vs-card team-vs" style={{ '--team-a': a.color, '--team-b': b.color }} aria-label="Teams head to head">
       <div class="vs-stripe" aria-hidden="true"><i /><i /></div>
       <header class="tvs-head">
         <div class="tvs-team a">
@@ -164,7 +167,35 @@ export function TeamCompare({ teams: [a, b], days, unit, onUnit, history }: { te
           );
         })}
       </div>
-      <div class="vs-key tvs-key">bright = better where a metric has a better side · dim = behind · both bright = style, not quality</div>
+      <div class="tvs-foot">
+        <span class="vs-key tvs-key">bright = better where a metric has a better side · dim = behind · both bright = style, not quality</span>
+        <CardTools card={card} name={`${a.name} vs ${b.name}`} side="inline" md={{ noun: 'team comparison', hint: 'both teams in numbers and their past meetings, to plan the race' }}
+          pairing={() => teamMarkdown([a.name, b.name], sections, history, info, [a, b], days, unit)} />
+      </div>
     </section>
   );
+}
+
+/** The Team VS card as Markdown for an AI chat: one table per box, and the teams' past meetings. */
+function teamMarkdown(names: [string, string], sections: { title: string; rows: Judged[] }[], history: Meeting[], info: (t: CompareTeam) => string, teams: [CompareTeam, CompareTeam], days: number | null, unit: Unit): string {
+  const cell = (s: string) => s.replace(/\|/g, '\\|');
+  const out = [
+    `# ${names[0]} vs ${names[1]}: the teams compared`,
+    '',
+    `Zwift club ladder (ladder.cycleracing.club), from Race Replay's scouting, ${days === null ? 'races of any date' : `races from the last ${days} days`}. ${names[0]}: ${info(teams[0])}. ${names[1]}: ${info(teams[1])}. Team values are averages over the riders scouted. "Ahead" marks the better team where a measure has a better side; style measures have none.`,
+    '',
+  ];
+  for (const g of sections) {
+    out.push(`## ${g.title}${g.title === 'Power profile' ? ` (team average of 90-day bests, ${unit === 'wkg' ? 'W/kg' : 'W'})` : ''}`, '', `| Measure | ${cell(names[0])} | ${cell(names[1])} | Ahead |`, '| --- | ---: | ---: | --- |');
+    for (const r of g.rows) out.push(`| ${cell(r.k)}${r.x ? ` (${cell(r.x)})` : ''} | ${r.fa} | ${r.fb} | ${r.win === 1 ? cell(names[0]) : r.win === -1 ? cell(names[1]) : r.dir === 0 ? 'style' : '—'} |`);
+    out.push('');
+  }
+  out.push('## Past meetings', '');
+  if (!history.length) out.push("None found in the scouted riders' ladder races.");
+  else {
+    out.push(`| Date | ${cell(names[0])} | ${cell(names[1])} |`, '| --- | ---: | ---: |');
+    for (const m of history) out.push(`| ${m.date.slice(0, 10)} | ${m.a} | ${m.b} |`);
+    out.push('', "Only meetings a scouted rider raced in are known.");
+  }
+  return out.join('\n') + '\n';
 }

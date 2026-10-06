@@ -11,7 +11,7 @@ import { ALL_ROUNDER_MARGIN, phenotype, type Gender, type Unit } from '../../ker
 import type { Turnout } from '../../kernel/scout/turnout';
 import { Info, Warn } from '../../ui/kit/Info';
 import { PowerRadar, type RadarScale } from './Radar';
-import { RIDING_COLOR, TEAM_COLOR } from '../../ui/kit/theme';
+import { RIDING_COLOR, RIDING_INFO, TEAM_COLOR } from '../../ui/kit/theme';
 import { TurnoutLine } from './Roster';
 import { DAY, cardId, genderOf } from './common';
 
@@ -106,7 +106,7 @@ export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUn
             )}
           </Sec>
 
-          <Sec title="Riding" info="Share of racing time leading a group, on a wheel, and alone. Dropped: lost the front group for good before the first rider finished.">
+          <Sec title="Riding" info={`${RIDING_INFO} Dropped: lost the front group for good before the first rider finished.`}>
             <Shares lead={s.style.leadingPct.value ?? 0} shel={s.style.shelteredPct.value ?? 0} solo={s.style.soloPct.value ?? 0} />
             <Line>
               dropped in <b class="mono">{s.races.filter((r) => r.dropped).length}</b> of <b class="mono">{n}</b>
@@ -150,7 +150,15 @@ const CROSS = <svg width="16" height="16" viewBox="0 0 24 24" {...ICON}><path d=
  * outwards when the card is hovered or a button has focus. A tick or cross on the button says how
  * the copy went.
  */
-export function CardTools({ card, name, pairing, side }: { card: { current: HTMLElement | null }; name: string; pairing?: () => string; side: 'left' | 'right' }) {
+export function CardTools({ card, name, pairing, side, md: mdWhat = { noun: 'pairing', hint: 'both riders in full, to work out how to win it' } }: {
+  card: { current: HTMLElement | null };
+  name: string;
+  pairing?: () => string;
+  /** Behind the card's left or right edge; or in the card's own flow (wide cards, whose edge may be off screen). */
+  side: 'left' | 'right' | 'inline';
+  /** What the Markdown copy holds, for its labels. */
+  md?: { noun: string; hint: string };
+}) {
   const [done, setDone] = useState<Done | null>(null);
   const flash = (d: Done) => { setDone(d); setTimeout(() => setDone(null), 2000); };
   const image = () => {
@@ -174,8 +182,8 @@ export function CardTools({ card, name, pairing, side }: { card: { current: HTML
   };
   const md = () => {
     navigator.clipboard.writeText(pairing!()).then(
-      () => flash({ key: 'md', ok: true, msg: 'Pairing copied' }),
-      () => flash({ key: 'md', ok: false, msg: 'Could not copy the pairing' }),
+      () => flash({ key: 'md', ok: true, msg: `${mdWhat.noun[0].toUpperCase()}${mdWhat.noun.slice(1)} copied` }),
+      () => flash({ key: 'md', ok: false, msg: `Could not copy the ${mdWhat.noun}` }),
     );
   };
   const mark = (key: Done['key']) => (done?.key === key ? (done.ok ? TICK : CROSS) : null);
@@ -185,7 +193,7 @@ export function CardTools({ card, name, pairing, side }: { card: { current: HTML
         {mark('img') ?? <svg width="16" height="16" viewBox="0 0 24 24" {...ICON}><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m21 17-5-5-9 8" /></svg>}
       </button>
       {pairing && (
-        <button class="btn sq" onClick={md} title={done?.key === 'md' ? done.msg : 'Copy this pairing as Markdown for an AI chat: both riders in full, to work out how to win it'} aria-label={`Copy ${name}'s pairing as Markdown for an AI chat`}>
+        <button class="btn sq" onClick={md} title={done?.key === 'md' ? done.msg : `Copy this ${mdWhat.noun} as Markdown for an AI chat: ${mdWhat.hint}`} aria-label={`Copy the ${mdWhat.noun} ${name} as Markdown for an AI chat`}>
           {mark('md') ?? <span class="mono" style={{ fontSize: '10px', fontWeight: 700 }}>MD</span>}
         </button>
       )}
@@ -337,17 +345,17 @@ export function AerobicSplit({ s }: { s: Stat }) {
 }
 
 export function Shares({ lead, shel, solo }: { lead: number; shel: number; solo: number }) {
-  const rest = Math.max(0, 100 - lead - shel - solo);
+  const wind = Math.max(0, 100 - lead - shel - solo);
   return (
-    <div class="sc-shares" aria-label={`Leading ${Math.round(lead)} %, sheltered ${Math.round(shel)} %, solo ${Math.round(solo)} %`}>
+    <div class="sc-shares" aria-label={`Leading ${Math.round(lead)} %, on a wheel ${Math.round(shel)} %, solo ${Math.round(solo)} %, in the wind ${Math.round(wind)} %`}>
       <div class="sc-bar">
         <i style={{ width: `${lead}%`, background: RIDING_COLOR.leading }} />
         <i style={{ width: `${shel}%`, background: RIDING_COLOR.sheltered }} />
         <i style={{ width: `${solo}%`, background: RIDING_COLOR.solo }} />
-        <i style={{ width: `${rest}%`, background: '#24405F' }} />
+        <i style={{ width: `${wind}%`, background: RIDING_COLOR.wind }} />
       </div>
       <div class="mono dim" style={{ fontSize: '11px' }}>
-        <span style={{ color: RIDING_COLOR.leading }}>■</span> leading {Math.round(lead)} % <span style={{ color: RIDING_COLOR.sheltered }}>■</span> on a wheel {Math.round(shel)} % <span style={{ color: RIDING_COLOR.solo }}>■</span> solo {Math.round(solo)} %
+        <span style={{ color: RIDING_COLOR.leading }}>■</span> leading {Math.round(lead)} % <span style={{ color: RIDING_COLOR.sheltered }}>■</span> on a wheel {Math.round(shel)} % <span style={{ color: RIDING_COLOR.solo }}>■</span> solo {Math.round(solo)} % <span style={{ color: RIDING_COLOR.wind }}>■</span> in the wind {Math.round(wind)} %
       </div>
     </div>
   );
