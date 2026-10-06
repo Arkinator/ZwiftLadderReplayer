@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RaceData } from '../../kernel/model/types';
 import {
   addNote, deleteNote, gistPage, NEW_TOKEN_URL, login, saveLogin, savedLogin, shareLink, shareRace, slimReplay, SHARE_VERSION,
@@ -152,6 +152,9 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
   const [text, setText] = useState('');
   const [atNow, setAtNow] = useState(true);
   const [busy, setBusy] = useState(false);
+  // Opened to write (the N key, or the button): straight into the box.
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { box.current?.focus(); }, [!!me]);
 
   const add = async (e: Event) => {
     e.preventDefault();
@@ -160,7 +163,8 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
     setErr('');
     try {
       onAdded(await addNote(gist, me, atNow ? { t, rider, text: text.trim() } : { t: null, rider: null, text: text.trim() }));
-      setText('');
+      onClose();
+      return;
     } catch (x) {
       setErr(errText(x));
     }
@@ -205,7 +209,7 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
       </ul>
       {me ? (
         <form class="note-form" onSubmit={(e) => void add(e)}>
-          <textarea class="share-input note-input" rows={3} maxLength={4000} placeholder={`What happened, what to do next time… (${MAC ? '⌘↵' : 'Ctrl+Enter'} adds it)`} value={text}
+          <textarea ref={box} class="share-input note-input" rows={3} maxLength={4000} placeholder={`What happened, what to do next time… (${MAC ? '⌘↵' : 'Ctrl+Enter'} adds it)`} value={text}
             onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)}
             // ⌘↵ (Ctrl+Enter elsewhere) adds the note.
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add(e); }}

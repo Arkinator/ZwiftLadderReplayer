@@ -147,7 +147,7 @@ export class Replay extends Component<Props, State> {
     window.removeEventListener('keydown', this.onKey);
   }
 
-  /** Space plays/pauses, ←/→ skip SKIP_S (SPRINT_SKIP_S in the sprint view), Escape closes the open window; anywhere except while typing or choosing in a field. */
+  /** Space plays/pauses, ←/→ skip SKIP_S (SPRINT_SKIP_S in the sprint view), N opens the notes to write one, Escape closes the open window; anywhere except while typing or choosing in a field. */
   private onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const el = e.target as HTMLElement | null;
@@ -163,6 +163,10 @@ export class Replay extends Component<Props, State> {
       e.preventDefault();
       const step = this.state.overlay === 'sprint' ? SPRINT_SKIP_S : SKIP_S;
       this.seek(this.state.t + (e.key === 'ArrowLeft' ? -step : step));
+    } else if ((e.key === 'n' || e.key === 'N') && this.state.gist && this.state.overlay !== 'notes') {
+      // N: a note on this moment (on a shared race).
+      e.preventDefault();
+      this.setState({ overlay: 'notes', playing: false });
     } else if (e.key === 'Escape' && this.state.overlay !== 'none') {
       // Closes the open window (sprint view, final tally, analysis) as its close button would.
       this.setState({ overlay: 'none', ...(this.state.overlay === 'sprint' ? { chipGone: this.arriving() } : {}) });
@@ -550,7 +554,7 @@ export class Replay extends Component<Props, State> {
                 onClick={() => this.setState({ overlay: st.overlay === 'notes' ? 'none' : 'notes', playing: false })}
                 aria-pressed={st.overlay === 'notes'}
                 aria-label="Notes"
-                title="Notes on this race, from everyone it's shared with"
+                title="Notes on this race, from everyone it's shared with (N)"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
               </button>
