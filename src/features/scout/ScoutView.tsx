@@ -54,6 +54,11 @@ const TEAM_PROFILE_MAX_AGE = 2 * DAY;
 
 const UNIT_KEY = 'zra-radar-unit';
 
+/** How the riders are ordered (and so paired up in the head to head); remembered in this browser. */
+const SORT_KEY = 'zra-scout-sort';
+type SortBy = 'turnout' | 'velo' | 'ftp' | 'b60' | 'b120' | 'b300' | 'b1200';
+const SORTS: [SortBy, string][] = [['turnout', 'Turnout'], ['velo', 'vELO'], ['ftp', 'FTP'], ['b60', '1 min power'], ['b120', '2 min power'], ['b300', '5 min power'], ['b1200', '20 min power']];
+
 /** Head to head as one card per pairing, or the two riders' cards side by side; remembered in this browser. */
 const MERGED_KEY = 'zra-scout-merged';
 
@@ -62,6 +67,13 @@ const H2H_MIN_PX = 900;
 
 /** Listed by Zwift id only: the fixture page had no name for them. */
 const unnamed = (r: LineupRider) => r.name === String(r.id);
+
+/** FTP now from the profile, per kg or in watts; null without one. */
+function ftpNow(p: RiderProfile | undefined, unit: Unit): number | null {
+  const t = new Date().toISOString();
+  const ftp = p ? valueAt(p.ftp, t) ?? valueAt(p.zftp, t) : null, kg = p ? valueAt(p.weightKg, t) : null;
+  return !ftp ? null : unit === 'w' ? ftp : kg ? ftp / kg : null;
+}
 
 /** The rider's vELO now, as their card shows it, for ordering; unrated last. */
 function eloOf(p: RiderProfile | undefined): number {
@@ -153,6 +165,11 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
   // W/kg or watts for every radar on the page; remembered in this browser.
   const [unit, setUnitState] = useState<Unit>(() => stored<{ unit: Unit }>(UNIT_KEY, { unit: 'wkg' }).unit === 'w' ? 'w' : 'wkg');
   const setUnit = (u: Unit) => { setUnitState(u); store(UNIT_KEY, { unit: u }); };
+  const [sortPick, setSortState] = useState<SortBy | null>(() => {
+    const v = stored<{ by: SortBy | null }>(SORT_KEY, { by: null }).by;
+    return SORTS.some(([k]) => k === v) ? v : null;
+  });
+  const setSort = (by: SortBy) => { setSortState(by); store(SORT_KEY, { by }); };
   const [merged, setMergedState] = useState(() => stored<{ on: boolean }>(MERGED_KEY, { on: false }).on === true);
   const setMerged = (on: boolean) => { setMergedState(on); store(MERGED_KEY, { on }); };
   const run = useRef<AbortController | null>(null);
@@ -240,12 +257,21 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
     const fr = lineup.riders.find((r) => r.id === id);
     return fr ? [fr.bests.d90, fr.bests.d30] : [];
   })), [scouted, lineup]);
+  // Turnout only where there is one (team pages), and their default; vELO elsewhere.
+  const sortBy: SortBy = sortPick === 'turnout' && !turnouts ? 'velo' : sortPick ?? (turnouts ? 'turnout' : 'velo');
+  const sortValue = (id: number): number => {
+    const fr = lineup.riders.find((r) => r.id === id), p = profiles.get(id);
+    const v = sortBy === 'turnout' ? turnouts?.get(id)?.pct
+      : sortBy === 'velo' ? eloOf(p)
+      : sortBy === 'ftp' ? ftpNow(p, unit)
+      : fr?.bests.d90[unit][Number(sortBy.slice(1))];
+    return v != null && Number.isFinite(v) ? v : -Infinity;
+  };
   const sides = (['home', 'away'] as Side[]).filter((side) => (isTeam && turnouts && side === 'home') || scouted.some((id) => lineup.riders.find((r) => r.id === id)?.side === side));
   const sections = sides.map((side) => {
     const ids = scouted.filter((id) => lineup.riders.find((r) => r.id === id)?.side === side);
-    if (turnouts) ids.sort((a, b) => (turnouts.get(b)?.pct ?? -1) - (turnouts.get(a)?.pct ?? -1));
-    // Two teams face each other: strongest first on both sides, so each row pairs equals.
-    else if (!isTeam) ids.sort((a, b) => eloOf(profiles.get(b)) - eloOf(profiles.get(a)));
+    // Strongest first by the chosen measure on both sides, so each row of a head to head pairs equals.
+    ids.sort((a, b) => sortValue(b) - sortValue(a));
     return { side, ids };
   });
   // Both teams scouted: compared side by side on every screen; the cards in pairs only where two fit.
@@ -312,6 +338,14 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
               : [lineup.route, lineup.world, lineup.date && fmt.date(lineup.date), lineup.distanceM && fmt.km(lineup.distanceM)].filter(Boolean).join(' · ')}
           </div>
         </div>
+        {sections.some((x) => x.ids.length > 1) && (
+          <div class="selwrap">
+            <select class="sel" aria-label="Sort riders by" title="Order of the riders (and the pairings in a head to head), strongest first" value={sortBy} onChange={(e) => setSort((e.currentTarget as HTMLSelectElement).value as SortBy)}>
+              {SORTS.filter(([k]) => k !== 'turnout' || turnouts).map(([k, label]) => <option key={k} value={k}>Sort: {label}</option>)}
+            </select>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </div>
+        )}
         {compare && (
           <div class="seg" role="group" aria-label="Head to head as">
             <button class={merged ? '' : 'on'} aria-pressed={!merged} onClick={() => setMerged(false)} title="Each rider's own card, paired up side by side">Cards</button>
