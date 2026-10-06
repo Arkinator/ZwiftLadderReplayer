@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { RaceData } from '../../kernel/model/types';
 import {
-  addNote, deleteNote, fetchNotes, gistPage, login, saveLogin, savedLogin, shareLink, shareRace, slimReplay, SHARE_VERSION,
+  addNote, deleteNote, gistPage, login, saveLogin, savedLogin, shareLink, shareRace, slimReplay, SHARE_VERSION,
   type GistRef, type GitHubLogin, type Note,
 } from '../../kernel/share/gist';
 import { Modal } from '../../ui/kit/Dialog';
@@ -130,18 +130,27 @@ export function ShareWindow({ race, source, onShared, onClose }: { race: RaceDat
   );
 }
 
-/** Notes on a shared race: the gist's comments, each about a moment in the race or the race as a whole. */
-export function NotesPanel({ gist, t, onSeek, onClose }: { gist: GistRef; t: number; onSeek(t: number): void; onClose(): void }) {
+/** Notes on a shared race: the gist's comments, each about a moment and a rider, or the race as a whole. */
+export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, onRemoved, onPick, onClose }: {
+  gist: GistRef;
+  /** null while loading. */
+  notes: Note[] | null;
+  loadErr: string;
+  t: number;
+  /** The rider followed: a new note is about them. */
+  rider: { id: number; name: string } | null;
+  nameOf(id: number): string;
+  onAdded(n: Note): void;
+  onRemoved(id: number): void;
+  /** Jump to a note's moment (and rider). */
+  onPick(n: Note): void;
+  onClose(): void;
+}) {
   const [me, setMe] = useState(savedLogin);
-  const [notes, setNotes] = useState<Note[] | null>(null);
   const [err, setErr] = useState('');
   const [text, setText] = useState('');
   const [atNow, setAtNow] = useState(true);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    fetchNotes(gist, me).then(setNotes, (e: unknown) => setErr(errText(e)));
-  }, [gist.id]);
 
   const add = async (e: Event) => {
     e.preventDefault();
@@ -149,8 +158,7 @@ export function NotesPanel({ gist, t, onSeek, onClose }: { gist: GistRef; t: num
     setBusy(true);
     setErr('');
     try {
-      const n = await addNote(gist, me, atNow ? t : null, text.trim());
-      setNotes((ns) => [...(ns ?? []), n]);
+      onAdded(await addNote(gist, me, atNow ? { t, rider, text: text.trim() } : { t: null, rider: null, text: text.trim() }));
       setText('');
     } catch (x) {
       setErr(errText(x));
@@ -161,7 +169,7 @@ export function NotesPanel({ gist, t, onSeek, onClose }: { gist: GistRef; t: num
     if (!me) return;
     try {
       await deleteNote(gist, me, n.id);
-      setNotes((ns) => (ns ?? []).filter((x) => x.id !== n.id));
+      onRemoved(n.id);
     } catch (x) {
       setErr(errText(x));
     }
@@ -173,9 +181,11 @@ export function NotesPanel({ gist, t, onSeek, onClose }: { gist: GistRef; t: num
   return (
     <Modal title="Notes" onClose={onClose} class="share-panel">
       <p class="hint">
-        Notes on this race, kept as comments on <a class="linkbtn" href={gistPage(gist)} target="_blank" rel="noopener">its gist</a>. Click a time to jump there.
+        Notes on this race, kept as comments on <a class="linkbtn" href={gistPage(gist)} target="_blank" rel="noopener">its gist</a>.
+        They pop up on the map and the timeline; click a time to jump there.
       </p>
-      {notes === null && !err && <p class="hint">Loading…</p>}
+      {notes === null && !loadErr && <p class="hint">Loading…</p>}
+      {loadErr && <p class="hint share-err" role="alert">Could not load the notes: {loadErr}</p>}
       {notes?.length === 0 && <p class="hint">No notes yet.</p>}
       <ul class="notes">
         {sorted.map((n) => (
@@ -183,7 +193,8 @@ export function NotesPanel({ gist, t, onSeek, onClose }: { gist: GistRef; t: num
             <div class="note-head">
               {n.avatar && <img src={`${n.avatar}&s=40`} alt="" width={20} height={20} />}
               <b>{n.author}</b>
-              {n.t !== null && <button class="linkbtn mono" onClick={() => onSeek(n.t!)} title="Jump there">{fmt.clock(n.t)}</button>}
+              {n.t !== null && <button class="linkbtn mono" onClick={() => onPick(n)} title="Jump there">{fmt.clock(n.t)}</button>}
+              {n.rider !== null && <span class="note-rider">{nameOf(n.rider)}</span>}
               <span class="mono dim">{fmt.date(n.at)}</span>
               {me?.login === n.author && <button class="linkbtn note-del" onClick={() => void remove(n)}>delete</button>}
             </div>
@@ -195,7 +206,9 @@ export function NotesPanel({ gist, t, onSeek, onClose }: { gist: GistRef; t: num
         <form class="note-form" onSubmit={(e) => void add(e)}>
           <textarea class="share-input note-input" rows={3} maxLength={4000} placeholder="What happened, what to do next time…" value={text} onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)} aria-label="Note" />
           <div class="share-row">
-            <label class="hint"><input type="checkbox" checked={atNow} onChange={() => setAtNow(!atNow)} /> at <span class="mono">{fmt.clock(t)}</span></label>
+            <label class="hint">
+              <input type="checkbox" checked={atNow} onChange={() => setAtNow(!atNow)} /> at <span class="mono">{fmt.clock(t)}</span>{rider && <>, on {rider.name}</>}
+            </label>
             <button class="btn" type="submit" disabled={busy || !text.trim()}>{busy ? 'Adding…' : 'Add note'}</button>
           </div>
         </form>

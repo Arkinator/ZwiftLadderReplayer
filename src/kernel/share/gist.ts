@@ -12,7 +12,12 @@ const RAW = 'https://gist.githubusercontent.com';
 const FILE = 'race.zra';
 const TOKEN_KEY = 'zra-github';
 const MINE_KEY = 'zra-shares';
-export const SHARE_VERSION = 1;
+/** 1: the slimmed replay page as text; 2: its variables, the riders' streams packed small. */
+export const SHARE_VERSION = 2;
+/** Map coordinates keep this many decimals, about 1 mm: at 6 or 7 the course builder can come out metres different. */
+const LATLNG_DP = 8;
+/** Other series keep this many: the ladder's own precision, under its float noise (165.6170000000002). */
+const SERIES_DP = 3;
 
 /** The replay page's data the viewer reads; the rest of the page (and who was logged in) stays out. */
 const REPLAY_VARS = ['result', 'riders', 'route', 'zResult', 'home', 'away'];
@@ -45,6 +50,15 @@ export interface Note {
   at: string;
   /** Replay time the note is about, s; null for the race as a whole. */
   t: number | null;
+  /** The rider it's about (the one followed when it was written); null for no one in particular. */
+  rider: number | null;
+  text: string;
+}
+
+/** What a note says, before it's posted. */
+export interface NoteDraft {
+  t: number | null;
+  rider: { id: number; name: string } | null;
   text: string;
 }
 
@@ -59,18 +73,87 @@ export function slimReplay(html: string): string {
   return `<script>\n${lines.join('\n')}\n</script>\n`;
 }
 
+/** What goes in the gist: the share with the replay page as its variables, the streams packed. */
+interface SharedFile extends Omit<SharedRace, 'replay'> {
+  replay?: string; // version 1
+  vars?: Record<string, unknown>; // version 2
+}
+
 export async function packShare(s: SharedRace): Promise<string> {
-  const gz = await new Response(new Blob([JSON.stringify(s)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  const vars: Record<string, unknown> = {};
+  for (const name of REPLAY_VARS) {
+    const v = ladderVar<unknown>(s.replay, name);
+    if (v !== undefined) vars[name] = name === 'riders' ? mapValues(v as Record<string, Record<string, unknown>>, packStream) : v;
+  }
+  const file: SharedFile = { v: SHARE_VERSION, eventId: s.eventId, vars, profiles: s.profiles, corrections: s.corrections };
+  const gz = await new Response(new Blob([JSON.stringify(file)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
   return toBase64(new Uint8Array(gz));
 }
 
 export async function unpackShare(text: string): Promise<SharedRace> {
   const bytes = fromBase64(text.trim());
   const json = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-  const s = JSON.parse(json) as SharedRace;
-  if (!s || typeof s.replay !== 'string' || !Array.isArray(s.profiles)) throw new Error('this is not a shared race');
-  if (s.v > SHARE_VERSION) throw new Error('this race was shared from a newer version of Race Replay: reload the page');
-  return { ...s, corrections: s.corrections ?? {} };
+  const f = JSON.parse(json) as SharedFile;
+  if (!f || !Array.isArray(f.profiles)) throw new Error('this is not a shared race');
+  if (f.v > SHARE_VERSION) throw new Error('this race was shared from a newer version of Race Replay: reload the page');
+  let replay = f.replay;
+  if (f.vars) {
+    const vars = { ...f.vars };
+    if (vars.riders) vars.riders = mapValues(vars.riders as Record<string, Record<string, unknown>>, unpackStream);
+    replay = `<script>\n${Object.entries(vars).map(([k, v]) => `Ladder.${k} = ${JSON.stringify(v)};`).join('\n')}\n</script>\n`;
+  }
+  if (typeof replay !== 'string') throw new Error('this is not a shared race');
+  return { v: f.v, eventId: f.eventId, replay, profiles: f.profiles, corrections: f.corrections ?? {} };
+}
+
+const mapValues = <A, B>(o: Record<string, A>, f: (a: A) => B): Record<string, B> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
+
+/*
+ * A rider's stream, packed: number series rounded to SERIES_DP decimals (none for whole numbers)
+ * and as differences ({$d}, scaled by 10^$p), coordinates rounded to LATLNG_DP decimals and as
+ * differences ({$ll}), a series equal to an earlier one by name ({$same}). Series of anything
+ * else stay as they are. Gzip does the rest.
+ */
+type Packed = { $d: number[]; $p?: number } | { $ll: [number[], number[]] } | { $same: string };
+
+const isInts = (a: unknown): a is number[] => Array.isArray(a) && a.every((x) => Number.isSafeInteger(x));
+const isNums = (a: unknown): a is number[] => Array.isArray(a) && a.every((x) => Number.isFinite(x) && Math.abs(x as number) < 1e9);
+const isPairs = (a: unknown): a is [number, number][] =>
+  Array.isArray(a) && a.every((p) => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+const diffs = (a: number[]) => a.map((x, i) => (i ? x - a[i - 1] : x));
+const sums = (a: number[]) => { let acc = 0; return a.map((x) => (acc += x)); };
+
+function packStream(st: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const seen: [string, string][] = [];
+  for (const [k, v] of Object.entries(st)) {
+    const json = Array.isArray(v) ? JSON.stringify(v) : '';
+    const same = json && seen.find(([, j]) => j === json);
+    if (same) { out[k] = { $same: same[0] } satisfies Packed; continue; }
+    if (json) seen.push([k, json]);
+    const f = 10 ** LATLNG_DP;
+    const q = 10 ** SERIES_DP;
+    out[k] = isInts(v) && v.length ? { $d: diffs(v) } satisfies Packed
+      : isNums(v) && v.length ? { $d: diffs(v.map((x) => Math.round(x * q))), $p: SERIES_DP } satisfies Packed
+      : isPairs(v) && v.length ? { $ll: [diffs(v.map((p) => Math.round(p[0] * f))), diffs(v.map((p) => Math.round(p[1] * f)))] } satisfies Packed
+      : v;
+  }
+  return out;
+}
+
+function unpackStream(st: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const f = 10 ** LATLNG_DP;
+  for (const [k, v] of Object.entries(st)) {
+    const p = v as Partial<{ $d: number[]; $p: number; $ll: [number[], number[]]; $same: string }> | null;
+    if (p && typeof p === 'object' && !Array.isArray(p)) {
+      if (p.$d) { const q = 10 ** (p.$p ?? 0); out[k] = q === 1 ? sums(p.$d) : sums(p.$d).map((x) => x / q); continue; }
+      if (p.$ll) { const lat = sums(p.$ll[0]), lng = sums(p.$ll[1]); out[k] = lat.map((a, i) => [a / f, lng[i] / f]); continue; }
+      if (p.$same) { out[k] = out[p.$same]; continue; }
+    }
+    out[k] = v;
+  }
+  return out;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -200,18 +283,22 @@ export async function fetchShare(g: GistRef): Promise<SharedRace> {
 
 /* ── Notes: the gist's comments ── */
 
-/** A note's body: "@12:34 text" for a moment in the race, plain text for the race as a whole. */
-export function noteBody(t: number | null, text: string): string {
-  if (t === null) return text;
-  const s = Math.max(0, Math.floor(t));
+/**
+ * A note's body, readable on GitHub too: "@12:34 Rider Name [12345]: text" for a moment and a rider,
+ * "@12:34 text" for a moment, plain text for the race as a whole.
+ */
+export function noteBody(n: NoteDraft): string {
+  if (n.t === null) return n.text;
+  const s = Math.max(0, Math.floor(n.t));
   const clock = s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  return `@${clock} ${text}`;
+  const who = n.rider ? `${n.rider.name.replace(/[\[\]\n]/g, '')} [${n.rider.id}]: ` : '';
+  return `@${clock} ${who}${n.text}`;
 }
 
-export function parseNoteBody(body: string): { t: number | null; text: string } {
-  const m = /^@(?:(\d+):)?(\d{1,2}):(\d{2})\s+/.exec(body);
-  if (!m) return { t: null, text: body };
-  return { t: Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]), text: body.slice(m[0].length) };
+export function parseNoteBody(body: string): { t: number | null; rider: number | null; text: string } {
+  const m = /^@(?:(\d+):)?(\d{1,2}):(\d{2})\s+(?:([^\n\[\]]*?) \[(\d+)\]:\s*)?/.exec(body);
+  if (!m) return { t: null, rider: null, text: body };
+  return { t: Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]), rider: m[5] ? Number(m[5]) : null, text: body.slice(m[0].length) };
 }
 
 interface RawComment { id: number; body: string; created_at: string; user: { login: string; avatar_url: string } | null }
@@ -223,8 +310,8 @@ export async function fetchNotes(g: GistRef, l: GitHubLogin | null): Promise<Not
   return cs.map(toNote);
 }
 
-export async function addNote(g: GistRef, l: GitHubLogin, t: number | null, text: string): Promise<Note> {
-  return toNote(await api<RawComment>(`/gists/${g.id}/comments`, l.token, { method: 'POST', body: JSON.stringify({ body: noteBody(t, text) }) }));
+export async function addNote(g: GistRef, l: GitHubLogin, n: NoteDraft): Promise<Note> {
+  return toNote(await api<RawComment>(`/gists/${g.id}/comments`, l.token, { method: 'POST', body: JSON.stringify({ body: noteBody(n) }) }));
 }
 
 export async function deleteNote(g: GistRef, l: GitHubLogin, id: number): Promise<void> {

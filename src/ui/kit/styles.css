@@ -529,6 +529,18 @@ a:hover { color: #FF8A4A; }
 .note-form { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .note-input { height: auto; padding: 8px 10px; resize: vertical; font-family: inherit; font-size: 13px; }
 .note-form .share-row { justify-content: space-between; }
+.note-rider { font-size: 11px; color: #FFD166; }
+/* Notes on the map and the timeline */
+.mapnote { box-sizing: border-box; width: 100%; padding: 6px 9px; background: rgba(6,12,23,.94); border: 1px solid #FFD166; border-radius: 3px; color: #E6EEF8; font-family: inherit; font-size: 12px; line-height: 1.35; text-align: left; cursor: pointer; }
+.mapnote b { color: #FFD166; font-weight: 600; }
+.mapnote .mono { font-size: 10px; color: var(--muted); }
+.mapnote div { margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.mapnote-wrap { width: 100%; height: 100%; display: flex; align-items: flex-end; justify-content: flex-end; }
+.mapnote-wrap .mapnote { width: auto; max-width: 100%; }
+.mapnote-bar { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; flex-direction: column; gap: 6px; width: min(420px, calc(100% - 32px)); }
+.npin { position: absolute; top: 50%; z-index: 3; width: 16px; height: 16px; margin: -8px 0 0 -8px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid #FFD166; border-radius: 50%; background: #060C17; color: #FFD166; cursor: pointer; }
+.npin:hover, .npin:focus-visible { background: #FFD166; color: #060C17; outline: none; }
+.ruler .npin { top: auto; bottom: 0; margin-top: 0; }
 .note-form label.hint { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
 
 /* Power correction (replay) */

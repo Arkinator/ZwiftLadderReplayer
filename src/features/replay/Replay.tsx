@@ -10,7 +10,7 @@ import { CorrectionWindow } from './Correction';
 import { Corrections } from './corrections';
 import type { RaceSource } from './load';
 import { NotesPanel, ShareWindow } from './Share';
-import type { GistRef } from '../../kernel/share/gist';
+import { fetchNotes, savedLogin, type GistRef, type Note } from '../../kernel/share/gist';
 import { groupLabel, MinButton, RiderCard } from './Card';
 import * as fmt from '../../ui/kit/format';
 import { SprintPanel } from './SprintPanel';
@@ -42,6 +42,10 @@ const NARROW_PX = 860;
 const SKIP_S = 30, SPRINT_SKIP_S = 5;
 /** Rider states as the tracking card words them; "following" there means following an attack. */
 const STATE_WORDS = { following: 'on a wheel', front: 'on the front', solo: 'solo' } as const;
+/** A note pops up on the map from just before its moment for this long, s of race time; longer at high speeds. */
+const NOTE_LEAD_S = 2, NOTE_SHOW_S = 15, NOTE_SHOW_REAL_S = 4;
+/** A note on the map shows this much of its text. */
+const NOTE_CHARS = 140;
 
 interface MapMark { x: number; y: number; label: string; color: string }
 
@@ -79,6 +83,9 @@ interface State {
   overlay: 'none' | 'sprint' | 'analysis' | 'tally' | 'share' | 'notes' | 'correct';
   /** The gist the race is shared in: where its notes are. */
   gist: GistRef | null;
+  /** Its notes; null while loading or when not shared. */
+  notes: Note[] | null;
+  notesErr: string;
   /** Bumped after a power correction is saved, so the ghost and card note redraw. */
   corrSaved: number;
   chipGone: boolean;
@@ -124,11 +131,12 @@ export class Replay extends Component<Props, State> {
       // A few seconds of run-up before the moment to watch.
       t: start ? Math.max(0, Math.min(this.T, start.t - 8)) : 0, playing: true, speed: start ? 1 : 5, zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
       open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: false, corrSaved: 0,
-      gist: props.source?.gist ?? null,
+      gist: props.source?.gist ?? null, notes: null, notesErr: '',
     };
   }
 
   componentDidMount() {
+    if (this.state.gist) this.loadNotes(this.state.gist);
     this.raf = requestAnimationFrame(this.tick);
     window.addEventListener('keydown', this.onKey);
   }
@@ -260,6 +268,21 @@ export class Replay extends Component<Props, State> {
     else this.setState({ bias: Math.max(0.3, Math.min(3, st.bias * f)) });
   }
 
+  private loadNotes(g: GistRef) {
+    fetchNotes(g, savedLogin()).then(
+      (notes) => this.setState({ notes, notesErr: '' }),
+      (e: unknown) => this.setState({ notes: null, notesErr: e instanceof Error ? e.message : String(e) }),
+    );
+  }
+
+  /** To a note's moment, a few seconds early, following its rider. */
+  private pickNote(n: Note) {
+    if (n.t === null) return;
+    this.panelAt = 0;
+    const rider = n.rider !== null && this.props.race.riders.some((r) => r.id === n.rider && r.stream) ? n.rider : null;
+    this.setState({ t: Math.max(0, n.t - 5), overlay: 'none', ...(rider !== null ? { tracked: rider, mode: this.followMode(), selAct: null } : {}) });
+  }
+
   private followMode(): Mode {
     const m = this.state.mode;
     return m === 'free' || m === 'race' ? 'rider' : m;
@@ -321,6 +344,14 @@ export class Replay extends Component<Props, State> {
       const [x, y] = geo.toView(...pointAt(race.course, Math.min(race.course.total, g.d)));
       return { id: g.id, x, y, label: 'GHOST ' + (race.riders.find((r) => r.id === g.id)?.name ?? '').toUpperCase() };
     });
+    // Notes whose moment is now: on their rider on the map, or over the map for the race as a whole.
+    const showS = Math.max(NOTE_SHOW_S, NOTE_SHOW_REAL_S * st.speed);
+    const liveNotes = (st.notes ?? []).filter((n) => n.t !== null && t >= n.t - NOTE_LEAD_S && t <= n.t + showS);
+    const riderNotes = liveNotes.flatMap((n) => {
+      const d = n.rider !== null ? dots.find((x) => x.r.rider.id === n.rider) : undefined;
+      return d ? [{ n, x: d.x, y: d.y }] : [];
+    });
+    const raceNotes = liveNotes.filter((n) => !riderNotes.some((x) => x.n === n));
     const callouts = fp.groups
       .filter((g) => g.kind !== 'finished' && g.kind !== 'out' && g.members.length > 1)
       .slice(0, 4)
@@ -435,8 +466,32 @@ export class Replay extends Component<Props, State> {
                 <text x="11" y="15" class="maptxt" fill="#FFFFFF" fill-opacity="0.85">{g.label}</text>
               </g>
             ))}
+
+            {riderNotes.map(({ n, x, y }, i) => (
+              <g key={`note-${n.id}`} transform={scaled(x, y)} class="mapnote-g">
+                <line x1="0" y1="0" x2="-18" y2={-40 - i * 8} stroke="#FFD166" stroke-opacity="0.8" stroke-width="1" />
+                <foreignObject x="-278" y={-160 - i * 8} width="260" height="120">
+                  <div class="mapnote-wrap">
+                    <div class="mapnote" onClick={() => this.setState({ overlay: 'notes', playing: false })}>
+                      <b>{n.author}</b> <span class="mono">{fmt.clock(n.t!)}</span>
+                      <div>{n.text.length > NOTE_CHARS ? n.text.slice(0, NOTE_CHARS - 1) + '…' : n.text}</div>
+                    </div>
+                  </div>
+                </foreignObject>
+              </g>
+            ))}
           </svg>
           <div class="vignette" />
+          {raceNotes.length > 0 && (
+            <div class="mapnote-bar" role="status">
+              {raceNotes.map((n) => (
+                <button key={n.id} class="mapnote" onClick={() => this.setState({ overlay: 'notes', playing: false })}>
+                  <b>{n.author}</b> <span class="mono">{fmt.clock(n.t!)}</span>
+                  <div>{n.text.length > NOTE_CHARS ? n.text.slice(0, NOTE_CHARS - 1) + '…' : n.text}</div>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <header class="topbar" aria-label="Race overview">
@@ -640,10 +695,21 @@ export class Replay extends Component<Props, State> {
         )}
 
         {st.overlay === 'share' && this.props.source && (
-          <ShareWindow race={race} source={this.props.source} onShared={(gist) => this.setState({ gist })} onClose={() => this.setState({ overlay: 'none' })} />
+          <ShareWindow race={race} source={this.props.source} onShared={(gist) => { this.setState({ gist }); this.loadNotes(gist); }} onClose={() => this.setState({ overlay: 'none' })} />
         )}
         {st.overlay === 'notes' && st.gist && (
-          <NotesPanel gist={st.gist} t={t} onSeek={(at) => { this.seek(at - 5); this.setState({ overlay: 'none', playing: true }); }} onClose={() => this.setState({ overlay: 'none' })} />
+          <NotesPanel
+            gist={st.gist}
+            notes={st.notes}
+            loadErr={st.notesErr}
+            t={t}
+            rider={tracked ? { id: tracked.rider.id, name: tracked.rider.name } : null}
+            nameOf={(id) => race.riders.find((r) => r.id === id)?.name ?? `rider ${id}`}
+            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []), n] })}
+            onRemoved={(id) => this.setState({ notes: (st.notes ?? []).filter((n) => n.id !== id) })}
+            onPick={(n) => { this.pickNote(n); this.setState({ playing: true }); }}
+            onClose={() => this.setState({ overlay: 'none' })}
+          />
         )}
 
         {analysis && st.overlay === 'analysis' && (
@@ -671,6 +737,8 @@ export class Replay extends Component<Props, State> {
           mode={st.mode}
           zoomText={`${c.z.toFixed(1)}×`}
           tracked={st.tracked}
+          notes={st.notes ?? []}
+          onNote={(n) => this.pickNote(n)}
           positions={new Map(fr.rows.map((r) => [r.rider.id, { pos: r.pos, d: r.d }]))}
           selAct={st.selAct}
           open={o.tl}

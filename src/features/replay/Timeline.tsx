@@ -3,6 +3,7 @@ import type { RaceData, Side } from '../../kernel/model/types';
 import { ACTION_STYLE, type Action } from './actions';
 import { MinButton, titleCase } from './Card';
 import * as fmt from '../../ui/kit/format';
+import type { Note } from '../../kernel/share/gist';
 
 export const SPEEDS = [1, 5, 10, 30, 60];
 export type Mode = 'rider' | 'group' | 'race' | 'free';
@@ -118,6 +119,9 @@ interface Props {
   mode: Mode;
   zoomText: string;
   tracked: number;
+  /** Notes on the shared race: pins on their rider's row, or on the ruler for the race as a whole. */
+  notes: Note[];
+  onNote(n: Note): void;
   /** Rider id → finishing order position now, and course position, m. */
   positions: Map<number, { pos: number; d: number }>;
   selAct: string | null;
@@ -167,6 +171,25 @@ export function Timeline(p: Props) {
         title={`${st.label} · ${r?.name ?? ''} · km ${(at(a.t0) / 1000).toFixed(1)}–${(at(a.t1) / 1000).toFixed(1)} · ${fmt.clock(a.t0)}\n${a.note}`}
       >
         {withText ? (w > 5 ? st.label.toUpperCase() : w > 1.8 ? st.short : '') : ''}
+      </button>
+    );
+  };
+  // A note sits where its rider was at its moment; one about no rider where the leader was.
+  const timed = p.notes.filter((n) => n.t !== null);
+  const onRider = (n: Note) => n.rider !== null && riderD.has(n.rider);
+  const pin = (n: Note) => {
+    const x = onRider(n) ? axis.xOfD(riderD.get(n.rider!)!(n.t!)) : axis.xOfT(n.t!);
+    const who = n.rider !== null ? race.riders.find((r) => r.id === n.rider)?.name : null;
+    return (
+      <button
+        key={`n${n.id}`}
+        class="npin"
+        style={{ left: `${(x * 100).toFixed(3)}%` }}
+        onClick={() => p.onNote(n)}
+        aria-label={`Note by ${n.author} at ${fmt.clock(n.t!)}`}
+        title={`${n.author} · ${fmt.clock(n.t!)}${who ? ` · ${who}` : ''}\n${n.text}`}
+      >
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
       </button>
     );
   };
@@ -234,6 +257,7 @@ export function Timeline(p: Props) {
               <span class="tllab">Distance</span>
               <div class="ruler">
                 {axis.ticks.map((k) => <span key={k.label} class="rtick" style={{ left: `${(k.x * 100).toFixed(2)}%` }}>{k.label}</span>)}
+                {timed.filter((n) => !onRider(n)).map(pin)}
                 {100 - finX > 8 && <span class="rtick ext" style={{ left: `${((finX + 100) / 2).toFixed(2)}%` }}>still finishing</span>}
               </div>
               <span class="tllab">Course</span>
@@ -274,13 +298,14 @@ export function Timeline(p: Props) {
                 <div class="track">
                   {(p.leading.get(r.id) ?? []).map(([d0, d1]) => <span key={d0} class="shel" style={{ left: `${(axis.xOfD(d0) * 100).toFixed(3)}%`, width: `${((axis.xOfD(d1) - axis.xOfD(d0)) * 100).toFixed(3)}%` }} aria-hidden="true" />)}
                   {actions.filter((a) => a.rider === r.id).map((a) => bar(a, true))}
+                  {timed.filter((n) => n.rider === r.id).map(pin)}
                   {p.positions.has(r.id) && <span class="lanedot" style={{ left: `${(axis.xOfD(p.positions.get(r.id)!.d) * 100).toFixed(2)}%`, background: p.teamColor[r.side] }} aria-hidden="true" />}
                 </div>
               </div>
             )) : (
               <div class="lane all">
                 <span class="lane-name"><span class="nm">All riders</span><span class="lpos">{actions.length} actions</span></span>
-                <div class="track">{actions.map((a) => bar(a, false))}</div>
+                <div class="track">{actions.map((a) => bar(a, false))}{timed.filter(onRider).map(pin)}</div>
               </div>
             )}
           </div>
