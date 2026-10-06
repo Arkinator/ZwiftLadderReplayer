@@ -153,8 +153,9 @@ function surges(ctx: Ctx, c: RiderChannels): RaceEvent[] {
 
   // The sprint: the effort the rider held to the line. Walking back from the line over the stretch
   // ridden at or above sprint.holdRatio × reference, every surge in it is part of one effort, from
-  // the first surge's start to the line. An attack held to the line is the sprint; a rider who
-  // sat up before the line has none.
+  // the first surge's start to the line. An attack held to the line is the sprint. So is a last
+  // surge that ended within sprint.toLineS of the line: a sprint the rider faded or sat up in, which
+  // then ends where the effort did. A rider who sat up earlier has none.
   const out: RaceEvent[] = [];
   let sprint: [number, number] | null = null;
   const line = c.rider.lineTime;
@@ -167,7 +168,7 @@ function surges(ctx: Ctx, c: RiderChannels): RaceEvent[] {
       else if (++dip > config.sprint.holdMergeS) break;
     }
     const inside = found.filter(([, b]) => b >= start || b >= L - config.sprint.toLineS);
-    if (inside.length) sprint = [Math.min(...inside.map(([a]) => a)), L];
+    if (inside.length) sprint = [Math.min(...inside.map(([a]) => a)), start <= L ? L : Math.max(...inside.map(([, b]) => b))];
   }
   if (sprint) found.splice(0, found.length, ...found.filter(([, b]) => b < sprint![0]), sprint);
 

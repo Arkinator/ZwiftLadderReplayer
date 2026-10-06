@@ -54,7 +54,7 @@ export interface AnalysisConfig {
     wheelBridgeShare: number;
   };
   sprint: {
-    /** A surge still going this close to the rider's line crossing is part of their sprint, s. */
+    /** A surge ending this close to the rider's line crossing (or later) is their sprint, faded or not, s. */
     toLineS: number;
     /** Power (holdSmoothS average) held at or above this × reference counts as still sprinting, … */
     holdRatio: number;
@@ -132,7 +132,7 @@ export const DEFAULT_CONFIG: AnalysisConfig = {
   states: { followMaxGapM: 6, minRunS: 3, frontSpellMinS: 10, viMinS: 60, soloSpellMinS: 30 },
   powerSmoothS: 5,
   surge: { startRatio: 1.5, endRatio: 1.15, riseRatio: 1.3, baseWindowS: 30, minS: 5, mergeS: 5, extendRatio: 1.0, bridgeS: 15, bridgeRatio: 0.9, bridgeFloorRatio: 0.75, wheelBridgeS: 30, wheelBridgeShare: 0.75 },
-  sprint: { toLineS: 5, holdRatio: 1.0, holdSmoothS: 10, holdMergeS: 5 },
+  sprint: { toLineS: 15, holdRatio: 1.0, holdSmoothS: 10, holdMergeS: 5 },
   gap: { minTogetherS: 10, persistS: 10, openLookbackS: 60, closeLookbackS: 180, towedMinShare: 0.5 },
   response: { windowS: 15, riseRatio: 1.3 },
   gapProbesS: [10, 30, 60],
