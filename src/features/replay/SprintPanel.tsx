@@ -1,9 +1,16 @@
-import type { FinalSprint, SprintGroup } from '../../kernel/analysis';
+import { useMemo } from 'preact/hooks';
+import type { FinalSprint, SprintGroup, SprintRow } from '../../kernel/analysis';
 import { interp } from '../../kernel/model/course';
 import { timeAtDistance } from '../../kernel/model/frame';
-import type { RaceData, Side } from '../../kernel/model/types';
+import type { RaceData, Rider, Side } from '../../kernel/model/types';
 import * as fmt from '../../ui/kit/format';
 import { Info, INFO } from '../../ui/kit/Info';
+import { ZONES, zoneOf } from '../../ui/kit/zones';
+
+/** The trail's dashes: one per this many metres, coloured by the power over them. */
+const DASH_M = 5;
+/** Power with no threshold to rate it by. */
+const NO_ZONE = '#5B6B82';
 
 interface Props {
   race: RaceData;
@@ -83,8 +90,7 @@ export function SprintPanel(p: Props) {
                           <span class="nm" style={{ fontSize: '13px' }}>{r.isViewer ? `${r.name} (you)` : r.name}</span>
                         </button>
                         <div class="strack">
-                          <div class="sshel" />
-                          {x.wind && <div class="swind" style={{ left: `${toL(x.wind.toLineM).toFixed(2)}%`, width: `${(100 - toL(x.wind.toLineM)).toFixed(2)}%` }} />}
+                          <PowerTrail rider={r} row={x} windowM={W} total={race.course.total} toLineNow={p.t >= x.lineT ? 0 : now} />
                           {x.jump && x.jump.toLineM <= W && <div class="sjump" style={{ left: `${toL(x.jump.toLineM).toFixed(2)}%` }} />}
                           {live && <div class="sdot" style={{ left: `${toL(now).toFixed(2)}%`, background: p.teamColor[r.side] }} />}
                         </div>
@@ -102,14 +108,51 @@ export function SprintPanel(p: Props) {
           </div>
           <div class="slegend">
             <span><i class="lg-jump" />Jump</span>
-            <span><i class="lg-wind" />In the wind</span>
             <span><i class="lg-shel" />Sheltered</span>
+            <span><i class="lg-wind" />In the wind</span>
+            <span class="lg-zones" title="Power against the rider's FTP (else the W′ model's CP)">{ZONES.map(([, name, color]) => <i key={name} style={{ background: color }}>{name}</i>)}</span>
             <span>A group = finishers less than {sprint.arriveGapS} s apart · distances to the finish line</span>
           </div>
         </>
       )}
     </section>
   );
+}
+
+/**
+ * A rider's last metres as a line of dashes, each coloured by the power zone over its metres:
+ * thin and broken while on a wheel, thick and solid from where they came into the wind for good.
+ * The metres still ahead of the rider where the replay is are dimmed.
+ */
+function PowerTrail({ rider, row, windowM, total, toLineNow }: { rider: Rider; row: SprintRow; windowM: number; total: number; toLineNow: number }) {
+  const dashes = useMemo(() => {
+    const s = rider.stream!;
+    const ftp = rider.ftp ?? rider.energy?.cp ?? null;
+    const out: { x: number; w: number; color: string; wind: boolean; watts: number }[] = [];
+    for (let toLine = windowM; toLine > 0; toLine -= DASH_M) {
+      const t0 = timeAtDistance(s, total - toLine), t1 = timeAtDistance(s, total - Math.max(0, toLine - DASH_M));
+      if (Number.isNaN(t0) || Number.isNaN(t1)) continue;
+      const watts = meanPower(s.t, s.power, t0, Math.max(t1, t0 + 1));
+      out.push({ x: windowM - toLine, w: Math.min(DASH_M, toLine), color: ftp ? zoneOf(watts / ftp)[2] : NO_ZONE, wind: !!row.wind && toLine <= row.wind.toLineM + 0.01, watts });
+    }
+    return out;
+  }, [rider.id, windowM]);
+  return (
+    <svg class="strail" viewBox={`0 0 ${windowM} 30`} preserveAspectRatio="none" aria-hidden="true">
+      {dashes.map((d) => (
+        <rect key={d.x} x={d.x} width={d.wind ? d.w : d.w * 0.62} y={d.wind ? 10 : 13} height={d.wind ? 10 : 4} fill={d.color} fill-opacity={windowM - d.x > toLineNow + 0.01 ? 1 : 0.28}>
+          <title>{`${Math.round(windowM - d.x)} m to go · ${Math.round(d.watts)} W${d.wind ? ' · in the wind' : ''}`}</title>
+        </rect>
+      ))}
+    </svg>
+  );
+}
+
+/** Average power from t0 to t1, s, from a 1 Hz-ish stream. */
+function meanPower(ts: Float64Array, ps: Float64Array, t0: number, t1: number): number {
+  let sum = 0, n = 0;
+  for (let i = 0; i < ts.length && ts[i] <= t1; i++) if (ts[i] >= t0) { sum += ps[i]; n++; }
+  return n ? sum / n : interp(ts, ps, (t0 + t1) / 2);
 }
 
 const SHIFT_STEPS = 1000;

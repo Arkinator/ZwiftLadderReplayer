@@ -203,16 +203,18 @@ a:hover { color: #FF8A4A; }
 .sname .sp { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); width: 22px; flex: 0 0 22px; }
 .strack { position: relative; height: 30px; background-image: linear-gradient(to right, rgba(110,160,210,.1) 1px, transparent 1px); background-size: 20% 100%; }
 .strack::after { content: ""; position: absolute; right: 0; top: 4px; bottom: 4px; width: 4px; background: repeating-linear-gradient(0deg, #E6EEF8 0 4px, #05080F 4px 8px); }
-.sshel { position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px dashed #3A5677; }
-.swind { position: absolute; top: 50%; height: 6px; transform: translateY(-50%); background: #E6EEF8; border-radius: 1px; }
+.strail { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.strail rect { shape-rendering: crispEdges; }
 .sjump { position: absolute; top: 4px; width: 0; height: 0; transform: translateX(-50%); border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 9px solid #B8F23A; }
 .sdot { position: absolute; top: 50%; width: 11px; height: 11px; transform: translate(-50%,-50%); border-radius: 50%; border: 2px solid #05080F; z-index: 2; }
 .snum { font-family: 'JetBrains Mono', monospace; font-size: 12px; text-align: right; color: var(--ink-2); white-space: nowrap; }
 .snum.hi { color: #fff; font-weight: 700; }
 .slegend { display: flex; gap: 16px; align-items: center; margin-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); flex-wrap: wrap; }
 .lg-jump { display: inline-block; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid #B8F23A; margin-right: 5px; vertical-align: middle; }
-.lg-wind { display: inline-block; width: 18px; height: 5px; background: #E6EEF8; margin-right: 5px; vertical-align: middle; }
-.lg-shel { display: inline-block; width: 18px; border-top: 1.5px dashed #5F7FA3; margin-right: 5px; vertical-align: middle; }
+.lg-wind { display: inline-block; width: 18px; height: 5px; background: #FFCC3F; margin-right: 5px; vertical-align: middle; }
+.lg-shel { display: inline-block; width: 18px; height: 2px; background: repeating-linear-gradient(90deg, #FFCC3F 0 3px, transparent 3px 5px); margin-right: 5px; vertical-align: middle; }
+.lg-zones { display: inline-flex; gap: 1px; }
+.lg-zones i { font-style: normal; padding: 0 4px; color: #05080F; font-weight: 700; border-radius: 1px; }
 .schip { position: absolute; top: 76px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 1px solid #B8F23A; background: rgba(7,11,20,.92); color: var(--ink); border-radius: 18px; font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 12px; letter-spacing: .1em; cursor: pointer; z-index: 4; }
 .schip:hover { background: rgba(184,242,58,.12); }
 .schip:focus-visible { outline: 2px solid #B8F23A; outline-offset: 2px; }
