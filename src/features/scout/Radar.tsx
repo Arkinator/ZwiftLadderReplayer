@@ -108,7 +108,7 @@ export function PowerRadar({ d90, d30, gender, color, scale, unit, onUnit }: {
  * as their own dashed outline. With `hover`, pointing at a spoke (or tapping it) shows both riders'
  * bests there in W/kg and watts.
  */
-export function PairRadar({ riders, scale, unit, onUnit, hover = false, note }: {
+export function PairRadar({ riders, scale, unit, onUnit, hover = false, note, what = '90-day best' }: {
   riders: { name: string; d90: Bests; d30: Bests; gender: Gender; color: string }[];
   scale: RadarScale;
   unit: Unit;
@@ -116,6 +116,8 @@ export function PairRadar({ riders, scale, unit, onUnit, hover = false, note }: 
   hover?: boolean;
   /** In place of the unit switch and the legend: one line under the radar (the hover box covers it). */
   note?: string;
+  /** What the values are, for the hover box: "90-day best", or "team average". */
+  what?: string;
 }) {
   const [at, setAt] = useState<number | null>(null);
   const top = scale[unit];
@@ -144,7 +146,7 @@ export function PairRadar({ riders, scale, unit, onUnit, hover = false, note }: 
       </svg>
       {at !== null && (
         <div class="radar-tip" role="status">
-          <div class="lbl">{AXES[at].label} · 90-day best</div>
+          <div class="lbl">{AXES[at].label} · {what}</div>
           {series.map((r) => (
             <div key={r.name} class="radar-tip-row">
               <span class="radar-tip-who" style={{ color: r.color }}>{r.name}</span>

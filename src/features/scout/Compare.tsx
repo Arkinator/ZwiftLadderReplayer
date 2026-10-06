@@ -1,4 +1,4 @@
-import type { RiderProfile } from '../../kernel/model/types';
+import type { Bests, RiderProfile } from '../../kernel/model/types';
 import type { LineupRider } from '../../kernel/model/lineup';
 import { valueAt } from '../../kernel/ladder/profile';
 import type { RiderScout } from '../../kernel/scout/aggregate';
@@ -6,6 +6,7 @@ import { ACTING, REACTING, type TeamHeat } from '../../kernel/scout/heat';
 import type { Meeting } from '../../kernel/scout/history';
 import { AXES, type Unit } from '../../kernel/scout/phenotype';
 import { ICONS, Ico, judge, MRow, type Duel, type Judged } from './PairCard';
+import { PairRadar, radarScale } from './Radar';
 
 // The two teams side by side, numbers only, no rider names (the "Team VS card" of the design
 // canvas): rating, a team power profile and racing, each counting which team is ahead, and in the
@@ -34,11 +35,10 @@ function ftpOf(t: CompareTeam, id: number, perKg: boolean): number | null {
   return !ftp ? null : !perKg ? ftp : kg ? ftp / kg : null;
 }
 
-const DIM = '#7C8BA1';
 /** The radar's values: lighter shades of the team colours, so they read on the dark ground. */
 const LIGHT = ['#FFB48A', '#9BE9FF'];
 
-export function TeamCompare({ teams: [a, b], days, unit, history }: { teams: [CompareTeam, CompareTeam]; days: number | null; unit: Unit; history: Meeting[] }) {
+export function TeamCompare({ teams: [a, b], days, unit, onUnit, history }: { teams: [CompareTeam, CompareTeam]; days: number | null; unit: Unit; onUnit(u: Unit): void; history: Meeting[] }) {
   const both = (f: (t: CompareTeam) => number | null) => [f(a), f(b)] as const;
   const duel = (k: string, x: string, dir: Duel['dir'], f: Duel['f'], get: (t: CompareTeam) => number | null): Judged => {
     const [va, vb] = both(get);
@@ -62,9 +62,13 @@ export function TeamCompare({ teams: [a, b], days, unit, history }: { teams: [Co
     duel('Marks attacks', 'goes with', 0, (v) => `${Math.round(v)} %`, (t) => mean(raced(t).map((s) => s.follows.responsePct.value))),
     duel('Acting', 'share of moves', 0, (v) => `${Math.round(v)} %`, acting),
   ].filter((r) => r.a !== null || r.b !== null);
-  // Team power profile: the riders' 90-day bests averaged per duration.
-  const avg = (t: CompareTeam) => AXES.map(({ secs }) => mean(t.riders.map((r) => r.bests.d90[unit][secs] || null)));
-  const pa = avg(a), pb = avg(b);
+  // Team power profile: the riders' bests averaged per duration, in both units.
+  const teamBests = (t: CompareTeam, window: 'd90' | 'd30'): Bests => {
+    const of = (u: Unit) => Object.fromEntries(AXES.flatMap(({ secs }) => { const v = mean(t.riders.map((r) => r.bests[window][u][secs] || null)); return v === null ? [] : [[secs, v]]; }));
+    return { wkg: of('wkg'), w: of('w') };
+  };
+  const [ba, bb] = [a, b].map((t) => ({ d90: teamBests(t, 'd90'), d30: teamBests(t, 'd30') }));
+  const pa = AXES.map(({ secs }) => ba.d90[unit][secs] ?? null), pb = AXES.map(({ secs }) => bb.d90[unit][secs] ?? null);
   const spokes = AXES.map((ax, k) => judge({ k: ax.label, dir: 1, a: pa[k], b: pb[k], f: (v) => (perKg ? (v < 4 ? v.toFixed(2) : v.toFixed(1)) : `${Math.round(v)}`) }));
   const hasPower = spokes.some((s) => s.a !== null || s.b !== null);
   const wins = (rows: Judged[]) => [rows.filter((r) => r.win === 1).length, rows.filter((r) => r.win === -1).length];
@@ -145,44 +149,22 @@ export function TeamCompare({ teams: [a, b], days, unit, history }: { teams: [Co
                 <span class="lbl">{g.title}</span>
                 <span class="vs-edge">edge <b style={{ color: a.color }}>{wa}</b> – <b style={{ color: b.color }}>{wb}</b></span>
               </div>
-              {g.radar ? <TeamRadar spokes={g.rows} names={[a.name, b.name]} colors={[a.color, b.color]} unit={unit} /> : g.rows.map((r) => <MRow key={r.k} r={r} />)}
+              {g.radar ? (
+                <PairRadar
+                  riders={[{ name: a.name, ...ba, gender: 'male', color: a.color }, { name: b.name, ...bb, gender: 'male', color: b.color }]}
+                  scale={radarScale([ba.d90, bb.d90])}
+                  unit={unit}
+                  onUnit={onUnit}
+                  hover
+                  what="team average"
+                  note={`team average · 90 days · ${perKg ? 'W/kg' : 'watts'} · outer ring = better of the two`}
+                />
+              ) : g.rows.map((r) => <MRow key={r.k} r={r} />)}
             </section>
           );
         })}
       </div>
       <div class="vs-key tvs-key">bright = better where a metric has a better side · dim = behind · both bright = style, not quality</div>
     </section>
-  );
-}
-
-/** Both teams' average bests on one radar; each spoke's outer ring is the better of the two, both values under its label. */
-function TeamRadar({ spokes, names, colors, unit }: { spokes: Judged[]; names: [string, string]; colors: [string, string]; unit: Unit }) {
-  const cx = 180, cy = 148, R = 96, n = spokes.length;
-  const pt = (k: number, f: number): [number, number] => { const ang = -Math.PI / 2 + (k * 2 * Math.PI) / n; return [cx + Math.cos(ang) * R * f, cy + Math.sin(ang) * R * f]; };
-  const poly = (fs: number[]) => fs.map((f, k) => pt(k, f).map((v) => v.toFixed(1)).join(',')).join(' ');
-  const frac = (v: number | null, k: number) => { const m = Math.max(spokes[k].a ?? 0, spokes[k].b ?? 0); return v && m ? v / m : 0; };
-  const label = (k: string) => k.replace(/(\d+)s$/, '$1 sec').replace(/(\d+)m$/, '$1 min');
-  return (
-    <>
-      <svg width="100%" viewBox="0 0 360 290" class="tvs-radar" role="img"
-        aria-label={`Team average power profile, ${unit === 'wkg' ? 'W/kg' : 'watts'}: ${spokes.map((s) => `${label(s.k)}: ${names[0]} ${s.fa}, ${names[1]} ${s.fb}`).join('; ')}`}>
-        {[0.25, 0.5, 0.75, 1].map((f) => <polygon key={f} points={poly(spokes.map(() => f))} fill="none" stroke="#1E3550" stroke-width="1" />)}
-        {spokes.map((s, k) => {
-          const e = pt(k, 1), l = pt(k, 1.3);
-          return (
-            <g key={s.k}>
-              <line x1={cx} y1={cy} x2={e[0]} y2={e[1]} stroke="#1E3550" stroke-width="1" />
-              <text x={l[0]} y={l[1] - 4} text-anchor="middle" font-family="Chakra Petch, sans-serif" font-size="14" font-weight="700" letter-spacing="0.5" fill="#FFFFFF">{label(s.k)}</text>
-              <text x={l[0]} y={l[1] + 12} text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">
-                <tspan fill={s.win === -1 ? DIM : LIGHT[0]}>{s.fa}</tspan><tspan fill="#5F7290"> · </tspan><tspan fill={s.win === 1 ? DIM : LIGHT[1]}>{s.fb}</tspan>
-              </text>
-            </g>
-          );
-        })}
-        <polygon points={poly(spokes.map((s, k) => frac(s.a, k)))} fill={colors[0]} fill-opacity="0.22" stroke={colors[0]} stroke-width="2" />
-        <polygon points={poly(spokes.map((s, k) => frac(s.b, k)))} fill={colors[1]} fill-opacity="0.12" stroke={colors[1]} stroke-width="2" />
-      </svg>
-      <div class="radar-note">team average · {unit === 'wkg' ? 'W/kg' : 'watts'} · outer ring = better of the two</div>
-    </>
   );
 }

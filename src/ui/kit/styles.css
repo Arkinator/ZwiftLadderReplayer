@@ -905,7 +905,6 @@ a:hover { color: #FF8A4A; }
 .tvs-hist-k { font-size: 10px; color: #7C8BA1; white-space: nowrap; }
 .tvs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; align-items: start; }
 .tvs-grid .vs-mrow { grid-template-columns: minmax(0, 1fr) 56px 96px 56px; column-gap: 10px; }
-.tvs-radar { display: block; max-width: 290px; margin: 0 auto; }
 .tvs-key { margin-top: 12px; padding-top: 0; max-width: none; text-align: right; }
 @media (max-width: 1180px) {
   .tvs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

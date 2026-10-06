@@ -356,6 +356,7 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
             <TeamCompare
               days={settings.days}
               unit={unit}
+              onUnit={setUnit}
               history={meetings(lineup.teams[sections[0].side].name, lineup.teams[sections[1].side].name, [...profiles.values()])}
               teams={sections.map(({ side, ids }) => ({
                 name: lineup.teams[side].name,
