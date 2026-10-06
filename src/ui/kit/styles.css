@@ -888,3 +888,34 @@ a:hover { color: #FF8A4A; }
   .vs-foot { flex-direction: column; gap: 0; }
   .vs-key { text-align: left; padding-top: 0; }
 }
+
+/* Scouting: the Team VS card (both teams, numbers only). */
+.team-vs { position: relative; padding-bottom: 14px; }
+.tvs-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 28px; padding: 14px 0; border-bottom: 1px solid rgba(110,160,210,.12); }
+.tvs-team { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tvs-team.a { justify-content: flex-end; text-align: right; }
+.tvs-id { min-width: 0; }
+.tvs-name { font-family: 'Chakra Petch', sans-serif; font-size: 22px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vs-shield { width: 40px; height: 40px; flex-basis: 40px; }
+.tvs-mid { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.tvs-hist { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px solid rgba(110,160,210,.12); }
+.tvs-hist-t { font-size: 11px; color: #9AABC2; white-space: nowrap; }
+.tvs-games { display: flex; gap: 4px; }
+.tvs-game { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 20px; border-radius: 2px; font-size: 10px; font-weight: 700; border: 1px solid; box-sizing: border-box; }
+.tvs-hist-k { font-size: 10px; color: #7C8BA1; white-space: nowrap; }
+.tvs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; align-items: start; }
+.tvs-grid .vs-mrow { grid-template-columns: minmax(0, 1fr) 56px 96px 56px; column-gap: 10px; }
+.tvs-radar { display: block; max-width: 290px; margin: 0 auto; }
+.tvs-key { margin-top: 12px; padding-top: 0; max-width: none; text-align: right; }
+@media (max-width: 1180px) {
+  .tvs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .tvs-grid { grid-template-columns: minmax(0, 1fr); }
+  .tvs-head { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .tvs-team.a, .tvs-team.b { justify-content: center; text-align: center; flex-direction: column-reverse; gap: 4px; }
+  .tvs-team.b { flex-direction: column; }
+  .tvs-name { font-size: 18px; }
+  .tvs-grid .vs-mrow { grid-template-columns: minmax(0, 1fr) 54px 44px 54px; column-gap: 8px; }
+  .tvs-key { text-align: left; }
+}

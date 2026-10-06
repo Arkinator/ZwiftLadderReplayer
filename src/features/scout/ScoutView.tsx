@@ -17,6 +17,7 @@ import { radarScale, UnitSwitch } from './Radar';
 import { HeatBar, HeatCompare } from './Heat';
 import { TeamCompare, type CompareTeam } from './Compare';
 import { teamHeat } from '../../kernel/scout/heat';
+import { meetings } from '../../kernel/scout/history';
 import { pairingMarkdown, scoutMarkdown } from '../../kernel/scout/export';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
 import { TEAM_COLOR } from '../../ui/kit/theme';
@@ -356,6 +357,7 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
             <TeamCompare
               days={settings.days}
               unit={unit}
+              history={meetings(lineup.teams[sections[0].side].name, lineup.teams[sections[1].side].name, [...profiles.values()])}
               teams={sections.map(({ side, ids }) => ({
                 name: lineup.teams[side].name,
                 color: TEAM_COLOR[side],

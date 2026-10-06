@@ -21,10 +21,10 @@ export interface PairSide {
 }
 
 /** Higher is better, lower is better, or neither (a style, not a strength). */
-type Dir = 1 | -1 | 0;
+export type Dir = 1 | -1 | 0;
 
 /** One measure for both riders: a value (null: none) and how to show it. */
-interface Duel {
+export interface Duel {
   k: string;
   x?: string;
   dir: Dir;
@@ -241,11 +241,11 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
 }
 
 /** A measure judged: shown values, who is ahead (1 A, −1 B, 0 neither) and the colours that follow. */
-interface Judged extends Duel { fa: string; fb: string; win: 1 | -1 | 0; ca: string; cb: string }
+export interface Judged extends Duel { fa: string; fb: string; win: 1 | -1 | 0; ca: string; cb: string }
 
 const DIM = '#7C8BA1';
 
-function judge(r: Duel): Judged {
+export function judge(r: Duel): Judged {
   const fa = r.a === null ? '—' : r.f(r.a), fb = r.b === null ? '—' : r.f(r.b);
   // Ahead: better by the shown precision; a missing value never wins.
   const win: Judged['win'] = r.dir === 0 || r.a === null || r.b === null || fa === fb ? 0 : (r.dir > 0 ? r.a > r.b : r.a < r.b) ? 1 : -1;
@@ -253,7 +253,7 @@ function judge(r: Duel): Judged {
 }
 
 /** One measure in a section: name and unit, A's value, bars from the middle (the larger fills its half), B's value. */
-function MRow({ r }: { r: Judged }) {
+export function MRow({ r }: { r: Judged }) {
   const na = Math.abs(r.a ?? 0), nb = Math.abs(r.b ?? 0), mx = Math.max(na, nb) || 1;
   const small = (s?: Stat) => s && isSmall(s) && s.of !== 'races' ? <Warn title="Small sample" text={`Based on ${s.n} ${s.n === 1 ? SAMPLE_WORD[s.of][0] : SAMPLE_WORD[s.of][1]}: read it as a hint, not a pattern.`} /> : null;
   return (
@@ -270,7 +270,7 @@ function MRow({ r }: { r: Judged }) {
 }
 
 /** Section icons: an outline and an accent stroke. */
-const ICONS = {
+export const ICONS = {
   power: ['M4 17a8 8 0 1 1 16 0M4 17h16', 'M12 17l4-5M12 6v2M6.5 9.5l1.4 1.4M17.5 9.5l-1.4 1.4'],
   riding: ['M6 17m-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M18 17m-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0', 'M6 17l4-8h6l2 8M10 9l4 8M14 6h3'],
   Attacks: ['M13 3 5 13.5h6L10 21l8-10.5h-6z', 'M2 8h3M1.5 12h3M2 16h3'],
@@ -279,7 +279,7 @@ const ICONS = {
   Energy: ['M3 8h15v8H3zM18 11h2.5v2H18', 'M11.5 9.5 9 12.5h3l-2 3'],
 } as const;
 
-function Ico({ d }: { d: readonly [string, string] }) {
+export function Ico({ d }: { d: readonly [string, string] }) {
   return (
     <span class="vs-ico" aria-hidden="true">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={d[0]} stroke="#E6EEF8" /><path d={d[1]} stroke="#FC6719" /></svg>
