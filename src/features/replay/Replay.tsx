@@ -23,15 +23,17 @@ const ACCENT = TEAM_COLOR.home;
 const CLIMB_COLOR = '#C93E58';
 const BANNER_COLOR = '#4ADE80';
 const LINE_COLOR = '#E6EEF8';
+/** The route on the map: a road's width in Zwift, m, and at least this many pixels. */
+const ROAD_M = 10, ROAD_MIN_PX = 3;
 /**
  * Zwift's world maps in navy, for every world's style (islands, cities): three masks from the
  * image's colours, then each mask pulls the colour from land towards its own, 0–1.
  * Water: blue over red. Light: brightness above the grass, squared, so city streets stand out from
- * their blocks. Dark: Zwift's darker roads, as in Watopia.
+ * their blocks. Dark: Zwift's rideable roads, drawn dark on every map, in a dimmer blue than the route.
  */
 const WORLD_MASKS = '-3 0 3 0 -0.6  0.4677 1.5734 0.1588 0 -0.99  -1.667 -1.667 -1.667 0 2  0 0 0 1 0';
 const WORLD_TINT = (() => {
-  const land = [15, 30, 50], water = [6, 11, 22], light = [58, 88, 122], dark = [72, 106, 142];
+  const land = [15, 30, 50], water = [6, 11, 22], light = [58, 88, 122], dark = [40, 72, 104];
   return [0, 1, 2].map((i) => `${(water[i] - land[i]) / 255} ${(light[i] - land[i]) / 255} ${(dark[i] - land[i]) / 255} 0 ${land[i] / 255}`).join('  ') + '  0 0 0 1 0';
 })();
 
@@ -75,6 +77,8 @@ interface Geometry {
   stretches: { d: string; color: string }[];
   marks: MapMark[];
   world: WorldImage | null;
+  /** View units per metre. */
+  perM: number;
 }
 
 interface Props {
@@ -397,6 +401,8 @@ export class Replay extends Component<Props, State> {
     const o = st.open;
     const tlH = this.tlHeight();
     const withWorld = !!geo.world && !st.noWorld;
+    // The route as wide as Zwift's road, and never thinner than a few pixels when zoomed out.
+    const roadW = Math.max(ROAD_M * geo.perM, ROAD_MIN_PX * u);
     const live = (id: number, at: number) => liveAction(this.actions, id, at);
 
     // Map overlays
@@ -503,9 +509,9 @@ export class Replay extends Component<Props, State> {
         )}
         <rect x="-3000" y="-3000" width="8000" height="7000" fill="url(#rr-grid)" opacity={withWorld ? 0.3 : 0.55} />
         {/* Over a world map the route needs more contrast than over the plain grid. */}
-        <path d={geo.routeD} fill="none" stroke={withWorld ? '#04070D' : '#0D1828'} stroke-width="11" stroke-linejoin="round" />
-        <path d={geo.routeD} fill="none" stroke={withWorld ? '#3A6690' : '#263F5B'} stroke-width="7" stroke-linejoin="round" />
-        {geo.stretches.map((x, i) => <path key={i} d={x.d} fill="none" stroke={x.color} stroke-width="7" stroke-linecap="round" />)}
+        <path d={geo.routeD} fill="none" stroke={withWorld ? '#04070D' : '#0D1828'} stroke-width={(roadW + 2.5 * u).toFixed(4)} stroke-linejoin="round" />
+        <path d={geo.routeD} fill="none" stroke={withWorld ? '#5B8FC4' : '#263F5B'} stroke-width={roadW.toFixed(4)} stroke-linejoin="round" />
+        {geo.stretches.map((x, i) => <path key={i} d={x.d} fill="none" stroke={x.color} stroke-width={roadW.toFixed(4)} stroke-linecap="round" />)}
         <path d={geo.routeD} fill="none" stroke="#6FB6E8" stroke-opacity="0.4" stroke-width={u.toFixed(4)} stroke-dasharray={`${(u * 6).toFixed(3)} ${(u * 6).toFixed(3)}`} />
 
         {geo.marks.map((m) => (
@@ -1247,7 +1253,7 @@ function buildGeometry(race: RaceData): Geometry {
     world = { href: map.imageUrl, x: x0v, y: y0v, w: x1v - x0v, h: y1v - y0v };
   }
 
-  return { toView, routeD, stretches, marks, world };
+  return { toView, routeD, stretches, marks, world, perM: k };
 }
 
 /** An open race's header: each category with how many of its riders are home, over the same pips. */
