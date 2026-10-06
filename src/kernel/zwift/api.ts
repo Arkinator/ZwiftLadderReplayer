@@ -56,6 +56,17 @@ export interface ZActivity {
   fitnessData?: { status?: string; fullDataUrl?: string; smallDataUrl?: string };
 }
 
+/** An activity in a rider's list (/api/profiles/<id>/activities). */
+export interface ZListedActivity {
+  id_str: string;
+  sport?: string;
+  name?: string;
+  startDate?: string;
+  movingTimeInMs?: number;
+  avgWatts?: number;
+  privateActivity?: boolean;
+}
+
 /** The activity's ride data (fitnessData.fullDataUrl): one sample a second, like the ladder's. */
 export interface ZRideData {
   timeInSec: number[];

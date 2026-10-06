@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { log } from '../../kernel/debug';
+import type { RiderProfile } from '../../kernel/model/types';
 import { analyseRace, readRace } from '../../kernel/race';
+import { zwiftHistory } from '../../kernel/zwift/history';
 import { mountPage, type PageUi } from '../../shell/Page';
 import { loadReplay, raceTitle, type Shown, type Start } from './load';
 import { Replay } from './Replay';
@@ -11,16 +13,54 @@ import { connectZwiftPower, zwiftPowerProfiles } from './zwiftpower';
 let loads = 0;
 
 function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
-  // The race shown: as loaded, or again with power profiles from ZwiftPower.
+  // The race shown: as loaded, or again with power profiles from Zwift or ZwiftPower.
   const [shown, setShown] = useState(first);
+  const now = useRef(shown);
+  now.current = shown;
+  const view = useRef<Replay>(null);
+  // Reading the riders' power history from Zwift, in the background.
+  const [reading, setReading] = useState(false);
   useEffect(() => setShown(first), [first]);
   // A new load starts the replay over, even of the same race.
   const key = useMemo(() => ++loads, [shown]);
   useEffect(() => { document.title = raceTitle(shown.race); }, [shown]);
 
+  /** The race again with these profiles (replacing any the riders had), reopened at `at`. */
+  const withProfiles = (got: RiderProfile[], at: Start | undefined, from: string) => {
+    const { source } = now.current;
+    const ids = new Set(got.map((p) => p.id));
+    const profiles = [...source.profiles.filter((p) => !ids.has(p.id)), ...got];
+    const next = readRace(source.html, profiles);
+    const withW = next.riders.filter((r) => r.energy).length;
+    log(`${from}: W' for ${withW} of ${next.riders.length} riders`);
+    setShown({ ...now.current, race: next, analysis: analyseRace(next), source: { ...source, profiles }, start: at });
+    ui.toast(`Power from ${from}: W′ for ${withW} of ${next.riders.filter((r) => r.stream).length} riders`);
+  };
+
+  // A zwift.com race: each rider's recent rides through the zwift.com tab, while the replay plays.
+  useEffect(() => {
+    const pages = first.zwift;
+    if (!pages || !first.race.categories) return;
+    let gone = false;
+    setReading(true);
+    zwiftHistory(pages, first.race, (done, of) => { if (!gone) ui.progress(`Riders' power history from Zwift · ${done} / ${of}`, of ? done / of : null); })
+      .then((got) => {
+        if (gone) return;
+        ui.done();
+        if (got.length) withProfiles(got, view.current?.here(), "the riders' rides on Zwift");
+        else ui.toast('No public rides on Zwift in the 90 days before this race: ZwiftPower in the top bar has their power');
+      }, (e: unknown) => {
+        if (gone) return;
+        ui.done();
+        ui.fail("the riders' power history", e);
+      })
+      .finally(() => { if (!gone) setReading(false); });
+    return () => { gone = true; };
+  }, [first]);
+
   /** Runs in the button's click, so the ZwiftPower tab may open. */
   const zwiftPower = (at: Start) => {
-    const { race, source } = shown;
+    const { race } = shown;
     const { tab, ready } = connectZwiftPower(race.eventId);
     ui.progress('In the ZwiftPower tab: log in if needed, then click the Race Replay bookmark', null);
     void (async () => {
@@ -31,14 +71,8 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
         tab?.close();
         // No step(): it waits for a paint, and this tab may still be in the background.
         ui.progress("Estimating W'", 0.95);
-        const ids = new Set(got.map((p) => p.id));
-        const profiles = [...source.profiles.filter((p) => !ids.has(p.id)), ...got];
-        const next = readRace(source.html, profiles);
-        const withW = next.riders.filter((r) => r.energy).length;
-        log(`ZwiftPower: W' for ${withW} of ${next.riders.length} riders`);
-        setShown({ race: next, analysis: analyseRace(next), source: { ...source, profiles }, start: at });
+        withProfiles(got, at, 'ZwiftPower');
         ui.done();
-        ui.toast(`Power profiles from ZwiftPower: W′ for ${withW} of ${next.riders.filter((r) => r.stream).length} riders`);
       } catch (e) {
         ui.done();
         ui.fail('the power profiles', e);
@@ -48,13 +82,14 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
 
   return (
     <Replay
+      ref={view}
       key={key}
       race={shown.race}
       analysis={shown.analysis}
       onFile={ui.openFile}
       start={shown.start}
       source={shown.source}
-      onZwiftPower={shown.race.categories ? zwiftPower : undefined}
+      onZwiftPower={shown.race.categories && !reading ? zwiftPower : undefined}
     />
   );
 }

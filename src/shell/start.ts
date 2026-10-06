@@ -18,7 +18,7 @@ export const FETCH_SHARE = 0.8;
 export type Input =
   | { from: 'ladder'; path: string; pages: Pages }
   /** A race on zwift.com: path is the event (/events/view/<id>[/<category id>]) or activity (/activity/<id>). */
-  | { from: 'zwift'; path: string; pages: Pages }
+  | { from: 'zwift'; path: string; pages: Pages; version: number }
   | { from: 'parcel'; parcel: Parcel; pages: Pages }
   | { from: 'gist'; gist: GistRef; pages: Pages };
 
@@ -122,7 +122,7 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
       return new Promise(() => {});
     }
     log(`dev: loading ${zdev} from the saved Zwift answers`);
-    return Promise.resolve({ from: 'zwift', path: zdev, pages: new Pages(devZwiftFetcher, PACE.normal) });
+    return Promise.resolve({ from: 'zwift', path: zdev, pages: new Pages(devZwiftFetcher, PACE.normal), version: Infinity });
   }
 
   const dev = devPath();
@@ -149,7 +149,7 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
         log(`zwift.com tab is on ${page} (bookmarklet v${e.data.version})`);
         window.removeEventListener('message', onMessage);
         if (here !== 'replay') go('replay', { source: 'zwift' });
-        else resolve({ from: 'zwift', path: page, pages: new Pages(new TabLink(e.source as Window, ZWIFT_SITE), PACE.normal) });
+        else resolve({ from: 'zwift', path: page, pages: new Pages(new TabLink(e.source as Window, ZWIFT_SITE), PACE.normal), version: e.data.version });
         return;
       }
       if (e.origin !== LADDER_ORIGIN) return;

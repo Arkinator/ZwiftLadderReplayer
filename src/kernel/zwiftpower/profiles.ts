@@ -13,7 +13,7 @@ export interface ZpPowerProfile {
 }
 
 /** Durations taken from the curve, s: the W' fit's and the usual short ones. */
-const DURATIONS = [5, 15, 30, 60, 120, 300, 600, 1200];
+export const DURATIONS = [5, 15, 30, 60, 120, 300, 600, 1200];
 /** A curve point this close to a duration stands for it. */
 const NEAR = 0.1;
 
@@ -32,15 +32,20 @@ export function zpProfile(id: number, name: string, zp: ZpPowerProfile): RiderPr
     race.curveW[d] = Math.max(race.curveW[d] ?? 0, best.y);
     races.set(key, race);
   }
+  return powerProfile(id, name, [...races.values()]);
+}
+
+/** A profile that knows only the rider's power in some races: what the W' fit needs. */
+export function powerProfile(id: number, name: string, races: ProfileRace[]): RiderProfile {
   return {
     id, name,
     category: null, categoryWomen: null, country: null, heightCm: null, racingAge: null,
     weightKg: [], ftp: [], zftp: [], zmap: [], vo2max: [], racingScore: [], velo1: [], velo2: [], wkg5min: [],
-    races: [...races.values()].sort((a, b) => b.date.localeCompare(a.date)),
+    races: [...races].sort((a, b) => b.date.localeCompare(a.date)),
   };
 }
 
-function emptyRace(zid: string, date: string): ProfileRace {
+export function emptyRace(zid: string, date: string): ProfileRace {
   return {
     resultId: 0, eventId: Number(zid) || null, date, team: '', opponent: '', route: '', world: '',
     result: null, teamScore: null, opponentScore: null, position: null, points: null, avgWkg: null, avgHr: null,

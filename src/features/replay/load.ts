@@ -7,6 +7,7 @@ import { replayTtl, TTL, type Pages } from '../../kernel/pages/pages';
 import { analyseRace, readProfiles, readRace, type RawProfile } from '../../kernel/race';
 import { fetchShare, savedLogin, type GistRef } from '../../kernel/share/gist';
 import { fetchZwiftRace } from '../../kernel/zwift/fetch';
+import { ZWIFT_HISTORY_VERSION } from '../../kernel/zwift/routes';
 import type { PageUi } from '../../shell/Page';
 import { FETCH_SHARE, type Input } from '../../shell/start';
 import { adoptCorrections } from './corrections';
@@ -28,6 +29,8 @@ export interface Shown {
   start?: Start;
   /** What the race was read from, to share it. */
   source: RaceSource;
+  /** A zwift.com race: the zwift.com tab, still there to read the riders' power history through. */
+  zwift?: Pages;
 }
 
 /** The pages a race was read from, and the gist it came from if it was shared. */
@@ -56,12 +59,16 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
   if (input.from === 'zwift') {
     // No ladder profiles for an open race: the riders' data is what Zwift's results carry.
     const z = await fetchZwiftRace(input.pages, input.path, (label, frac) => ui.progress(label, frac));
+    const old = input.version < ZWIFT_HISTORY_VERSION;
     keepInput({ source: `zwift.com ${input.path}`, replay: z.html, profiles: [] });
     const extra = [
       z.noData ? `${z.noData} without ride data (private)` : '',
       z.skipped.length ? `${z.skipped.join(', ')} left out: another course` : '',
+      // Bookmarklets from before it could read riders' activity lists would drop those requests.
+      old ? 'reinstall the bookmarklet for W′ from the riders\' rides' : '',
     ].filter(Boolean).join(' · ');
-    return show(z.html, [], 0, ui, false, null, extra);
+    const shown = await show(z.html, [], 0, ui, false, null, extra);
+    return old ? shown : { ...shown, zwift: input.pages };
   }
   const { pages, path } = input;
   await ui.step('Fetching the race replay', 0.05);

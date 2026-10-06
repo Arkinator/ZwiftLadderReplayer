@@ -877,9 +877,15 @@ export class Replay extends Component<Props, State> {
 
   /** Off to ZwiftPower; the race comes back with profiles, opened where it is now. Must run in the click, for the tab. */
   private zwiftPower() {
-    const st = this.state;
+    const at = this.here();
     this.setState({ playing: false });
-    this.props.onZwiftPower?.({ t: st.t, rider: st.tracked, resume: { speed: st.speed, playing: st.playing } });
+    this.props.onZwiftPower?.(at);
+  }
+
+  /** Where the replay is, to reopen it right here. */
+  here(): Start {
+    const st = this.state;
+    return { t: st.t, rider: st.tracked, resume: { speed: st.speed, playing: st.playing } };
   }
 
   /** Phone: the map with a bottom sheet per tab, a playback dock and a tab bar (design: Race Replay — mobile). */

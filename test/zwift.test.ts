@@ -8,6 +8,7 @@ import watopia from '../src/kernel/zwift/watopia.json';
 import { attachProfiles } from '../src/kernel/ladder/profile';
 import { withEnergy } from '../src/kernel/model/wbal';
 import { zpProfile } from '../src/kernel/zwiftpower/profiles';
+import { bestPowers, historyProfile, pickRides } from '../src/kernel/zwift/history';
 import { devZwiftFile, ZWIFT_API_PATH, ZWIFT_START, zwiftPath, zwiftStart } from '../src/kernel/zwift/routes';
 
 /** A straight ride east at 10 m/s from (0, 0), n seconds, climbing 1 % after `climbAt` m. */
@@ -154,7 +155,9 @@ describe('zwift.com paths', () => {
     expect(ZWIFT_API_PATH.test(zwiftPath.results(7374517, 50))).toBe(true);
     expect(ZWIFT_API_PATH.test(zwiftPath.activity('2242977748190560304'))).toBe(true);
     expect(ZWIFT_API_PATH.test('/api/activities/1/file/2')).toBe(true);
+    expect(ZWIFT_API_PATH.test(zwiftPath.activities(822268, 30))).toBe(true);
     expect(ZWIFT_API_PATH.test('/api/profiles/me')).toBe(false);
+    expect(ZWIFT_API_PATH.test('/api/profiles/1')).toBe(false);
     expect(ZWIFT_API_PATH.test('/api/activities/1?x=1')).toBe(false);
   });
 
@@ -200,5 +203,59 @@ describe('ZwiftPower power profiles', () => {
 
   it('has nothing without efforts', () => {
     expect(zpProfile(7, 'Rider', { efforts: {} })).toBeNull();
+  });
+});
+
+describe('power history from Zwift rides', () => {
+  it('finds the best average power over each duration', () => {
+    // 10 min at 200 W with a 30 s surge at 500 W and a 5 s kick at 900 W inside it.
+    const p = Array.from({ length: 600 }, (_, i) => (i >= 100 && i < 105 ? 900 : i >= 100 && i < 130 ? 500 : 200));
+    const b = bestPowers({ timeInSec: p.map((_, i) => i), powerInWatts: p });
+    expect(b[5]).toBe(900);
+    expect(b[30]).toBe(Math.round((5 * 900 + 25 * 500) / 30));
+    expect(b[600]).toBe(Math.round((5 * 900 + 25 * 500 + 570 * 200) / 600));
+    expect(b[1200]).toBeUndefined();
+  });
+
+  it('holds the last value over gaps in the samples', () => {
+    expect(bestPowers({ timeInSec: [0, 10, 20], powerInWatts: [300, 100, 100] }, [5, 10])).toEqual({ 5: 300, 10: 300 });
+  });
+
+  it('reads the races of the 90 days before the race day first, then the hardest rides', () => {
+    const a = (id: string, day: string, avgWatts: number, name = 'Zwift - Watopia', more = {}) =>
+      ({ id_str: id, sport: 'CYCLING', name, startDate: `${day}T18:00:00Z`, movingTimeInMs: 3600_000, avgWatts, ...more });
+    const picked = pickRides([
+      a('same-day', '2026-10-06', 300),
+      a('race', '2026-09-30', 180, 'Zwift - Race: Ladder'),
+      a('hard', '2026-09-20', 250),
+      a('easy', '2026-09-21', 120),
+      a('old', '2026-06-01', 400),
+      a('private', '2026-09-22', 400, 'x', { privateActivity: true }),
+      a('run', '2026-09-23', 400, 'x', { sport: 'RUNNING' }),
+      a('short', '2026-09-24', 400, 'x', { movingTimeInMs: 600_000 }),
+    ], START);
+    expect(picked.map((x) => x.id_str)).toEqual(['race', 'hard', 'easy']);
+  });
+
+  it('gives the W′ model enough to estimate from', () => {
+    const p = historyProfile(11, 'Rider', [
+      { eventId: 111, date: '2026-09-20', curveW: { 120: 420, 300: 380 } },
+      { eventId: null, date: '2026-08-01', curveW: { 600: 330, 1200: 300 } },
+      { eventId: null, date: '2026-08-02', curveW: {} },
+    ])!;
+    expect(p.races.map((r) => r.date)).toEqual(['2026-09-20', '2026-08-01']);
+    const r = parseReplay(toReplayPage({
+      event: { id: 42, name: 'Open race', eventStart: START },
+      groups: [{ sg: sg(1, 'A'), entries: [entry(11, 1, 300)] }],
+      rides: { 11: ride(320) },
+      starts: {},
+      route: null,
+    })).riders[0];
+    const [withW] = withEnergy(attachProfiles([r], [p], START), START);
+    expect(withW.energy?.cp).toBeGreaterThan(250);
+  });
+
+  it('has nothing without rides', () => {
+    expect(historyProfile(7, 'Rider', [])).toBeNull();
   });
 });

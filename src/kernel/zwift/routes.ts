@@ -17,7 +17,10 @@ export const ZWIFT_API = 'https://us-or-rly101.zwift.com';
 export const ZWIFT_START = /^\/(?:events\/view\/\d+(?:\/\d+)?|activity\/\d+)$/;
 
 /** API paths the viewer may ask for; the bookmarklet checks the same list. */
-export const ZWIFT_API_PATH = /^\/api\/(?:public\/events\/\d+|race-results\/entries\?event_subgroup_id=\d+&limit=\d+&start=\d+|activities\/\d+(?:\/file\/\d+)?)$/;
+export const ZWIFT_API_PATH = /^\/api\/(?:public\/events\/\d+|race-results\/entries\?event_subgroup_id=\d+&limit=\d+&start=\d+|activities\/\d+(?:\/file\/\d+)?|profiles\/\d+\/activities\?start=\d+&limit=\d+)$/;
+
+/** The bookmarklet version from which it lets the viewer read riders' activity lists (their power history). */
+export const ZWIFT_HISTORY_VERSION = 4;
 
 /** API paths by what they return. */
 export const zwiftPath = {
@@ -27,6 +30,8 @@ export const zwiftPath = {
   results: (subgroupId: number | string, start: number, limit = 50) => `/api/race-results/entries?event_subgroup_id=${subgroupId}&limit=${limit}&start=${start}`,
   /** A rider's activity, with the link to its ride data. */
   activity: (activityId: number | string) => `/api/activities/${activityId}`,
+  /** A rider's activities, newest first: the public ones, or all of them for riders who follow each other. */
+  activities: (profileId: number | string, start: number, limit = 30) => `/api/profiles/${profileId}/activities?start=${start}&limit=${limit}`,
 };
 
 /** The start page as the bookmarklet hands it over, or null: /uk/events/view/1/2/1 → /events/view/1/2. */

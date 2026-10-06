@@ -110,13 +110,26 @@ out six hours after the page was loaded: reload zwift.com and click again. Rider
 activities private have no ride data: they show in the results but not on the map.
 
 What Zwift doesn't say about the route (its lead-in, lap and where the sprints and KOMs are) comes
-from [zwift-data](https://github.com/andipaetzold/zwift-data), loaded from jsDelivr when a
-zwift.com race opens. A route it doesn't know yet still plays, without lap line or banners. There
+from [zwift-data](https://github.com/andipaetzold/zwift-data): bundled for Watopia, loaded from
+jsDelivr for the other worlds when a zwift.com race opens. A route it doesn't know yet still plays, without lap line or banners. There
 are no ladder points for these races.
+
+### W′ from the riders' rides
+
+Zwift's results carry no power history, so W′ and CP start out empty. Once the race is on screen,
+the replay reads each rider's activities through the zwift.com tab (keep it open) while it plays:
+from the 90 days before the race day, up to five rides of 15 minutes or more, the ones named as
+races first and then the hardest, each rider's best power over 5 s to 20 min from each ride's
+second-by-second data. A thin bar at the top shows how far it is; when it's done the replay
+carries on where it was, with W′ and CP. Zwift's own power-curve API isn't used: it only ever
+answers with the logged-in rider's curve. Private activities can't be read, so riders who keep
+theirs private get none. The ride data is cached like a race's, so the next race with the same
+riders reads only their newer rides. This needs the bookmarklet from October 2026 or later; an
+older one says so when the race opens.
 
 ### W′ from ZwiftPower
 
-Zwift's results carry no power history, so W′ and CP start out empty. **ZwiftPower** in the
+For riders with no public rides, **ZwiftPower** in the
 replay's top bar (phone: the ⋯ menu) opens the race on `zwiftpower.com`. Log in there if needed and
 click **Race Replay** in that tab: the bookmarklet sees that the replay opened the tab and fetches,
 for it, each rider's ZwiftPower power profile (best power by duration over the last 90 days, one

@@ -116,7 +116,7 @@
       // Also after the viewer reloads: it starts over from this page.
       ready = true;
       clearTimeout(timeout);
-      viewer.postMessage({ type: 'zra-hello', version: 3, page }, viewerOrigin);
+      viewer.postMessage({ type: 'zra-hello', version: 4, page }, viewerOrigin);
     } else if (d.type === 'zra-fetch' && typeof d.id === 'number' && typeof d.path === 'string' && allowed.test(d.path)) {
       queue.push({ id: d.id, path: d.path });
       pump();
@@ -125,5 +125,5 @@
     }
   });
   // The replay is already waiting for this tab.
-  if (site === 'zwiftpower') viewer.postMessage({ type: 'zra-hello', version: 3, page }, viewerOrigin);
+  if (site === 'zwiftpower') viewer.postMessage({ type: 'zra-hello', version: 4, page }, viewerOrigin);
 })();
