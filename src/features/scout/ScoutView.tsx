@@ -353,7 +353,6 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
         )}
         {compare && (
           <>
-            <HeatCompare teams={sections.map(({ side, ids }) => ({ name: lineup.teams[side].name, color: TEAM_COLOR[side], h: teamHeat(digests.filter((d) => ids.includes(d.rider))) }))} />
             <TeamCompare
               days={settings.days}
               unit={unit}
@@ -367,6 +366,7 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
                 heat: teamHeat(digests.filter((d) => ids.includes(d.rider))),
               })) as [CompareTeam, CompareTeam]}
             />
+            <HeatCompare teams={sections.map(({ side, ids }) => ({ name: lineup.teams[side].name, color: TEAM_COLOR[side], h: teamHeat(digests.filter((d) => ids.includes(d.rider))) }))} />
           </>
         )}
         {pairs ? (
