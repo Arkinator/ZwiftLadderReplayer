@@ -931,3 +931,8 @@ a:hover { color: #FF8A4A; }
 .vs-ride .sc-behind { font-size: 12px; }
 .vs-ride .sc-behind .mono { font-family: 'Barlow', system-ui, sans-serif; font-size: 13px; color: #B9C6D8; }
 .vs-ride .sc-behind b { font-family: 'JetBrains Mono', monospace; }
+
+/* Scouting: no backdrop blur on the cards. Over the plain page it adds nothing, and Chrome on macOS
+   draws a blurred panel as its own GPU layer, where it skips smoothing SVG shapes (badges, radars). */
+.scout .panel { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: rgba(7,11,20,.97); }
+.scout .vs-card { background-color: #070B14; }
