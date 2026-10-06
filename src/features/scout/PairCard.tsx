@@ -145,6 +145,7 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
 
   return (
     <article ref={card} class="panel scout-card pair-card vs-card" id={`${cardId(A.fr.id)}-${B.fr.id}`} tabIndex={-1} style={{ '--team-a': A.color, '--team-b': B.color }} aria-label={`${A.name} vs ${B.name}`}>
+      <CardTools card={card} name={`${A.name} vs ${B.name}`} pairing={pairing} side="right" />
       <div class="vs-stripe" aria-hidden="true"><i /><i /></div>
       <header class="vs-head">
         {who(A, 0)}
@@ -236,7 +237,6 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
           </RacesFold>
         )}
         <span class="vs-key">bright = better where a metric has a better side · dim = behind · both bright = style, not quality</span>
-        <CardTools card={card} name={`${A.name} vs ${B.name}`} pairing={pairing} side="inline" />
       </div>
     </article>
   );

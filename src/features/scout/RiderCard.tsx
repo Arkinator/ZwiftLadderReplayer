@@ -154,8 +154,8 @@ export function CardTools({ card, name, pairing, side, md: mdWhat = { noun: 'pai
   card: { current: HTMLElement | null };
   name: string;
   pairing?: () => string;
-  /** Behind the card's left or right edge; or in the card's own flow (wide cards, whose edge may be off screen). */
-  side: 'left' | 'right' | 'inline';
+  /** Behind the card's left or right edge. */
+  side: 'left' | 'right';
   /** What the Markdown copy holds, for its labels. */
   md?: { noun: string; hint: string };
 }) {

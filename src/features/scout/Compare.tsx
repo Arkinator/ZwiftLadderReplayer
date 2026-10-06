@@ -98,7 +98,9 @@ export function TeamCompare({ teams: [a, b], days, unit, onUnit, history }: { te
   const hA = last.filter((m) => m.a > m.b).length, hB = last.filter((m) => m.a < m.b).length;
 
   return (
-    <section ref={card} class="panel vs-card team-vs" style={{ '--team-a': a.color, '--team-b': b.color }} aria-label="Teams head to head">
+    <section ref={card} class="panel scout-card pair-card vs-card team-vs" style={{ '--team-a': a.color, '--team-b': b.color }} aria-label="Teams head to head">
+      <CardTools card={card} name={`${a.name} vs ${b.name}`} side="right" md={{ noun: 'team comparison', hint: 'both teams in numbers and their past meetings, to plan the race' }}
+        pairing={() => teamMarkdown([a.name, b.name], sections, history, info, [a, b], days, unit)} />
       <div class="vs-stripe" aria-hidden="true"><i /><i /></div>
       <header class="tvs-head">
         <div class="tvs-team a">
@@ -167,11 +169,7 @@ export function TeamCompare({ teams: [a, b], days, unit, onUnit, history }: { te
           );
         })}
       </div>
-      <div class="tvs-foot">
-        <span class="vs-key tvs-key">bright = better where a metric has a better side · dim = behind · both bright = style, not quality</span>
-        <CardTools card={card} name={`${a.name} vs ${b.name}`} side="inline" md={{ noun: 'team comparison', hint: 'both teams in numbers and their past meetings, to plan the race' }}
-          pairing={() => teamMarkdown([a.name, b.name], sections, history, info, [a, b], days, unit)} />
-      </div>
+      <div class="vs-key tvs-key">bright = better where a metric has a better side · dim = behind · both bright = style, not quality</div>
     </section>
   );
 }
