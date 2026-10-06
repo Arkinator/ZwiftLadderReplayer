@@ -751,6 +751,17 @@ a:hover { color: #FF8A4A; }
 .pair-vs { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); color: var(--muted); }
 .pair-card .cmp-row { grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr); }
 .pair-card .cmp-row:last-child { border-bottom: 0; }
+.pair-power { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 300px) minmax(0, 1fr); align-items: center; gap: 12px; }
+.pair-bests { grid-row: 1; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.pair-bests > div { display: flex; align-items: baseline; gap: 10px; }
+.pair-bests.a > div { justify-content: flex-end; }
+.pair-bests.b > div { justify-content: flex-start; }
+.pair-bests dt { font-size: 11px; min-width: 28px; }
+.pair-bests.a dt { order: 2; }
+.pair-bests dd { margin: 0; font-size: 15px; font-weight: 700; }
+.pair-bests-u { font-size: 10px; margin-top: 4px; white-space: nowrap; }
+.pair-bests.a .pair-bests-u { text-align: right; }
+.pair-card .radar-unit { position: static; align-self: center; margin-bottom: 6px; }
 .pair-races { margin-top: 4px; }
 .pair-races-who { margin-top: 12px; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
 .pair-races .sec { margin-top: 4px; padding-top: 0; border-top: 0; }
@@ -764,4 +775,9 @@ a:hover { color: #FF8A4A; }
   .pair-card .cmp-row { grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); gap: 8px; }
   .pair-card .cmp-track { display: none; }
   .pair-card .cmp-mid .mono { display: none; }
+  .pair-power { grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 4px; }
+  .pair-bests dd { font-size: 12px; }
+  .pair-bests dt { font-size: 9px; min-width: 22px; }
+  .pair-bests-u { font-size: 9px; letter-spacing: -.02em; }
+  .pair-bests > div { gap: 4px; }
 }

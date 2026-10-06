@@ -4,7 +4,7 @@ import type { LineupRider } from '../../kernel/model/lineup';
 import { stripTags } from '../../kernel/ladder/fixture';
 import { valueAt } from '../../kernel/ladder/profile';
 import { isSmall, SMALL_SAMPLE, type RiderScout, type Stat } from '../../kernel/scout/aggregate';
-import { phenotype, type Unit } from '../../kernel/scout/phenotype';
+import { AXES, phenotype, type Unit } from '../../kernel/scout/phenotype';
 import { Info, Warn } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { DAY, cardId, genderOf } from './common';
@@ -85,11 +85,6 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
       ],
     },
     {
-      title: 'Power', info: '90-day bests from the fixture page, in the unit the page shows.', rows: [
-        ...([[5, '5 s'], [60, '1 min'], [300, '5 min'], [1200, '20 min']] as [number, string][]).map(([secs, l]): Duel => { const [x, y] = best(secs); return { k: l, x: `${pUnit} · 90-day best`, dir: 1, a: x, b: y, f: pw }; }),
-      ],
-    },
-    {
       title: 'Attacks', rows: [
         st('Attacks', 'per race', 0, (s) => s.attacks.perRace, one),
         st('Sticks', 'clear 60 s later', 1, (s) => s.attacks.stuckPct, pct),
@@ -152,7 +147,27 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
       {Object.keys(A.fr.bests.d90.wkg).length + Object.keys(B.fr.bests.d90.wkg).length > 0 && (
         <section class="sec">
           <div class="lbl">Power profile<Info title="Power profile" text={PHENOTYPE_INFO} /></div>
-          <PairRadar riders={sides.map((y) => ({ name: y.name, d90: y.fr.bests.d90, d30: y.fr.bests.d30, gender: y.gender, color: y.color }))} scale={radarMax} unit={unit} onUnit={onUnit} />
+          <div class="pair-power">
+            {(['a', 'b'] as const).map((k, i) => (
+              <dl key={k} class={'pair-bests ' + k} style={{ gridColumn: i ? 3 : 1 }} aria-label={`${sides[i].name}, 90-day bests, ${pUnit}`}>
+                {AXES.map((ax) => {
+                  const [x, y] = best(ax.secs);
+                  const mine = i ? y : x, theirs = i ? x : y;
+                  const ahead = mine !== null && theirs !== null && pw(mine) !== pw(theirs) && mine > theirs;
+                  return (
+                    <div key={ax.secs}>
+                      <dt class="mono dim">{ax.label}</dt>
+                      <dd class="mono" style={{ color: ahead ? '#fff' : mine !== null && theirs !== null ? 'var(--muted)' : 'var(--ink-2)' }}>{mine !== null ? pw(mine) : '—'}</dd>
+                    </div>
+                  );
+                })}
+                <div class="pair-bests-u mono dim">{pUnit} · 90 d</div>
+              </dl>
+            ))}
+            <div style={{ gridColumn: 2, gridRow: 1, minWidth: 0 }}>
+              <PairRadar riders={sides.map((y) => ({ name: y.name, d90: y.fr.bests.d90, d30: y.fr.bests.d30, gender: y.gender, color: y.color }))} scale={radarMax} unit={unit} onUnit={onUnit} />
+            </div>
+          </div>
         </section>
       )}
 
