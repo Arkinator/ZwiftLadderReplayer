@@ -920,3 +920,12 @@ a:hover { color: #FF8A4A; }
 }
 
 .sc-bests-from { font-size: 11px; line-height: 1.4; margin-top: 4px; }
+
+/* Behind the front group: a thin bar under the riding shares. */
+.sc-behind { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 11px; }
+.sc-behind-bar { position: relative; flex: 0 0 120px; height: 4px; border-radius: 2px; background: rgba(110,160,210,.15); overflow: hidden; }
+.sc-behind-bar i { position: absolute; right: 0; top: 0; bottom: 0; background: #8EA0BA; border-radius: 2px; }
+.sc-behind b { color: #fff; font-weight: 700; }
+.vs-ride .sc-behind { font-size: 12px; }
+.vs-ride .sc-behind .mono { font-family: 'Barlow', system-ui, sans-serif; font-size: 13px; color: #B9C6D8; }
+.vs-ride .sc-behind b { font-family: 'JetBrains Mono', monospace; }

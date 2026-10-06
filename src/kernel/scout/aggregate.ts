@@ -54,8 +54,11 @@ export interface RiderScout {
     peakWkg: Stat;
     windM: Stat;
   };
-  /** Shares of racing time, averaged over races; solo is alone ahead of (or away from) the group, dropped alone behind it. */
-  style: { leadingPct: Stat; shelteredPct: Stat; soloPct: Stat; droppedPct: Stat };
+  /**
+   * Shares of racing time, averaged over races; and behindPct, the share of the race (by distance)
+   * ridden behind the front group after losing it for good (0 in races where they kept it).
+   */
+  style: { leadingPct: Stat; shelteredPct: Stat; soloPct: Stat; behindPct: Stat };
   dropped: { pct: Stat; frac: Stat };
   energy: {
     /** Share of the work above threshold, median over races, %. */
@@ -128,8 +131,8 @@ export function aggregate(rider: number, digests: RaceDigest[]): RiderScout {
     style: {
       leadingPct: races_(mean(races.map((r) => r.leadingPct))),
       shelteredPct: races_(mean(races.map((r) => r.shelteredPct))),
-      soloPct: races_(mean(races.map((r) => r.soloPct - (r.droppedPct ?? 0)))),
-      droppedPct: races_(mean(races.map((r) => r.droppedPct ?? 0))),
+      soloPct: races_(mean(races.map((r) => r.soloPct))),
+      behindPct: races_(mean(races.map((r) => (r.dropped ? (1 - r.dropped.frac) * 100 : 0)))),
     },
     dropped: {
       pct: races_(n ? (dropped.length / n) * 100 : null),

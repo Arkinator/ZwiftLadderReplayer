@@ -107,7 +107,7 @@ export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUn
           </Sec>
 
           <Sec title="Riding" info={`${RIDING_INFO} Dropped: lost the front group for good before the first rider finished.`}>
-            <Shares lead={s.style.leadingPct.value ?? 0} shel={s.style.shelteredPct.value ?? 0} solo={s.style.soloPct.value ?? 0} drop={s.style.droppedPct.value ?? 0} />
+            <Shares lead={s.style.leadingPct.value ?? 0} shel={s.style.shelteredPct.value ?? 0} solo={s.style.soloPct.value ?? 0} behind={s.style.behindPct.value} />
             <Line>
               dropped in <b class="mono">{s.races.filter((r) => r.dropped).length}</b> of <b class="mono">{n}</b>
               {s.dropped.frac.value !== null && <> <Dot /> typically at <V s={s.dropped.frac} f={(v) => `${Math.round(v * 100)} %`} /> of the race</>}
@@ -351,15 +351,26 @@ export function AerobicSplit({ s }: { s: Stat }) {
   );
 }
 
-export function Shares({ lead, shel, solo, drop }: { lead: number; shel: number; solo: number; drop: number }) {
-  const wind = Math.max(0, 100 - lead - shel - solo - drop);
-  const parts: [string, number, string][] = [['leading', lead, RIDING_COLOR.leading], ['on a wheel', shel, RIDING_COLOR.sheltered], ['solo', solo, RIDING_COLOR.solo], ['dropped', drop, RIDING_COLOR.dropped], ['in the wind', wind, RIDING_COLOR.wind]];
+export function Shares({ lead, shel, solo, behind }: { lead: number; shel: number; solo: number; behind: number | null }) {
+  const wind = Math.max(0, 100 - lead - shel - solo);
+  const parts: [string, number, string][] = [['leading', lead, RIDING_COLOR.leading], ['on a wheel', shel, RIDING_COLOR.sheltered], ['solo', solo, RIDING_COLOR.solo], ['in the wind', wind, RIDING_COLOR.wind]];
   return (
     <div class="sc-shares" aria-label={parts.map(([l, v]) => `${l} ${Math.round(v)} %`).join(', ')}>
       <div class="sc-bar">{parts.map(([l, v, c]) => <i key={l} style={{ width: `${v}%`, background: c }} />)}</div>
       <div class="mono dim" style={{ fontSize: '11px' }}>
         {parts.map(([l, v, c]) => <span key={l} style={{ whiteSpace: 'nowrap' }}><span style={{ color: c }}>■</span> {l} {Math.round(v)} % </span>)}
       </div>
+      {behind !== null && <Behind pct={behind} />}
+    </div>
+  );
+}
+
+/** Where they were: the share of the race distance behind the front group, as a thin bar from the finish backwards. */
+export function Behind({ pct }: { pct: number }) {
+  return (
+    <div class="sc-behind" aria-label={`Behind the front group ${Math.round(pct)} % of the race distance`}>
+      <div class="sc-behind-bar"><i style={{ width: `${pct}%` }} /></div>
+      <span class="mono dim">behind the front group <b>{Math.round(pct)} %</b> of the race</span>
     </div>
   );
 }
