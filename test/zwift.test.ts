@@ -3,7 +3,7 @@ import { parseReplay } from '../src/kernel/ladder/replay';
 import { packShare, slimReplay, unpackShare, SHARE_VERSION } from '../src/kernel/share/gist';
 import type { ZEntry, ZRideData, ZSubgroup } from '../src/kernel/zwift/api';
 import { routeFrom, toReplayPage } from '../src/kernel/zwift/convert';
-import { bundledRoute, routeMeta, toMeta, worldMap } from '../src/kernel/zwift/routeData';
+import { bundledRoute, routeMeta, toMeta, worldMap, worldRoads } from '../src/kernel/zwift/routeData';
 import bundled from '../src/kernel/zwift/worlds.json';
 import { attachProfiles } from '../src/kernel/ladder/profile';
 import { withEnergy } from '../src/kernel/model/wbal';
@@ -129,6 +129,17 @@ describe('zwift-data, bundled', () => {
     expect(worldMap('Makuri Islands')?.imageUrl).toMatch(/^https:\/\/cdn\.zwift\.com\//);
     expect(bundled.worlds.every((w) => new URL(w.imageUrl).host === 'cdn.zwift.com')).toBe(true);
     expect(worldMap('Atlantis')).toBeNull();
+  });
+
+  it('has every world\'s rideable roads, inside its map', () => {
+    for (const w of bundled.worlds) {
+      const roads = worldRoads(w.name), [[n, west], [s, e]] = w.bounds;
+      expect(roads.length, w.name).toBeGreaterThan(0);
+      for (const line of roads) for (let i = 0; i < line.length; i += 2) {
+        expect(line[i] <= n && line[i] >= s && line[i + 1] >= west && line[i + 1] <= e, `${w.name} ${line[i]},${line[i + 1]}`).toBe(true);
+      }
+    }
+    expect(worldRoads('Atlantis')).toEqual([]);
   });
 
   it('knows a route by name, with its KOM and sprint', () => {

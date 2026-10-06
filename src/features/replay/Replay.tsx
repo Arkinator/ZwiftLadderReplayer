@@ -16,7 +16,7 @@ import * as fmt from '../../ui/kit/format';
 import { SprintPanel, SprintSheet } from './SprintPanel';
 import { Tally } from './Tally';
 import { colorOf, tagOf, TEAM_COLOR, type ColorOf } from '../../ui/kit/theme';
-import { bundledRoute, worldMap } from '../../kernel/zwift/routeData';
+import { bundledRoute, worldMap, worldRoads } from '../../kernel/zwift/routeData';
 import { buildAxis, MODES, SPEEDS, timelineHeight, Timeline, TimelineBody, type Axis, type Mode } from './Timeline';
 
 const ACCENT = TEAM_COLOR.home;
@@ -25,15 +25,18 @@ const BANNER_COLOR = '#4ADE80';
 const LINE_COLOR = '#E6EEF8';
 /** The route on the map: a road's width in Zwift, m, and at least this many pixels. */
 const ROAD_M = 10, ROAD_MIN_PX = 3;
+/** The route and every other rideable road, over a world map. */
+const ROUTE_EDGE = '#04070D', ROUTE_FILL = '#5B8FC4';
 /**
  * Zwift's world maps in navy, for every world's style (islands, cities): three masks from the
  * image's colours, then each mask pulls the colour from land towards its own, 0–1.
  * Water: blue over red. Light: brightness above the grass, squared, so city streets stand out from
- * their blocks. Dark: Zwift's rideable roads, drawn dark on every map, in a dimmer blue than the route.
+ * their blocks. Dark: Zwift's darker roads and buildings, sunk into the land: the roads are drawn
+ * over the map from ZwiftMap's road network instead.
  */
 const WORLD_MASKS = '-3 0 3 0 -0.6  0.4677 1.5734 0.1588 0 -0.99  -1.667 -1.667 -1.667 0 2  0 0 0 1 0';
 const WORLD_TINT = (() => {
-  const land = [15, 30, 50], water = [6, 11, 22], light = [58, 88, 122], dark = [40, 72, 104];
+  const land = [15, 30, 50], water = [6, 11, 22], light = [58, 88, 122], dark = [15, 30, 50];
   return [0, 1, 2].map((i) => `${(water[i] - land[i]) / 255} ${(light[i] - land[i]) / 255} ${(dark[i] - land[i]) / 255} 0 ${land[i] / 255}`).join('  ') + '  0 0 0 1 0';
 })();
 
@@ -79,6 +82,8 @@ interface Geometry {
   world: WorldImage | null;
   /** View units per metre. */
   perM: number;
+  /** The world's other rideable roads, drawn like the route. */
+  roadsD: string;
 }
 
 interface Props {
@@ -403,6 +408,8 @@ export class Replay extends Component<Props, State> {
     const withWorld = !!geo.world && !st.noWorld;
     // The route as wide as Zwift's road, and never thinner than a few pixels when zoomed out.
     const roadW = Math.max(ROAD_M * geo.perM, ROAD_MIN_PX * u);
+    // Over a map, or with the world's roads around it, the route takes the roads' look.
+    const roadsStyle = withWorld || !!geo.roadsD;
     const live = (id: number, at: number) => liveAction(this.actions, id, at);
 
     // Map overlays
@@ -509,8 +516,11 @@ export class Replay extends Component<Props, State> {
         )}
         <rect x="-3000" y="-3000" width="8000" height="7000" fill="url(#rr-grid)" opacity={withWorld ? 0.3 : 0.55} />
         {/* Over a world map the route needs more contrast than over the plain grid. */}
-        <path d={geo.routeD} fill="none" stroke={withWorld ? '#04070D' : '#0D1828'} stroke-width={(roadW + 2.5 * u).toFixed(4)} stroke-linejoin="round" />
-        <path d={geo.routeD} fill="none" stroke={withWorld ? '#5B8FC4' : '#263F5B'} stroke-width={roadW.toFixed(4)} stroke-linejoin="round" />
+        {/* The world's roads and the route, drawn alike: every outline first, so crossings join up. */}
+        {geo.roadsD && <path d={geo.roadsD} fill="none" stroke={ROUTE_EDGE} stroke-width={(roadW + 2.5 * u).toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />}
+        <path d={geo.routeD} fill="none" stroke={roadsStyle ? ROUTE_EDGE : '#0D1828'} stroke-width={(roadW + 2.5 * u).toFixed(4)} stroke-linejoin="round" />
+        {geo.roadsD && <path d={geo.roadsD} fill="none" stroke={ROUTE_FILL} stroke-width={roadW.toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />}
+        <path d={geo.routeD} fill="none" stroke={roadsStyle ? ROUTE_FILL : '#263F5B'} stroke-width={roadW.toFixed(4)} stroke-linejoin="round" />
         {geo.stretches.map((x, i) => <path key={i} d={x.d} fill="none" stroke={x.color} stroke-width={roadW.toFixed(4)} stroke-linecap="round" />)}
         <path d={geo.routeD} fill="none" stroke="#6FB6E8" stroke-opacity="0.4" stroke-width={u.toFixed(4)} stroke-dasharray={`${(u * 6).toFixed(3)} ${(u * 6).toFixed(3)}`} />
 
@@ -572,7 +582,7 @@ export class Replay extends Component<Props, State> {
         ))}
       </svg>
       <div class="vignette" />
-      {withWorld && <div class="mapcredit" style={{ bottom: `${this.wide ? tlH + 52 : this.phone ? PHONE_DOCK + (st.tab === 'map' ? PHONE_PEEK : this.sheetH()) + 6 : 8}px` }}>Map © Zwift · routes: zwift-data (MIT)</div>}
+      {withWorld && <div class="mapcredit" style={{ bottom: `${this.wide ? tlH + 52 : this.phone ? PHONE_DOCK + (st.tab === 'map' ? PHONE_PEEK : this.sheetH()) + 6 : 8}px` }}>Map © Zwift · roads: ZwiftMap · routes: zwift-data (MIT)</div>}
       {raceNotes.length > 0 && (
         <div class="mapnote-bar" role="status">
           {raceNotes.map((n) => (
@@ -1253,7 +1263,21 @@ function buildGeometry(race: RaceData): Geometry {
     world = { href: map.imageUrl, x: x0v, y: y0v, w: x1v - x0v, h: y1v - y0v };
   }
 
-  return { toView, routeD, stretches, marks, world, perM: k };
+  // Every rideable road of the world, in the same projection.
+  let roadsD = '';
+  if (c.origin) {
+    const project = makeProjection(c.origin[0], c.origin[1]);
+    roadsD = worldRoads(race.world).map((line) => {
+      let d = '';
+      for (let i = 0; i < line.length; i += 2) {
+        const [vx0, vy0] = toView(...project(line[i], line[i + 1]));
+        d += (i ? 'L' : 'M') + vx0.toFixed(1) + ' ' + vy0.toFixed(1);
+      }
+      return d;
+    }).join(' ');
+  }
+
+  return { toView, routeD, stretches, marks, world, perM: k, roadsD };
 }
 
 /** An open race's header: each category with how many of its riders are home, over the same pips. */

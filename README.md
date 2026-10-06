@@ -25,12 +25,14 @@ with each rider's turnout: how likely they are to ride.
 The whole viewer is one static HTML file. It runs in your browser: race data goes from the ladder
 tab to the viewer tab and is never uploaded anywhere.
 
-Races are drawn over Zwift's own map of their world, recoloured to the viewer's navy, with the
-route's KOMs in red and sprints in green. Where each map sits and the route data come from
-[zwift-data](https://github.com/andipaetzold/zwift-data) (MIT), bundled
-(`src/kernel/zwift/worlds.json`, rebuilt by `node scripts/zwift-data-extract.mjs`); the images
-themselves load from Zwift's `cdn.zwift.com`, and without them the map is drawn on the plain grid.
-Map © Zwift.
+Races are drawn over Zwift's own map of their world, recoloured to the viewer's navy, with every
+rideable road drawn like the race route and the route's KOMs in red and sprints in green. Where
+each map sits and the route data come from [zwift-data](https://github.com/andipaetzold/zwift-data)
+(MIT), the roads from [ZwiftMap](https://github.com/andipaetzold/zwiftmap)'s road network (MIT),
+both bundled (`src/kernel/zwift/worlds.json` and `roads.json`, rebuilt by
+`node scripts/zwift-data-extract.mjs` and `node scripts/zwiftmap-roads.mjs`); nothing is asked of
+zwiftmap.com. The images themselves load from Zwift's `cdn.zwift.com`; without them the roads
+are drawn on the plain grid. Map © Zwift.
 
 ## Getting a race into the viewer
 

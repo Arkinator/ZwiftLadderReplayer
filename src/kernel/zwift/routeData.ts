@@ -1,5 +1,6 @@
 import { log } from '../debug';
 import bundled from './worlds.json';
+import roads from './roads.json';
 
 // What Zwift's API doesn't say about a route: its lead-in, its length and where its sprints and
 // KOMs are, and each world's map. That comes from zwift-data (github.com/andipaetzold/zwift-data,
@@ -58,6 +59,15 @@ function worldOf(world: string): (WorldMap & ZdWorld) | null {
 /** The world's map, by its name as a race gives it ("Watopia", "Makuri Islands"). */
 export function worldMap(world: string): WorldMap | null {
   return worldOf(world);
+}
+
+/**
+ * The world's rideable roads, each a line of [lat, lng, lat, lng, …], from ZwiftMap's road network
+ * (github.com/andipaetzold/zwiftmap, MIT; roads.json, from scripts/zwiftmap-roads.mjs).
+ */
+export function worldRoads(world: string): number[][] {
+  const w = worldOf(world);
+  return (w && (roads.worlds as Record<string, number[][]>)[w.slug]) || [];
 }
 
 /** A route by its name and world, as the race names them, with its sprints and KOMs. */
