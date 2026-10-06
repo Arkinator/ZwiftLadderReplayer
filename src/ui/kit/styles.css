@@ -510,13 +510,26 @@ a:hover { color: #FF8A4A; }
 /* The row picked last, when the analysis panel opens again. */
 .an-table tbody tr.picked { box-shadow: inset 3px 0 0 var(--accent); background: rgba(63,215,255,.08); }
 
-/* Export move (replay) */
-.move-export { width: min(900px, 100%); }
-.move-export .export-text { height: 34vh; }
-.move-riders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; max-height: 32vh; overflow-y: auto; }
-.move-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
-.move-bar .lbl { margin-right: auto; }
-.move-secs { width: 90px; height: 34px; box-sizing: border-box; padding: 0 8px; background: rgba(12,19,34,.9); color: var(--ink-2); border: 1px solid var(--line); border-radius: 3px; }
+/* Sharing and notes (replay) */
+.share-panel { width: min(620px, 100%); display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 84px); }
+.share-row { display: flex; align-items: center; gap: 8px; }
+.share-row .btn { flex: none; }
+.share-input { flex: 1; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 10px; background: #0B1626; color: #DCE6F2; border: 1px solid #24405F; border-radius: 3px; font-size: 12px; }
+.share-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.share-err { color: #FF8A8A; }
+.share-who { font-size: 11px; margin-top: 4px; }
+.share-login { margin: 0; }
+.notes { list-style: none; margin: 4px 0; padding: 0; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.note { padding: 8px 10px; border: 1px solid rgba(110,160,210,.15); border-radius: 3px; background: rgba(12,19,34,.6); }
+.note-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.note-head img { border-radius: 50%; }
+.note-head .dim { font-size: 11px; }
+.note-del { margin-left: auto; font-size: 11px; }
+.note-text { margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-form { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.note-input { height: auto; padding: 8px 10px; resize: vertical; font-family: inherit; font-size: 13px; }
+.note-form .share-row { justify-content: space-between; }
+.note-form label.hint { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
 
 /* Power correction (replay) */
 .cbg { position: fixed; inset: 0; background: rgba(3,5,10,.62); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px; box-sizing: border-box; }

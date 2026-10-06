@@ -19,6 +19,21 @@ function readStore(): Store {
   }
 }
 
+/** The corrections saved in this browser for a race, by rider id. */
+export function savedCorrections(eventId: number): Record<string, Changes> {
+  return readStore()[String(eventId)] ?? {};
+}
+
+/** A shared race's corrections, kept as this browser's unless it has its own for the race. */
+export function adoptCorrections(eventId: number, shared: Record<string, Changes>) {
+  if (!Object.keys(shared).length || Object.keys(savedCorrections(eventId)).length) return;
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...readStore(), [String(eventId)]: shared }));
+  } catch {
+    // Storage unavailable: the shared corrections don't show.
+  }
+}
+
 export interface Ride {
   /** Arrival times at the model's checkpoints, s. */
   t: Float64Array;

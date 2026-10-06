@@ -3,6 +3,7 @@ import { kindOf, LADDER_ORIGIN, ROUTES, START_PATH, type PageKind } from '../ker
 import { devFetcher, LadderLink } from '../kernel/pages/link';
 import { PACE, Pages } from '../kernel/pages/pages';
 import type { RawProfile } from '../kernel/race';
+import { gistOf, type GistRef } from '../kernel/share/gist';
 import { receive, send, type Parcel } from './handoff';
 
 // How a viewer page was opened, and what it was given. Every page starts the same way: the
@@ -16,7 +17,8 @@ export const FETCH_SHARE = 0.8;
 /** What a page was started with. */
 export type Input =
   | { from: 'ladder'; path: string; pages: Pages }
-  | { from: 'parcel'; parcel: Parcel; pages: Pages };
+  | { from: 'parcel'; parcel: Parcel; pages: Pages }
+  | { from: 'gist'; gist: GistRef; pages: Pages };
 
 /** What the loading bar shows: a step and how far along, 0–1 (null: no idea yet). */
 export interface Progress {
@@ -96,7 +98,7 @@ export function localPages(): Pages {
 /** True when input is on its way: the bookmarklet opened this page, or another page handed it something. */
 export function expectsInput(): boolean {
   const params = new URLSearchParams(location.search);
-  return params.get('source') === 'ladder' || params.has('parcel') || !!devPath();
+  return params.get('source') === 'ladder' || params.has('parcel') || !!devPath() || !!gistOf(location.hash);
 }
 
 /**
@@ -106,6 +108,14 @@ export function expectsInput(): boolean {
  */
 export function waitForInput(here: PageKind | null, onProgress: (p: Progress) => void): Promise<Input | null> {
   const params = new URLSearchParams(location.search);
+
+  // A shared race: a link to a gist, which only the replay page reads.
+  const gist = gistOf(location.hash);
+  if (gist) {
+    if (here === 'replay') return Promise.resolve({ from: 'gist', gist, pages: localPages() });
+    location.replace(new URL(pageFor('replay') + location.hash, location.href).href);
+    return new Promise(() => {});
+  }
 
   const parcel = params.get('parcel');
   if (parcel) {

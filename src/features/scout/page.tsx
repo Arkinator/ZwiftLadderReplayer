@@ -33,8 +33,10 @@ export function mountScouting(kind: 'fixture' | 'team') {
       if (input.from === 'ladder') {
         await ui.step(read.fetching, null);
         html = (await input.pages.get(input.path, read.ttl)).html;
-      } else {
+      } else if (input.from === 'parcel') {
         html = input.parcel.html;
+      } else {
+        throw new Error('a shared race opens on the replay page');
       }
       const lineup = read.parse(html);
       log(`${lineup.kind} ${lineup.id}: ${lineup.riders.length} riders`);
@@ -70,6 +72,7 @@ function ScoutPage({ scouting: { lineup, pages }, ui }: { scouting: Scouting; ui
           analysis={watching.analysis}
           onFile={ui.openFile}
           start={watching.start}
+          source={watching.source}
           onBack={() => setWatching(null)}
         />
       )}

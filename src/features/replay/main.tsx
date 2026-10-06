@@ -11,7 +11,7 @@ function ReplayPage({ shown, ui }: { shown: Shown; ui: PageUi }) {
   // A new load starts the replay over, even of the same race.
   const key = useMemo(() => ++loads, [shown]);
   useEffect(() => { document.title = raceTitle(shown.race); }, [shown]);
-  return <Replay key={key} race={shown.race} analysis={shown.analysis} onFile={ui.openFile} start={shown.start} />;
+  return <Replay key={key} race={shown.race} analysis={shown.analysis} onFile={ui.openFile} start={shown.start} source={shown.source} />;
 }
 
 mountPage<Shown>({

@@ -6,9 +6,11 @@ import { computeFrame, raceDuration, topPoints, type Frame, type GroupKind, type
 import type { Course, RaceData } from '../../kernel/model/types';
 import { ACTION_STYLE, buildActions, liveAction, type Action } from './actions';
 import { AnalysisPanel } from './Analysis';
-import { MoveExport } from './MoveExport';
 import { CorrectionWindow } from './Correction';
 import { Corrections } from './corrections';
+import type { RaceSource } from './load';
+import { NotesPanel, ShareWindow } from './Share';
+import type { GistRef } from '../../kernel/share/gist';
 import { groupLabel, MinButton, RiderCard } from './Card';
 import * as fmt from '../../ui/kit/format';
 import { SprintPanel } from './SprintPanel';
@@ -58,6 +60,8 @@ interface Props {
   start?: { t: number; rider: number };
   /** Back to the scouting view. */
   onBack?(): void;
+  /** What the race was read from, for sharing it. */
+  source?: RaceSource;
 }
 
 type PanelKey = 'card' | 'list' | 'tl' | 'lanes';
@@ -72,7 +76,9 @@ interface State {
   tracked: number; // rider id
   selAct: string | null;
   open: Record<PanelKey, boolean>;
-  overlay: 'none' | 'sprint' | 'analysis' | 'tally' | 'move' | 'correct';
+  overlay: 'none' | 'sprint' | 'analysis' | 'tally' | 'share' | 'notes' | 'correct';
+  /** The gist the race is shared in: where its notes are. */
+  gist: GistRef | null;
   /** Bumped after a power correction is saved, so the ghost and card note redraw. */
   corrSaved: number;
   chipGone: boolean;
@@ -118,6 +124,7 @@ export class Replay extends Component<Props, State> {
       // A few seconds of run-up before the moment to watch.
       t: start ? Math.max(0, Math.min(this.T, start.t - 8)) : 0, playing: true, speed: start ? 1 : 5, zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
       open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: false, corrSaved: 0,
+      gist: props.source?.gist ?? null,
     };
   }
 
@@ -137,8 +144,8 @@ export class Replay extends Component<Props, State> {
     const el = e.target as HTMLElement | null;
     const typing = !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !['range', 'checkbox', 'file'].includes((el as HTMLInputElement).type)));
     if (typing) return;
-    // The move export and the power correction work on the stopped replay: only Escape, to close them.
-    if ((this.state.overlay === 'move' || this.state.overlay === 'correct') && e.key !== 'Escape') return;
+    // Sharing, notes and the power correction work on the stopped replay: only Escape, to close them.
+    if ((this.state.overlay === 'share' || this.state.overlay === 'notes' || this.state.overlay === 'correct') && e.key !== 'Escape') return;
     if (e.key === ' ') {
       e.preventDefault(); // also stops the space from clicking a focused button
       this.togglePlay();
@@ -458,15 +465,28 @@ export class Replay extends Component<Props, State> {
             <div><div class="lbl" style={{ fontSize: '9px' }}>Lap</div><div class="mono" style={{ fontSize: '15px', fontWeight: 700 }}>{lapText}</div></div>
             <div><div class="lbl" style={{ fontSize: '9px' }}>Leader to go</div><div class="mono" style={{ fontSize: '15px', fontWeight: 700 }}>{lead?.state === 'finished' ? 'FIN' : fmt.km(leadToGo)}</div></div>
             <div title="Race clock: time since the start"><div class="lbl" style={{ fontSize: '9px' }}>Elapsed</div><div class="mono" style={{ fontSize: '15px', fontWeight: 700, minWidth: '5ch' }}>{fmt.clock(t)}</div></div>
-            <button
-              class={'btn' + (st.overlay === 'move' ? ' on' : '')}
-              onClick={() => this.setState({ overlay: st.overlay === 'move' ? 'none' : 'move', playing: false })}
-              aria-pressed={st.overlay === 'move'}
-              title="The last minutes up to here, for chosen riders, as text for an AI chat"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16" /></svg>
-              Export move
-            </button>
+            {this.props.source && (
+              <button
+                class={'btn' + (st.overlay === 'share' ? ' on' : '')}
+                onClick={() => this.setState({ overlay: st.overlay === 'share' ? 'none' : 'share', playing: false })}
+                aria-pressed={st.overlay === 'share'}
+                title="A link to this race, for anyone to watch: shared through GitHub"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
+                Share
+              </button>
+            )}
+            {st.gist && (
+              <button
+                class={'btn sq36' + (st.overlay === 'notes' ? ' on' : '')}
+                onClick={() => this.setState({ overlay: st.overlay === 'notes' ? 'none' : 'notes', playing: false })}
+                aria-pressed={st.overlay === 'notes'}
+                aria-label="Notes"
+                title="Notes on this race, from everyone it's shared with"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+              </button>
+            )}
             {analysis && (
               <button class={'btn' + (st.overlay === 'tally' ? ' on' : '')} onClick={() => { this.tallyShown = true; this.setState({ overlay: st.overlay === 'tally' ? 'none' : 'tally' }); }} aria-pressed={st.overlay === 'tally'}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3" /></svg>
@@ -619,8 +639,11 @@ export class Replay extends Component<Props, State> {
           />
         )}
 
-        {st.overlay === 'move' && (
-          <MoveExport race={race} actions={this.actions} t={t} tracked={st.tracked} onClose={() => this.setState({ overlay: 'none' })} />
+        {st.overlay === 'share' && this.props.source && (
+          <ShareWindow race={race} source={this.props.source} onShared={(gist) => this.setState({ gist })} onClose={() => this.setState({ overlay: 'none' })} />
+        )}
+        {st.overlay === 'notes' && st.gist && (
+          <NotesPanel gist={st.gist} t={t} onSeek={(at) => { this.seek(at - 5); this.setState({ overlay: 'none', playing: true }); }} onClose={() => this.setState({ overlay: 'none' })} />
         )}
 
         {analysis && st.overlay === 'analysis' && (

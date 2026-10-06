@@ -1,0 +1,209 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { RaceData } from '../../kernel/model/types';
+import {
+  addNote, deleteNote, fetchNotes, gistPage, login, saveLogin, savedLogin, shareLink, shareRace, slimReplay, SHARE_VERSION,
+  type GistRef, type GitHubLogin, type Note,
+} from '../../kernel/share/gist';
+import { Modal } from '../../ui/kit/Dialog';
+import * as fmt from '../../ui/kit/format';
+import { savedCorrections } from './corrections';
+import type { RaceSource } from './load';
+
+// Sharing a race as a link, and notes on it: both through GitHub gists (kernel/share/gist.ts).
+
+const NEW_TOKEN = 'https://github.com/settings/tokens/new?scopes=gist&description=Race%20Replay';
+
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Asks for a GitHub token, checks it and keeps it in this browser. */
+function TokenForm({ why, onLogin }: { why: string; onLogin(l: GitHubLogin): void }) {
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr('');
+    try {
+      const l = await login(token.trim());
+      saveLogin(l);
+      onLogin(l);
+    } catch (x) {
+      setErr(errText(x));
+    }
+    setBusy(false);
+  };
+  return (
+    <form class="share-login" onSubmit={(e) => void submit(e)}>
+      <p class="hint">
+        {why} needs a GitHub token that may write gists. <a class="linkbtn" href={NEW_TOKEN} target="_blank" rel="noopener">Make one on GitHub</a> (the gist box is ticked already),
+        then paste it here. It stays in this browser and is only sent to GitHub.
+      </p>
+      <div class="share-row">
+        <input class="mono share-input" type="password" autocomplete="off" spellcheck={false} placeholder="ghp_…" value={token} onInput={(e) => setToken((e.currentTarget as HTMLInputElement).value)} aria-label="GitHub token" />
+        <button class="btn" type="submit" disabled={busy || !token.trim()}>{busy ? 'Checking…' : 'Log in'}</button>
+      </div>
+      {err && <p class="hint share-err" role="alert">{err}</p>}
+    </form>
+  );
+}
+
+function Who({ l, onLogout }: { l: GitHubLogin; onLogout(): void }) {
+  return (
+    <span class="mono dim share-who">
+      GitHub: {l.login} · <button class="linkbtn" onClick={() => { saveLogin(null); onLogout(); }}>log out</button>
+    </span>
+  );
+}
+
+/** A link with Copy. */
+function LinkBox({ link }: { link: string }) {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true); } catch { setCopied(false); }
+  };
+  useEffect(() => { void copy(); }, [link]);
+  return (
+    <>
+      <div class="share-row">
+        <input class="mono share-input" readOnly value={link} onFocus={(e) => (e.currentTarget as HTMLInputElement).select()} aria-label="Share link" />
+        <button class="btn" onClick={() => void copy()}>Copy</button>
+      </div>
+      <p class="mono dim" role="status">{copied === true ? 'Copied.' : copied === false ? 'Copying was blocked: select the link and copy it.' : ''}</p>
+    </>
+  );
+}
+
+/** Shares the race in a public gist (a new version of it, if this browser shared it before) and shows the link. */
+export function ShareWindow({ race, source, onShared, onClose }: { race: RaceData; source: RaceSource; onShared(g: GistRef): void; onClose(): void }) {
+  const [me, setMe] = useState(savedLogin);
+  const [gist, setGist] = useState<GistRef | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const from = source.gist;
+  const title = `${race.teams.home.name} vs ${race.teams.away.name} · ${fmt.date(race.date)}`;
+
+  const share = async (l: GitHubLogin) => {
+    setBusy(true);
+    setErr('');
+    try {
+      const g = await shareRace(l, {
+        v: SHARE_VERSION, eventId: race.eventId, replay: slimReplay(source.html), profiles: source.profiles, corrections: savedCorrections(race.eventId),
+      }, title);
+      setGist(g);
+      onShared(g);
+    } catch (e) {
+      setErr(errText(e));
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Modal title="Share this race" onClose={onClose} class="share-panel">
+      {from && !gist && (
+        <>
+          <p class="hint">This race was shared by <b>{from.owner}</b>. Its link:</p>
+          <LinkBox link={shareLink(from)} />
+        </>
+      )}
+      {gist ? (
+        <>
+          <p class="hint">
+            Shared on GitHub, with your power corrections. Anyone with the link can watch it, no login needed; notes need a GitHub token.
+            {' '}<a class="linkbtn" href={gistPage(gist)} target="_blank" rel="noopener">The gist</a>
+          </p>
+          <LinkBox link={shareLink(gist)} />
+        </>
+      ) : me ? (
+        <>
+          <p class="hint">
+            {from ? 'Or share your own copy, with your power corrections, under your GitHub account.' : 'The race goes into a public gist on your GitHub account, with your power corrections. Sharing it again later updates the same link.'}
+          </p>
+          <button class="btn primary" onClick={() => void share(me)} disabled={busy}>{busy ? 'Uploading…' : from ? 'Share my copy' : 'Share'}</button>
+        </>
+      ) : (
+        <TokenForm why="Sharing" onLogin={(l) => { setMe(l); void share(l); }} />
+      )}
+      {err && <p class="hint share-err" role="alert">Could not share: {err}</p>}
+      {me && <Who l={me} onLogout={() => setMe(null)} />}
+    </Modal>
+  );
+}
+
+/** Notes on a shared race: the gist's comments, each about a moment in the race or the race as a whole. */
+export function NotesPanel({ gist, t, onSeek, onClose }: { gist: GistRef; t: number; onSeek(t: number): void; onClose(): void }) {
+  const [me, setMe] = useState(savedLogin);
+  const [notes, setNotes] = useState<Note[] | null>(null);
+  const [err, setErr] = useState('');
+  const [text, setText] = useState('');
+  const [atNow, setAtNow] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetchNotes(gist, me).then(setNotes, (e: unknown) => setErr(errText(e)));
+  }, [gist.id]);
+
+  const add = async (e: Event) => {
+    e.preventDefault();
+    if (!me || !text.trim()) return;
+    setBusy(true);
+    setErr('');
+    try {
+      const n = await addNote(gist, me, atNow ? t : null, text.trim());
+      setNotes((ns) => [...(ns ?? []), n]);
+      setText('');
+    } catch (x) {
+      setErr(errText(x));
+    }
+    setBusy(false);
+  };
+  const remove = async (n: Note) => {
+    if (!me) return;
+    try {
+      await deleteNote(gist, me, n.id);
+      setNotes((ns) => (ns ?? []).filter((x) => x.id !== n.id));
+    } catch (x) {
+      setErr(errText(x));
+    }
+  };
+
+  // Notes about a moment in race order, then the ones about the whole race.
+  const sorted = [...(notes ?? [])].sort((a, b) => (a.t ?? Infinity) - (b.t ?? Infinity) || a.at.localeCompare(b.at));
+
+  return (
+    <Modal title="Notes" onClose={onClose} class="share-panel">
+      <p class="hint">
+        Notes on this race, kept as comments on <a class="linkbtn" href={gistPage(gist)} target="_blank" rel="noopener">its gist</a>. Click a time to jump there.
+      </p>
+      {notes === null && !err && <p class="hint">Loading…</p>}
+      {notes?.length === 0 && <p class="hint">No notes yet.</p>}
+      <ul class="notes">
+        {sorted.map((n) => (
+          <li key={n.id} class="note">
+            <div class="note-head">
+              {n.avatar && <img src={`${n.avatar}&s=40`} alt="" width={20} height={20} />}
+              <b>{n.author}</b>
+              {n.t !== null && <button class="linkbtn mono" onClick={() => onSeek(n.t!)} title="Jump there">{fmt.clock(n.t)}</button>}
+              <span class="mono dim">{fmt.date(n.at)}</span>
+              {me?.login === n.author && <button class="linkbtn note-del" onClick={() => void remove(n)}>delete</button>}
+            </div>
+            <div class="note-text">{n.text}</div>
+          </li>
+        ))}
+      </ul>
+      {me ? (
+        <form class="note-form" onSubmit={(e) => void add(e)}>
+          <textarea class="share-input note-input" rows={3} maxLength={4000} placeholder="What happened, what to do next time…" value={text} onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)} aria-label="Note" />
+          <div class="share-row">
+            <label class="hint"><input type="checkbox" checked={atNow} onChange={() => setAtNow(!atNow)} /> at <span class="mono">{fmt.clock(t)}</span></label>
+            <button class="btn" type="submit" disabled={busy || !text.trim()}>{busy ? 'Adding…' : 'Add note'}</button>
+          </div>
+        </form>
+      ) : (
+        <TokenForm why="Adding notes" onLogin={setMe} />
+      )}
+      {err && <p class="hint share-err" role="alert">{err}</p>}
+      {me && <Who l={me} onLogout={() => setMe(null)} />}
+    </Modal>
+  );
+}

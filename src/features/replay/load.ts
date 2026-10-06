@@ -5,8 +5,10 @@ import { ladderPath } from '../../kernel/ladder/routes';
 import type { RaceData, RiderProfile } from '../../kernel/model/types';
 import { replayTtl, TTL, type Pages } from '../../kernel/pages/pages';
 import { analyseRace, readProfiles, readRace, type RawProfile } from '../../kernel/race';
+import { fetchShare, type GistRef } from '../../kernel/share/gist';
 import type { PageUi } from '../../shell/Page';
 import { FETCH_SHARE, type Input } from '../../shell/start';
+import { adoptCorrections } from './corrections';
 
 // Getting a race on screen: the replay page and every rider's profile, from the ladder tab (through
 // the cache) or from a file, then read and analysed.
@@ -16,9 +18,26 @@ export interface Shown {
   analysis: Analysis | null;
   /** Opened at a moment: start here, following this rider. */
   start?: { t: number; rider: number };
+  /** What the race was read from, to share it. */
+  source: RaceSource;
+}
+
+/** The pages a race was read from, and the gist it came from if it was shared. */
+export interface RaceSource {
+  html: string;
+  profiles: RiderProfile[];
+  gist: GistRef | null;
 }
 
 export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
+  if (input.from === 'gist') {
+    await ui.step('Fetching the shared race from GitHub', 0.1);
+    const shared = await fetchShare(input.gist);
+    log(`shared race ${input.gist.owner}/${input.gist.id}: event ${shared.eventId}, ${shared.profiles.length} profiles`);
+    keepInput({ source: `gist ${input.gist.owner}/${input.gist.id}`, replay: shared.replay, profiles: [] });
+    adoptCorrections(shared.eventId, shared.corrections);
+    return show(shared.replay, shared.profiles, 0, ui, false, input.gist);
+  }
   if (input.from === 'parcel') {
     const { parcel } = input;
     const raw = parcel.profiles ?? [];
@@ -50,12 +69,12 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
 export async function openRace(pages: Pages, eventId: number, profiles: RiderProfile[], start: Shown['start'], ui: PageUi): Promise<Shown> {
   await ui.step('Opening the race', 0.3);
   const { html } = await pages.get(ladderPath.replay(eventId), replayTtl);
-  const shown = await show(html, profiles, 0, ui, true);
+  const shown = await show(html, profiles, 0, ui, true, null);
   ui.done();
   return { ...shown, start };
 }
 
-async function show(html: string, profiles: RiderProfile[], skipped: number, ui: PageUi, quiet = false): Promise<Shown> {
+async function show(html: string, profiles: RiderProfile[], skipped: number, ui: PageUi, quiet = false, gist: GistRef | null = null): Promise<Shown> {
   await ui.step('Reading the race', 0.84);
   const race = readRace(html, profiles);
   logRace(race);
@@ -64,7 +83,7 @@ async function show(html: string, profiles: RiderProfile[], skipped: number, ui:
   const matched = race.riders.filter((r) => r.profile).length;
   const note = profiles.length || skipped ? ` · ${matched} of ${race.riders.length} rider profiles` : '';
   if (!quiet) ui.toast(`Loaded ${race.teams.home.name} vs ${race.teams.away.name}${note}`);
-  return { race, analysis };
+  return { race, analysis, source: { html, profiles, gist } };
 }
 
 /** Dev only: rider profiles from the dev server's /riders.json helper; none in the built page. */
