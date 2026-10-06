@@ -108,12 +108,14 @@ export function PowerRadar({ d90, d30, gender, color, scale, unit, onUnit }: {
  * as their own dashed outline. With `hover`, pointing at a spoke (or tapping it) shows both riders'
  * bests there in W/kg and watts.
  */
-export function PairRadar({ riders, scale, unit, onUnit, hover = false }: {
+export function PairRadar({ riders, scale, unit, onUnit, hover = false, note }: {
   riders: { name: string; d90: Bests; d30: Bests; gender: Gender; color: string }[];
   scale: RadarScale;
   unit: Unit;
   onUnit(u: Unit): void;
   hover?: boolean;
+  /** In place of the unit switch and the legend: one line under the radar (the hover box covers it). */
+  note?: string;
 }) {
   const [at, setAt] = useState<number | null>(null);
   const top = scale[unit];
@@ -121,7 +123,7 @@ export function PairRadar({ riders, scale, unit, onUnit, hover = false }: {
   const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v)}th pct`);
   return (
     <div class="radar">
-      <UnitSwitch unit={unit} onUnit={onUnit} class="radar-unit" />
+      {note === undefined && <UnitSwitch unit={unit} onUnit={onUnit} class="radar-unit" />}
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width="100%" style={{ maxWidth: `${SIZE}px` }} role="img"
         aria-label={`Power bests, last 90 days, ${unit === 'wkg' ? 'W/kg' : 'watts'}: ${series.map((r) => `${r.name}: ${AXES.map((a) => `${a.label} ${val(unit, r.d90[unit][a.secs])}`).join(', ')}`).join('; ')}`}>
         <Web unit={unit} top={top} title={(k) => `${AXES[k].label}: ${series.map((r) => `${r.name} ${val(unit, r.d90[unit][AXES[k].secs])} (${pct(r.p90[k])})`).join(' · ')} · outer ring ${val(unit, top[k])}, the best on this page`} />
@@ -152,9 +154,11 @@ export function PairRadar({ riders, scale, unit, onUnit, hover = false }: {
           ))}
         </div>
       )}
-      <div class="mono dim radar-legend" style={at !== null ? { visibility: 'hidden' } : undefined}>
+      {note !== undefined ? <div class="radar-note" style={at !== null ? { visibility: 'hidden' } : undefined}>{note}</div> : (
+        <div class="mono dim radar-legend" style={at !== null ? { visibility: 'hidden' } : undefined}>
         {series.map((r) => <span key={r.name}><span style={{ color: r.color }}>■</span> {r.name} </span>)}· 90 days filled, 30 dashed · {unit === 'wkg' ? 'W/kg' : 'watts'} · outer ring: the best on this page
       </div>
+      )}
     </div>
   );
 }

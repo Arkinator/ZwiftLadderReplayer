@@ -739,7 +739,7 @@ a:hover { color: #FF8A4A; }
 .replay.phone .cgap { margin-left: 36px; margin-right: 64px !important; height: 180px; }
 
 /* Scouting, head to head merged: one card per pairing. */
-.scout-pairs { display: flex; flex-direction: column; gap: 18px; max-width: 980px; width: 100%; margin: 0 auto; }
+.scout-pairs { display: flex; flex-direction: column; gap: 18px; max-width: 1280px; width: 100%; margin: 0 auto; }
 .scout-pair-solo { max-width: 480px; }
 .pair-card { border-top: 0; background-image: linear-gradient(90deg, var(--team-a) 50%, var(--team-b) 50%); background-size: 100% 2px; background-repeat: no-repeat; }
 .pair-head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 48px; }
@@ -798,4 +798,93 @@ a:hover { color: #FF8A4A; }
   .pair-bests.a > div { align-items: flex-end; }
   .pair-bests.a dt { order: 0; }
   .pair-bests > div { gap: 4px; }
+}
+
+/* Scouting: the VS card (merged head to head), after the design canvas's "VS card". */
+.vs-card { padding: 0 24px 12px; background-image: none; background: #070B14; }
+.vs-stripe { display: flex; height: 3px; margin: 0 -24px; }
+.vs-stripe i { flex: 1; background: var(--team-a); }
+.vs-stripe i + i { background: var(--team-b); }
+.vs-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; padding: 16px 0 14px; border-bottom: 1px solid rgba(110,160,210,.12); }
+.vs-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.vs-who.b { flex-direction: row-reverse; text-align: right; }
+.vs-id { min-width: 0; }
+.vs-nameline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vs-who.b .vs-nameline { flex-direction: row-reverse; }
+.vs-name { font-family: 'Chakra Petch', sans-serif; font-size: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.vs-nameline .sc-links { margin-left: 0; }
+.vs-who.b .sc-links { flex-direction: row-reverse; }
+.vs-sub { font-size: 13px; color: #9AABC2; margin-top: 2px; }
+.vs-type { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; padding: 2px 8px; border: 1px solid; border-radius: 2px; font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #fff; white-space: nowrap; }
+.vs-badge { position: relative; width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; }
+.vs-badge svg { position: absolute; inset: 0; }
+.vs-badge span { position: relative; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 15px; letter-spacing: .1em; color: #fff; }
+.vs-top { display: grid; grid-template-columns: 280px 300px minmax(0, 1fr); gap: 28px; align-items: start; padding: 16px 0 18px; }
+.vs-sh { display: flex; align-items: center; gap: 10px; height: 34px; margin-bottom: 4px; }
+.vs-sh .lbl { color: #E6EEF8; }
+.vs-sh .info { margin-left: -4px; }
+.vs-ico { position: relative; flex: 0 0 30px; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(110,160,210,.22); border-radius: 3px; background: rgba(12,19,34,.9); box-sizing: border-box; }
+.vs-ico::before, .vs-ico::after { content: ""; position: absolute; width: 6px; height: 6px; }
+.vs-ico::before { top: -1px; left: -1px; border-top: 1.5px solid #FC6719; border-left: 1.5px solid #FC6719; }
+.vs-ico::after { bottom: -1px; right: -1px; border-bottom: 1.5px solid #3FD7FF; border-right: 1.5px solid #3FD7FF; }
+.vs-power .radar { margin-top: 0; }
+.radar-note { font-size: 12px; color: #9AABC2; line-height: 1.4; text-align: center; min-height: 40px; }
+.vs-stats { padding-top: 22px; }
+.vs-st { display: grid; grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); align-items: center; height: 34px; border-top: 1px solid rgba(110,160,210,.08); }
+.vs-st-head { height: 22px; border-top: 0; font-size: 12px; font-weight: 600; }
+.vs-st-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-st-head span:first-child { text-align: right; }
+.vs-sl { font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #9AABC2; text-align: center; }
+.vs-card .va, .vs-card .vb { font-family: 'JetBrains Mono', monospace; font-size: 16px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vs-card .va { text-align: right; }
+.vs-card .vb { text-align: left; }
+.vs-sec { border: 1px solid rgba(110,160,210,.12); border-radius: 4px; background: rgba(255,255,255,.015); padding: 10px 14px 6px; min-width: 0; }
+.vs-riding { margin-top: 22px; padding-bottom: 10px; }
+.vs-edge { margin-left: auto; font-size: 12px; color: #9AABC2; white-space: nowrap; }
+.vs-ride { margin-top: 10px; }
+.vs-ride-who { font-size: 13px; font-weight: 600; margin-bottom: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-stack { display: flex; height: 12px; border-radius: 2px; overflow: hidden; background: #1A2A40; }
+.vs-stack i { display: block; height: 12px; }
+.vs-rleg { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 13px; color: #B9C6D8; }
+.vs-rleg i { display: inline-block; width: 8px; height: 8px; border-radius: 1px; margin-right: 5px; vertical-align: middle; }
+.vs-rleg b { color: #fff; font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+.vs-riding .vs-mrow { margin-top: 12px; }
+.vs-mrow { display: grid; grid-template-columns: minmax(0, 1fr) 64px 140px 64px; align-items: center; column-gap: 12px; min-height: 40px; padding: 4px 0; box-sizing: border-box; border-top: 1px solid rgba(110,160,210,.08); }
+.vs-mname { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-family: 'Chakra Petch', sans-serif; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #E6EEF8; line-height: 1.2; }
+.vs-munit { font-family: 'Barlow', system-ui, sans-serif; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: #9AABC2; }
+.vs-bf { position: relative; height: 8px; }
+.vs-bf::after { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: rgba(230,238,248,.25); }
+.vs-ha { position: absolute; right: 50%; top: 0; bottom: 0; border-radius: 1px 0 0 1px; background: var(--team-a); }
+.vs-hb { position: absolute; left: 50%; top: 0; bottom: 0; border-radius: 0 1px 1px 0; background: var(--team-b); }
+.vs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.vs-foot { display: flex; align-items: flex-start; gap: 16px; margin-top: 12px; border-top: 1px solid rgba(110,160,210,.12); padding-top: 6px; }
+.vs-foot .sc-fold { flex: 1 1 auto; margin: 0; padding: 0; border: 0; }
+.vs-foot .sc-fold > summary { height: 40px; }
+.vs-key { flex: 0 1 auto; margin-left: auto; padding-top: 12px; font-size: 12px; color: #9AABC2; text-align: right; max-width: 420px; }
+.vs-foot .sc-fold[open] + .vs-key { display: none; }
+@media (max-width: 1180px) {
+  .vs-top { grid-template-columns: 280px minmax(0, 1fr); }
+  .vs-riding { grid-column: 1 / -1; margin-top: 0; }
+}
+@media (max-width: 900px) {
+  .vs-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .vs-card { padding: 0 14px 10px; }
+  .vs-stripe { margin: 0 -14px; }
+  .vs-head { grid-template-columns: minmax(0, 1fr); gap: 8px; padding-right: 84px; }
+  .vs-who.b { flex-direction: row; text-align: left; }
+  .vs-who.b .vs-nameline { flex-direction: row; }
+  .vs-who.b .sc-links { flex-direction: row; }
+  .vs-who { flex-wrap: wrap; gap: 6px 12px; }
+  .vs-badge { width: 36px; height: 36px; }
+  .vs-badge svg { width: 36px; height: 36px; }
+  .vs-badge span { font-size: 11px; }
+  .vs-name { font-size: 18px; }
+  .vs-top { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .vs-stats { padding-top: 0; }
+  .vs-mrow { grid-template-columns: minmax(0, 1fr) 56px 56px 56px; column-gap: 8px; }
+  .vs-card .va, .vs-card .vb { font-size: 14px; }
+  .vs-foot { flex-direction: column; gap: 0; }
+  .vs-key { text-align: left; padding-top: 0; }
 }

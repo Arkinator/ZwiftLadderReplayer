@@ -4,12 +4,12 @@ import type { LineupRider } from '../../kernel/model/lineup';
 import { stripTags } from '../../kernel/ladder/fixture';
 import { valueAt } from '../../kernel/ladder/profile';
 import { isSmall, SMALL_SAMPLE, type RiderScout, type Stat } from '../../kernel/scout/aggregate';
-import { phenotype, type Unit } from '../../kernel/scout/phenotype';
+import { phenotype, type RiderType, type Unit } from '../../kernel/scout/phenotype';
 import { Info, Warn } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { DAY, cardId, genderOf } from './common';
 import { PairRadar, type RadarScale } from './Radar';
-import { CardTools, PHENOTYPE_INFO, ProfileLinks, RaceLines, RacesFold, SAMPLE_WORD, Shares } from './RiderCard';
+import { CardTools, PHENOTYPE_INFO, ProfileLinks, RaceLines, RacesFold, SAMPLE_WORD } from './RiderCard';
 
 // The head to head as one card: two riders paired up (strongest against strongest), every number
 // side by side, the stronger value in white with the longer bar, as in the teams' comparison.
@@ -82,7 +82,7 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
     st('Place', 'Average finishing place', -1, (s) => s.avgPos, (v) => `P${v.toFixed(1)}`),
   ];
 
-  const groups: { title: string; info?: string; top?: preact.JSX.Element; rows: Duel[] }[] = [
+  const groups: { title: string; info?: string; rows: Duel[] }[] = [
     {
       title: 'Attacks', rows: [
         st('Attacks', 'per race', 0, (s) => s.attacks.perRace, one),
@@ -110,19 +110,6 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
     },
     {
       title: 'Riding',
-      // Leading, on a wheel and solo: each rider's share of racing time as one bar, side by side.
-      top: (
-        <div class="pair-shares">
-          {sides.map((y) => (
-            <div key={y.fr.id}>
-              <div class="pair-shares-who" style={{ color: y.color }}>{y.name}</div>
-              {y.s.races.length
-                ? <Shares lead={y.s.style.leadingPct.value ?? 0} shel={y.s.style.shelteredPct.value ?? 0} solo={y.s.style.soloPct.value ?? 0} />
-                : <div class="mono dim">—</div>}
-            </div>
-          ))}
-        </div>
-      ),
       rows: [
         { k: 'Dropped', x: '% of races', dir: -1, a: droppedIn(A.s), b: droppedIn(B.s), f: pct },
       ],
@@ -139,97 +126,179 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
   ];
 
   const few = sides.filter((y) => y.s.races.length > 0 && y.s.races.length < SMALL_SAMPLE);
+  const sections = groups.filter((g) => g.title !== 'Riding').map((g) => ({ ...g, rows: g.rows.filter((r) => r.a !== null || r.b !== null).map(judge) })).filter((g) => g.rows.length);
+  const riding = groups.find((g) => g.title === 'Riding')!;
+  const dropped = judge(riding.rows[0]);
+  const hasPower = Object.keys(A.fr.bests.d90.wkg).length + Object.keys(B.fr.bests.d90.wkg).length > 0;
+  const who = (y: (typeof sides)[number], i: number) => (
+    <div class={'vs-who ' + (i ? 'b' : 'a')}>
+      <div class="vs-id">
+        <div class="vs-nameline">
+          <span class="vs-name" style={{ color: y.color }}>{y.name}</span>
+          <ProfileLinks id={y.fr.id} name={y.name} />
+        </div>
+        <div class="vs-sub">{[y.profile?.category && `Cat ${y.profile.category}`, y.profile?.country?.toUpperCase(), y.fr.guess && 'not signed up'].filter(Boolean).join(' · ')}</div>
+      </div>
+      {y.type && <span class="vs-type" style={{ borderColor: y.color }} title={`${y.type.type}: strongest at ${y.type.best.label}`}><TypeIcon type={y.type.type} color={y.color} />{y.type.type}</span>}
+    </div>
+  );
+
   return (
-    <article ref={card} class="panel scout-card pair-card" id={`${cardId(A.fr.id)}-${B.fr.id}`} tabIndex={-1} style={{ '--team-a': A.color, '--team-b': B.color }} aria-label={`${A.name} vs ${B.name}`}>
+    <article ref={card} class="panel scout-card pair-card vs-card" id={`${cardId(A.fr.id)}-${B.fr.id}`} tabIndex={-1} style={{ '--team-a': A.color, '--team-b': B.color }} aria-label={`${A.name} vs ${B.name}`}>
       <CardTools card={card} name={`${A.name} vs ${B.name}`} pairing={pairing} side="right" />
-      <header class="pair-head">
-        {sides.map((y, i) => (
-          <div key={y.fr.id} class={'pair-who ' + (i ? 'b' : 'a')}>
-            <div class="cname withlinks" style={{ color: y.color }}><span class="cname-t">{y.name}</span><ProfileLinks id={y.fr.id} name={y.name} /></div>
-            <div class="mono dim">{[y.profile?.category && `Cat ${y.profile.category}`, y.profile?.country?.toUpperCase(), y.fr.guess && 'not signed up'].filter(Boolean).join(' · ')}</div>
-            {y.type && <div class="pair-type"><span class="ptype" style={{ '--team': y.color }}>{y.type.type}</span></div>}
-          </div>
-        ))}
-        <div class="pair-vs h2">vs</div>
+      <div class="vs-stripe" aria-hidden="true"><i /><i /></div>
+      <header class="vs-head">
+        {who(A, 0)}
+        <div class="vs-badge" aria-label="versus">
+          <svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true">
+            <path d="M28 3 49.5 15.5v25L28 53 6.5 40.5v-25z" stroke="#1E3550" stroke-width="1.5" fill="#0B1322" />
+            <path d="M28 3 6.5 15.5v25L28 53" stroke={A.color} stroke-width="2" />
+            <path d="M28 3 49.5 15.5v25L28 53" stroke={B.color} stroke-width="2" />
+          </svg>
+          <span>VS</span>
+        </div>
+        {who(B, 1)}
       </header>
       {few.length > 0 && <p class="hint">{few.map((y) => `${y.name}: only ${y.s.races.length} ${y.s.races.length === 1 ? 'race' : 'races'} scouted`).join(' · ')}. Read their numbers as a hint, not a pattern.</p>}
 
-      {Object.keys(A.fr.bests.d90.wkg).length + Object.keys(B.fr.bests.d90.wkg).length > 0 && (
-        <section class="sec">
-          <div class="lbl">Power profile<Info title="Power profile" text={PHENOTYPE_INFO} /></div>
-          <div class="pair-power">
-            {(['a', 'b'] as const).map((k, i) => (
-              <dl key={k} class={'pair-bests ' + k} style={{ gridColumn: i ? 3 : 1 }} aria-label={sides[i].name}>
-                {riderRows.map((r) => {
-                  const mine = i ? r.b : r.a, theirs = i ? r.a : r.b;
-                  const fm = mine === null ? '—' : r.f(mine), ft = theirs === null ? '—' : r.f(theirs);
-                  const ahead = r.dir !== 0 && mine !== null && theirs !== null && fm !== ft && (r.dir > 0 ? mine > theirs : mine < theirs);
-                  const behind = r.dir !== 0 && mine !== null && theirs !== null && fm !== ft && !ahead;
-                  return (
-                    <div key={r.k} title={r.x}>
-                      <dt class="mono dim">{r.k}</dt>
-                      <dd class="mono" style={{ color: ahead ? '#fff' : behind ? 'var(--muted)' : 'var(--ink-2)' }}>{fm}</dd>
-                    </div>
-                  );
-                })}
-              </dl>
-            ))}
-            <div style={{ gridColumn: 2, gridRow: 1, minWidth: 0 }}>
-              <PairRadar riders={sides.map((y) => ({ name: y.name, d90: y.fr.bests.d90, d30: y.fr.bests.d30, gender: y.gender, color: y.color }))} hover scale={radarMax} unit={unit} onUnit={onUnit} />
+      <div class="vs-top">
+        {hasPower && (
+          <div class="vs-power">
+            <div class="vs-sh"><Ico d={ICONS.power} />
+              <span class="lbl">Power profile</span><Info title="Power profile" text={PHENOTYPE_INFO} />
             </div>
+            <PairRadar riders={sides.map((y) => ({ name: y.name, d90: y.fr.bests.d90, d30: y.fr.bests.d30, gender: y.gender, color: y.color }))} hover note={`90 days · ${pUnit} · outer ring = best on this page`} scale={radarMax} unit={unit} onUnit={onUnit} />
           </div>
-        </section>
-      )}
+        )}
 
-      {groups.map((g) => {
-        const rows = g.rows.filter((r) => r.a !== null || r.b !== null);
-        if (!rows.length && !g.top) return null;
-        return (
-          <section key={g.title} class="sec">
-            <div class="lbl">{g.title}{g.info && <Info title={g.title} text={g.info} />}</div>
-            {g.top}
-            {rows.map((r) => <DuelRow key={r.k} r={r} ca={A.color} cb={B.color} />)}
-          </section>
-        );
-      })}
+        <div class="vs-stats">
+          <div class="vs-st vs-st-head"><span style={{ color: A.color }}>{A.name}</span><span /><span style={{ color: B.color }}>{B.name}</span></div>
+          {riderRows.map(judge).map((r) => (
+            <div key={r.k} class="vs-st" title={r.x}>
+              <span class="va" style={{ color: r.ca }}>{r.fa}</span>
+              <span class="vs-sl">{r.k}</span>
+              <span class="vb" style={{ color: r.cb }}>{r.fb}</span>
+            </div>
+          ))}
+        </div>
 
-      {sides.some((y) => y.s.races.length > 0) && (
-        <RacesFold n={A.s.races.length + B.s.races.length}>
-          <div class="pair-races">
-            {sides.map((y) => (
-              <div key={y.fr.id} class="pair-races-col">
-                <div class="pair-races-who" style={{ color: y.color }}>{y.name} <span class="mono dim">{y.s.races.length}</span></div>
-                {y.s.races.length ? <RaceLines races={y.s.races} onWatch={(eventId, t) => onWatch(y.fr.id, eventId, t)} /> : <p class="hint">No races scouted.</p>}
+        <section class="vs-sec vs-riding" aria-label="Riding">
+          <div class="vs-sh"><Ico d={ICONS.riding} /><span class="lbl">Riding</span><span class="vs-edge">share of race time</span></div>
+          {sides.map((y) => {
+            const lead = Math.round(y.s.style.leadingPct.value ?? 0), shel = Math.round(y.s.style.shelteredPct.value ?? 0), solo = Math.round(y.s.style.soloPct.value ?? 0);
+            return (
+              <div key={y.fr.id} class="vs-ride">
+                <div class="vs-ride-who" style={{ color: y.color }}>{y.name}</div>
+                {y.s.races.length ? (
+                  <>
+                    <div class="vs-stack" role="img" aria-label={`${y.name}: leading ${lead} %, sheltered ${shel} %, solo ${solo} %`}>
+                      <i style={{ width: `${lead}%`, background: '#E6EEF8' }} /><i style={{ width: `${shel}%`, background: '#4A6A8E' }} /><i style={{ width: `${solo}%`, background: '#C4B5FD' }} />
+                    </div>
+                    <div class="vs-rleg">
+                      <span><i style={{ background: '#E6EEF8' }} />leading <b>{lead} %</b></span>
+                      <span><i style={{ background: '#4A6A8E' }} />sheltered <b>{shel} %</b></span>
+                      <span><i style={{ background: '#C4B5FD' }} />solo <b>{solo} %</b></span>
+                    </div>
+                  </>
+                ) : <div class="vs-sub">No races scouted.</div>}
               </div>
-            ))}
-          </div>
-        </RacesFold>
-      )}
+            );
+          })}
+          <MRow r={dropped} />
+        </section>
+      </div>
+
+      <div class="vs-grid">
+        {sections.map((g) => (
+          <section key={g.title} class="vs-sec" aria-label={g.title}>
+            <div class="vs-sh">
+              <Ico d={ICONS[g.title as keyof typeof ICONS]} />
+              <span class="lbl">{g.title}</span>
+              <span class="vs-edge">edge <b style={{ color: A.color }}>{g.rows.filter((r) => r.win === 1).length}</b> – <b style={{ color: B.color }}>{g.rows.filter((r) => r.win === -1).length}</b></span>
+            </div>
+            {g.rows.map((r) => <MRow key={r.k} r={r} />)}
+          </section>
+        ))}
+      </div>
+
+      <div class="vs-foot">
+        {sides.some((y) => y.s.races.length > 0) && (
+          <RacesFold n={A.s.races.length + B.s.races.length}>
+            <div class="pair-races">
+              {sides.map((y) => (
+                <div key={y.fr.id} class="pair-races-col">
+                  <div class="pair-races-who" style={{ color: y.color }}>{y.name} <span class="mono dim">{y.s.races.length}</span></div>
+                  {y.s.races.length ? <RaceLines races={y.s.races} onWatch={(eventId, t) => onWatch(y.fr.id, eventId, t)} /> : <p class="hint">No races scouted.</p>}
+                </div>
+              ))}
+            </div>
+          </RacesFold>
+        )}
+        <span class="vs-key">bright = better where a metric has a better side · dim = behind · both bright = style, not quality</span>
+      </div>
     </article>
   );
 }
 
-/** One measure, both riders: values outside, bars growing from the middle, the stronger one bright. */
-function DuelRow({ r, ca, cb }: { r: Duel; ca: string; cb: string }) {
+/** A measure judged: shown values, who is ahead (1 A, −1 B, 0 neither) and the colours that follow. */
+interface Judged extends Duel { fa: string; fb: string; win: 1 | -1 | 0; ca: string; cb: string }
+
+const DIM = '#7C8BA1';
+
+function judge(r: Duel): Judged {
   const fa = r.a === null ? '—' : r.f(r.a), fb = r.b === null ? '—' : r.f(r.b);
   // Ahead: better by the shown precision; a missing value never wins.
-  const aWins = r.dir !== 0 && r.a !== null && r.b !== null && fa !== fb && (r.dir > 0 ? r.a > r.b : r.a < r.b);
-  const bWins = r.dir !== 0 && r.a !== null && r.b !== null && fa !== fb && !aWins;
-  const m = Math.max(Math.abs(r.a ?? 0), Math.abs(r.b ?? 0), 1e-9);
-  const lo = Math.min(Math.abs(r.a ?? Infinity), Math.abs(r.b ?? Infinity));
-  const len = (v: number | null) => (v === null ? 0 : r.dir < 0 ? (v === 0 ? 100 : (lo / Math.abs(v)) * 100) : (Math.abs(v) / m) * 100);
+  const win: Judged['win'] = r.dir === 0 || r.a === null || r.b === null || fa === fb ? 0 : (r.dir > 0 ? r.a > r.b : r.a < r.b) ? 1 : -1;
+  return { ...r, fa, fb, win, ca: win === -1 ? DIM : '#FFFFFF', cb: win === 1 ? DIM : '#FFFFFF' };
+}
+
+/** One measure in a section: name and unit, A's value, bars from the middle (the larger fills its half), B's value. */
+function MRow({ r }: { r: Judged }) {
+  const na = Math.abs(r.a ?? 0), nb = Math.abs(r.b ?? 0), mx = Math.max(na, nb) || 1;
   const small = (s?: Stat) => s && isSmall(s) && s.of !== 'races' ? <Warn title="Small sample" text={`Based on ${s.n} ${s.n === 1 ? SAMPLE_WORD[s.of][0] : SAMPLE_WORD[s.of][1]}: read it as a hint, not a pattern.`} /> : null;
-  const side = (v: number | null, f: string, wins: boolean, loses: boolean, color: string, cls: string, s?: Stat) => (
-    <div class={'cmp-side ' + cls}>
-      <span class="cmp-val mono" style={{ color: wins ? '#fff' : loses ? 'var(--muted)' : 'var(--ink-2)' }}>{f}{small(s)}</span>
-      <div class="cmp-track"><div class="cmp-fill" style={{ width: `${len(v)}%`, background: color, opacity: loses ? 0.35 : 0.9 }} /></div>
-    </div>
-  );
   return (
-    <div class="cmp-row">
-      {side(r.a, fa, aWins, bWins, ca, 'a', r.sa)}
-      <div class="cmp-mid"><div class="cmp-k">{r.k}</div>{r.x && <div class="mono dim">{r.x}</div>}</div>
-      {side(r.b, fb, bWins, aWins, cb, 'b', r.sb)}
+    <div class="vs-mrow">
+      <span class="vs-mname">{r.k}<span class="vs-munit">{r.dir < 0 ? (r.x ? `${r.x.replace(/,? (lower|quicker) is better/, '')} · lower better` : 'lower better') : r.x}</span></span>
+      <span class="va" style={{ color: r.ca }}>{r.fa}{small(r.sa)}</span>
+      <div class="vs-bf" aria-hidden="true">
+        <span class="vs-ha" style={{ width: `${((na / mx) * 50).toFixed(1)}%`, opacity: r.win === -1 ? 0.3 : 1 }} />
+        <span class="vs-hb" style={{ width: `${((nb / mx) * 50).toFixed(1)}%`, opacity: r.win === 1 ? 0.3 : 1 }} />
+      </div>
+      <span class="vb" style={{ color: r.cb }}>{r.fb}{small(r.sb)}</span>
     </div>
   );
 }
+
+/** Section icons: an outline and an accent stroke. */
+const ICONS = {
+  power: ['M4 17a8 8 0 1 1 16 0M4 17h16', 'M12 17l4-5M12 6v2M6.5 9.5l1.4 1.4M17.5 9.5l-1.4 1.4'],
+  riding: ['M6 17m-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M18 17m-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0', 'M6 17l4-8h6l2 8M10 9l4 8M14 6h3'],
+  Attacks: ['M13 3 5 13.5h6L10 21l8-10.5h-6z', 'M2 8h3M1.5 12h3M2 16h3'],
+  Counters: ['M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z', 'M9 12l2.2 2.2L15.5 10'],
+  Sprint: ['M5 21V4M5 4h12l-2.5 4L17 12H5', 'M9 4v4M13 8v4M9 8h4'],
+  Energy: ['M3 8h15v8H3zM18 11h2.5v2H18', 'M11.5 9.5 9 12.5h3l-2 3'],
+} as const;
+
+function Ico({ d }: { d: readonly [string, string] }) {
+  return (
+    <span class="vs-ico" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={d[0]} stroke="#E6EEF8" /><path d={d[1]} stroke="#FC6719" /></svg>
+    </span>
+  );
+}
+
+/** The rider type's mark: an outline, and an accent in the rider's colour. */
+const TYPE_ICONS: Record<RiderType, [string, string]> = {
+  'Time trialist': ['M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM10 2.5h4M12 2.5v3', 'M12 9.5v4l2.5 1.8'],
+  'All-rounder': ['M2 19l6.5-10 4 6 3-4.5L22 19z', 'M17 4.5l1 2.2 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z'],
+  Climber: ['M2 20 10 6l4 7 2.5-3.5L22 20z', 'M10 6v-3.5l3 1.2-3 1.2'],
+  Sprinter: ['M4 20h16M6 20V9M18 20V9', 'M13.5 3 9 11h4l-2.5 6 5-8h-4z'],
+  Puncheur: ['M2 19h6l5-9 3 5h6', 'M13 10l1.5-5M10.5 6.5l3 2M16.5 7.5l-3 1'],
+  Pursuiter: ['M7 12a5 3 0 1 0 10 0a5 3 0 1 0 -10 0M3 12a9 6 0 1 0 18 0a9 6 0 1 0 -18 0', 'M12 6v3M18.5 12h2.5'],
+};
+
+function TypeIcon({ type, color }: { type: RiderType; color: string }) {
+  const [d, acc] = TYPE_ICONS[type];
+  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={d} stroke="#E6EEF8" /><path d={acc} stroke={color} /></svg>;
+}
+
