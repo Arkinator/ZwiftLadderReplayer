@@ -12,7 +12,7 @@ const RAW = 'https://gist.githubusercontent.com';
 const FILE = 'race.zra';
 const TOKEN_KEY = 'zra-github';
 const MINE_KEY = 'zra-shares';
-/** 1: the slimmed replay page as text; 2: its variables, the riders' streams packed small. */
+/** The share file's format; a share in another one asks to be shared again. */
 export const SHARE_VERSION = 2;
 /** Map coordinates keep this many decimals, about 1 mm: at 6 or 7 the course builder can come out metres different. */
 const LATLNG_DP = 8;
@@ -75,10 +75,10 @@ export function slimReplay(html: string): string {
 
 /** What goes in the gist: the share with the replay page as its variables, the streams packed. */
 interface SharedFile extends Omit<SharedRace, 'replay'> {
-  replay?: string; // version 1
-  vars?: Record<string, unknown>; // version 2
+  vars: Record<string, unknown>;
 }
 
+/** The share as the gist's file: packed (packStream), gzipped, as base85 text. */
 export async function packShare(s: SharedRace): Promise<string> {
   const vars: Record<string, unknown> = {};
   for (const name of REPLAY_VARS) {
@@ -87,41 +87,58 @@ export async function packShare(s: SharedRace): Promise<string> {
   }
   const file: SharedFile = { v: SHARE_VERSION, eventId: s.eventId, vars, profiles: s.profiles, corrections: s.corrections };
   const gz = await new Response(new Blob([JSON.stringify(file)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-  return toBase64(new Uint8Array(gz));
+  return toBase85(new Uint8Array(gz));
 }
 
 export async function unpackShare(text: string): Promise<SharedRace> {
-  const bytes = fromBase64(text.trim());
-  const json = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-  const f = JSON.parse(json) as SharedFile;
-  if (!f || !Array.isArray(f.profiles)) throw new Error('this is not a shared race');
-  if (f.v > SHARE_VERSION) throw new Error('this race was shared from a newer version of Race Replay: reload the page');
-  let replay = f.replay;
-  if (f.vars) {
-    const vars = { ...f.vars };
-    if (vars.riders) vars.riders = mapValues(vars.riders as Record<string, Record<string, unknown>>, unpackStream);
-    replay = `<script>\n${Object.entries(vars).map(([k, v]) => `Ladder.${k} = ${JSON.stringify(v)};`).join('\n')}\n</script>\n`;
+  let f: SharedFile;
+  try {
+    const json = await new Response(new Blob([fromBase85(text.trim())]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    f = JSON.parse(json) as SharedFile;
+  } catch {
+    throw new Error('this is not a shared race, or it was shared from an older version of Race Replay: ask for it to be shared again');
   }
-  if (typeof replay !== 'string') throw new Error('this is not a shared race');
+  if (f.v > SHARE_VERSION) throw new Error('this race was shared from a newer version of Race Replay: reload the page');
+  if (f.v !== SHARE_VERSION || !f.vars || !Array.isArray(f.profiles)) throw new Error('this race was shared from an older version of Race Replay: ask for it to be shared again');
+  const vars = { ...f.vars };
+  if (vars.riders) vars.riders = mapValues(vars.riders as Record<string, Record<string, unknown>>, unpackStream);
+  const replay = `<script>\n${Object.entries(vars).map(([k, v]) => `Ladder.${k} = ${JSON.stringify(v)};`).join('\n')}\n</script>\n`;
   return { v: f.v, eventId: f.eventId, replay, profiles: f.profiles, corrections: f.corrections ?? {} };
 }
 
 const mapValues = <A, B>(o: Record<string, A>, f: (a: A) => B): Record<string, B> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
 
 /*
- * A rider's stream, packed: number series rounded to SERIES_DP decimals (none for whole numbers)
- * and as differences ({$d}, scaled by 10^$p), coordinates rounded to LATLNG_DP decimals and as
- * differences ({$ll}), a series equal to an earlier one by name ({$same}). Series of anything
- * else stay as they are. Gzip does the rest.
+ * A rider's stream, packed for gzip. A number series becomes whole numbers at the fewest decimals
+ * that keep it (at most SERIES_DP; LATLNG_DP for coordinates), then differences: once for noisy
+ * series (power), twice for smooth ones (distance, coordinates), whichever is smaller. A series
+ * equal to an earlier one is kept by name. Anything else stays as it is.
  */
-type Packed = { $d: number[]; $p?: number } | { $ll: [number[], number[]] } | { $same: string };
+interface Series { $d: number[]; /** decimals */ $p?: number; /** times differenced, if not once */ $o?: number }
+type Packed = Series | { $ll: [Series, Series] } | { $same: string };
 
-const isInts = (a: unknown): a is number[] => Array.isArray(a) && a.every((x) => Number.isSafeInteger(x));
-const isNums = (a: unknown): a is number[] => Array.isArray(a) && a.every((x) => Number.isFinite(x) && Math.abs(x as number) < 1e9);
+const isNums = (a: unknown): a is number[] => Array.isArray(a) && a.length > 0 && a.every((x) => Number.isFinite(x) && Math.abs(x as number) < 1e9);
 const isPairs = (a: unknown): a is [number, number][] =>
-  Array.isArray(a) && a.every((p) => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  Array.isArray(a) && a.length > 0 && a.every((p) => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]));
 const diffs = (a: number[]) => a.map((x, i) => (i ? x - a[i - 1] : x));
 const sums = (a: number[]) => { let acc = 0; return a.map((x) => (acc += x)); };
+/** How big a series' differences run, past the start (where they carry the first values whole). */
+const size = (a: number[]) => a.reduce((n, x, i) => (i < 2 ? n : n + Math.abs(x)), 0);
+
+function packSeries(a: number[], maxDp: number): Series {
+  let p = 0;
+  while (p < maxDp && !a.every((x) => Math.abs(x * 10 ** p - Math.round(x * 10 ** p)) < 1e-6)) p++;
+  const once = diffs(a.map((x) => Math.round(x * 10 ** p))), twice = diffs(once);
+  const smooth = size(twice) < size(once);
+  return { $d: smooth ? twice : once, ...(p ? { $p: p } : {}), ...(smooth ? { $o: 2 } : {}) };
+}
+
+function unpackSeries(s: Series): number[] {
+  let a = s.$d;
+  for (let k = 0; k < (s.$o ?? 1); k++) a = sums(a);
+  const q = 10 ** (s.$p ?? 0);
+  return q === 1 ? a : a.map((x) => x / q);
+}
 
 function packStream(st: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -131,11 +148,8 @@ function packStream(st: Record<string, unknown>): Record<string, unknown> {
     const same = json && seen.find(([, j]) => j === json);
     if (same) { out[k] = { $same: same[0] } satisfies Packed; continue; }
     if (json) seen.push([k, json]);
-    const f = 10 ** LATLNG_DP;
-    const q = 10 ** SERIES_DP;
-    out[k] = isInts(v) && v.length ? { $d: diffs(v) } satisfies Packed
-      : isNums(v) && v.length ? { $d: diffs(v.map((x) => Math.round(x * q))), $p: SERIES_DP } satisfies Packed
-      : isPairs(v) && v.length ? { $ll: [diffs(v.map((p) => Math.round(p[0] * f))), diffs(v.map((p) => Math.round(p[1] * f)))] } satisfies Packed
+    out[k] = isNums(v) ? packSeries(v, SERIES_DP) satisfies Packed
+      : isPairs(v) ? { $ll: [packSeries(v.map((x) => x[0]), LATLNG_DP), packSeries(v.map((x) => x[1]), LATLNG_DP)] } satisfies Packed
       : v;
   }
   return out;
@@ -143,12 +157,11 @@ function packStream(st: Record<string, unknown>): Record<string, unknown> {
 
 function unpackStream(st: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  const f = 10 ** LATLNG_DP;
   for (const [k, v] of Object.entries(st)) {
-    const p = v as Partial<{ $d: number[]; $p: number; $ll: [number[], number[]]; $same: string }> | null;
+    const p = v as Partial<Series & { $ll: [Series, Series]; $same: string }> | null;
     if (p && typeof p === 'object' && !Array.isArray(p)) {
-      if (p.$d) { const q = 10 ** (p.$p ?? 0); out[k] = q === 1 ? sums(p.$d) : sums(p.$d).map((x) => x / q); continue; }
-      if (p.$ll) { const lat = sums(p.$ll[0]), lng = sums(p.$ll[1]); out[k] = lat.map((a, i) => [a / f, lng[i] / f]); continue; }
+      if (p.$d) { out[k] = unpackSeries(p as Series); continue; }
+      if (p.$ll) { const lng = unpackSeries(p.$ll[1]); out[k] = unpackSeries(p.$ll[0]).map((a, i) => [a, lng[i]]); continue; }
       if (p.$same) { out[k] = out[p.$same]; continue; }
     }
     out[k] = v;
@@ -156,17 +169,41 @@ function unpackStream(st: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
-function toBase64(bytes: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
+/*
+ * Base85 (the Z85 alphabet): 5 characters per 4 bytes, against base64's 4 per 3, and nothing that
+ * JSON or a gist would escape. The first character says how many padding bytes end the data.
+ */
+const Z85 = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#';
+const Z85_AT = new Map([...Z85].map((c, i) => [c, i]));
+
+export function toBase85(bytes: Uint8Array): string {
+  const pad = (4 - (bytes.length % 4)) % 4;
+  const b = new Uint8Array(bytes.length + pad);
+  b.set(bytes);
+  const out: string[] = [String(pad)];
+  for (let i = 0; i < b.length; i += 4) {
+    let n = ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+    const c = new Array<string>(5);
+    for (let k = 4; k >= 0; k--) { c[k] = Z85[n % 85]; n = Math.floor(n / 85); }
+    out.push(c.join(''));
+  }
+  return out.join('');
 }
 
-function fromBase64(text: string): Uint8Array<ArrayBuffer> {
-  const s = atob(text);
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out;
+export function fromBase85(text: string): Uint8Array<ArrayBuffer> {
+  const pad = Number(text[0]);
+  if (!(pad >= 0 && pad <= 3) || (text.length - 1) % 5) throw new Error('not base85');
+  const b = new Uint8Array(((text.length - 1) / 5) * 4);
+  for (let i = 1, o = 0; i < text.length; i += 5, o += 4) {
+    let n = 0;
+    for (let k = 0; k < 5; k++) {
+      const v = Z85_AT.get(text[i + k]);
+      if (v === undefined) throw new Error('not base85');
+      n = n * 85 + v;
+    }
+    b[o] = n >>> 24; b[o + 1] = (n >>> 16) & 255; b[o + 2] = (n >>> 8) & 255; b[o + 3] = n & 255;
+  }
+  return b.slice(0, b.length - pad);
 }
 
 /* ── Links ── */

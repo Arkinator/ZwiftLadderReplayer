@@ -1,13 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseReplay } from '../src/kernel/ladder/replay';
-import { gistOf, noteBody, packShare, parseNoteBody, shareLink, slimReplay, unpackShare, SHARE_VERSION } from '../src/kernel/share/gist';
+import { fromBase85, gistOf, noteBody, packShare, parseNoteBody, shareLink, slimReplay, toBase85, unpackShare, SHARE_VERSION } from '../src/kernel/share/gist';
 
 // Saved replay pages hold other riders' personal data, so they stay out of git; skip without them.
 const page = new URL('../replay1.html', import.meta.url);
 
 describe('shared race', () => {
-  it.skipIf(!existsSync(page))('reads the same from the packed share as from the whole page, at under half its gzipped size', async () => {
+  it.skipIf(!existsSync(page))('reads the same from the packed share as from the whole page, at about a third of its size', async () => {
     const html = readFileSync(page, 'utf8');
     const a = parseReplay(html);
     const packed = await packShare({ v: SHARE_VERSION, eventId: a.eventId, replay: slimReplay(html), profiles: [], corrections: {} });
@@ -25,14 +25,17 @@ describe('shared race', () => {
       expect(Math.max(...Array.from(s.x, (x, k) => Math.abs(x - t.x[k])))).toBeLessThan(0.01);
     }
     expect(Math.abs(b.course.total - a.course.total)).toBeLessThan(0.01);
-    // The page gzipped, as the first share format had it, was 625 kB.
-    expect(packed.length).toBeLessThan(300_000);
+    // The page gzipped and in base64 was 625 kB.
+    expect(packed.length).toBeLessThan(220_000);
   });
 
-  it('still reads a share in the first format', async () => {
-    const v1 = { v: 1, eventId: 3, replay: '<script>\nLadder.home = [1];\n</script>\n', profiles: [], corrections: {} };
-    const gz = await new Response(new Blob([JSON.stringify(v1)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-    expect((await unpackShare(Buffer.from(gz).toString('base64'))).replay).toBe(v1.replay);
+  it('base85 round-trips any bytes', () => {
+    for (const n of [0, 1, 2, 3, 4, 5, 255, 1000]) {
+      const bytes = Uint8Array.from({ length: n }, (_, i) => (i * 167 + 13) % 256);
+      const text = toBase85(bytes);
+      expect(text).not.toMatch(/["\\\s]/);
+      expect(Array.from(fromBase85(text))).toEqual(Array.from(bytes));
+    }
   });
 
   it('round-trips profiles and corrections', async () => {
