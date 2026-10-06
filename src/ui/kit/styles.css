@@ -68,6 +68,10 @@ a:hover { color: #FF8A4A; }
 .acttype { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: .14em; }
 .sval { font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 700; color: #fff; line-height: 1.15; white-space: nowrap; }
 .sunit { font-size: 10px; font-weight: 500; color: var(--muted); margin-left: 2px; }
+.actreact { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 4px; min-width: 0; }
+.actreact .slbl { flex: none; margin: 0; }
+.actreact .sval { flex: none; }
+.actreact .dim { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .slbl { font-family: 'Chakra Petch', sans-serif; font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
 .sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(110,160,210,.12); }
 .cbatt { position: relative; flex: 1; display: flex; gap: 2px; height: 16px; padding: 2px; box-sizing: border-box; border: 1.5px solid #4A6A8E; border-radius: 2px; }

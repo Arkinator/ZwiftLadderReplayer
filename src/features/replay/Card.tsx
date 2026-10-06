@@ -163,6 +163,13 @@ function ActionBox({ action: a, selected, next, t, rider, onClear }: { action: A
           </button>
         )}
       </div>
+      {a.reaction && (
+        <div class="actreact" title={`Started ${a.reaction.s} s after ${a.reaction.to}'s attack began${a.reaction.via ? `, answering ${a.reaction.via}` : ''}`}>
+          <span class="slbl">Reaction</span>
+          <b class="sval">+{a.reaction.s}<span class="sunit">s</span></b>
+          <span class="mono dim">to {a.reaction.to}{a.reaction.via ? ` · after ${a.reaction.via}` : ''}</span>
+        </div>
+      )}
       <div style={{ fontSize: '13px', color: '#D5DFEC', marginTop: '2px' }}>
         Smoothness<Info title="Smoothness" text={INFO.smoothness} /> <b class="mono" style={{ color: '#fff' }}>{a.npW > 0 ? Math.round(smoothPct(a.avgW, a.npW)) : '—'}%</b>
         <span class="mono" style={{ fontSize: '11px', color: '#8EA0BA' }}> · {Math.round(a.avgW)} / NP {Math.round(a.npW)} W</span>

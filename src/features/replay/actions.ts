@@ -42,6 +42,8 @@ export interface Action {
   peak5W: number;
   /** W' spent from the start to the low point within 10 s after the end, kJ; null without the model. */
   usedKj: number | null;
+  /** For a follow or counter: how long after the attack it answers it started, s, and whose attack. */
+  reaction: { s: number; to: string; via: string | null } | null;
 }
 
 export function buildActions(race: RaceData, a: Analysis): Action[] {
@@ -49,10 +51,10 @@ export function buildActions(race: RaceData, a: Analysis): Action[] {
   const name = (id: number) => riders.get(id)?.name ?? String(id);
   const byId = new Map(a.events.map((e) => [e.id, e]));
   const out: Action[] = [];
-  const add = (r: Rider, type: ActionType, t0: number, t1: number, note: string, outcome: string, id: string) => {
+  const add = (r: Rider, type: ActionType, t0: number, t1: number, note: string, outcome: string, id: string, reaction: Action['reaction'] = null) => {
     const s = r.stream;
     if (!s) return;
-    out.push({ id, rider: r.id, type, t0, t1, note, outcome, avgW: averagePower(s, t0 - 1, t1), npW: smoothness(s, t0 - 1, t1)?.np ?? 0, peak5W: best5(r, t0, t1), usedKj: wPrimeUsed(r, t0, t1) });
+    out.push({ id, rider: r.id, type, t0, t1, note, outcome, avgW: averagePower(s, t0 - 1, t1), npW: smoothness(s, t0 - 1, t1)?.np ?? 0, peak5W: best5(r, t0, t1), usedKj: wPrimeUsed(r, t0, t1), reaction });
   };
 
   const followers = new Map<string, Interpretation[]>();
@@ -72,7 +74,8 @@ export function buildActions(race: RaceData, a: Analysis): Action[] {
       const root = a.interpretations.find((x) => x.id === i.of);
       const via = led && root && led.rider !== root.rider ? ` (after ${name(led.rider)})` : '';
       const what = i.type === 'counter' ? `Counters ${root ? name(root.rider) : '?'}'s attack +${i.latencyS} s${via} and gets clear` : `Follows ${root ? name(root.rider) : '?'}'s attack +${i.latencyS} s${via}`;
-      add(r, i.type, i.t0, i.t1, what, gapOutcome(surge, 'on the group'), i.id);
+      const reaction = i.latencyS !== null && root ? { s: i.latencyS, to: name(root.rider), via: via && led ? name(led.rider) : null } : null;
+      add(r, i.type, i.t0, i.t1, what, gapOutcome(surge, 'on the group'), i.id, reaction);
     } else if (i.type === 'hold') {
       add(r, 'hold', i.t0, i.t1, `Surge${from}, answering no attack: keeping up with the pace`, gapOutcome(surge, 'on the group'), i.id);
     } else {
