@@ -85,3 +85,41 @@ export function PowerRadar({ d90, d30, gender, color, scale, unit, onUnit }: {
     </div>
   );
 }
+
+/** Two riders on one radar, each in their team's colour: their 90-day bests filled, the last 30 days as their own dashed outline. */
+export function PairRadar({ riders, scale, unit, onUnit }: {
+  riders: { name: string; d90: Bests; d30: Bests; gender: Gender; color: string }[];
+  scale: Record<Unit, number>;
+  unit: Unit;
+  onUnit(u: Unit): void;
+}) {
+  const max = scale[unit];
+  const series = riders.map((r) => ({ ...r, s90: scores(r.d90, r.gender, unit), s30: scores(r.d30, r.gender, unit) }));
+  const label = (v: number | null) => (v === null ? '—' : Math.round(v));
+  const genders = new Set(riders.map((r) => r.gender));
+  return (
+    <div class="radar">
+      <UnitSwitch unit={unit} onUnit={onUnit} class="radar-unit" />
+      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width="100%" style={{ maxWidth: `${SIZE}px` }} role="img"
+        aria-label={`Power percentiles, ${unit === 'wkg' ? 'W/kg' : 'watts'}, last 90 days: ${series.map((r) => `${r.name}: ${AXES.map((a, k) => `${a.label} ${label(r.s90[k])}`).join(', ')}`).join('; ')}; outer ring ${max}`}>
+        {RINGS.map((f) => <polygon key={f} points={poly(AXES.map(() => f * max), max)} fill="none" stroke={f === 1 ? '#4A6A8E' : '#24405F'} stroke-width="1" />)}
+        {AXES.map((_, k) => { const [x, y] = point(k, max, max); return <line key={k} x1={C} y1={C} x2={x} y2={y} stroke="#24405F" stroke-width="1" />; })}
+        {RINGS.filter((f) => f < 1).map((f) => { const [x, y] = point(0, f * max, max); return <text key={f} x={x + 4} y={y + 3} class="radar-ring" fill="#6F819B" font-family="JetBrains Mono, monospace" font-size="8">{Math.round(f * max)}</text>; })}
+        {series.map((r) => <polygon key={r.name} points={poly(r.s90, max)} fill={r.color} fill-opacity="0.22" stroke={r.color} stroke-width="1.8" />)}
+        {series.filter((r) => r.s30.some((v) => v !== null)).map((r) => <polygon key={r.name + '30'} points={poly(r.s30, max)} fill="none" stroke={r.color} stroke-width="1.1" stroke-dasharray="3 3" />)}
+        {AXES.map((a, k) => {
+          const [x, y] = point(k, max * 1.18, max, true);
+          return (
+            <text key={a.secs} x={x} y={y + 4} text-anchor="middle" class="radar-axis" fill="#B9C6D8" font-family="JetBrains Mono, monospace" font-size="11">
+              <title>{`${a.label}: ${series.map((r) => `${r.name} ${label(r.s90[k])}th pct`).join(' · ')} (90 days)`}</title>
+              {a.label}
+            </text>
+          );
+        })}
+      </svg>
+      <div class="mono dim radar-legend">
+        {series.map((r) => <span key={r.name}><span style={{ color: r.color }}>■</span> {r.name} </span>)}· 90 days filled, 30 dashed · percentile vs {genders.size > 1 ? 'their gender' : riders[0]?.gender === 'female' ? 'women' : 'men'} · outer ring {max}
+      </div>
+    </div>
+  );
+}

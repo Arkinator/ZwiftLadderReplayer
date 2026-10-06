@@ -24,6 +24,7 @@ import { ExportDialog } from './ExportDialog';
 import { fetchNotes, savedLogin, shareScout, type GistRef, type Note, type SharedScout } from '../../kernel/share/gist';
 import { NotesPanel, ShareWindow } from '../replay/Share';
 import { RiderCard } from './RiderCard';
+import { PairCard } from './PairCard';
 import { RosterTable } from './Roster';
 import { Setup, type Settings } from './Setup';
 import { DAY, other, MY_TEAMS_KEY, stored, store, myTeams, recentForTeam, genderOf, nameOf } from './common';
@@ -51,6 +52,9 @@ const SETTINGS_KEY = 'zra-scout-settings';
 const TEAM_PROFILE_MAX_AGE = 2 * DAY;
 
 const UNIT_KEY = 'zra-radar-unit';
+
+/** Head to head as one card per pairing, or the two riders' cards side by side; remembered in this browser. */
+const MERGED_KEY = 'zra-scout-merged';
 
 /** Below this width two cards don't fit side by side, and each team gets its own strip of cards. */
 const H2H_MIN_PX = 900;
@@ -148,6 +152,8 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
   // W/kg or watts for every radar on the page; remembered in this browser.
   const [unit, setUnitState] = useState<Unit>(() => stored<{ unit: Unit }>(UNIT_KEY, { unit: 'wkg' }).unit === 'w' ? 'w' : 'wkg');
   const setUnit = (u: Unit) => { setUnitState(u); store(UNIT_KEY, { unit: u }); };
+  const [merged, setMergedState] = useState(() => stored<{ on: boolean }>(MERGED_KEY, { on: false }).on === true);
+  const setMerged = (on: boolean) => { setMergedState(on); store(MERGED_KEY, { on }); };
   const run = useRef<AbortController | null>(null);
   const narrow = useNarrow(H2H_MIN_PX);
 
@@ -251,10 +257,11 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
   });
   // Both teams scouted: compared side by side on every screen; the cards in pairs only where two fit.
   const compare = !isTeam && sections.length === 2;
-  const headToHead = compare && !narrow;
+  const pairs = compare && merged;
+  const headToHead = compare && !narrow && !pairs;
   // In the head to head: the rider in the same row on the other side, and both teams' scouted riders.
   const pairingOf = (id: number): (() => string) | undefined => {
-    if (!headToHead) return undefined;
+    if (!headToHead && !pairs) return undefined;
     const col = sections.findIndex((x) => x.ids.includes(id));
     const k = sections[col].ids.indexOf(id), opp = sections[1 - col];
     if (opp.ids[k] === undefined) return undefined;
@@ -312,6 +319,12 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
               : [lineup.route, lineup.world, lineup.date && fmt.date(lineup.date), lineup.distanceM && fmt.km(lineup.distanceM)].filter(Boolean).join(' · ')}
           </div>
         </div>
+        {compare && (
+          <div class="seg" role="group" aria-label="Head to head as">
+            <button class={merged ? '' : 'on'} aria-pressed={!merged} onClick={() => setMerged(false)} title="Each rider's own card, paired up side by side">Cards</button>
+            <button class={merged ? 'on' : ''} aria-pressed={merged} onClick={() => setMerged(true)} title="One card per pairing: both riders' numbers side by side">Merged</button>
+          </div>
+        )}
         <UnitSwitch unit={unit} onUnit={setUnit} />
         {running && <button class="btn" onClick={cancel}>Stop</button>}
         {!snap && <button class="btn" onClick={() => setDialog(true)} disabled={running}>Setup</button>}
@@ -362,7 +375,22 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
             />
           </>
         )}
-        {headToHead ? (
+        {pairs ? (
+          <section class="scout-pairs" aria-label="Riders head to head, by vELO">
+            {Array.from({ length: Math.max(...sections.map((x) => x.ids.length)) }, (_, k) => {
+              const [ia, ib] = sections.map((x) => x.ids[k]);
+              if (ia === undefined || ib === undefined) {
+                const id = (ia ?? ib)!;
+                return <div key={id} class="scout-pair-solo">{card(id)}</div>;
+              }
+              const side = (id: number) => ({ fr: lineup.riders.find((r) => r.id === id)!, profile: profiles.get(id) ?? null, s: scouts.get(id)! });
+              return (
+                <PairCard key={`${ia}-${ib}`} a={side(ia)} b={side(ib)} radarMax={radarMax} unit={unit} onUnit={setUnit}
+                  onWatch={(rider, eventId, t) => watch(eventId, rider, t)} pairing={pairingOf(ia)} />
+              );
+            })}
+          </section>
+        ) : headToHead ? (
           <>
             <section class="scout-h2h" aria-label="Riders head to head, by vELO">
               {Array.from({ length: Math.max(...sections.map((x) => x.ids.length)) }, (_, k) =>
