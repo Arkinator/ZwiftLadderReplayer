@@ -147,55 +147,7 @@ interface Props {
 }
 
 export function Timeline(p: Props) {
-  const { race, actions, T } = p;
-  const lanes = race.riders
-    .filter((r) => r.stream)
-    // Finishing order; DQ'd and riders who didn't finish at the bottom.
-    .sort((a, b) => (a.finishPos ?? Infinity) - (b.finishPos ?? Infinity) || Number(a.dq) - Number(b.dq) || (b.lineTime === null ? 0 : 1) - (a.lineTime === null ? 0 : 1) || a.id - b.id);
-  const { axis } = p;
-  const riderD = new Map(race.riders.filter((r) => r.stream).map((r) => [r.id, (t: number) => Math.min(axis.total, interp(r.stream!.t, r.stream!.d, t))]));
-  // Bars span the road the rider covered during the action, so they line up with the profile.
-  const bar = (a: Action, withText: boolean) => {
-    const at = riderD.get(a.rider)!;
-    const x0 = axis.xOfD(at(a.t0)), x1 = axis.xOfD(at(a.t1));
-    const w = (x1 - x0) * 100;
-    const st = ACTION_STYLE[a.type];
-    const r = race.riders.find((x) => x.id === a.rider);
-    return (
-      <button
-        key={a.id}
-        class={`bar ${a.type}${a.id === p.selAct ? ' on' : ''}`}
-        style={{ left: `${(x0 * 100).toFixed(3)}%`, width: `${Math.max(0.35, w).toFixed(3)}%` }}
-        onClick={() => p.onJump(a)}
-        aria-label={`${st.label}, ${r?.name ?? a.rider}, km ${(at(a.t0) / 1000).toFixed(1)}`}
-        title={`${st.label} · ${r?.name ?? ''} · km ${(at(a.t0) / 1000).toFixed(1)}–${(at(a.t1) / 1000).toFixed(1)} · ${fmt.clock(a.t0)}\n${a.note}`}
-      >
-        {withText ? (w > 5 ? st.label.toUpperCase() : w > 1.8 ? st.short : '') : ''}
-      </button>
-    );
-  };
-  // A note sits where its rider was at its moment; one about no rider where the leader was.
-  const timed = p.notes.filter((n) => n.t !== null);
-  const onRider = (n: Note) => n.rider !== null && riderD.has(n.rider);
-  const pin = (n: Note) => {
-    const x = onRider(n) ? axis.xOfD(riderD.get(n.rider!)!(n.t!)) : axis.xOfT(n.t!);
-    const who = n.rider !== null ? race.riders.find((r) => r.id === n.rider)?.name : null;
-    return (
-      <button
-        key={`n${n.id}`}
-        class="npin"
-        style={{ left: `${(x * 100).toFixed(3)}%` }}
-        onClick={() => p.onNote(n)}
-        aria-label={`Note by ${n.author} at ${fmt.clock(n.t!)}`}
-        title={`${n.author} · ${fmt.clock(n.t!)}${who ? ` · ${who}` : ''}\n${n.text}`}
-      >
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
-      </button>
-    );
-  };
-  const finX = axis.xOfD(axis.total) * 100;
-  const SCRUB_STEPS = 10000;
-
+  const { T } = p;
   return (
     <section class={'panel tl' + (p.open ? '' : ' min')} aria-label="Race timeline" style={p.height ? { height: `${p.height}px` } : undefined}>
       <div class="tlhead">
@@ -256,70 +208,129 @@ export function Timeline(p: Props) {
         </div>
       </div>
 
-      {p.open && (
-        <div class="tlbody">
-          <div style={{ position: 'relative' }}>
-            <div class="tlgrid">
-              <span class="tllab">Distance</span>
-              <div class="ruler">
-                {axis.ticks.map((k) => <span key={k.label} class="rtick" style={{ left: `${(k.x * 100).toFixed(2)}%` }}>{k.label}</span>)}
-                {timed.filter((n) => !onRider(n)).map(pin)}
-                {100 - finX > 8 && <span class="rtick ext" style={{ left: `${((finX + 100) / 2).toFixed(2)}%` }}>still finishing</span>}
-              </div>
-              <span class="tllab">Course</span>
-              <div class="terrain">
-                <svg viewBox="0 0 1000 30" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} aria-hidden="true">
-                  {axis.zones.map((z, i) => <rect key={i} x={(z.x * 1000).toFixed(1)} y="0" width={Math.max(2, z.w * 1000).toFixed(1)} height="30" fill={z.color} fill-opacity="0.14" />)}
-                  {axis.bands.map((b, i) => <path key={i} d={b.d} fill={b.color} />)}
-                  {axis.laps.map((x) => <line key={x} x1={x * 1000} y1="0" x2={x * 1000} y2="30" stroke="#3FD7FF" stroke-opacity="0.5" stroke-dasharray="2 2" vector-effect="non-scaling-stroke" />)}
-                  {axis.extM > 0 && <line x1={finX * 10} y1="27" x2="1000" y2="27" stroke="#5F7FA3" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />}
-                  <line x1={finX * 10} y1="0" x2={finX * 10} y2="30" stroke="#F5F5F5" stroke-width="2" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" />
-                </svg>
-                {axis.zones.map((z, i) => <span key={i} class="zlab" style={{ left: `${(z.x * 100).toFixed(2)}%`, color: z.color }}>{z.label}</span>)}
-              </div>
-            </div>
-            <div class="scrubwrap">
-              <input
-                class="scrub"
-                type="range"
-                min="0"
-                max={SCRUB_STEPS}
-                step="1"
-                value={Math.round(axis.xOfT(p.t) * SCRUB_STEPS)}
-                onInput={(e) => p.onScrub(axis.tOfX(Number((e.currentTarget as HTMLInputElement).value) / SCRUB_STEPS))}
-                aria-label="Replay position, by the leader's distance"
-                aria-valuetext={fmt.clock(p.t)}
-              />
-            </div>
-          </div>
-
-          <div class="lanes">
-            {p.lanesOpen ? lanes.map((r) => (
-              <div key={r.id} class={'lane' + (r.id === p.tracked ? ' on' : '')}>
-                <button class="lane-name" onClick={() => p.onPick(r.id)} aria-label={`Track ${r.name}`}>
-                  <span class="sw" style={{ background: p.teamColor[r.side] }} />
-                  <span class="nm">{r.isViewer ? `${r.name} (you)` : r.name}</span>
-                  <span class="lpos">{p.positions.has(r.id) ? `P${p.positions.get(r.id)!.pos}` : ''}</span>
-                </button>
-                <div class="track">
-                  {(p.leading.get(r.id) ?? []).map(([d0, d1]) => <span key={d0} class="shel" style={{ left: `${(axis.xOfD(d0) * 100).toFixed(3)}%`, width: `${((axis.xOfD(d1) - axis.xOfD(d0)) * 100).toFixed(3)}%` }} aria-hidden="true" />)}
-                  {actions.filter((a) => a.rider === r.id).map((a) => bar(a, true))}
-                  {timed.filter((n) => n.rider === r.id).map(pin)}
-                  {p.positions.has(r.id) && <span class="lanedot" style={{ left: `${(axis.xOfD(p.positions.get(r.id)!.d) * 100).toFixed(2)}%`, background: p.teamColor[r.side] }} aria-hidden="true" />}
-                </div>
-              </div>
-            )) : (
-              <div class="lane all">
-                <span class="lane-name"><span class="nm">All riders</span><span class="lpos">{actions.length} actions</span></span>
-                <div class="track">{actions.map((a) => bar(a, false))}{timed.filter(onRider).map(pin)}</div>
-              </div>
-            )}
-          </div>
-
-          {axis.extM > 0 && <div class="runout" style={{ left: `calc(150px + (100% - 150px) * ${(finX / 100).toFixed(5)})` }} aria-hidden="true" />}
-          <div class="playhead" style={{ left: `calc(150px + (100% - 150px) * ${axis.xOfT(p.t).toFixed(5)})` }} />
-        </div>
-      )}
+      {p.open && <TimelineBody {...p} />}
     </section>
+  );
+}
+
+type BodyProps = Pick<Props, 'race' | 'actions' | 'leading' | 'axis' | 't' | 'tracked' | 'notes' | 'onNote' | 'positions' | 'selAct' | 'lanesOpen' | 'teamColor' | 'onScrub' | 'onPick' | 'onJump'> & {
+  /** Narrow (the phone): every other distance label, and the finish. */
+  compact?: boolean;
+};
+
+/** The ruler, course profile, scrubber and a lane of actions per rider; also the phone's timeline sheet. */
+export function TimelineBody(p: BodyProps) {
+  const { race, actions } = p;
+  const lanes = race.riders
+    .filter((r) => r.stream)
+    // Finishing order; DQ'd and riders who didn't finish at the bottom.
+    .sort((a, b) => (a.finishPos ?? Infinity) - (b.finishPos ?? Infinity) || Number(a.dq) - Number(b.dq) || (b.lineTime === null ? 0 : 1) - (a.lineTime === null ? 0 : 1) || a.id - b.id);
+  const { axis } = p;
+  const riderD = new Map(race.riders.filter((r) => r.stream).map((r) => [r.id, (t: number) => Math.min(axis.total, interp(r.stream!.t, r.stream!.d, t))]));
+  // Bars span the road the rider covered during the action, so they line up with the profile.
+  const bar = (a: Action, withText: boolean) => {
+    const at = riderD.get(a.rider)!;
+    const x0 = axis.xOfD(at(a.t0)), x1 = axis.xOfD(at(a.t1));
+    const w = (x1 - x0) * 100;
+    const st = ACTION_STYLE[a.type];
+    const r = race.riders.find((x) => x.id === a.rider);
+    return (
+      <button
+        key={a.id}
+        class={`bar ${a.type}${a.id === p.selAct ? ' on' : ''}`}
+        style={{ left: `${(x0 * 100).toFixed(3)}%`, width: `${Math.max(0.35, w).toFixed(3)}%` }}
+        onClick={() => p.onJump(a)}
+        aria-label={`${st.label}, ${r?.name ?? a.rider}, km ${(at(a.t0) / 1000).toFixed(1)}`}
+        title={`${st.label} · ${r?.name ?? ''} · km ${(at(a.t0) / 1000).toFixed(1)}–${(at(a.t1) / 1000).toFixed(1)} · ${fmt.clock(a.t0)}\n${a.note}`}
+      >
+        {withText ? (w > 5 ? st.label.toUpperCase() : w > 1.8 ? st.short : '') : ''}
+      </button>
+    );
+  };
+  // A note sits where its rider was at its moment; one about no rider where the leader was.
+  const timed = p.notes.filter((n) => n.t !== null);
+  const onRider = (n: Note) => n.rider !== null && riderD.has(n.rider);
+  const pin = (n: Note) => {
+    const x = onRider(n) ? axis.xOfD(riderD.get(n.rider!)!(n.t!)) : axis.xOfT(n.t!);
+    const who = n.rider !== null ? race.riders.find((r) => r.id === n.rider)?.name : null;
+    return (
+      <button
+        key={`n${n.id}`}
+        class="npin"
+        style={{ left: `${(x * 100).toFixed(3)}%` }}
+        onClick={() => p.onNote(n)}
+        aria-label={`Note by ${n.author} at ${fmt.clock(n.t!)}`}
+        title={`${n.author} · ${fmt.clock(n.t!)}${who ? ` · ${who}` : ''}\n${n.text}`}
+      >
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+      </button>
+    );
+  };
+  const finX = axis.xOfD(axis.total) * 100;
+  const SCRUB_STEPS = 10000;
+
+  return (
+    <div class="tlbody">
+      <div style={{ position: 'relative' }}>
+        <div class="tlgrid">
+          <span class="tllab">Distance</span>
+          <div class="ruler">
+            {axis.ticks.filter((_, i) => !p.compact || i % 2 === 1 || i === axis.ticks.length - 1).map((k) => <span key={k.label} class="rtick" style={{ left: `${(k.x * 100).toFixed(2)}%` }}>{k.label}</span>)}
+            {timed.filter((n) => !onRider(n)).map(pin)}
+            {100 - finX > 8 && <span class="rtick ext" style={{ left: `${((finX + 100) / 2).toFixed(2)}%` }}>still finishing</span>}
+          </div>
+          <span class="tllab">Course</span>
+          <div class="terrain">
+            <svg viewBox="0 0 1000 30" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} aria-hidden="true">
+              {axis.zones.map((z, i) => <rect key={i} x={(z.x * 1000).toFixed(1)} y="0" width={Math.max(2, z.w * 1000).toFixed(1)} height="30" fill={z.color} fill-opacity="0.14" />)}
+              {axis.bands.map((b, i) => <path key={i} d={b.d} fill={b.color} />)}
+              {axis.laps.map((x) => <line key={x} x1={x * 1000} y1="0" x2={x * 1000} y2="30" stroke="#3FD7FF" stroke-opacity="0.5" stroke-dasharray="2 2" vector-effect="non-scaling-stroke" />)}
+              {axis.extM > 0 && <line x1={finX * 10} y1="27" x2="1000" y2="27" stroke="#5F7FA3" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />}
+              <line x1={finX * 10} y1="0" x2={finX * 10} y2="30" stroke="#F5F5F5" stroke-width="2" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" />
+            </svg>
+            {axis.zones.map((z, i) => <span key={i} class="zlab" style={{ left: `${(z.x * 100).toFixed(2)}%`, color: z.color }}>{z.label}</span>)}
+          </div>
+        </div>
+        <div class="scrubwrap">
+          <input
+            class="scrub"
+            type="range"
+            min="0"
+            max={SCRUB_STEPS}
+            step="1"
+            value={Math.round(axis.xOfT(p.t) * SCRUB_STEPS)}
+            onInput={(e) => p.onScrub(axis.tOfX(Number((e.currentTarget as HTMLInputElement).value) / SCRUB_STEPS))}
+            aria-label="Replay position, by the leader's distance"
+            aria-valuetext={fmt.clock(p.t)}
+          />
+        </div>
+      </div>
+
+      <div class="lanes">
+        {p.lanesOpen ? lanes.map((r) => (
+          <div key={r.id} class={'lane' + (r.id === p.tracked ? ' on' : '')}>
+            <button class="lane-name" onClick={() => p.onPick(r.id)} aria-label={`Track ${r.name}`}>
+              <span class="sw" style={{ background: p.teamColor[r.side] }} />
+              <span class="nm">{r.isViewer ? `${r.name} (you)` : r.name}</span>
+              <span class="lpos">{p.positions.has(r.id) ? `P${p.positions.get(r.id)!.pos}` : ''}</span>
+            </button>
+            <div class="track">
+              {(p.leading.get(r.id) ?? []).map(([d0, d1]) => <span key={d0} class="shel" style={{ left: `${(axis.xOfD(d0) * 100).toFixed(3)}%`, width: `${((axis.xOfD(d1) - axis.xOfD(d0)) * 100).toFixed(3)}%` }} aria-hidden="true" />)}
+              {actions.filter((a) => a.rider === r.id).map((a) => bar(a, true))}
+              {timed.filter((n) => n.rider === r.id).map(pin)}
+              {p.positions.has(r.id) && <span class="lanedot" style={{ left: `${(axis.xOfD(p.positions.get(r.id)!.d) * 100).toFixed(2)}%`, background: p.teamColor[r.side] }} aria-hidden="true" />}
+            </div>
+          </div>
+        )) : (
+          <div class="lane all">
+            <span class="lane-name"><span class="nm">All riders</span><span class="lpos">{actions.length} actions</span></span>
+            <div class="track">{actions.map((a) => bar(a, false))}{timed.filter(onRider).map(pin)}</div>
+          </div>
+        )}
+      </div>
+
+      {axis.extM > 0 && <div class="runout" style={{ left: `calc(var(--tll) + (100% - var(--tll)) * ${(finX / 100).toFixed(5)})` }} aria-hidden="true" />}
+      <div class="playhead" style={{ left: `calc(var(--tll) + (100% - var(--tll)) * ${axis.xOfT(p.t).toFixed(5)})` }} />
+    </div>
   );
 }

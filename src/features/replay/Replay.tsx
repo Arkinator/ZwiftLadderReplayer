@@ -13,10 +13,10 @@ import { NotesPanel, ShareWindow } from './Share';
 import { fetchNotes, savedLogin, type GistRef, type Note } from '../../kernel/share/gist';
 import { groupLabel, MinButton, RiderCard } from './Card';
 import * as fmt from '../../ui/kit/format';
-import { SprintPanel } from './SprintPanel';
+import { SprintPanel, SprintSheet } from './SprintPanel';
 import { Tally } from './Tally';
 import { TEAM_COLOR } from '../../ui/kit/theme';
-import { buildAxis, MODES, timelineHeight, Timeline, type Axis, type Mode } from './Timeline';
+import { buildAxis, MODES, SPEEDS, timelineHeight, Timeline, TimelineBody, type Axis, type Mode } from './Timeline';
 
 const ACCENT = TEAM_COLOR.home;
 const CLIMB_COLOR = '#C93E58';
@@ -38,6 +38,10 @@ const PANEL_REFRESH_MS = 450;
 /** The final-sprint chip shows once the leader has less than this to go, m. */
 const SPRINT_CHIP_M = 1500;
 const NARROW_PX = 860;
+/** Up to this viewport width the replay takes the phone layout: map, bottom sheet, dock and tabs. */
+const PHONE_PX = 600;
+/** Phone layout, px: map area below the camera tools, above the dock and tab bar; the peek card; the sheet's share of the height and its cap. */
+const PHONE_TOP = 136, PHONE_DOCK = 176, PHONE_PEEK = 76, SHEET_SHARE = 0.46, SHEET_MAX = 420;
 /** ←/→ skip this far, s; finer in the sprint view. */
 const SKIP_S = 30, SPRINT_SKIP_S = 5;
 /** Rider states as the tracking card words them; "following" there means following an attack. */
@@ -70,6 +74,16 @@ interface Props {
 
 type PanelKey = 'card' | 'list' | 'tl' | 'lanes';
 
+/** The phone layout's tabs: the map alone, or a bottom sheet over it. */
+type PhoneTab = 'map' | 'rider' | 'standings' | 'timeline' | 'sprint';
+const PHONE_TABS: [PhoneTab, string, string][] = [
+  ['map', 'Map', 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14'],
+  ['rider', 'Rider', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6'],
+  ['standings', 'Riders', 'M4 6h16M4 12h16M4 18h10'],
+  ['timeline', 'Timeline', 'M3 12h18M7 7v10M12 9v6M17 5v14'],
+  ['sprint', 'Sprint', 'M5 21V4M5 4h11l-2 4 2 4H5'],
+];
+
 interface State {
   t: number;
   playing: boolean;
@@ -90,6 +104,9 @@ interface State {
   corrSaved: number;
   /** The sprint chip was closed while these riders came in: it shows again for the next group. */
   chipGone: number[];
+  /** Phone layout: the open tab, and whether the menu of the other views is open. */
+  tab: PhoneTab;
+  menu: boolean;
 }
 
 export class Replay extends Component<Props, State> {
@@ -101,6 +118,8 @@ export class Replay extends Component<Props, State> {
   private leading: Map<number, [number, number][]>;
   /** Power corrections: what-if rides, and the saved ones shown as ghosts. */
   private corrections: Corrections;
+  /** Phone: the actions as ticks under the dock's scrubber, where on the course they were. */
+  private dockTicks: { id: string; left: number; width: number; color: string; op: number }[];
   private cam = { x: VIEW_W / 2, y: VIEW_H / 2, z: 1 };
   private snap = true;
   private svgEl: SVGSVGElement | null = null;
@@ -108,6 +127,7 @@ export class Replay extends Component<Props, State> {
   private justDragged = false;
   private u = 1; // view units per screen px
   private cw = 1440;
+  private vw = 1440;
   private ch = 900;
   private raf = 0;
   private last = 0;
@@ -126,12 +146,17 @@ export class Replay extends Component<Props, State> {
     this.axis = buildAxis(race, this.T);
     this.leading = leadingStretches(race, props.analysis);
     this.corrections = new Corrections(race);
+    this.dockTicks = this.actions.map((a) => {
+      const s = race.riders.find((r) => r.id === a.rider)!.stream!;
+      const d0 = Math.min(race.course.total, interp(s.t, s.d, a.t0)), d1 = Math.min(race.course.total, interp(s.t, s.d, a.t1));
+      return { id: a.id, left: this.axis.xOfD(d0) * 100, width: Math.max(0.6, (this.axis.xOfD(d1) - this.axis.xOfD(d0)) * 100), color: ACTION_STYLE[a.type].color, op: a.type === 'follow' || a.type === 'hold' ? 0.5 : 0.95 };
+    });
     const start = props.start && race.riders.some((r) => r.id === props.start!.rider && r.stream) ? props.start : null;
     const first = (start && race.riders.find((r) => r.id === start.rider)) ?? race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);
     this.state = {
       // A few seconds of run-up before the moment to watch.
       t: start ? Math.max(0, Math.min(this.T, start.t - 8)) : 0, playing: true, speed: start ? 1 : 5, zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
-      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: [], corrSaved: 0,
+      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: [], corrSaved: 0, tab: 'map', menu: false,
       gist: props.source?.gist ?? null, notes: null, notesErr: '',
     };
   }
@@ -194,7 +219,12 @@ export class Replay extends Component<Props, State> {
     return fr.rows.find((r) => r.rider.id === this.state.tracked) ?? fr.rows[0];
   }
 
-  private get wide() { return this.cw > NARROW_PX; }
+  private get wide() { return this.cw > NARROW_PX && !this.phone; }
+
+  private get phone() { return this.vw <= PHONE_PX; }
+
+  /** Phone: the bottom sheet's height, px. */
+  private sheetH() { return Math.min(this.ch * SHEET_SHARE, SHEET_MAX); }
 
   private tlHeight(): number {
     const o = this.state.open;
@@ -224,6 +254,7 @@ export class Replay extends Component<Props, State> {
 
   private measure() {
     const vw = VIEW_W / this.cam.z, vh = VIEW_H / this.cam.z;
+    this.vw = window.innerWidth;
     const b = this.svgEl?.getBoundingClientRect();
     if (b && b.width > 0) { this.cw = b.width; this.ch = b.height; }
     this.u = 1 / Math.max(this.cw / vw, this.ch / vh);
@@ -237,7 +268,8 @@ export class Replay extends Component<Props, State> {
     const o = st.open;
     // Centre the subject in the open map area between the panels and above the timeline.
     const L0 = this.wide ? (o.card ? CARD_W : 16) : 0, R0 = this.wide ? (o.list ? LIST_W : 16) : 0;
-    const T0 = this.wide ? TOP_H : 0, B0 = this.wide ? this.tlHeight() + 44 : 0;
+    const T0 = this.wide ? TOP_H : this.phone ? PHONE_TOP : 0;
+    const B0 = this.wide ? this.tlHeight() + 44 : this.phone ? PHONE_DOCK + (st.tab === 'map' ? PHONE_PEEK : this.sheetH()) : 0;
     const offX = (L0 + (this.cw - R0)) / 2 - this.cw / 2, offY = (T0 + (this.ch - B0)) / 2 - this.ch / 2;
     const k0 = Math.max(this.cw / VIEW_W, this.ch / VIEW_H);
     let tx: number, ty: number, tz: number;
@@ -403,113 +435,259 @@ export class Replay extends Component<Props, State> {
     const comingToGo = comingIn ? race.course.total - comingIn.d : 0;
     const chip = !!analysis && st.overlay !== 'sprint' && !!comingIn && !st.chipGone.includes(comingIn.rider.id) && comingToGo > 0 && comingToGo < SPRINT_CHIP_M;
 
-    return (
-      <div class="replay" style={{ '--tlh': `${tlH + 32}px` }}>
-        <div class="map">
-          <svg
-            class="mapsvg"
-            ref={(el) => { this.svgEl = el; }}
-            viewBox={`${(c.x - vw / 2).toFixed(2)} ${(c.y - vh / 2).toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}`}
-            preserveAspectRatio="xMidYMid slice"
-            onPointerDown={(e) => { this.justDragged = false; this.drag = { x: e.clientX, y: e.clientY, cx: c.x, cy: c.y, moved: false }; }}
-            onPointerMove={(e) => {
-              const d = this.drag;
-              if (!d) return;
-              const dx = e.clientX - d.x, dy = e.clientY - d.y;
-              if (!d.moved && Math.hypot(dx, dy) > 5) {
-                d.moved = true;
-                (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
-                if (st.mode !== 'free') this.setState({ mode: 'free' });
-              }
-              if (d.moved) { c.x = d.cx - dx * this.u; c.y = d.cy - dy * this.u; }
-            }}
-            onPointerUp={() => { if (this.drag) this.justDragged = this.drag.moved; this.drag = null; }}
-            onPointerLeave={() => { if (this.drag) this.justDragged = this.drag.moved; this.drag = null; }}
-            onWheel={(e) => { e.preventDefault(); this.zoomBy(Math.exp(-e.deltaY * 0.0016)); }}
-            role="img"
-            aria-label="Race map with live rider positions"
-          >
-            <defs>
-              <pattern id="rr-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#10283F" stroke-width={u.toFixed(4)} />
-              </pattern>
-            </defs>
-            <rect x="-3000" y="-3000" width="8000" height="7000" fill="#05080F" />
-            <rect x="-3000" y="-3000" width="8000" height="7000" fill="url(#rr-grid)" opacity="0.55" />
-            <path d={geo.routeD} fill="none" stroke="#0D1828" stroke-width="11" stroke-linejoin="round" />
-            <path d={geo.routeD} fill="none" stroke="#263F5B" stroke-width="7" stroke-linejoin="round" />
-            {geo.climbDs.map((d, i) => <path key={i} d={d} fill="none" stroke={CLIMB_COLOR} stroke-width="7" stroke-linecap="round" />)}
-            <path d={geo.routeD} fill="none" stroke="#6FB6E8" stroke-opacity="0.4" stroke-width={u.toFixed(4)} stroke-dasharray={`${(u * 6).toFixed(3)} ${(u * 6).toFixed(3)}`} />
+    const mapEl = (
+    <div class="map">
+      <svg
+        class="mapsvg"
+        ref={(el) => { this.svgEl = el; }}
+        viewBox={`${(c.x - vw / 2).toFixed(2)} ${(c.y - vh / 2).toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}`}
+        preserveAspectRatio="xMidYMid slice"
+        onPointerDown={(e) => { this.justDragged = false; this.drag = { x: e.clientX, y: e.clientY, cx: c.x, cy: c.y, moved: false }; }}
+        onPointerMove={(e) => {
+          const d = this.drag;
+          if (!d) return;
+          const dx = e.clientX - d.x, dy = e.clientY - d.y;
+          if (!d.moved && Math.hypot(dx, dy) > 5) {
+            d.moved = true;
+            (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+            if (st.mode !== 'free') this.setState({ mode: 'free' });
+          }
+          if (d.moved) { c.x = d.cx - dx * this.u; c.y = d.cy - dy * this.u; }
+        }}
+        onPointerUp={() => { if (this.drag) this.justDragged = this.drag.moved; this.drag = null; }}
+        onPointerLeave={() => { if (this.drag) this.justDragged = this.drag.moved; this.drag = null; }}
+        onWheel={(e) => { e.preventDefault(); this.zoomBy(Math.exp(-e.deltaY * 0.0016)); }}
+        role="img"
+        aria-label="Race map with live rider positions"
+      >
+        <defs>
+          <pattern id="rr-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#10283F" stroke-width={u.toFixed(4)} />
+          </pattern>
+        </defs>
+        <rect x="-3000" y="-3000" width="8000" height="7000" fill="#05080F" />
+        <rect x="-3000" y="-3000" width="8000" height="7000" fill="url(#rr-grid)" opacity="0.55" />
+        <path d={geo.routeD} fill="none" stroke="#0D1828" stroke-width="11" stroke-linejoin="round" />
+        <path d={geo.routeD} fill="none" stroke="#263F5B" stroke-width="7" stroke-linejoin="round" />
+        {geo.climbDs.map((d, i) => <path key={i} d={d} fill="none" stroke={CLIMB_COLOR} stroke-width="7" stroke-linecap="round" />)}
+        <path d={geo.routeD} fill="none" stroke="#6FB6E8" stroke-opacity="0.4" stroke-width={u.toFixed(4)} stroke-dasharray={`${(u * 6).toFixed(3)} ${(u * 6).toFixed(3)}`} />
 
-            {geo.marks.map((m) => (
-              <g key={m.label} transform={scaled(m.x, m.y)}>
-                <circle r="3.5" fill={m.color} />
-                <line x1="0" y1="0" x2="0" y2="-26" stroke={m.color} stroke-opacity="0.7" stroke-width="1" />
-                <rect x="-2" y="-46" width={fmt.labelWidth(m.label)} height="20" fill="#060C17" stroke={m.color} stroke-opacity="0.7" stroke-width="1" />
-                <text x="6" y="-32" class="maptxt" fill={m.color}>{m.label}</text>
-              </g>
-            ))}
+        {geo.marks.map((m) => (
+          <g key={m.label} transform={scaled(m.x, m.y)}>
+            <circle r="3.5" fill={m.color} />
+            <line x1="0" y1="0" x2="0" y2="-26" stroke={m.color} stroke-opacity="0.7" stroke-width="1" />
+            <rect x="-2" y="-46" width={fmt.labelWidth(m.label)} height="20" fill="#060C17" stroke={m.color} stroke-opacity="0.7" stroke-width="1" />
+            <text x="6" y="-32" class="maptxt" fill={m.color}>{m.label}</text>
+          </g>
+        ))}
 
-            {callouts.map((co) => (
-              <g key={co.key} transform={scaled(co.x, co.y)}>
-                <line x1="0" y1="0" x2="-22" y2="-34" stroke="#E6EEF8" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 3" />
-                <rect x={-22 - co.w} y="-54" width={co.w} height="20" fill="#060C17" fill-opacity="0.9" stroke="#E6EEF8" stroke-opacity="0.35" stroke-width="1" />
-                <text x={-22 - co.w + 7} y="-40" class="maptxt" fill="#D5DFEC">{co.text}</text>
-              </g>
-            ))}
+        {callouts.map((co) => (
+          <g key={co.key} transform={scaled(co.x, co.y)}>
+            <line x1="0" y1="0" x2="-22" y2="-34" stroke="#E6EEF8" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 3" />
+            <rect x={-22 - co.w} y="-54" width={co.w} height="20" fill="#060C17" fill-opacity="0.9" stroke="#E6EEF8" stroke-opacity="0.35" stroke-width="1" />
+            <text x={-22 - co.w + 7} y="-40" class="maptxt" fill="#D5DFEC">{co.text}</text>
+          </g>
+        ))}
 
-            {dots.map(({ r, isT, act, label, x, y }) => {
-              const fill = TEAM_COLOR[r.rider.side];
-              return (
-                <g key={r.rider.id} transform={scaled(x, y)} class="dot" opacity={r.state === 'out' ? 0.4 : 1} onClick={() => this.pickRider(r.rider.id)}>
-                  {isT && <circle r="11" fill="none" stroke="#FFFFFF" stroke-width="1.5" />}
-                  {act && <circle r="8.5" fill="none" stroke={ACTION_STYLE[act.type].color} stroke-width="2" />}
-                  <circle r={isT ? 6.5 : 5} fill={fill} stroke="#04070D" stroke-width="1.5" />
-                  {label && (
-                    <>
-                      <line x1="5" y1="-5" x2="14" y2="-16" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1" />
-                      <rect x="14" y="-35" width={fmt.labelWidth(label)} height="19" fill="#060C17" stroke={fill} stroke-width="1" />
-                      <text x="20" y="-22" class="maptxt" fill="#FFFFFF">{label}</text>
-                    </>
-                  )}
-                </g>
-              );
-            })}
+        {dots.map(({ r, isT, act, label, x, y }) => {
+          const fill = TEAM_COLOR[r.rider.side];
+          return (
+            <g key={r.rider.id} transform={scaled(x, y)} class="dot" opacity={r.state === 'out' ? 0.4 : 1} onClick={() => this.pickRider(r.rider.id)}>
+              {isT && <circle r="11" fill="none" stroke="#FFFFFF" stroke-width="1.5" />}
+              {act && <circle r="8.5" fill="none" stroke={ACTION_STYLE[act.type].color} stroke-width="2" />}
+              <circle r={isT ? 6.5 : 5} fill={fill} stroke="#04070D" stroke-width="1.5" />
+              {label && (
+                <>
+                  <line x1="5" y1="-5" x2="14" y2="-16" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1" />
+                  <rect x="14" y="-35" width={fmt.labelWidth(label)} height="19" fill="#060C17" stroke={fill} stroke-width="1" />
+                  <text x="20" y="-22" class="maptxt" fill="#FFFFFF">{label}</text>
+                </>
+              )}
+            </g>
+          );
+        })}
 
-            {ghosts.map((g) => (
-              <g key={`ghost-${g.id}`} transform={scaled(g.x, g.y)} style={{ pointerEvents: 'none' }}>
-                <circle r="7" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-dasharray="2 2" />
-                <circle r="2" fill="#FFFFFF" />
-                <text x="11" y="15" class="maptxt" fill="#FFFFFF" fill-opacity="0.85">{g.label}</text>
-              </g>
-            ))}
+        {ghosts.map((g) => (
+          <g key={`ghost-${g.id}`} transform={scaled(g.x, g.y)} style={{ pointerEvents: 'none' }}>
+            <circle r="7" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-dasharray="2 2" />
+            <circle r="2" fill="#FFFFFF" />
+            <text x="11" y="15" class="maptxt" fill="#FFFFFF" fill-opacity="0.85">{g.label}</text>
+          </g>
+        ))}
 
-            {riderNotes.map(({ n, x, y }, i) => (
-              <g key={`note-${n.id}`} transform={scaled(x, y)} class="mapnote-g">
-                <line x1="0" y1="0" x2="-18" y2={-40 - i * 8} stroke="#FFD166" stroke-opacity="0.8" stroke-width="1" />
-                <foreignObject x="-278" y={-160 - i * 8} width="260" height="120">
-                  <div class="mapnote-wrap">
-                    <div class="mapnote" onClick={() => this.setState({ overlay: 'notes', playing: false })}>
-                      <b>{n.author}</b> <span class="mono">{fmt.clock(n.t!)}</span>
-                      <div>{n.text.length > NOTE_CHARS ? n.text.slice(0, NOTE_CHARS - 1) + '…' : n.text}</div>
-                    </div>
-                  </div>
-                </foreignObject>
-              </g>
-            ))}
-          </svg>
-          <div class="vignette" />
-          {raceNotes.length > 0 && (
-            <div class="mapnote-bar" role="status">
-              {raceNotes.map((n) => (
-                <button key={n.id} class="mapnote" onClick={() => this.setState({ overlay: 'notes', playing: false })}>
+        {riderNotes.map(({ n, x, y }, i) => (
+          <g key={`note-${n.id}`} transform={scaled(x, y)} class="mapnote-g">
+            <line x1="0" y1="0" x2="-18" y2={-40 - i * 8} stroke="#FFD166" stroke-opacity="0.8" stroke-width="1" />
+            <foreignObject x={this.phone ? -110 : -278} y={(this.phone ? -170 : -160) - i * 8} width={this.phone ? 220 : 260} height="120">
+              <div class="mapnote-wrap">
+                <div class="mapnote" onClick={() => this.setState({ overlay: 'notes', playing: false })}>
                   <b>{n.author}</b> <span class="mono">{fmt.clock(n.t!)}</span>
                   <div>{n.text.length > NOTE_CHARS ? n.text.slice(0, NOTE_CHARS - 1) + '…' : n.text}</div>
-                </button>
+                </div>
+              </div>
+            </foreignObject>
+          </g>
+        ))}
+      </svg>
+      <div class="vignette" />
+      {raceNotes.length > 0 && (
+        <div class="mapnote-bar" role="status">
+          {raceNotes.map((n) => (
+            <button key={n.id} class="mapnote" onClick={() => this.setState({ overlay: 'notes', playing: false })}>
+              <b>{n.author}</b> <span class="mono">{fmt.clock(n.t!)}</span>
+              <div>{n.text.length > NOTE_CHARS ? n.text.slice(0, NOTE_CHARS - 1) + '…' : n.text}</div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+    );
+
+    const standings = (
+      <>
+        <div class="rhead">
+          <span class="lbl" style={{ textAlign: 'right' }}>#</span>
+          <span class="lbl">Rider</span>
+          <span class="lbl" style={{ textAlign: 'right' }}>W/kg</span>
+          <span class="lbl" style={{ textAlign: 'right' }} title="Estimated W' left">W'</span>
+          <span class="lbl" style={{ textAlign: 'right' }}>Gap</span>
+        </div>
+        <div class="rlist">
+          {fp.groups.map((g) => (
+            <div key={g.idx}>
+              <div class="ghead">
+                <span class="gname" style={{ color: GROUP_COLOR[g.kind] }}>{groupLabel(g.kind)}</span>
+                <span class="gcount">{g.members.length}</span>
+                <span class="ggap" style={{ color: g.idx === 0 ? ACCENT : '#D5DFEC' }}>{g.idx === 0 ? 'LEADS' : g.kind === 'out' ? '' : fmt.gap(g.gapPrev)}</span>
+                {g.kind !== 'out' && <button class="gtrack" onClick={() => this.setState({ tracked: g.members[0].rider.id, mode: 'group', selAct: null })} aria-label={`Track ${groupLabel(g.kind).toLowerCase()}`}>TRACK</button>}
+              </div>
+              {g.members.map((r) => {
+                const act = live(r.rider.id, this.panelT);
+                return (
+                  <button key={r.rider.id} class={'row' + (r === trackedP ? ' on' : '') + (r.rider.isViewer ? ' you' : '')} onClick={() => this.pickRider(r.rider.id)} aria-pressed={r === trackedP}>
+                    <span class="c-pos">{r.rider.dq ? 'DQ' : r.pos}</span>
+                    <span class="c-name" title={r.rider.fullName}>
+                      <span class="sw" style={{ background: TEAM_COLOR[r.rider.side] }} />
+                      <span class="nm">{r.rider.isViewer ? `${r.rider.name} (you)` : r.rider.name}</span>
+                      {act && <span class="abadge" style={{ background: ACTION_STYLE[act.type].color }}>{ACTION_STYLE[act.type].short}</span>}
+                    </span>
+                    <span class="c-num">{r.state === 'racing' && r.wkg !== null ? r.wkg.toFixed(1) : '—'}</span>
+                    <Battery frac={r.wbal} racing={r.state === 'racing'} />
+                    <span class="c-gap">{r.pos === 1 ? (r.state === 'finished' ? fmt.clock(r.rider.finishTime!) : '—') : r.state === 'out' ? 'DNF' : fmt.gap(r.gapLeader)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+          {fp.missing.length > 0 && (
+            <div>
+              <div class="ghead"><span class="gname" style={{ color: '#6B7A90' }}>NO DATA</span><span class="gcount">{fp.missing.length}</span></div>
+              {fp.missing.map((rider) => (
+                <div key={rider.id} class="row nodata">
+                  <span class="c-pos">—</span>
+                  <span class="c-name"><span class="sw" style={{ background: TEAM_COLOR[rider.side] }} /><span class="nm">{rider.name}</span></span>
+                  <span class="c-num">—</span>
+                  <span />
+                  <span class="c-gap">{rider.finishPos === null ? 'DNF' : '—'}</span>
+                </div>
               ))}
             </div>
           )}
         </div>
+      </>
+    );
+
+    const card = trackedP && (
+      <RiderCard
+        race={race}
+        fr={fp}
+        tracked={trackedP}
+        t={this.panelT}
+        modeLabel={MODES.find((m) => m[0] === st.mode)![1].replace(/^Follow /, '')}
+        stateLabel={stateNow ? STATE_WORDS[stateNow] : null}
+        leading={leading}
+        shown={shown}
+        selected={!!selected}
+        next={next}
+        open={o.card}
+        teamColor={TEAM_COLOR[trackedP.rider.side]}
+        teamTag={race.teams[trackedP.rider.side].tag}
+        onPrev={() => this.pickRider(fp.rows[Math.max(0, trackedP.pos - 2)].rider.id)}
+        onNext={() => this.pickRider(fp.rows[Math.min(fp.rows.length - 1, trackedP.pos)].rider.id)}
+        onToggle={() => this.toggle('card')}
+        onClearSel={() => this.setState({ selAct: null })}
+        onCorrect={() => this.setState({ overlay: 'correct', playing: false })}
+        ghost={ghostNote(this.corrections, trackedP.rider.id)}
+        sheet={this.phone}
+      />
+    );
+
+    const overlays = (
+      <>
+        {analysis && st.overlay === 'tally' && (
+          <Tally
+            race={race}
+            analysis={analysis}
+            teamColor={TEAM_COLOR}
+            tracked={st.tracked}
+            left={16}
+            right={16}
+            onPick={(id) => this.pickRider(id)}
+            onClose={() => this.setState({ overlay: 'none' })}
+          />
+        )}
+
+        {st.overlay === 'correct' && trackedP && (
+          <CorrectionWindow
+            race={race}
+            corrections={this.corrections}
+            rider={trackedP.rider.id}
+            t={t}
+            selected={st.selAct}
+            actions={this.actions}
+            onClose={() => this.setState({ overlay: 'none' })}
+            onSaved={() => this.setState({ corrSaved: st.corrSaved + 1 })}
+          />
+        )}
+
+        {st.overlay === 'share' && this.props.source && (
+          <ShareWindow race={race} source={this.props.source} onShared={(gist) => { this.setState({ gist }); this.loadNotes(gist); }} onClose={() => this.setState({ overlay: 'none' })} />
+        )}
+        {st.overlay === 'notes' && st.gist && (
+          <NotesPanel
+            gist={st.gist}
+            notes={st.notes}
+            loadErr={st.notesErr}
+            t={t}
+            rider={tracked ? { id: tracked.rider.id, name: tracked.rider.name } : null}
+            nameOf={(id) => race.riders.find((r) => r.id === id)?.name ?? `rider ${id}`}
+            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []), n] })}
+            onRemoved={(id) => this.setState({ notes: (st.notes ?? []).filter((n) => n.id !== id) })}
+            onPick={(n) => { this.pickNote(n); this.setState({ playing: true }); }}
+            onClose={() => this.setState({ overlay: 'none' })}
+          />
+        )}
+
+        {analysis && st.overlay === 'analysis' && (
+          <AnalysisPanel
+            analysis={analysis}
+            race={race}
+            teamColor={TEAM_COLOR}
+            tracked={st.tracked}
+            left={sideL}
+            right={sideR}
+            onPick={(at, rider) => { this.seek(at - 5); this.setState({ tracked: rider, mode: this.followMode(), overlay: 'none' }); }}
+            onClose={() => this.setState({ overlay: 'none' })}
+          />
+        )}
+      </>
+    );
+
+    if (this.phone) return this.renderPhone({ mapEl, standings, card, overlays, fp, trackedP, shown, stateNow, chip, anyFin, allFin, diff, lapText, lead, leadToGo });
+
+    return (
+      <div class="replay" style={{ '--tlh': `${tlH + 32}px` }}>
+        {mapEl}
 
         <header class="topbar" aria-label="Race overview">
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
@@ -576,29 +754,7 @@ export class Replay extends Component<Props, State> {
           </div>
         </header>
 
-        {trackedP && (
-          <RiderCard
-            race={race}
-            fr={fp}
-            tracked={trackedP}
-            t={this.panelT}
-            modeLabel={MODES.find((m) => m[0] === st.mode)![1].replace(/^Follow /, '')}
-            stateLabel={stateNow ? STATE_WORDS[stateNow] : null}
-            leading={leading}
-            shown={shown}
-            selected={!!selected}
-            next={next}
-            open={o.card}
-            teamColor={TEAM_COLOR[trackedP.rider.side]}
-            teamTag={race.teams[trackedP.rider.side].tag}
-            onPrev={() => this.pickRider(fp.rows[Math.max(0, trackedP.pos - 2)].rider.id)}
-            onNext={() => this.pickRider(fp.rows[Math.min(fp.rows.length - 1, trackedP.pos)].rider.id)}
-            onToggle={() => this.toggle('card')}
-            onClearSel={() => this.setState({ selAct: null })}
-            onCorrect={() => this.setState({ overlay: 'correct', playing: false })}
-            ghost={ghostNote(this.corrections, trackedP.rider.id)}
-          />
-        )}
+        {!this.phone && card}
 
         <section class={'panel list' + (o.list ? '' : ' min')} aria-label="Riders by group">
           <div class="lhead">
@@ -609,55 +765,7 @@ export class Replay extends Component<Props, State> {
           </div>
           {o.list && (
             <>
-              <div class="rhead">
-                <span class="lbl" style={{ textAlign: 'right' }}>#</span>
-                <span class="lbl">Rider</span>
-                <span class="lbl" style={{ textAlign: 'right' }}>W/kg</span>
-                <span class="lbl" style={{ textAlign: 'right' }} title="Estimated W' left">W'</span>
-                <span class="lbl" style={{ textAlign: 'right' }}>Gap</span>
-              </div>
-              <div class="rlist">
-                {fp.groups.map((g) => (
-                  <div key={g.idx}>
-                    <div class="ghead">
-                      <span class="gname" style={{ color: GROUP_COLOR[g.kind] }}>{groupLabel(g.kind)}</span>
-                      <span class="gcount">{g.members.length}</span>
-                      <span class="ggap" style={{ color: g.idx === 0 ? ACCENT : '#D5DFEC' }}>{g.idx === 0 ? 'LEADS' : g.kind === 'out' ? '' : fmt.gap(g.gapPrev)}</span>
-                      {g.kind !== 'out' && <button class="gtrack" onClick={() => this.setState({ tracked: g.members[0].rider.id, mode: 'group', selAct: null })} aria-label={`Track ${groupLabel(g.kind).toLowerCase()}`}>TRACK</button>}
-                    </div>
-                    {g.members.map((r) => {
-                      const act = live(r.rider.id, this.panelT);
-                      return (
-                        <button key={r.rider.id} class={'row' + (r === trackedP ? ' on' : '') + (r.rider.isViewer ? ' you' : '')} onClick={() => this.pickRider(r.rider.id)} aria-pressed={r === trackedP}>
-                          <span class="c-pos">{r.rider.dq ? 'DQ' : r.pos}</span>
-                          <span class="c-name" title={r.rider.fullName}>
-                            <span class="sw" style={{ background: TEAM_COLOR[r.rider.side] }} />
-                            <span class="nm">{r.rider.isViewer ? `${r.rider.name} (you)` : r.rider.name}</span>
-                            {act && <span class="abadge" style={{ background: ACTION_STYLE[act.type].color }}>{ACTION_STYLE[act.type].short}</span>}
-                          </span>
-                          <span class="c-num">{r.state === 'racing' && r.wkg !== null ? r.wkg.toFixed(1) : '—'}</span>
-                          <Battery frac={r.wbal} racing={r.state === 'racing'} />
-                          <span class="c-gap">{r.pos === 1 ? (r.state === 'finished' ? fmt.clock(r.rider.finishTime!) : '—') : r.state === 'out' ? 'DNF' : fmt.gap(r.gapLeader)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))}
-                {fp.missing.length > 0 && (
-                  <div>
-                    <div class="ghead"><span class="gname" style={{ color: '#6B7A90' }}>NO DATA</span><span class="gcount">{fp.missing.length}</span></div>
-                    {fp.missing.map((rider) => (
-                      <div key={rider.id} class="row nodata">
-                        <span class="c-pos">—</span>
-                        <span class="c-name"><span class="sw" style={{ background: TEAM_COLOR[rider.side] }} /><span class="nm">{rider.name}</span></span>
-                        <span class="c-num">—</span>
-                        <span />
-                        <span class="c-gap">{rider.finishPos === null ? 'DNF' : '—'}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {standings}
             </>
           )}
         </section>
@@ -685,62 +793,7 @@ export class Replay extends Component<Props, State> {
           />
         )}
 
-        {analysis && st.overlay === 'tally' && (
-          <Tally
-            race={race}
-            analysis={analysis}
-            teamColor={TEAM_COLOR}
-            tracked={st.tracked}
-            left={16}
-            right={16}
-            onPick={(id) => this.pickRider(id)}
-            onClose={() => this.setState({ overlay: 'none' })}
-          />
-        )}
-
-        {st.overlay === 'correct' && trackedP && (
-          <CorrectionWindow
-            race={race}
-            corrections={this.corrections}
-            rider={trackedP.rider.id}
-            t={t}
-            selected={st.selAct}
-            actions={this.actions}
-            onClose={() => this.setState({ overlay: 'none' })}
-            onSaved={() => this.setState({ corrSaved: st.corrSaved + 1 })}
-          />
-        )}
-
-        {st.overlay === 'share' && this.props.source && (
-          <ShareWindow race={race} source={this.props.source} onShared={(gist) => { this.setState({ gist }); this.loadNotes(gist); }} onClose={() => this.setState({ overlay: 'none' })} />
-        )}
-        {st.overlay === 'notes' && st.gist && (
-          <NotesPanel
-            gist={st.gist}
-            notes={st.notes}
-            loadErr={st.notesErr}
-            t={t}
-            rider={tracked ? { id: tracked.rider.id, name: tracked.rider.name } : null}
-            nameOf={(id) => race.riders.find((r) => r.id === id)?.name ?? `rider ${id}`}
-            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []), n] })}
-            onRemoved={(id) => this.setState({ notes: (st.notes ?? []).filter((n) => n.id !== id) })}
-            onPick={(n) => { this.pickNote(n); this.setState({ playing: true }); }}
-            onClose={() => this.setState({ overlay: 'none' })}
-          />
-        )}
-
-        {analysis && st.overlay === 'analysis' && (
-          <AnalysisPanel
-            analysis={analysis}
-            race={race}
-            teamColor={TEAM_COLOR}
-            tracked={st.tracked}
-            left={sideL}
-            right={sideR}
-            onPick={(at, rider) => { this.seek(at - 5); this.setState({ tracked: rider, mode: this.followMode(), overlay: 'none' }); }}
-            onClose={() => this.setState({ overlay: 'none' })}
-          />
-        )}
+        {overlays}
 
         <Timeline
           race={race}
@@ -778,6 +831,231 @@ export class Replay extends Component<Props, State> {
           onToggle={() => this.toggle('tl')}
           onToggleLanes={() => this.toggle('lanes')}
         />
+      </div>
+    );
+  }
+  /** Phone: the map with a bottom sheet per tab, a playback dock and a tab bar (design: Race Replay — mobile). */
+  private renderPhone(v: {
+    mapEl: preact.JSX.Element; standings: preact.JSX.Element; card: preact.JSX.Element | null | undefined; overlays: preact.JSX.Element;
+    fp: Frame; trackedP: RiderFrame | undefined; shown: Action | null; stateNow: keyof typeof STATE_WORDS | null; chip: boolean;
+    anyFin: boolean; allFin: boolean; diff: number; lapText: string; lead: RiderFrame | undefined; leadToGo: number;
+  }) {
+    const { race, analysis } = this.props;
+    const st = this.state;
+    const { fp, trackedP: tr } = v;
+    const tab = st.tab === 'sprint' && !analysis ? 'map' : st.tab;
+    const setTab = (k: PhoneTab) => this.setState({ tab: k, menu: false, ...(st.tab === 'sprint' && k !== 'sprint' ? { chipGone: this.arriving() } : {}) });
+    const modeLabel = MODES.find((m) => m[0] === st.mode)![1].replace(/^Follow /, '');
+    const act = v.shown ? ACTION_STYLE[v.shown.type] : null;
+    const wb = tr?.wbal ?? null;
+    const wbColor = wb === null ? '#8EA0BA' : wb > 0.5 ? '#4ADE80' : wb > 0.25 ? '#F2B630' : '#FF3B5C';
+    const x = this.axis.xOfT(st.t);
+    const ended = !st.playing && st.t >= this.T;
+    const menuItem = (label: string, on: () => void, d: string) => (
+      <button class="mmenu-i" onClick={() => { this.setState({ menu: false }); on(); }}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={d} /></svg>
+        {label}
+      </button>
+    );
+    const sheetTitle = PHONE_TABS.find((k) => k[0] === tab)![1];
+
+    return (
+      <div class="replay phone" style={{ '--sheet': `${Math.round(this.sheetH())}px` }}>
+        {v.mapEl}
+
+        <header class="panel mtop" aria-label="Race overview">
+          <Logo />
+          <div class="mscore" aria-label="Ladder live score">
+            <div class="msrow">
+              <span class="mtag" style={{ color: TEAM_COLOR.home }}>{race.teams.home.tag}</span>
+              <span class="mono mpts" style={{ color: v.diff >= 0 ? '#FFFFFF' : '#6B7A90' }}>{fp.score.home}</span>
+              <span class="lbl" style={{ fontSize: '9px', color: v.allFin ? ACCENT : '#8EA0BA' }}>{v.allFin ? 'FINAL' : v.anyFin ? 'FINISHING' : 'LIVE'}</span>
+              <span class="mono mpts" style={{ color: v.diff <= 0 ? '#FFFFFF' : '#6B7A90' }}>{fp.score.away}</span>
+              <span class="mtag" style={{ color: TEAM_COLOR.away }}>{race.teams.away.tag}</span>
+            </div>
+            <div class="mpips" aria-hidden="true">
+              {fp.rows.map((r) => <div key={r.rider.id} style={{ flex: '1 1 0', height: '3px', background: TEAM_COLOR[r.rider.side], opacity: r.state === 'finished' ? 1 : 0.5 }} />)}
+            </div>
+            <div class="mono msub">LAP {v.lapText} · {v.lead?.state === 'finished' ? 'LEADER FINISHED' : `${fmt.km(v.leadToGo)} TO GO`}</div>
+          </div>
+          <div style={{ display: 'flex', gap: '4px' }}>
+            <button class={'ibtn' + (st.menu ? ' on' : '')} onClick={() => this.setState({ menu: !st.menu })} aria-expanded={st.menu} aria-label="More: results, analysis, sharing">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+            </button>
+            {this.props.onBack ? (
+              <button class="ibtn" onClick={this.props.onBack} aria-label="Back to scouting">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+              </button>
+            ) : (
+              <label class="ibtn file" aria-label="Load a saved race replay HTML file">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v5h16v-5" /></svg>
+                <input type="file" accept=".html,.htm,text/html" onChange={(e) => { const i = e.currentTarget as HTMLInputElement; const f = i.files?.[0]; if (f) this.props.onFile(f); i.value = ''; }} />
+              </label>
+            )}
+          </div>
+        </header>
+
+        {st.menu && (
+          <nav class="panel mmenu" aria-label="More views">
+            {analysis && menuItem('Results', () => { this.tallyShown = true; this.setState({ overlay: 'tally' }); }, 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3')}
+            {analysis && menuItem('Analysis', () => this.setState({ overlay: 'analysis' }), 'M4 20V10M10 20V4M16 20v-7M22 20H2')}
+            {this.props.source && menuItem('Share', () => this.setState({ overlay: 'share', playing: false }), 'M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0z')}
+            {st.gist && menuItem('Notes', () => this.setState({ overlay: 'notes', playing: false }), 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')}
+          </nav>
+        )}
+
+        <div class="mtools">
+          <div class="selwrap">
+            <select aria-label="Camera" class="sel" value={st.mode} onChange={(e) => this.setState({ mode: (e.currentTarget as HTMLSelectElement).value as Mode, bias: 1 })}>
+              {MODES.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
+            </select>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </div>
+          <div class="seg" role="group" aria-label="Map zoom">
+            <button onClick={() => this.zoomBy(1 / 1.4)} aria-label="Zoom out"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg></button>
+            <span class="segl" style={{ minWidth: '34px', justifyContent: 'center' }}>{this.cam.z.toFixed(1)}×</span>
+            <button onClick={() => this.zoomBy(1.4)} aria-label="Zoom in"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+          </div>
+        </div>
+
+        {v.chip && tab !== 'sprint' && (
+          <button class="mchip" onClick={() => setTab('sprint')}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#B8F23A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>
+            {v.anyFin ? 'Next group to the line' : 'Final kilometre'}
+          </button>
+        )}
+
+        {tab === 'map' && tr && (
+          <button class="panel mpeek" onClick={() => setTab('rider')} aria-label={`Open rider details for ${tr.rider.name}`}>
+            <span class="mpk-l">
+              <span class="lbl" style={{ fontSize: '9px' }}>Tracking · {modeLabel}</span>
+              <span class="mpk-n">{tr.rider.isViewer ? `${tr.rider.name} (you)` : tr.rider.name} <span class="mono" style={{ fontSize: '10px', fontWeight: 400, color: TEAM_COLOR[tr.rider.side] }}>{race.teams[tr.rider.side].tag}</span></span>
+              <span class="acttype" style={{ fontSize: '10px', color: act ? act.color : '#8EA0BA' }}>{act ? act.label.toUpperCase() : v.stateNow ? STATE_WORDS[v.stateNow].toUpperCase() : tr.state === 'finished' ? 'FINISHED' : 'RIDING'}</span>
+            </span>
+            <span class="mpk-s"><span class="mpk-v">{tr.state === 'racing' && tr.wkg !== null ? tr.wkg.toFixed(1) : '—'}</span><span class="slbl">W/kg</span></span>
+            {wb !== null && <span class="mpk-s"><span class="mpk-v" style={{ color: wbColor }}>{Math.round(wb * 100)}%</span><span class="slbl">W′</span></span>}
+            <span class="mpk-p">P{tr.pos}</span>
+          </button>
+        )}
+
+        {tab !== 'map' && (
+          <section class="panel msheet" aria-label={sheetTitle}>
+            {tab === 'rider' && <div class="sbody">{v.card}</div>}
+            {tab === 'standings' && (
+              <>
+                <div class="shd">
+                  <span class="lbl">Standings</span>
+                  <span class="mono" style={{ fontSize: '11px', color: '#8EA0BA' }}>{fp.groups.length} {fp.groups.length === 1 ? 'group' : 'groups'}</span>
+                </div>
+                <div class="sbody flexcol">{v.standings}</div>
+              </>
+            )}
+            {tab === 'timeline' && (
+              <>
+                <div class="shd">
+                  <span class="lbl">Timeline</span>
+                  <span class="mono" style={{ fontSize: '11px', color: '#8EA0BA' }}>{this.actions.length} actions · tap one to jump there</span>
+                </div>
+                <div class="sbody mtl">
+                  <TimelineBody
+                    race={race}
+                    actions={this.actions}
+                    leading={this.leading}
+                    axis={this.axis}
+                    t={st.t}
+                    tracked={st.tracked}
+                    notes={st.notes ?? []}
+                    onNote={(n) => this.pickNote(n)}
+                    positions={new Map(this.frameAt(st.t).rows.map((r) => [r.rider.id, { pos: r.pos, d: r.d }]))}
+                    selAct={st.selAct}
+                    lanesOpen
+                    compact
+                    teamColor={TEAM_COLOR}
+                    onScrub={(at) => this.seek(at)}
+                    onPick={(id) => this.pickRider(id)}
+                    onJump={(a) => this.jumpTo(a)}
+                  />
+                </div>
+              </>
+            )}
+            {tab === 'sprint' && analysis && (
+              <>
+                <div class="shd">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B8F23A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>
+                  <span class="stitle" style={{ fontSize: '13px' }}>FINAL SPRINT</span>
+                  <span class="mono" style={{ marginLeft: 'auto', fontSize: '11px', color: '#8EA0BA' }}>{analysis.finalSprint?.groups.length ?? 0} group sprints</span>
+                </div>
+                <div class="sbody">
+                  <SprintSheet
+                    race={race}
+                    sprint={analysis.finalSprint}
+                    t={st.t}
+                    tracked={st.tracked}
+                    teamColor={TEAM_COLOR}
+                    onPick={(id) => this.pickRider(id)}
+                    onReplay={(g) => { this.panelAt = 0; this.setState({ t: Math.max(0, g.startT - 12), speed: 1, playing: true, tracked: g.riders[0].rider, mode: 'group', selAct: null }); }}
+                    onShift={(at) => { this.seek(at); this.setState({ playing: false }); }}
+                  />
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        <section class="panel dock" aria-label="Playback">
+          <div class="drow">
+            <button class="play" onClick={() => this.togglePlay()} aria-label={ended ? 'Replay from the start' : st.playing ? 'Pause' : 'Play'}>
+              {ended
+                ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 3v6h6" /></svg>
+                : st.playing
+                  ? <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" /><rect x="14" y="5" width="4" height="14" /></svg>
+                  : <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>}
+            </button>
+            <div class="mono" style={{ fontSize: '13px', color: '#8EA0BA', whiteSpace: 'nowrap' }}><span style={{ color: '#fff', fontWeight: 700 }}>{fmt.clock(st.t)}</span> / {fmt.clock(this.T)}</div>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: '4px' }}>
+              {this.actions.length > 0 && (
+                <>
+                  <button class="ibtn" onClick={() => this.step(-1)} aria-label="Jump to previous action"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+                  <button class="ibtn" onClick={() => this.step(1)} aria-label="Jump to next action"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg></button>
+                </>
+              )}
+              <button class="ibtn spd" onClick={() => this.setState({ speed: SPEEDS[(SPEEDS.indexOf(st.speed) + 1) % SPEEDS.length] })} aria-label={`Playback speed ${st.speed}×, tap to change`}>{st.speed}×</button>
+            </div>
+          </div>
+          <div class="dscrub">
+            <svg class="dterr" viewBox="0 0 1000 30" preserveAspectRatio="none" aria-hidden="true">
+              {this.axis.zones.map((z, i) => <rect key={i} x={(z.x * 1000).toFixed(1)} y="0" width={Math.max(2, z.w * 1000).toFixed(1)} height="30" fill={z.color} fill-opacity="0.14" />)}
+              {this.axis.bands.map((b, i) => <path key={i} d={b.d} fill={b.color} />)}
+              {this.axis.laps.map((lx) => <line key={lx} x1={lx * 1000} y1="0" x2={lx * 1000} y2="30" stroke="#3FD7FF" stroke-opacity="0.5" stroke-dasharray="2 2" vector-effect="non-scaling-stroke" />)}
+            </svg>
+            <div class="dticks" aria-hidden="true">
+              {this.dockTicks.map((k) => <span key={k.id} style={{ left: `${k.left.toFixed(3)}%`, width: `${k.width.toFixed(3)}%`, background: k.color, opacity: k.op }} />)}
+            </div>
+            <div class="dhead" style={{ left: `${(x * 100).toFixed(3)}%` }} />
+            <input
+              class="scrub"
+              type="range"
+              min="0"
+              max="10000"
+              step="1"
+              value={Math.round(x * 10000)}
+              onInput={(e) => this.seek(this.axis.tOfX(Number((e.currentTarget as HTMLInputElement).value) / 10000))}
+              aria-label="Replay position, by the leader's distance"
+              aria-valuetext={fmt.clock(st.t)}
+            />
+          </div>
+        </section>
+
+        <nav class="mtabs" aria-label="Views" style={{ gridTemplateColumns: `repeat(${analysis ? 5 : 4}, minmax(0, 1fr))` }}>
+          {PHONE_TABS.filter((k) => k[0] !== 'sprint' || analysis).map(([k, label, d]) => (
+            <button key={k} class={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={d} /></svg>
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+
+        {v.overlays}
       </div>
     );
   }

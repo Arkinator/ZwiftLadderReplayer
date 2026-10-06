@@ -43,6 +43,8 @@ interface Props {
   onCorrect(): void;
   /** A saved correction of this rider: "Ghost from 14:30: −12.3 s · P5 → P3". */
   ghost: string | null;
+  /** In the phone's bottom sheet: always open, no panel of its own. */
+  sheet?: boolean;
 }
 
 export function RiderCard(p: Props) {
@@ -58,7 +60,7 @@ export function RiderCard(p: Props) {
 
   return (
     // On touch screens, swiping the card sideways steps through the riders: left to the rider behind.
-    <section class={'panel card' + (p.open ? '' : ' min')} aria-label="Tracked rider (swipe for the next rider)" {...swipe({ left: p.onNext, right: p.onPrev })}>
+    <section class={p.sheet ? 'card insheet' : 'panel card' + (p.open ? '' : ' min')} aria-label="Tracked rider (swipe for the next rider)" {...swipe({ left: p.onNext, right: p.onPrev })}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <span class="lbl" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Tracking · {p.modeLabel}</span>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: '4px' }}>
@@ -68,7 +70,7 @@ export function RiderCard(p: Props) {
           </button>
           <button class="btn sq" onClick={p.onPrev} aria-label="Track rider ahead"><Chevron d="M18 15l-6-6-6 6" /></button>
           <button class="btn sq" onClick={p.onNext} aria-label="Track rider behind"><Chevron d="M6 9l6 6 6-6" /></button>
-          <MinButton open={p.open} onClick={p.onToggle} what="tracking panel" />
+          {!p.sheet && <MinButton open={p.open} onClick={p.onToggle} what="tracking panel" />}
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '6px', minWidth: 0 }}>

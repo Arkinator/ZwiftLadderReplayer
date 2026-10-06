@@ -27,14 +27,19 @@ interface Props {
   onClose(): void;
 }
 
+/** The sprint window's scale: % across for metres to the line, and round ticks (the far end always labelled). */
+function scale(W: number) {
+  const toL = (toLine: number) => ((W - Math.min(W, Math.max(0, toLine))) / W) * 100;
+  const step = W <= 600 ? 100 : W <= 1200 ? 200 : 500;
+  const ticks = [W, ...Array.from({ length: Math.floor((W - 1) / step) + 1 }, (_, k) => Math.floor((W - 1) / step) * step - k * step)].filter((m, k, a) => k === 0 || (m >= 0 && a[0] - m >= step * 0.6));
+  return { toL, ticks };
+}
+
 /** The last metres to the line for every group that arrived together. */
 export function SprintPanel(p: Props) {
   const { race, sprint } = p;
   const W = sprint?.windowM ?? 500;
-  const toL = (toLine: number) => ((W - Math.min(W, Math.max(0, toLine))) / W) * 100;
-  // Round ticks for whatever length the window has; the far end is always labelled.
-  const step = W <= 600 ? 100 : W <= 1200 ? 200 : 500;
-  const ticks = [W, ...Array.from({ length: Math.floor((W - 1) / step) + 1 }, (_, k) => Math.floor((W - 1) / step) * step - k * step)].filter((m, k, a) => k === 0 || (m >= 0 && a[0] - m >= step * 0.6));
+  const { toL, ticks } = scale(W);
   const n = sprint?.groups.length ?? 0;
   return (
     <section class="panel sprintpanel" style={{ left: `${p.left}px`, right: `${p.right}px` }} aria-label="Sprint analysis">
@@ -116,6 +121,71 @@ export function SprintPanel(p: Props) {
         </>
       )}
     </section>
+  );
+}
+
+/** The sprint view on a phone: per rider a row with the trail under the name and the numbers below. */
+export function SprintSheet(p: Omit<Props, 'left' | 'right' | 'onClose'>) {
+  const { race, sprint } = p;
+  const W = sprint?.windowM ?? 500;
+  const { toL, ticks } = scale(W);
+  if (!sprint || !sprint.groups.length) return <p class="an-empty">No group reached the line together, so there's no sprint to show.</p>;
+  return (
+    <>
+      <div class="mono" style={{ fontSize: '10px', color: '#8EA0BA' }}>Last {W} m of each group · draft = a wheel within {sprint.draftM} m</div>
+      {sprint.groups.map((g) => {
+        const forWin = g.idx === 0;
+        return (
+          <div key={g.idx}>
+            <div class="sgh">
+              <span class="gt" style={{ color: forWin ? '#B8F23A' : '#D5DFEC' }}>GROUP {g.idx + 1} · {forWin ? 'FOR THE WIN' : `FOR P${g.riders[0].pos}`}</span>
+              <button class="btn" style={{ marginLeft: 'auto' }} onClick={() => p.onReplay(g)} aria-label={`Replay the sprint of group ${g.idx + 1} at normal speed`}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+                1×
+              </button>
+              <span class="mono gsub">{g.riders.length} riders · {forWin ? `won in ${fmt.clock(g.headT)}` : `${fmt.gap(g.gapToWinnerS)} on the winner`}</span>
+            </div>
+            <Shifter group={g} race={race} t={p.t} windowM={W} onShift={p.onShift} />
+            <div class="msp-axis" aria-hidden="true">{ticks.map((m) => <span key={m} style={{ left: `${toL(m).toFixed(1)}%` }}>{m ? `${m} m` : 'LINE'}</span>)}</div>
+            {g.riders.map((x) => {
+              const r = race.riders.find((q) => q.id === x.rider)!;
+              const s = r.stream!;
+              const now = race.course.total - interp(s.t, s.d, p.t);
+              const live = now > 0 && now <= W + 20 && p.t <= x.lineT;
+              return (
+                <div key={x.rider} class={'mspr' + (x.rider === p.tracked ? ' on' : '')}>
+                  <div class="srtop">
+                    <button class="sname" onClick={() => p.onPick(x.rider)} aria-label={`Track ${r.name}`}>
+                      <span class="sp">P{x.pos}</span>
+                      <span class="sw" style={{ background: p.teamColor[r.side] }} />
+                      <span class="nm" style={{ fontSize: '13px' }}>{r.isViewer ? `${r.name} (you)` : r.name}</span>
+                    </button>
+                    <span class="snum">{x.gapS === 0 ? '—' : `+${x.gapS.toFixed(2)}`}</span>
+                  </div>
+                  <div class="mstrack">
+                    <PowerTrail rider={r} row={x} windowM={W} total={race.course.total} toLineNow={p.t >= x.lineT ? 0 : now} />
+                    {x.jump && x.jump.toLineM <= W && <div class="sjump" style={{ left: `${toL(x.jump.toLineM).toFixed(2)}%`, top: '1px' }} />}
+                    {live && <div class="sdot" style={{ left: `${toL(now).toFixed(2)}%`, background: p.teamColor[r.side] }} />}
+                  </div>
+                  <div class="sstats">
+                    <div><b style={{ color: '#B8F23A' }}>{x.jump ? `${x.jump.toLineM} m` : '—'}</b><span>Jumped</span></div>
+                    <div><b>{x.wind ? `${x.wind.toLineM} m` : 'wheel'}</b><span>Into wind</span></div>
+                    <div><b>{x.wind ? `${x.wind.seconds.toFixed(1)} s` : '0.0 s'}</b><span>In wind</span></div>
+                    <div><b>{x.peak.wkg !== null ? x.peak.wkg.toFixed(1) : `${x.peak.w} W`}</b><span>Peak{x.peak.wkg !== null ? ' W/kg' : ''}</span></div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+      <div class="slegend">
+        <span><i class="lg-jump" />Jump</span>
+        <span><i class="lg-shel" />Sheltered</span>
+        <span><i class="lg-wind" />In the wind</span>
+        <span class="lg-zones" title="Power against the rider's FTP (else the W′ model's CP)">{ZONES.map(([, name, color]) => <i key={name} style={{ background: color }}>{name}</i>)}</span>
+      </div>
+    </>
   );
 }
 
