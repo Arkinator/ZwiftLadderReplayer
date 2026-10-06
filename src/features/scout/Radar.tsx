@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import type { Bests } from '../../kernel/model/types';
 import { AXES, scores, type Gender, type Unit } from '../../kernel/scout/phenotype';
 
@@ -102,13 +103,19 @@ export function PowerRadar({ d90, d30, gender, color, scale, unit, onUnit }: {
   );
 }
 
-/** Two riders on one radar, each in their team's colour: their 90-day bests filled, the last 30 days as their own dashed outline. */
-export function PairRadar({ riders, scale, unit, onUnit }: {
+/**
+ * Two riders on one radar, each in their team's colour: their 90-day bests filled, the last 30 days
+ * as their own dashed outline. With `hover`, pointing at a spoke (or tapping it) shows both riders'
+ * bests there in W/kg and watts.
+ */
+export function PairRadar({ riders, scale, unit, onUnit, hover = false }: {
   riders: { name: string; d90: Bests; d30: Bests; gender: Gender; color: string }[];
   scale: RadarScale;
   unit: Unit;
   onUnit(u: Unit): void;
+  hover?: boolean;
 }) {
+  const [at, setAt] = useState<number | null>(null);
   const top = scale[unit];
   const series = riders.map((r) => ({ ...r, p90: scores(r.d90, r.gender, unit) }));
   const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v)}th pct`);
@@ -120,8 +127,32 @@ export function PairRadar({ riders, scale, unit, onUnit }: {
         <Web unit={unit} top={top} title={(k) => `${AXES[k].label}: ${series.map((r) => `${r.name} ${val(unit, r.d90[unit][AXES[k].secs])} (${pct(r.p90[k])})`).join(' · ')} · outer ring ${val(unit, top[k])}, the best on this page`} />
         {series.map((r) => <polygon key={r.name} points={poly(shares(r.d90, unit, top))} fill={r.color} fill-opacity="0.22" stroke={r.color} stroke-width="1.8" />)}
         {series.filter((r) => AXES.some(({ secs }) => r.d30[unit][secs])).map((r) => <polygon key={r.name + '30'} points={poly(shares(r.d30, unit, top))} fill="none" stroke={r.color} stroke-width="1.1" stroke-dasharray="3 3" />)}
+        {at !== null && (
+          <g pointer-events="none">
+            <line x1={C} y1={C} x2={point(at, 1)[0]} y2={point(at, 1)[1]} stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.2" />
+            {series.map((r) => { const [x, y] = point(at, (r.d90[unit][AXES[at].secs] || 0) / top[at]); return <circle key={r.name} cx={x} cy={y} r="3.5" fill={r.color} stroke="#05080F" stroke-width="1.5" />; })}
+          </g>
+        )}
+        {/* Hit areas: a wedge per spoke. */}
+        {hover && AXES.map((_, k) => {
+          const half = Math.PI / AXES.length, a0 = -Math.PI / 2 + (k * 2 * Math.PI) / AXES.length;
+          const p = (a: number) => `${(C + R * 1.35 * Math.cos(a)).toFixed(1)},${(C + R * 1.35 * Math.sin(a)).toFixed(1)}`;
+          return <polygon key={k} points={`${C},${C} ${p(a0 - half)} ${p(a0)} ${p(a0 + half)}`} fill="transparent" onPointerEnter={() => setAt(k)} onPointerDown={() => setAt(k)} onPointerLeave={() => setAt(null)} />;
+        })}
       </svg>
-      <div class="mono dim radar-legend">
+      {at !== null && (
+        <div class="radar-tip" role="status">
+          <div class="lbl">{AXES[at].label} · 90-day best</div>
+          {series.map((r) => (
+            <div key={r.name} class="radar-tip-row">
+              <span class="radar-tip-who" style={{ color: r.color }}>{r.name}</span>
+              <b class="mono">{r.d90.wkg[AXES[at].secs] ? `${r.d90.wkg[AXES[at].secs].toFixed(2)} W/kg` : '—'}</b>
+              <span class="mono dim">{r.d90.w[AXES[at].secs] ? `${Math.round(r.d90.w[AXES[at].secs])} W` : ''}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div class="mono dim radar-legend" style={at !== null ? { visibility: 'hidden' } : undefined}>
         {series.map((r) => <span key={r.name}><span style={{ color: r.color }}>■</span> {r.name} </span>)}· 90 days filled, 30 dashed · {unit === 'wkg' ? 'W/kg' : 'watts'} · outer ring: the best on this page
       </div>
     </div>

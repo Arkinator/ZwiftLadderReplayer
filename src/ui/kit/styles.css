@@ -756,12 +756,15 @@ a:hover { color: #FF8A4A; }
 .pair-bests > div { display: flex; align-items: baseline; gap: 10px; }
 .pair-bests.a > div { justify-content: flex-end; }
 .pair-bests.b > div { justify-content: flex-start; }
-.pair-bests dt { font-size: 11px; min-width: 28px; }
+.pair-bests dt { font-size: 10px; letter-spacing: .04em; }
 .pair-bests.a dt { order: 2; }
 .pair-bests dd { margin: 0; font-size: 15px; font-weight: 700; }
-.pair-bests-u { font-size: 10px; margin-top: 4px; white-space: nowrap; }
-.pair-bests.a .pair-bests-u { text-align: right; }
 .pair-card .radar-unit { position: static; align-self: center; margin-bottom: 6px; }
+.radar-tip { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 3; min-width: 220px; max-width: calc(100% - 8px); box-sizing: border-box; padding: 8px 10px; background: rgba(7,11,20,.97); border: 1px solid var(--line); border-radius: 3px; pointer-events: none; }
+.radar-tip .lbl { font-size: 9px; margin-bottom: 4px; }
+.radar-tip-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: baseline; font-size: 12px; }
+.radar-tip-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.radar-tip-row b { color: #fff; }
 .pair-races { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; }
 .pair-races-col { min-width: 0; }
 .pair-shares { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; margin: 6px 0 4px; }
@@ -788,9 +791,11 @@ a:hover { color: #FF8A4A; }
   .pair-races { grid-template-columns: minmax(0, 1fr); }
   .pair-shares { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .pair-shares-who { display: block; }
-  .pair-power { grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 4px; }
+  .pair-power { grid-template-columns: 70px minmax(0, 1fr) 70px; gap: 4px; }
   .pair-bests dd { font-size: 12px; }
-  .pair-bests dt { font-size: 9px; min-width: 22px; }
-  .pair-bests-u { font-size: 9px; letter-spacing: -.02em; }
+  .pair-bests dt { font-size: 9px; }
+  .pair-bests > div { flex-direction: column; gap: 0; }
+  .pair-bests.a > div { align-items: flex-end; }
+  .pair-bests.a dt { order: 0; }
   .pair-bests > div { gap: 4px; }
 }

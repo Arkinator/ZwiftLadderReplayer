@@ -4,7 +4,7 @@ import type { LineupRider } from '../../kernel/model/lineup';
 import { stripTags } from '../../kernel/ladder/fixture';
 import { valueAt } from '../../kernel/ladder/profile';
 import { isSmall, SMALL_SAMPLE, type RiderScout, type Stat } from '../../kernel/scout/aggregate';
-import { AXES, phenotype, type Unit } from '../../kernel/scout/phenotype';
+import { phenotype, type Unit } from '../../kernel/scout/phenotype';
 import { Info, Warn } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { DAY, cardId, genderOf } from './common';
@@ -69,21 +69,20 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
   const sprintWon = (s: RiderScout) => (s.sprint.n ? (s.sprint.won / s.sprint.n) * 100 : null);
   const droppedIn = (s: RiderScout) => (s.races.length ? (s.races.filter((r) => r.dropped).length / s.races.length) * 100 : null);
   const ftpOf = (y: (typeof sides)[number]) => (y.ftp ? (unit === 'wkg' ? (y.kg ? y.ftp / y.kg : null) : y.ftp) : null);
-  const best = (secs: number) => both((y) => y.fr.bests.d90[unit][secs] ?? null);
   const pw = (v: number) => (unit === 'wkg' ? v.toFixed(2) : `${Math.round(v)}`);
   const pUnit = unit === 'wkg' ? 'W/kg' : 'W';
 
+  // Beside the radar, each rider's own column.
+  const riderRows: Duel[] = [
+    { k: `FTP ${pUnit}`, x: `FTP, ${pUnit}`, dir: 1, a: ftpOf(A), b: ftpOf(B), f: pw },
+    { k: 'Weight', x: 'Weight, kg', dir: 0, a: A.kg, b: B.kg, f: (v) => `${v.toFixed(1)} kg` },
+    { k: 'vELO', x: 'vELO rating now', dir: 1, a: A.velo, b: B.velo, f: (v) => `${Math.round(v)}` },
+    { k: 'Trend', x: 'vELO change over the last 90 days', dir: 1, a: A.velo && A.velo90 ? A.velo - A.velo90 : null, b: B.velo && B.velo90 ? B.velo - B.velo90 : null, f: (v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}` },
+    { k: 'Races', x: 'Races scouted', dir: 0, a: A.s.races.length, b: B.s.races.length, f: (v) => `${v}` },
+    st('Place', 'Average finishing place', -1, (s) => s.avgPos, (v) => `P${v.toFixed(1)}`),
+  ];
+
   const groups: { title: string; info?: string; top?: preact.JSX.Element; rows: Duel[] }[] = [
-    {
-      title: 'Rider', rows: [
-        { k: 'FTP', x: pUnit, dir: 1, a: ftpOf(A), b: ftpOf(B), f: pw },
-        { k: 'Weight', x: 'kg', dir: 0, a: A.kg, b: B.kg, f: one },
-        { k: 'vELO', x: 'rating now', dir: 1, a: A.velo, b: B.velo, f: (v) => `${Math.round(v)}` },
-        { k: 'vELO trend', x: 'last 90 days', dir: 1, a: A.velo && A.velo90 ? A.velo - A.velo90 : null, b: B.velo && B.velo90 ? B.velo - B.velo90 : null, f: (v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}` },
-        { k: 'Scouted', x: 'races', dir: 0, a: A.s.races.length, b: B.s.races.length, f: (v) => `${v}` },
-        st('Finish', 'avg place', -1, (s) => s.avgPos, one),
-      ],
-    },
     {
       title: 'Attacks', rows: [
         st('Attacks', 'per race', 0, (s) => s.attacks.perRace, one),
@@ -160,23 +159,23 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
           <div class="lbl">Power profile<Info title="Power profile" text={PHENOTYPE_INFO} /></div>
           <div class="pair-power">
             {(['a', 'b'] as const).map((k, i) => (
-              <dl key={k} class={'pair-bests ' + k} style={{ gridColumn: i ? 3 : 1 }} aria-label={`${sides[i].name}, 90-day bests, ${pUnit}`}>
-                {AXES.map((ax) => {
-                  const [x, y] = best(ax.secs);
-                  const mine = i ? y : x, theirs = i ? x : y;
-                  const ahead = mine !== null && theirs !== null && pw(mine) !== pw(theirs) && mine > theirs;
+              <dl key={k} class={'pair-bests ' + k} style={{ gridColumn: i ? 3 : 1 }} aria-label={sides[i].name}>
+                {riderRows.map((r) => {
+                  const mine = i ? r.b : r.a, theirs = i ? r.a : r.b;
+                  const fm = mine === null ? '—' : r.f(mine), ft = theirs === null ? '—' : r.f(theirs);
+                  const ahead = r.dir !== 0 && mine !== null && theirs !== null && fm !== ft && (r.dir > 0 ? mine > theirs : mine < theirs);
+                  const behind = r.dir !== 0 && mine !== null && theirs !== null && fm !== ft && !ahead;
                   return (
-                    <div key={ax.secs}>
-                      <dt class="mono dim">{ax.label}</dt>
-                      <dd class="mono" style={{ color: ahead ? '#fff' : mine !== null && theirs !== null ? 'var(--muted)' : 'var(--ink-2)' }}>{mine !== null ? pw(mine) : '—'}</dd>
+                    <div key={r.k} title={r.x}>
+                      <dt class="mono dim">{r.k}</dt>
+                      <dd class="mono" style={{ color: ahead ? '#fff' : behind ? 'var(--muted)' : 'var(--ink-2)' }}>{fm}</dd>
                     </div>
                   );
                 })}
-                <div class="pair-bests-u mono dim">{pUnit} · 90 d</div>
               </dl>
             ))}
             <div style={{ gridColumn: 2, gridRow: 1, minWidth: 0 }}>
-              <PairRadar riders={sides.map((y) => ({ name: y.name, d90: y.fr.bests.d90, d30: y.fr.bests.d30, gender: y.gender, color: y.color }))} scale={radarMax} unit={unit} onUnit={onUnit} />
+              <PairRadar riders={sides.map((y) => ({ name: y.name, d90: y.fr.bests.d90, d30: y.fr.bests.d30, gender: y.gender, color: y.color }))} hover scale={radarMax} unit={unit} onUnit={onUnit} />
             </div>
           </div>
         </section>
