@@ -58,6 +58,8 @@ export function parseFixture(html: string): Lineup {
     route: m?.[1] ?? null,
     world: m?.[2] ?? null,
     date: m ? parseDay(m[3]) : null,
+    // The page's clock badges count from this: "let forTime = '2026-10-04T15:00:00.000Z';".
+    startsAt: startOf(html),
     distanceM: numOr(/let distance = (\d+(?:\.\d+)?);/.exec(html)?.[1]),
     riders: [...riders.values()],
   };
@@ -95,6 +97,12 @@ export function stripTags(name: string): string {
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
 /** "Sun, 4 Oct 2026" → "2026-10-04". */
+/** The fixture's start as an ISO timestamp, from the page script; null if it isn't there. */
+function startOf(html: string): string | null {
+  const v = /\bforTime\s*=\s*'(\d{4}-\d{2}-\d{2}T[\d:.]+Z)'/.exec(html)?.[1];
+  return v && !Number.isNaN(Date.parse(v)) ? v : null;
+}
+
 function parseDay(s: string): string | null {
   const m = /(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/.exec(s);
   const mon = m ? MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) : -1;

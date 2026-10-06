@@ -59,6 +59,8 @@ export interface Lineup {
   world: string | null;
   /** ISO date (no time), or null if the page doesn't say. */
   date: string | null;
+  /** The start, an ISO timestamp, where the page has it (fixtures); missing in older shared reports. */
+  startsAt?: string | null;
   distanceM: number | null;
   riders: LineupRider[];
   team?: TeamInfo;

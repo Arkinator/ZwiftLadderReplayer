@@ -49,6 +49,8 @@ describe.skipIf(!existsSync(FIXTURE))('parseFixture(upcoming.html)', () => {
     expect(f.route).toMatch(/\S/);
     expect(f.world).toMatch(/\S/);
     expect(f.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(f.startsAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    expect(f.startsAt!.slice(0, 10)).toBe(f.date);
     expect(f.distanceM).toBeGreaterThan(1000);
   });
 });

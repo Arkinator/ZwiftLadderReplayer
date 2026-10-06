@@ -27,6 +27,7 @@ import { fetchNotes, savedLogin, shareScout, type GistRef, type Note, type Share
 import { NotesPanel, ShareWindow } from '../replay/Share';
 import { RiderCard } from './RiderCard';
 import { PairCard } from './PairCard';
+import { Kickoff } from './Kickoff';
 import { RosterTable } from './Roster';
 import { Setup, type Settings } from './Setup';
 import { DAY, other, MY_TEAMS_KEY, stored, store, myTeams, recentForTeam, nameOf } from './common';
@@ -339,7 +340,9 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
           <div class="mono sub">
             {isTeam
               ? [lineup.team?.club, lineup.team?.races != null && `${lineup.team.races} races, ${lineup.team.won ?? 0} won`, lineup.team?.lastRace && `last race ${fmt.date(lineup.team.lastRace)}`, `${lineup.riders.length} riders`].filter(Boolean).join(' · ')
-              : [lineup.route, lineup.world, lineup.date && fmt.date(lineup.date), lineup.distanceM && fmt.km(lineup.distanceM)].filter(Boolean).join(' · ')}
+              : [lineup.route, lineup.world, lineup.date && (
+                  <span key="when">{fmt.date(lineup.date)}{lineup.startsAt && <> <Kickoff at={lineup.startsAt} profiles={lineup.riders.flatMap((r) => profiles.get(r.id) ?? [])} /></>}</span>
+                ), lineup.distanceM && fmt.km(lineup.distanceM)].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}
           </div>
         </div>
         {sections.some((x) => x.ids.length > 1) && (
