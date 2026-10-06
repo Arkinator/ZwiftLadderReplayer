@@ -249,7 +249,9 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
     else if (!isTeam) ids.sort((a, b) => eloOf(profiles.get(b)) - eloOf(profiles.get(a)));
     return { side, ids };
   });
-  const headToHead = !isTeam && sections.length === 2 && !narrow;
+  // Both teams scouted: compared side by side on every screen; the cards in pairs only where two fit.
+  const compare = !isTeam && sections.length === 2;
+  const headToHead = compare && !narrow;
   // In the head to head: the rider in the same row on the other side, and both teams' scouted riders.
   const pairingOf = (id: number): (() => string) | undefined => {
     if (!headToHead) return undefined;
@@ -343,7 +345,7 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
             {notes.map((n) => <div key={n}>{n}</div>)}
           </div>
         )}
-        {headToHead ? (
+        {compare && (
           <>
             <HeatCompare teams={sections.map(({ side, ids }) => ({ name: lineup.teams[side].name, color: TEAM_COLOR[side], h: teamHeat(digests.filter((d) => ids.includes(d.rider))) }))} />
             <TeamCompare
@@ -358,6 +360,10 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
                 heat: teamHeat(digests.filter((d) => ids.includes(d.rider))),
               })) as [CompareTeam, CompareTeam]}
             />
+          </>
+        )}
+        {headToHead ? (
+          <>
             <section class="scout-h2h" aria-label="Riders head to head, by vELO">
               {Array.from({ length: Math.max(...sections.map((x) => x.ids.length)) }, (_, k) =>
                 sections.map(({ side, ids }, col) => {
@@ -373,7 +379,7 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
           return (
             <section key={side} class="scout-team" aria-label={lineup.teams[side].name}>
               <h2 class="h2" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</h2>
-              <HeatBar h={teamHeat(digests.filter((d) => ids.includes(d.rider)))} team={lineup.teams[side].name} />
+              {!compare && <HeatBar h={teamHeat(digests.filter((d) => ids.includes(d.rider)))} team={lineup.teams[side].name} />}
               {isTeam && turnouts && <RosterTable lineup={lineup} turnouts={turnouts} profiles={profiles} scouted={scouted} />}
               <TeamStrip lineup={lineup} scouts={ids.map((id) => scouts.get(id)!)} profiles={profiles} />
               {/* A new order (by turnout) starts the strip again at the first rider: scroll snapping would otherwise follow the card that was in view. */}
