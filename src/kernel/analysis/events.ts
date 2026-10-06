@@ -77,12 +77,14 @@ interface Ctx {
 
 export function detectEvents(ctx: Ctx): RaceEvent[] {
   const out: RaceEvent[] = [];
-  for (const c of ctx.ch.riders) out.push(...surges(ctx, c));
+  const moves = new Map(ctx.ch.riders.map((c) => [c.rider.id, efforts(ctx, c)]));
+  for (const c of ctx.ch.riders) out.push(...surges(ctx, c, moves));
   out.push(...gapOpens(ctx), ...gapCloses(ctx));
   return out.sort((a, b) => a.t0 - b.t0 || a.rider - b.rider || a.type.localeCompare(b.type));
 }
 
-function surges(ctx: Ctx, c: RiderChannels): RaceEvent[] {
+/** A rider's efforts from their power alone: qualifying surges, extended and merged across breathers. */
+export function efforts(ctx: Ctx, c: RiderChannels): [number, number][] {
   const { config } = ctx;
   const ref = ctx.refs.get(c.rider.id);
   if (!ref) return [];
@@ -125,29 +127,55 @@ function surges(ctx: Ctx, c: RiderChannels): RaceEvent[] {
     for (let t = a; t <= b; t++) if (!(c.powerSmooth[t] >= config.surge.bridgeFloorRatio * R)) return false;
     return (mean(c.power, a, b) ?? 0) >= config.surge.bridgeRatio * R;
   };
-  // Or the race situation says the move went on through the lull, whatever the power did (easing
-  // in a draft, coasting downhill): the rider lost no ground to the move. Either they stayed in
-  // contact with a rider ahead who has been surging since the first effort began and didn't drop
-  // back from them, or they were clear of the group they left and didn't give any of that back.
-  const mates = (t: number) => groupMates(ctx.ch, c, t);
-  const withTheMove = (from: number, a: number, b: number) => {
-    if (b - a + 1 > config.surge.moveBridgeS || !c.racing[a] || !c.racing[b]) return false;
-    const lose = config.surge.moveLoseS;
-    return mates(a).some((m) => {
-      const mr = ctx.refs.get(m.rider.id)?.watts;
-      if (!mr || !(gapBetween(m, c, a) > 0) || !(gapBetween(m, c, b) <= gapBetween(m, c, a) + lose)) return false;
-      for (let t = a; t <= b; t++) if (!m.racing[t] || m.group[t] !== c.group[t]) return false;
-      // Their move: above the surge's end bar all along, dips up to mergeS allowed.
-      let dip = 0;
-      for (let t = from; t <= b; t++) if ((dip = m.powerSmooth[t] >= config.surge.endRatio * mr ? 0 : dip + 1) > config.surge.mergeS) return false;
-      return true;
-    });
-  };
   for (let k = found.length - 1; k > 0; k--) {
     const prevEnd = found[k - 1][1], start = found[k][0];
-    if (start <= prevEnd + config.surge.mergeS || (start - prevEnd - 1 <= config.surge.bridgeS && lullHeld(prevEnd + 1, start - 1)) || withTheMove(found[k - 1][0], prevEnd + 1, start - 1)) {
+    if (start <= prevEnd + config.surge.mergeS || (start - prevEnd - 1 <= config.surge.bridgeS && lullHeld(prevEnd + 1, start - 1))) {
       found[k - 1][1] = Math.max(prevEnd, found[k][1]);
       found.splice(k, 1);
+    }
+  }
+  return found;
+}
+
+/** Surges and the sprint: the rider's efforts, joined where the race situation says the move went on. */
+function surges(ctx: Ctx, c: RiderChannels, moves: Map<number, [number, number][]>): RaceEvent[] {
+  const { config } = ctx;
+  const ref = ctx.refs.get(c.rider.id);
+  if (!ref) return [];
+  const R = ref.watts, n = c.racing.length;
+  const found = (moves.get(c.rider.id) ?? []).map(([a, b]): [number, number] => [a, b]);
+  // The race situation says the move went on, whatever the power did (easing in a draft, coasting
+  // downhill, losing the wheel for a moment): after an effort the rider stayed in one group behind a
+  // rider whose own effort began at most attack.followWindowS before theirs and is still going, and didn't drop back from them by more
+  // than moveLoseS. The effort lasts while that holds, up to the end of theirs, taking in the
+  // rider's later efforts in which they stay in that rider's group; one that splits it starts a new move.
+  for (let k = 0; k < found.length; k++) {
+    const [a, b] = found[k];
+    if (!c.racing[b]) continue;
+    for (const m of groupMates(ctx.ch, c, b)) {
+      const move = (moves.get(m.rider.id) ?? []).find(([x0, x1]) => x0 <= a && a - x0 <= config.attack.followWindowS && x1 > b);
+      if (!(gapBetween(m, c, b) > 0) || !move) continue;
+      const together = (t: number) => !!c.racing[t] && !!m.racing[t] && m.group[t] === c.group[t];
+      let end = b, g0 = gapBetween(m, c, b);
+      for (let t = b + 1; t <= move[1]; t++) {
+        const next = found[k + 1];
+        if (next && next[0] === t) {
+          let along = true;
+          for (let u = t; u <= Math.min(next[1], move[1]) && along; u++) along = together(u);
+          if (!along) break;
+          // Their own effort, still with the other rider: part of this move. Losing ground is
+          // measured again from its end.
+          found.splice(k + 1, 1);
+          end = t = next[1];
+          g0 = gapBetween(m, c, t);
+          continue;
+        }
+        const g = gapBetween(m, c, t);
+        if (!together(t) || !(g > 0 && g <= g0 + config.surge.moveLoseS)) break;
+        end = t;
+      }
+      found[k][1] = end;
+      if (end > b) break;
     }
   }
 

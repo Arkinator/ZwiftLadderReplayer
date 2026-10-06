@@ -3,7 +3,7 @@
 // threshold shows up as a different version. Definitions: analysis.md.
 
 /** Bump when a definition changes (not just a threshold value). */
-export const ANALYSIS_VERSION = '6';
+export const ANALYSIS_VERSION = '7';
 
 export interface AnalysisConfig {
   /** A time gap above this splits riders into separate groups, s. */
@@ -45,14 +45,10 @@ export interface AnalysisConfig {
     bridgeRatio: number;
     bridgeFloorRatio: number;
     /**
-     * A lull of up to moveBridgeS is also one effort when the rider lost no more than moveLoseS of
-     * ground to the move over it: either still ahead of every rider of the group they left, the lead
-     * shrinking by at most moveLoseS, or in one group throughout with a rider ahead who has been
-     * surging since the first effort began (5 s power ≥ endRatio × their reference, dips up to
-     * mergeS), the gap to them growing by at most moveLoseS. Judged on time gaps, not power, so
-     * easing in the draft or coasting downhill doesn't end a move, s.
+     * After an effort, the move goes on while the rider stays in one group behind a rider whose
+     * own effort began at most attack.followWindowS before theirs and is still going, dropping back from them by at most this, s (judged
+     * on time gaps, not power: easing in the draft or coasting downhill doesn't end a move).
      */
-    moveBridgeS: number;
     moveLoseS: number;
   };
   sprint: {
@@ -133,7 +129,7 @@ export const DEFAULT_CONFIG: AnalysisConfig = {
   groupGapS: 2,
   states: { followMaxGapM: 6, minRunS: 3, frontSpellMinS: 10, viMinS: 60, soloSpellMinS: 30 },
   powerSmoothS: 5,
-  surge: { startRatio: 1.5, endRatio: 1.15, riseRatio: 1.3, baseWindowS: 30, minS: 5, mergeS: 5, extendRatio: 1.0, bridgeS: 15, bridgeRatio: 0.9, bridgeFloorRatio: 0.75, moveBridgeS: 30, moveLoseS: 0.5 },
+  surge: { startRatio: 1.5, endRatio: 1.15, riseRatio: 1.3, baseWindowS: 30, minS: 5, mergeS: 5, extendRatio: 1.0, bridgeS: 15, bridgeRatio: 0.9, bridgeFloorRatio: 0.75, moveLoseS: 0.5 },
   sprint: { toLineS: 15, holdRatio: 1.0, holdSmoothS: 10, holdMergeS: 5 },
   gap: { minTogetherS: 10, persistS: 10, openLookbackS: 60, closeLookbackS: 180, towedMinShare: 0.5 },
   response: { windowS: 15, riseRatio: 1.3 },
