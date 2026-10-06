@@ -101,7 +101,10 @@ function surges(ctx: Ctx, c: RiderChannels): RaceEvent[] {
     let peak = 0;
     for (let t = a; t <= b; t++) peak = Math.max(peak, c.powerSmooth[t] || 0);
     if (peak < config.surge.startRatio * R) continue;
-    const base = mean(c.power, a - config.surge.baseWindowS, a - 1);
+    // The rise is measured from the riding since the rider's last surge, not from that surge: going
+    // again after a breather is a rise.
+    const prev = found.length ? found[found.length - 1][1] : -1;
+    const base = mean(c.power, Math.max(a - config.surge.baseWindowS, prev + 1), a - 1);
     if (base !== null && peak < config.surge.riseRatio * base) continue;
     // The effort starts where the rider went above surge.extendRatio × reference, not where they
     // crossed the higher bar that qualifies it: on a climb the ramp-up is part of the move.
@@ -122,30 +125,27 @@ function surges(ctx: Ctx, c: RiderChannels): RaceEvent[] {
     for (let t = a; t <= b; t++) if (!(c.powerSmooth[t] >= config.surge.bridgeFloorRatio * R)) return false;
     return (mean(c.power, a, b) ?? 0) >= config.surge.bridgeRatio * R;
   };
-  // Or the rider sat on the wheel of someone who has been surging since the first effort began:
-  // resting in the draft of the move they went with, not leaving it.
-  const inTheDraft = (from: number, a: number, b: number) => {
-    const len = b - a + 1;
-    if (len > config.surge.wheelBridgeS) return false;
-    const on = new Map<number, number>();
-    for (let t = a; t <= b; t++) {
-      const w = c.wheel[t];
-      if (w >= 0 && c.wheelGapM[t] <= config.states.followMaxGapM) on.set(w, (on.get(w) ?? 0) + 1);
-    }
-    for (const [w, secs] of on) {
-      if (secs < config.surge.wheelBridgeShare * len) continue;
-      const wc = ctx.ch.byId.get(w), wr = ctx.refs.get(w)?.watts;
-      if (!wc || !wr) continue;
+  // Or the race situation says the move went on through the lull, whatever the power did (easing
+  // in a draft, coasting downhill): the rider lost no ground to the move. Either they stayed in
+  // contact with a rider ahead who has been surging since the first effort began and didn't drop
+  // back from them, or they were clear of the group they left and didn't give any of that back.
+  const mates = (t: number) => groupMates(ctx.ch, c, t);
+  const withTheMove = (from: number, a: number, b: number) => {
+    if (b - a + 1 > config.surge.moveBridgeS || !c.racing[a] || !c.racing[b]) return false;
+    const lose = config.surge.moveLoseS;
+    return mates(a).some((m) => {
+      const mr = ctx.refs.get(m.rider.id)?.watts;
+      if (!mr || !(gapBetween(m, c, a) > 0) || !(gapBetween(m, c, b) <= gapBetween(m, c, a) + lose)) return false;
+      for (let t = a; t <= b; t++) if (!m.racing[t] || m.group[t] !== c.group[t]) return false;
       // Their move: above the surge's end bar all along, dips up to mergeS allowed.
-      let dip = 0, held = true;
-      for (let t = from; t <= b && held; t++) dip = wc.powerSmooth[t] >= config.surge.endRatio * wr ? 0 : dip + 1, held = dip <= config.surge.mergeS;
-      if (held) return true;
-    }
-    return false;
+      let dip = 0;
+      for (let t = from; t <= b; t++) if ((dip = m.powerSmooth[t] >= config.surge.endRatio * mr ? 0 : dip + 1) > config.surge.mergeS) return false;
+      return true;
+    });
   };
   for (let k = found.length - 1; k > 0; k--) {
     const prevEnd = found[k - 1][1], start = found[k][0];
-    if (start <= prevEnd + config.surge.mergeS || (start - prevEnd - 1 <= config.surge.bridgeS && lullHeld(prevEnd + 1, start - 1)) || inTheDraft(found[k - 1][0], prevEnd + 1, start - 1)) {
+    if (start <= prevEnd + config.surge.mergeS || (start - prevEnd - 1 <= config.surge.bridgeS && lullHeld(prevEnd + 1, start - 1)) || withTheMove(found[k - 1][0], prevEnd + 1, start - 1)) {
       found[k - 1][1] = Math.max(prevEnd, found[k][1]);
       found.splice(k, 1);
     }

@@ -3,7 +3,7 @@
 // threshold shows up as a different version. Definitions: analysis.md.
 
 /** Bump when a definition changes (not just a threshold value). */
-export const ANALYSIS_VERSION = '5';
+export const ANALYSIS_VERSION = '6';
 
 export interface AnalysisConfig {
   /** A time gap above this splits riders into separate groups, s. */
@@ -27,7 +27,7 @@ export interface AnalysisConfig {
     startRatio: number;
     /** The surge lasts while smoothed power stays at or above this × reference power. */
     endRatio: number;
-    /** Peak smoothed power must be at least this × the average of the base window before it. */
+    /** Peak smoothed power must be at least this × the average of the base window before it (from the rider's last surge on). */
     riseRatio: number;
     /** Base window before the surge, s. */
     baseWindowS: number;
@@ -45,13 +45,15 @@ export interface AnalysisConfig {
     bridgeRatio: number;
     bridgeFloorRatio: number;
     /**
-     * A lull of up to wheelBridgeS is also one effort when the rider spends at least wheelBridgeShare
-     * of it on one rider's wheel (within states.followMaxGapM) and that rider has been surging since
-     * the first effort began (5 s power ≥ endRatio × their reference, dips up to mergeS): resting in
-     * the draft of the move they went with, not leaving it.
+     * A lull of up to moveBridgeS is also one effort when the rider lost no more than moveLoseS of
+     * ground to the move over it: either still ahead of every rider of the group they left, the lead
+     * shrinking by at most moveLoseS, or in one group throughout with a rider ahead who has been
+     * surging since the first effort began (5 s power ≥ endRatio × their reference, dips up to
+     * mergeS), the gap to them growing by at most moveLoseS. Judged on time gaps, not power, so
+     * easing in the draft or coasting downhill doesn't end a move, s.
      */
-    wheelBridgeS: number;
-    wheelBridgeShare: number;
+    moveBridgeS: number;
+    moveLoseS: number;
   };
   sprint: {
     /** A surge ending this close to the rider's line crossing (or later) is their sprint, faded or not, s. */
@@ -131,7 +133,7 @@ export const DEFAULT_CONFIG: AnalysisConfig = {
   groupGapS: 2,
   states: { followMaxGapM: 6, minRunS: 3, frontSpellMinS: 10, viMinS: 60, soloSpellMinS: 30 },
   powerSmoothS: 5,
-  surge: { startRatio: 1.5, endRatio: 1.15, riseRatio: 1.3, baseWindowS: 30, minS: 5, mergeS: 5, extendRatio: 1.0, bridgeS: 15, bridgeRatio: 0.9, bridgeFloorRatio: 0.75, wheelBridgeS: 30, wheelBridgeShare: 0.75 },
+  surge: { startRatio: 1.5, endRatio: 1.15, riseRatio: 1.3, baseWindowS: 30, minS: 5, mergeS: 5, extendRatio: 1.0, bridgeS: 15, bridgeRatio: 0.9, bridgeFloorRatio: 0.75, moveBridgeS: 30, moveLoseS: 0.5 },
   sprint: { toLineS: 15, holdRatio: 1.0, holdSmoothS: 10, holdMergeS: 5 },
   gap: { minTogetherS: 10, persistS: 10, openLookbackS: 60, closeLookbackS: 180, towedMinShare: 0.5 },
   response: { windowS: 15, riseRatio: 1.3 },
