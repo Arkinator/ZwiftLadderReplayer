@@ -57,8 +57,8 @@ const UNIT_KEY = 'zra-radar-unit';
 
 /** How the riders are ordered (and so paired up in the head to head); remembered in this browser. */
 const SORT_KEY = 'zra-scout-sort';
-type SortBy = 'turnout' | 'velo' | 'ftp' | 'b60' | 'b120' | 'b300' | 'b1200';
-const SORTS: [SortBy, string][] = [['turnout', 'Turnout'], ['velo', 'vELO'], ['ftp', 'FTP'], ['b60', '1 min power'], ['b120', '2 min power'], ['b300', '5 min power'], ['b1200', '20 min power']];
+type SortBy = 'turnout' | 'velo' | 'ftp' | 'weight' | 'b60' | 'b120' | 'b300' | 'b1200';
+const SORTS: [SortBy, string][] = [['turnout', 'Turnout'], ['velo', 'vELO'], ['ftp', 'FTP'], ['weight', 'Weight'], ['b60', '1 min power'], ['b120', '2 min power'], ['b300', '5 min power'], ['b1200', '20 min power']];
 
 /** Head to head as one card per pairing, or the two riders' cards side by side; remembered in this browser. */
 const MERGED_KEY = 'zra-scout-merged';
@@ -267,6 +267,7 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
     const v = sortBy === 'turnout' ? turnouts?.get(id)?.pct
       : sortBy === 'velo' ? eloOf(p)
       : sortBy === 'ftp' ? ftpNow(p, unit)
+      : sortBy === 'weight' ? (p ? valueAt(p.weightKg, new Date().toISOString()) : null)
       : fr?.bests.d90[unit][Number(sortBy.slice(1))];
     return v != null && Number.isFinite(v) ? v : -Infinity;
   };
@@ -343,7 +344,7 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
         </div>
         {sections.some((x) => x.ids.length > 1) && (
           <div class="selwrap">
-            <select class="sel" aria-label="Sort riders by" title="Order of the riders (and the pairings in a head to head), strongest first" value={sortBy} onChange={(e) => setSort((e.currentTarget as HTMLSelectElement).value as SortBy)}>
+            <select class="sel" aria-label="Sort riders by" title="Order of the riders (and the pairings in a head to head): strongest, or heaviest, first" value={sortBy} onChange={(e) => setSort((e.currentTarget as HTMLSelectElement).value as SortBy)}>
               {SORTS.filter(([k]) => k !== 'turnout' || turnouts).map(([k, label]) => <option key={k} value={k}>Sort: {label}</option>)}
             </select>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
