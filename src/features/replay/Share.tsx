@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { RaceData } from '../../kernel/model/types';
 import {
-  addNote, deleteNote, gistPage, login, saveLogin, savedLogin, shareLink, shareRace, slimReplay, SHARE_VERSION,
+  addNote, deleteNote, gistPage, NEW_TOKEN_URL, login, saveLogin, savedLogin, shareLink, shareRace, slimReplay, SHARE_VERSION,
   type GistRef, type GitHubLogin, type Note,
 } from '../../kernel/share/gist';
 import { Modal } from '../../ui/kit/Dialog';
@@ -11,7 +11,6 @@ import type { RaceSource } from './load';
 
 // Sharing a race as a link, and notes on it: both through GitHub gists (kernel/share/gist.ts).
 
-const NEW_TOKEN = 'https://github.com/settings/tokens/new?scopes=gist&description=Race%20Replay';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -36,11 +35,11 @@ function TokenForm({ why, onLogin }: { why: string; onLogin(l: GitHubLogin): voi
   return (
     <form class="share-login" onSubmit={(e) => void submit(e)}>
       <p class="hint">
-        {why} needs a GitHub token that may write gists. <a class="linkbtn" href={NEW_TOKEN} target="_blank" rel="noopener">Make one on GitHub</a> (the gist box is ticked already),
-        then paste it here. It stays in this browser and is only sent to GitHub.
+        {why} needs a GitHub token that may write gists. <a class="linkbtn" href={NEW_TOKEN_URL} target="_blank" rel="noopener">Make one on GitHub</a>:
+        it's filled in already (gists only, for a year), so just generate it and paste it here. It stays in this browser and is only sent to GitHub.
       </p>
       <div class="share-row">
-        <input class="mono share-input" type="password" autocomplete="off" spellcheck={false} placeholder="ghp_…" value={token} onInput={(e) => setToken((e.currentTarget as HTMLInputElement).value)} aria-label="GitHub token" />
+        <input class="mono share-input" type="password" autocomplete="off" spellcheck={false} placeholder="github_pat_…" value={token} onInput={(e) => setToken((e.currentTarget as HTMLInputElement).value)} aria-label="GitHub token" />
         <button class="btn" type="submit" disabled={busy || !token.trim()}>{busy ? 'Checking…' : 'Log in'}</button>
       </div>
       {err && <p class="hint share-err" role="alert">{err}</p>}
@@ -89,7 +88,7 @@ export function ShareWindow({ race, source, onShared, onClose }: { race: RaceDat
     try {
       const g = await shareRace(l, {
         v: SHARE_VERSION, eventId: race.eventId, replay: slimReplay(source.html), profiles: source.profiles, corrections: savedCorrections(race.eventId),
-      }, title);
+      }, title, from);
       setGist(g);
       onShared(g);
     } catch (e) {
@@ -117,7 +116,7 @@ export function ShareWindow({ race, source, onShared, onClose }: { race: RaceDat
       ) : me ? (
         <>
           <p class="hint">
-            {from ? 'Or share your own copy, with your power corrections, under your GitHub account.' : 'The race goes into a public gist on your GitHub account, with your power corrections. Sharing it again later updates the same link.'}
+            {from ? 'Or share your own copy, with your power corrections: a fork of it on your GitHub account.' : 'The race goes into a public gist on your GitHub account, with your power corrections. Sharing it again later updates the same link.'}
           </p>
           <button class="btn primary" onClick={() => void share(me)} disabled={busy}>{busy ? 'Uploading…' : from ? 'Share my copy' : 'Share'}</button>
         </>

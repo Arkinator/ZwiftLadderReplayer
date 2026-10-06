@@ -4,8 +4,14 @@ import type { RiderProfile } from '../model/types';
 
 // Sharing a race through a GitHub gist: the replay's data, the riders' profiles and the sharer's
 // power corrections, packed into one gzipped file. Anyone can read a public gist without logging
-// in; writing it, and adding notes (the gist's comments), takes a GitHub token with the gist scope,
-// kept in this browser only.
+// in; writing it, and adding notes (the gist's comments), takes a GitHub token that may write
+// gists, kept in this browser only.
+//
+// What GitHub gives and takes (docs.github.com/rest/gists): the API returns a file's content up to
+// 1 MB (a share is about 200 kB); raw links without a revision are cached for about 5 minutes, so
+// the latest version comes from the API, which allows 60 requests an hour without a token and
+// 5,000 with one; comments come 100 to a page. GitHub's login can't be finished from a web page
+// (its token endpoint has no CORS), so the token is made on GitHub and pasted in.
 
 const API = 'https://api.github.com';
 const RAW = 'https://gist.githubusercontent.com';
@@ -264,19 +270,43 @@ function rememberShare(eventId: number, g: GistRef) {
 
 /* ── GitHub ── */
 
-async function api<T>(path: string, token: string | null, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(API + path, {
+/** A fine-grained token that may only write gists, filled in on GitHub's page; it lasts a year. */
+export const NEW_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=Race+Replay&description=Sharing+races+and+notes+from+Race+Replay&expires_in=366&gists=write';
+
+async function call(path: string, token: string | null, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(path.startsWith('https:') ? path : API + path, {
     ...init,
     headers: { Accept: 'application/vnd.github+json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
   });
   if (!res.ok) {
     const msg = ((await res.json().catch(() => null)) as { message?: string } | null)?.message ?? res.statusText;
-    if (res.status === 401) throw new Error('GitHub did not accept the token: check it, or make a new one');
-    if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') throw new Error('GitHub\'s limit for this hour is used up: try again later, or log in');
-    if (res.status === 404 && token) throw new Error('GitHub says not found: does the token have the gist scope?');
-    throw new Error(`GitHub: ${msg} (${res.status})`);
+    if (res.status === 401) throw new GitHubError(res.status, 'GitHub did not accept the token: check it, or make a new one');
+    if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') throw new GitHubError(res.status, 'GitHub\'s limit for this hour is used up: try again later, or log in');
+    if (res.status === 404 && token && init.method) throw new GitHubError(res.status, 'GitHub says not found: may the token write gists?');
+    throw new GitHubError(res.status, `GitHub: ${msg} (${res.status})`);
   }
+  return res;
+}
+
+class GitHubError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+async function api<T>(path: string, token: string | null, init: RequestInit = {}): Promise<T> {
+  const res = await call(path, token, init);
   return (res.status === 204 ? null : await res.json()) as T;
+}
+
+/** Every page of a list, following GitHub's Link header (at most `max` pages). */
+async function apiAll<T>(path: string, token: string | null, max = 10): Promise<T[]> {
+  const out: T[] = [];
+  let next: string | null = path;
+  for (let k = 0; next && k < max; k++) {
+    const res = await call(next, token);
+    out.push(...((await res.json()) as T[]));
+    next = /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('link') ?? '')?.[1] ?? null;
+  }
+  return out;
 }
 
 /** Checks a token: whose it is. */
@@ -285,37 +315,60 @@ export async function login(token: string): Promise<GitHubLogin> {
   return { token, login: user.login };
 }
 
+interface RawGist { id: string; owner: { login: string } | null; files: Record<string, { content?: string; truncated?: boolean; raw_url: string } | undefined> }
+
 /**
- * Shares a race: a new public gist, or a new version of the gist this browser shared it in before
- * (if that still belongs to the one logged in).
+ * Shares a race: a new version of the gist this browser shared it in before (if that still belongs
+ * to the one logged in), else a fork of the gist it was opened from (someone else's share: GitHub
+ * shows where it came from), else a new public gist.
  */
-export async function shareRace(l: GitHubLogin, s: SharedRace, title: string): Promise<GistRef> {
-  const before = myShares()[s.eventId];
+export async function shareRace(l: GitHubLogin, s: SharedRace, title: string, from: GistRef | null): Promise<GistRef> {
   const content = await packShare(s);
-  const readme = (g: GistRef | null) => `# ${title}\n\nA race shared from Race Replay.${g ? ` Watch it: ${shareLink(g)}` : ''}\n\nNotes on the race are this gist's comments.\n`;
-  const files = (g: GistRef | null) => ({ [FILE]: { content }, 'README.md': { content: readme(g) } });
+  const readme = (g: GistRef) => `# ${title}\n\nA race shared from Race Replay. Watch it: ${shareLink(g)}\n\nNotes on the race are this gist's comments.\n`;
+  const fill = (g: GistRef) => api(`/gists/${g.id}`, l.token, { method: 'PATCH', body: JSON.stringify({ description: title, files: { [FILE]: { content }, 'README.md': { content: readme(g) } } }) });
+  const gone = (e: unknown) => e instanceof GitHubError && e.status === 404;
+
+  const before = myShares()[s.eventId];
   if (before?.owner === l.login) {
     try {
-      await api(`/gists/${before.id}`, l.token, { method: 'PATCH', body: JSON.stringify({ description: title, files: files(before) }) });
+      await fill(before);
       return before;
     } catch (e) {
-      // Deleted on GitHub since: share it anew.
-      if (!(e instanceof Error && /not found/i.test(e.message))) throw e;
+      if (!gone(e)) throw e; // deleted on GitHub since: share it anew
     }
   }
-  const made = await api<{ id: string; owner: { login: string } }>('/gists', l.token, { method: 'POST', body: JSON.stringify({ description: title, public: true, files: files(null) }) });
-  const g = { owner: made.owner.login, id: made.id };
-  // The readme's link needs the id, which only exists now.
-  await api(`/gists/${g.id}`, l.token, { method: 'PATCH', body: JSON.stringify({ files: { 'README.md': { content: readme(g) } } }) }).catch(() => {});
+  let made: RawGist | null = null;
+  if (from && from.owner !== l.login) {
+    // GitHub refuses a second fork of the same gist: then a new one.
+    made = await api<RawGist>(`/gists/${from.id}/forks`, l.token, { method: 'POST' }).catch(() => null);
+  }
+  made ??= await api<RawGist>('/gists', l.token, { method: 'POST', body: JSON.stringify({ description: title, public: true, files: { [FILE]: { content } } }) });
+  const g = { owner: made.owner?.login ?? l.login, id: made.id };
+  await fill(g);
   rememberShare(s.eventId, g);
   return g;
 }
 
-/** A shared race, from the gist's latest version. */
-export async function fetchShare(g: GistRef): Promise<SharedRace> {
-  const res = await fetch(`${RAW}/${g.owner}/${g.id}/raw/${FILE}`);
-  if (!res.ok) throw new Error(res.status === 404 ? 'the shared race is gone (the gist was deleted, or the link is wrong)' : `could not fetch the shared race (${res.status})`);
-  return unpackShare(await res.text());
+/**
+ * A shared race, in the gist's latest version: from the API (with the token if logged in, for its
+ * larger limit), else the raw file past GitHub's cache.
+ */
+export async function fetchShare(g: GistRef, l: GitHubLogin | null): Promise<SharedRace> {
+  let text: string | null = null;
+  try {
+    const gist = await api<RawGist>(`/gists/${g.id}`, l?.token ?? null);
+    const f = gist.files[FILE];
+    if (!f) throw new Error('this gist holds no shared race');
+    text = f.truncated || f.content === undefined ? await (await call(f.raw_url, null)).text() : f.content;
+  } catch (e) {
+    if (e instanceof GitHubError && e.status === 404) throw new Error('the shared race is gone (the gist was deleted, or the link is wrong)');
+    if (!(e instanceof GitHubError)) throw e;
+    // Over the hourly limit, or GitHub's API is down: the raw file, with a query to get past its cache.
+    const res = await fetch(`${RAW}/${g.owner}/${g.id}/raw/${FILE}?at=${Date.now()}`);
+    if (!res.ok) throw new Error(`could not fetch the shared race (${res.status})`);
+    text = await res.text();
+  }
+  return unpackShare(text);
 }
 
 /* ── Notes: the gist's comments ── */
@@ -343,8 +396,7 @@ interface RawComment { id: number; body: string; created_at: string; user: { log
 const toNote = (c: RawComment): Note => ({ id: c.id, author: c.user?.login ?? 'ghost', avatar: c.user?.avatar_url ?? '', at: c.created_at, ...parseNoteBody(c.body) });
 
 export async function fetchNotes(g: GistRef, l: GitHubLogin | null): Promise<Note[]> {
-  const cs = await api<RawComment[]>(`/gists/${g.id}/comments?per_page=100`, l?.token ?? null);
-  return cs.map(toNote);
+  return (await apiAll<RawComment>(`/gists/${g.id}/comments?per_page=100`, l?.token ?? null)).map(toNote);
 }
 
 export async function addNote(g: GistRef, l: GitHubLogin, n: NoteDraft): Promise<Note> {

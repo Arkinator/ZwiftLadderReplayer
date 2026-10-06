@@ -5,7 +5,7 @@ import { ladderPath } from '../../kernel/ladder/routes';
 import type { RaceData, RiderProfile } from '../../kernel/model/types';
 import { replayTtl, TTL, type Pages } from '../../kernel/pages/pages';
 import { analyseRace, readProfiles, readRace, type RawProfile } from '../../kernel/race';
-import { fetchShare, type GistRef } from '../../kernel/share/gist';
+import { fetchShare, savedLogin, type GistRef } from '../../kernel/share/gist';
 import type { PageUi } from '../../shell/Page';
 import { FETCH_SHARE, type Input } from '../../shell/start';
 import { adoptCorrections } from './corrections';
@@ -32,7 +32,7 @@ export interface RaceSource {
 export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
   if (input.from === 'gist') {
     await ui.step('Fetching the shared race from GitHub', 0.1);
-    const shared = await fetchShare(input.gist);
+    const shared = await fetchShare(input.gist, savedLogin());
     log(`shared race ${input.gist.owner}/${input.gist.id}: event ${shared.eventId}, ${shared.profiles.length} profiles`);
     keepInput({ source: `gist ${input.gist.owner}/${input.gist.id}`, replay: shared.replay, profiles: [] });
     adoptCorrections(shared.eventId, shared.corrections);
