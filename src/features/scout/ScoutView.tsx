@@ -257,8 +257,8 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
     const fr = lineup.riders.find((r) => r.id === id);
     return fr ? [fr.bests.d90, fr.bests.d30] : [];
   })), [scouted, lineup]);
-  // Turnout only where there is one (team pages), and their default; vELO elsewhere.
-  const sortBy: SortBy = sortPick === 'turnout' && !turnouts ? 'velo' : sortPick ?? (turnouts ? 'turnout' : 'velo');
+  // Turnout only where there is one (team pages), and their default; 5 min power elsewhere.
+  const sortBy: SortBy = sortPick === 'turnout' && !turnouts ? 'b300' : sortPick ?? (turnouts ? 'turnout' : 'b300');
   const sortValue = (id: number): number => {
     const fr = lineup.riders.find((r) => r.id === id), p = profiles.get(id);
     const v = sortBy === 'turnout' ? turnouts?.get(id)?.pct
