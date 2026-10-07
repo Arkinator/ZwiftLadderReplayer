@@ -1,6 +1,6 @@
 import { log } from '../kernel/debug';
-import { kindOf, LADDER_ORIGIN, ROUTES, START_PATH, type PageKind } from '../kernel/ladder/routes';
-import { devFetcher, devZwiftFetcher, TabLink, ZWIFT_SITE } from '../kernel/pages/link';
+import { kindOf, LADDER_ORIGIN, PAGE_PATH, ROUTES, START_PATH, type PageKind } from '../kernel/ladder/routes';
+import { devFetcher, devZwiftFetcher, TabLink, ZWIFT_SITE, type Site } from '../kernel/pages/link';
 import { PACE, Pages } from '../kernel/pages/pages';
 import { gistOf, type GistRef } from '../kernel/share/gist';
 import { ZWIFT_ORIGIN, ZWIFT_START } from '../kernel/zwift/routes';
@@ -20,7 +20,9 @@ export type Input =
   /** A race on zwift.com: path is the event (/events/view/<id>[/<category id>]) or activity (/activity/<id>). */
   | { from: 'zwift'; path: string; pages: Pages; version: number }
   | { from: 'parcel'; parcel: Parcel; pages: Pages }
-  | { from: 'gist'; gist: GistRef; pages: Pages };
+  | { from: 'gist'; gist: GistRef; pages: Pages }
+  /** A link from another viewer page (rider.html?rider=<id>&vs=<id>): its pages come through that tab. */
+  | { from: 'link'; params: URLSearchParams; pages: Pages };
 
 /** What the loading bar shows: a step and how far along, 0–1 (null: no idea yet). */
 export interface Progress {
@@ -68,6 +70,28 @@ function go(kind: PageKind, params: Record<string, string>, newTab = false) {
   location.replace(url);
 }
 
+/** The rider page for a Zwift id, opened from another viewer page; `vs` is a rider to compare with. */
+export function riderLink(id: number, vs?: number | null): string {
+  return `${pageFor('profile')}?${new URLSearchParams({ rider: String(id), ...(vs ? { vs: String(vs) } : {}) })}`;
+}
+
+/** A link's anchor attributes: a new tab that keeps this page as its opener, to fetch through (shell/relay.ts). */
+export const OPENER_TAB = { target: '_blank', rel: 'opener' } as const;
+
+/** Pages for a page opened by a link from another viewer page: the cache, then that tab's pages; else as localPages(). */
+function openerPages(): Pages {
+  try {
+    const o = window.opener as Window | null;
+    if (o && !o.closed && o.location.origin === location.origin) {
+      const site: Site = { origin: location.origin, allowed: PAGE_PATH, name: 'replay or scouting' };
+      return new Pages(new TabLink(o, site), PACE.normal);
+    }
+  } catch {
+    // Opened from another site: no tab to fetch through.
+  }
+  return localPages();
+}
+
 /** Hands a page's input to the viewer page for its kind. False if this browser can't hold it. */
 export async function handOver(kind: PageKind, parcel: Parcel, newTab = false): Promise<boolean> {
   const key = await send(parcel);
@@ -84,7 +108,7 @@ export function localPages(): Pages {
 /** True when input is on its way: the bookmarklet opened this page, or another page handed it something. */
 export function expectsInput(): boolean {
   const params = new URLSearchParams(location.search);
-  return SOURCES.includes(params.get('source') ?? '') || params.has('parcel') || !!devPath() || !!devZwift() || !!gistOf(location.hash);
+  return SOURCES.includes(params.get('source') ?? '') || params.has('parcel') || params.has('rider') || !!devPath() || !!devZwift() || !!gistOf(location.hash);
 }
 
 /**
@@ -102,6 +126,8 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
     location.replace(new URL(pageFor('replay') + location.hash, location.href).href);
     return new Promise(() => {});
   }
+
+  if (here === 'profile' && params.has('rider')) return Promise.resolve({ from: 'link', params, pages: openerPages() });
 
   const parcel = params.get('parcel');
   if (parcel) {

@@ -5,6 +5,7 @@ import { parseTeam } from '../../kernel/ladder/team';
 import type { Lineup } from '../../kernel/model/lineup';
 import { TTL, type Pages } from '../../kernel/pages/pages';
 import { mountPage, type PageUi } from '../../shell/Page';
+import { serveTabs } from '../../shell/relay';
 import type { Input } from '../../shell/start';
 import { openRace, raceTitle, type Shown } from '../replay/load';
 import { Replay } from '../replay/Replay';
@@ -38,8 +39,8 @@ export function mountScouting(kind: 'fixture' | 'team') {
         html = (await input.pages.get(input.path, read.ttl)).html;
       } else if (input.from === 'parcel') {
         html = input.parcel.html;
-      } else if (input.from === 'zwift') {
-        throw new Error('a zwift.com race opens on the replay page');
+      } else if (input.from === 'zwift' || input.from === 'link') {
+        throw new Error(input.from === 'zwift' ? 'a zwift.com race opens on the replay page' : 'a rider opens on the rider page');
       } else {
         await ui.step('Fetching the shared report', null);
         const snap = await fetchScout(input.gist, savedLogin());
@@ -57,6 +58,8 @@ export function mountScouting(kind: 'fixture' | 'team') {
 
 function ScoutPage({ scouting: { lineup, pages, shared }, ui }: { scouting: Scouting; ui: PageUi }) {
   const [watching, setWatching] = useState<(Shown & { seq: number }) | null>(null);
+  // Rider pages opened from the cards fetch through this tab.
+  useEffect(() => serveTabs(pages), [pages]);
 
   const watch = async (w: WatchRequest) => {
     try {

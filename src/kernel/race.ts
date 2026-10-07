@@ -3,6 +3,7 @@ import { log, logError, logProfile, stage } from './debug';
 import { attachProfiles, parseProfile } from './ladder/profile';
 import { parseReplay } from './ladder/replay';
 import { withEnergy } from './model/wbal';
+import { rememberRiders } from './pages/riders';
 import type { RaceData, RiderProfile } from './model/types';
 
 // A replay page read the way every view needs it: parsed, with rider profiles attached and W′
@@ -53,5 +54,6 @@ export function readProfiles(raw: RawProfile[]): { profiles: RiderProfile[]; ski
       console.warn('[race-replay]', `skipped profile ${p.id}:`, err);
     }
   }
+  rememberRiders(profiles);
   return { profiles, skipped };
 }

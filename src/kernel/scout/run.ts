@@ -2,6 +2,7 @@ import { logError, logProfile } from '../debug';
 import { parseProfile } from '../ladder/profile';
 import { ladderPath } from '../ladder/routes';
 import type { RiderProfile } from '../model/types';
+import { rememberRiders } from '../pages/riders';
 import { CancelledError, NotFoundError, replayTtl, TTL, type Pages } from '../pages/pages';
 import type { RawProfile } from '../race';
 import { analyseReplay, digestRace, type RaceDigest } from './digest';
@@ -26,6 +27,8 @@ export interface ScoutPlan {
   profileMaxAgeMs?: number;
   /** The rider's name for problem notes. */
   nameOf(id: number): string;
+  /** Digest everyone in each replay, not just `riders`: the field they raced against. */
+  everyone?: boolean;
 }
 
 export interface ScoutProgress {
@@ -85,6 +88,7 @@ export async function runScout(pages: Pages, plan: ScoutPlan, on: ScoutCallbacks
       }
     }));
     if (stopped()) return result();
+    rememberRiders([...profiles.values()]);
     on.profiles?.(profiles, raw);
 
     // 2. Each rider's last races in the window; riders who raced together share a replay.
@@ -100,7 +104,7 @@ export async function runScout(pages: Pages, plan: ScoutPlan, on: ScoutCallbacks
         const { html } = await pages.get(ladderPath.replay(eventId), replayTtl);
         if (stopped()) return;
         const { race, analysis } = analyseReplay(html, known);
-        const ds = digestRace(race, analysis, plan.riders);
+        const ds = digestRace(race, analysis, plan.everyone ? race.riders.map((r) => r.id) : plan.riders);
         digests.push(...ds);
         on.digests?.(ds);
       } catch (e) {

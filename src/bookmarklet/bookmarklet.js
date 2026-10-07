@@ -46,7 +46,7 @@
     }
   }
   if (!page) {
-    fail('open a race replay (…/flybyfitfiles/<id>), a fixture (…/fixture/<id>) or a team (…/teamView/<team name>) on ladder.cycleracing.club, or an event or activity on zwift.com, first.');
+    fail('open a race replay (…/flybyfitfiles/<id>), a fixture (…/fixture/<id>), a team (…/teamView/<team name>) or a rider (…/profile/<id>) on ladder.cycleracing.club, or an event or activity on zwift.com, first.');
     return;
   }
 

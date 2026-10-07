@@ -14,11 +14,12 @@ import { PowerRadar, type RadarScale } from './Radar';
 import { RIDING_COLOR, RIDING_INFO, TEAM_COLOR } from '../../ui/kit/theme';
 import { TurnoutLine } from './Roster';
 import { DAY, cardId, genderOf } from './common';
+import { OPENER_TAB, riderLink } from '../../shell/start';
 
 /** The timeline's colours, so a mark means the same in both views. */
 export const MARK = { attack: '#FF4D6D', follow: '#C4B5FD', sprint: '#B8F23A', dropped: '#8EA0BA' } as const;
 
-export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUnit, loading, onWatch, pairing, toolsSide = 'right' }: {
+export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUnit, loading, onWatch, pairing, toolsSide = 'right', vs }: {
   fr: LineupRider;
   profile: RiderProfile | null;
   s: RiderScout;
@@ -32,6 +33,8 @@ export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUn
   pairing?: () => string;
   /** The card's outer edge, where its copy tab slides out. */
   toolsSide?: 'left' | 'right';
+  /** The opponent paired with this rider, compared with on the rider page. */
+  vs?: number | null;
 }) {
   const card = useRef<HTMLElement>(null);
   const now = new Date().toISOString();
@@ -49,7 +52,7 @@ export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUn
     <article ref={card} class="panel scout-card" id={cardId(fr.id)} tabIndex={-1} style={{ '--team': TEAM_COLOR[fr.side] }} aria-label={name}>
       <CardTools card={card} name={name} pairing={pairing} side={toolsSide} />
       <header class="sc-head">
-        <div class="cname withlinks"><span class="cname-t">{name}</span><ProfileLinks id={fr.id} name={name} />{fr.guess && <span class="tag" style={{ marginLeft: "8px", verticalAlign: "middle" }} title="Not signed up for this fixture: added from the team's roster as a guess">not signed up</span>}</div>
+        <div class="cname withlinks"><span class="cname-t">{name}</span><ProfileLinks id={fr.id} name={name} vs={vs} />{fr.guess && <span class="tag" style={{ marginLeft: "8px", verticalAlign: "middle" }} title="Not signed up for this fixture: added from the team's roster as a guess">not signed up</span>}</div>
         <div class="mono dim">{[p?.category && `Cat ${p.category}`, p?.country?.toUpperCase()].filter(Boolean).join(' · ')}</div>
       </header>
 
@@ -436,10 +439,23 @@ export function RaceLines({ races, onWatch }: { races: RaceDigest[]; onWatch(eve
   );
 }
 
-/** The rider on Zwift Racing and ZwiftPower, both by Zwift id: small buttons with the sites' marks redrawn in this page's style. */
-export function ProfileLinks({ id, name }: { id: number; name: string }) {
+/** The rider's own page in a new tab, compared with `vs` if given. */
+export function RiderPageLink({ id, name, vs }: { id: number; name: string; vs?: number | null }) {
+  return (
+    <a class="extlink rider" href={riderLink(id, vs)} {...OPENER_TAB} title={`${name}'s rider profile: form, power and how they race`} aria-label={`${name}'s rider profile`}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4.5 21c1-4 4-6 7.5-6s6.5 2 7.5 6" />
+      </svg>
+    </a>
+  );
+}
+
+/** The rider's own page and the rider on Zwift Racing and ZwiftPower, all by Zwift id: small buttons with the sites' marks redrawn in this page's style. */
+export function ProfileLinks({ id, name, vs }: { id: number; name: string; vs?: number | null }) {
   return (
     <span class="sc-links">
+      <RiderPageLink id={id} name={name} vs={vs} />
       <a class="extlink zr" href={`https://www.zwiftracing.app/riders/${id}`} target="_blank" rel="noopener" title={`${name} on Zwift Racing`} aria-label={`${name} on Zwift Racing`}>
         <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
           <rect x="0.75" y="0.75" width="16.5" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" />

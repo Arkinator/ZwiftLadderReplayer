@@ -135,7 +135,7 @@ export function PairCard({ a, b, radarMax, unit, onUnit, onWatch, pairing }: {
       <div class="vs-id">
         <div class="vs-nameline">
           <span class="vs-name" style={{ color: y.color }}>{y.name}</span>
-          <ProfileLinks id={y.fr.id} name={y.name} />
+          <ProfileLinks id={y.fr.id} name={y.name} vs={(i ? A : B).fr.id} />
         </div>
         <div class="vs-sub">{[y.profile?.category && `Cat ${y.profile.category}`, y.profile?.country?.toUpperCase(), y.fr.guess && 'not signed up'].filter(Boolean).join(' · ')}</div>
       </div>

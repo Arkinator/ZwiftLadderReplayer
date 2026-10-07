@@ -9,7 +9,7 @@ import { parseReplay } from '../src/kernel/ladder/replay';
 
 // Saved pages hold other riders' personal data, so they stay out of git; skip without them.
 const root = new URL('../', import.meta.url);
-const profiles: RiderProfile[] = readdirSync(root).filter((f) => /^rider.*\.html$/.test(f)).map((f) => parseProfile(readFileSync(new URL(f, root), 'utf8')));
+const profiles: RiderProfile[] = readdirSync(root).filter((f) => /^rider.+\.html$/.test(f)).map((f) => parseProfile(readFileSync(new URL(f, root), 'utf8')));
 
 const ids = (a: Analysis) => new Set(a.events.map((e) => e.id));
 

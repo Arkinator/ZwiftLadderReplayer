@@ -10,7 +10,7 @@ const DAY = 24 * 3600 * 1000;
 const has = (b: Bests) => Object.values(b.wkg).some((v) => v > 0);
 
 /** The best of each duration over the profile's races since `since` (ISO date); empty without any. */
-function fromRaces(p: RiderProfile, since: string): Bests {
+export function fromRaces(p: RiderProfile, since: string): Bests {
   const out: Bests = { wkg: {}, w: {} };
   for (const r of p.races) {
     if (r.date < since) continue;

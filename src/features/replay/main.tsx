@@ -4,6 +4,8 @@ import type { RiderProfile } from '../../kernel/model/types';
 import { analyseRace, readRace } from '../../kernel/race';
 import { zwiftHistory } from '../../kernel/zwift/history';
 import { mountPage, type PageUi } from '../../shell/Page';
+import { serveTabs } from '../../shell/relay';
+import { localPages } from '../../shell/start';
 import { loadReplay, raceTitle, type Shown, type Start } from './load';
 import { Replay } from './Replay';
 import { connectZwiftPower, zwiftPowerProfiles } from './zwiftpower';
@@ -24,6 +26,8 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
   // A new load starts the replay over, even of the same race.
   const key = useMemo(() => ++loads, [shown]);
   useEffect(() => { document.title = raceTitle(shown.race); }, [shown]);
+  // Rider pages opened from here fetch through this tab: the ladder tab behind it, or the cache.
+  useEffect(() => serveTabs(first.pages ?? localPages()), [first]);
 
   /** The race again with these profiles (replacing any the riders had), reopened at `at`. */
   const withProfiles = (got: RiderProfile[], at: Start | undefined, from: string) => {

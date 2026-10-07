@@ -8,7 +8,7 @@ import { devZwiftFile, ZWIFT_API_PATH } from './src/kernel/zwift/routes';
 // @ts-expect-error plain JS helper shared with the CLI
 import { installPage } from './scripts/bookmarklet-page.mjs';
 
-/** Saved rider profile pages picked up from the project root (not a viewer page like a future rider.html). */
+/** Saved rider profile pages picked up from the project root (not the rider.html viewer page). */
 const isRiderFile = (f: string) => /^rider.*\.html$/i.test(f) && !VIEWER_PAGES.includes(f);
 
 /**

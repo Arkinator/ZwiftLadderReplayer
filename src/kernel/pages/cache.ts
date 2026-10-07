@@ -123,6 +123,17 @@ export async function cacheUsage(): Promise<CacheUsage> {
   }
 }
 
+/** The paths of every page in the cache, expired ones too. */
+export async function cachePaths(): Promise<string[]> {
+  try {
+    const d = await db();
+    if (!d) return [];
+    return ((await done(d.transaction(META).objectStore(META).getAllKeys())) as IDBValidKey[]).map(String);
+  } catch {
+    return [];
+  }
+}
+
 export async function cacheClear(): Promise<void> {
   try {
     const d = await db();

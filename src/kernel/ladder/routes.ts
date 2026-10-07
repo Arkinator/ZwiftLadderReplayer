@@ -20,7 +20,7 @@ export const ROUTES: readonly Route[] = [
   { kind: 'replay', path: String.raw`/flybyfitfiles/\d+`, viewer: 'replay.html' },
   { kind: 'fixture', path: String.raw`/fixture/\d+`, viewer: 'fixture.html' },
   { kind: 'team', path: String.raw`/teamView/[^/?#\s]+`, viewer: 'team.html' },
-  { kind: 'profile', path: String.raw`/profile/\d+`, viewer: null },
+  { kind: 'profile', path: String.raw`/profile/\d+`, viewer: 'rider.html' },
 ];
 
 /** The viewer's own pages: the start page the bookmarklet opens, and one per kind of ladder page. */

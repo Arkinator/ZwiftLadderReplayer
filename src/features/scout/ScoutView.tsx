@@ -295,6 +295,12 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
       settings: { perRider: settings.perRider, days: settings.days },
     });
   };
+  // Both teams scouted: each rider's opponent is the one in the same row on the other side, as paired up.
+  const opponentOf = (id: number): number | null => {
+    if (!compare) return null;
+    const col = sections.findIndex((x) => x.ids.includes(id));
+    return col < 0 ? null : sections[1 - col].ids[sections[col].ids.indexOf(id)] ?? null;
+  };
   const card = (id: number, toolsSide?: 'left' | 'right') => (
     <RiderCard
       key={id}
@@ -309,6 +315,7 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
       onWatch={(eventId, t) => watch(eventId, id, t)}
       pairing={pairingOf(id)}
       toolsSide={toolsSide}
+      vs={opponentOf(id)}
     />
   );
   const exportReport = () => setExported(scoutMarkdown({

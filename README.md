@@ -22,6 +22,16 @@ way, with how each one attacks, counters, sprints and gets dropped, a power rada
 and a link to every moment. On a team page it scouts the whole roster before the line-up is known,
 with each rider's turnout: how likely they are to ride.
 
+Every rider has a **rider page**: the person icon beside their name on the replay's tracking card
+or a scouting card opens it in a new tab (or click the bookmarklet on their ladder profile). It
+reads their last ten ladder races with a replay and sets them against the field they met there (the
+other riders in the same replays): a scouting report with how to race them, attacks, counters,
+sprint and energy against the field average, when and where they attack and how they ride, then
+vELO, estimated FTP, power profile and curve and rider type over 30 days to all time, and their
+races with links to each replay. *Compare* lays a second rider over all of it; opened from
+scouting, that's the opponent they're paired with. The rider tab fetches what isn't cached through
+the replay or scouting tab it came from.
+
 The whole viewer is one static HTML file. It runs in your browser: race data goes from the ladder
 tab to the viewer tab and is never uploaded anywhere.
 
@@ -57,8 +67,8 @@ npm run build
 ```
 
 This writes one self-contained file per viewer page into `dist/`: `index.html` (the start page the
-bookmarklet opens; it sends each ladder page on to its viewer page), `replay.html`, `fixture.html`
-and `team.html`, plus `bookmarklet.html` (the install page for the bookmarklet). Upload all of
+bookmarklet opens; it sends each ladder page on to its viewer page), `replay.html`, `fixture.html`,
+`team.html` and `rider.html`, plus `bookmarklet.html` (the install page for the bookmarklet). Upload all of
 `dist/` to the same folder on any web host; all links are relative. Re-upload after each build.
 
 ## Develop
@@ -81,18 +91,18 @@ Code lives in `src/`:
 | `src/kernel/scout/` | Scouting: the run, per-race digests, their aggregation, turnout, rider type, the report |
 | `src/kernel/race.ts` | A replay page read and analysed, as every view needs it |
 | `src/shell/` | The frame every page shares: how it was started (bookmarklet, dev server, a handed-over file), landing page, loading bar, file drops |
-| `src/features/` | One folder per kind of page: `replay/`, `scout/` (fixture and team pages) |
+| `src/features/` | One folder per kind of page: `replay/`, `scout/` (fixture and team pages), `rider/` |
 | `src/ui/kit/` | Bits every page uses: info tips, formatting, colours, styles |
 | `src/bookmarklet/` | The bookmarklet source |
 
-A new kind of page (a rider page, say) is a route in `src/kernel/ladder/routes.ts`, a parser in
+A new kind of page (a results page, say) is a route in `src/kernel/ladder/routes.ts`, a parser in
 `src/kernel/ladder/`, a folder in `src/features/` that calls `mountPage`, and its `.html` entry in
 the project root.
 
 ### Test fixtures and personal data
 
 The tests and the dev server use saved ladder pages in the project root: `replay*.html` for races,
-`rider*.html` for profiles (the dev server serves the profiles at `/riders.json`) and
+`rider<anything>.html` (not `rider.html`, the rider page) for profiles (the dev server serves the profiles at `/riders.json`) and
 `upcoming.html` for a fixture and `club.html` for a team page. These pages
 contain other riders' personal data, so they are gitignored and never committed or built into
 `dist/`. Tests that need them are skipped when they're missing. Save your own pages there to run

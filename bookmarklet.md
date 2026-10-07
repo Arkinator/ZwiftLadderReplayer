@@ -40,7 +40,7 @@ npm run build
 This writes these files, each complete on its own:
 
 - `dist/index.html`: the start page the bookmarklet opens; it passes each ladder page on to its viewer page
-- `dist/replay.html`, `dist/fixture.html`, `dist/team.html`: the viewer for races, fixtures and teams
+- `dist/replay.html`, `dist/fixture.html`, `dist/team.html`, `dist/rider.html`: the viewer for races, fixtures, teams and riders
 - `dist/bookmarklet.html`: the install page
 
 ## 2. Upload to your web space
@@ -138,6 +138,14 @@ it was with W′ and CP for every rider ZwiftPower has efforts for. Only efforts
 race day count, as with ladder profiles. Profiles are cached for a week and go along when the
 race is shared.
 
+## A rider's page
+
+On a rider's ladder profile (`…/profile/<id>`) the bookmarklet opens their rider page (install it
+again if yours is older than this). The person icon beside a rider's name in the replay or on a
+scouting card opens the same page in a new tab, fetching through that tab: keep it open while the
+rider page loads. From scouting, the opponent the rider is paired with is already picked to compare
+with. *Compare* takes any rider this browser has met, by name, or anyone by Zwift ID.
+
 ## Scouting
 
 On a fixture page (`…/fixture/17117`), the bookmarklet opens opponent scouting:
@@ -192,7 +200,7 @@ where you mean to.
 
 | Message | Fix |
 | --- | --- |
-| *open a race replay … first* | You're not on a `/flybyfitfiles/<id>`, `/fixture/<id>` or `/teamView/<team name>` page. |
+| *open a race replay … first* | You're not on a `/flybyfitfiles/<id>`, `/fixture/<id>`, `/teamView/<team name>` or `/profile/<id>` page. |
 | *the ladder tab did not answer* | The ladder tab was closed or navigated away while loading. Click the bookmarklet again. |
 | *n of m replays aren't available* | The ladder site has no replay for those races; they're left out. |
 | *the viewer window was blocked* | Allow pop-ups for `ladder.cycleracing.club`, then click again. |

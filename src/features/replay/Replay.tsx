@@ -94,8 +94,10 @@ interface Props {
   start?: Start;
   /** An open race: get the riders' power profiles from ZwiftPower, then reopen here. */
   onZwiftPower?(at: Start): void;
-  /** Back to the scouting view. */
+  /** Back to the page it was opened from: scouting, or a rider page. */
   onBack?(): void;
+  /** What onBack goes back to, for its button. */
+  backTo?: string;
   /** What the race was read from, for sharing it. */
   source?: RaceSource;
 }
@@ -803,9 +805,9 @@ export class Replay extends Component<Props, State> {
               </button>
             )}
             {this.props.onBack ? (
-              <button class="btn" onClick={this.props.onBack} title="Back to scouting">
+              <button class="btn" onClick={this.props.onBack} title={`Back to ${(this.props.backTo ?? 'Scouting').toLowerCase()}`}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-                Scouting
+                {this.props.backTo ?? 'Scouting'}
               </button>
             ) : (
               <FileButton onFile={this.props.onFile} label="Load" />
@@ -974,7 +976,7 @@ export class Replay extends Component<Props, State> {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
             </button>
             {this.props.onBack ? (
-              <button class="ibtn" onClick={this.props.onBack} aria-label="Back to scouting">
+              <button class="ibtn" onClick={this.props.onBack} aria-label={`Back to ${(this.props.backTo ?? 'Scouting').toLowerCase()}`}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
               </button>
             ) : (

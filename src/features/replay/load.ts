@@ -31,6 +31,8 @@ export interface Shown {
   source: RaceSource;
   /** A zwift.com race: the zwift.com tab, still there to read the riders' power history through. */
   zwift?: Pages;
+  /** A ladder race: where its pages came from, for rider pages opened from it (shell/relay.ts). */
+  pages?: Pages;
 }
 
 /** The pages a race was read from, and the gist it came from if it was shared. */
@@ -70,6 +72,7 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
     const shown = await show(z.html, [], 0, ui, false, null, extra);
     return old ? shown : { ...shown, zwift: input.pages };
   }
+  if (input.from === 'link') throw new Error('a rider opens on the rider page');
   const { pages, path } = input;
   await ui.step('Fetching the race replay', 0.05);
   const replay = (await pages.get(path, replayTtl)).html;
@@ -86,7 +89,7 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
   keepInput({ source: 'bookmarklet', replay, profiles: raw });
   await ui.step('Reading rider profiles', FETCH_SHARE);
   const { profiles, skipped } = readProfiles(raw);
-  return show(replay, profiles, skipped, ui);
+  return { ...(await show(replay, profiles, skipped, ui)), pages };
 }
 
 /** A race from the cache (or the ladder tab), quietly: a scouting card's "watch". */

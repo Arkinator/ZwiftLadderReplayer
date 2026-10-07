@@ -89,6 +89,11 @@ export class Pages {
     return { html, cached: false };
   }
 
+  /** Another queue on the same source, so stopping one run doesn't stop the other's pages. */
+  fork(): Pages {
+    return new Pages(this.source, this.pace);
+  }
+
   stop() {
     clearTimeout(this.timer);
     this.timer = undefined;

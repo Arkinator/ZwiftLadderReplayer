@@ -10,6 +10,7 @@ import { gradeTextColor, ZOOM_WINDOW_M, ZoomProfile } from './Profile';
 import { swipe } from '../../ui/kit/swipe';
 import { ZONES, zoneOf } from '../../ui/kit/zones';
 import { colorOf, type ColorOf } from '../../ui/kit/theme';
+import { RiderPageLink } from '../scout/RiderCard';
 
 const POWER_WINDOW_S = 150;
 /** Power chart top in W/kg (or W without a weight). */
@@ -76,6 +77,8 @@ export function RiderCard(p: Props) {
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '6px', minWidth: 0 }}>
         <span class="cname" title={r.fullName}>{r.isViewer ? `${r.name} (you)` : r.name}</span>
         <span class="mono" style={{ fontSize: '10px', color: p.teamColor, flex: '0 0 auto' }}>{p.teamTag}</span>
+        {/* Ladder riders have a ladder profile; riders of an open zwift.com race don't. */}
+        {!race.categories && <span style={{ alignSelf: 'center', display: 'inline-flex' }}><RiderPageLink id={r.id} name={r.name} /></span>}
         <span class="mono" style={{ marginLeft: 'auto', fontSize: '14px', color: '#fff', fontWeight: 700 }}>P{tr.pos}</span>
       </div>
       {p.open && (

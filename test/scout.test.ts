@@ -13,7 +13,7 @@ import type { Lineup } from '../src/kernel/model/lineup';
 // Saved pages hold personal data, so they stay out of git; skip without them.
 const root = new URL('../', import.meta.url);
 const REPLAYS = ['replay1.html', 'replay3.html', 'replayOld1.html'].filter((f) => existsSync(new URL(f, root)));
-const PROFILES = existsSync(root) ? readdirSync(root).filter((f) => /^rider.*\.html$/.test(f)) : [];
+const PROFILES = existsSync(root) ? readdirSync(root).filter((f) => /^rider.+\.html$/.test(f)) : [];
 
 describe.skipIf(REPLAYS.length < 2)('scouting digests from saved replays', () => {
   const profiles = PROFILES.map((f) => parseProfile(readFileSync(new URL(f, root), 'utf8')));
@@ -223,8 +223,8 @@ describe('replayTtl', () => {
 describe('ladder page paths', () => {
   it('allows replays, profiles, fixtures and team pages by name or id', () => {
     for (const p of ['/profile/123', '/flybyfitfiles/5719825', '/fixture/17117', '/teamView/SRT%20Surfers', '/teamView/SZ%20M%C3%A5ne', '/teamView/435']) expect(PAGE_PATH.test(p)).toBe(true);
-    for (const p of ['/fixture/17117', '/teamView/SRT%20Surfers']) expect(START_PATH.test(p)).toBe(true);
-    expect(START_PATH.test('/profile/123')).toBe(false);
+    // A ladder profile starts the rider page.
+    for (const p of ['/fixture/17117', '/teamView/SRT%20Surfers', '/profile/123']) expect(START_PATH.test(p)).toBe(true);
   });
 
   it('allows nothing else', () => {
