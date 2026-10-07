@@ -53,10 +53,21 @@ describe.skipIf(!existsSync(FIXTURE))('parseFixture(upcoming.html)', () => {
     expect(f.startsAt!.slice(0, 10)).toBe(f.date);
     expect(f.distanceM).toBeGreaterThan(1000);
   });
+
+  it('reads a fixture nobody has signed up for yet: no riders, the teams from the title', () => {
+    const empty = html.replace(/<tr[^>]*data-rider-id="\d+"[\s\S]*?<\/tr>/g, '');
+    expect(isFixturePage(empty)).toBe(true);
+    const f = parseFixture(empty);
+    expect(f.riders).toEqual([]);
+    expect(f.id).toBe(parseFixture(html).id);
+    expect(f.teams.home.name).toMatch(/\S/);
+    expect(f.teams.away.name).toMatch(/\S/);
+    expect(f.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
 });
 
 describe('parseFixture', () => {
-  it('rejects pages without line-ups', () => {
+  it('rejects pages that are no fixture', () => {
     expect(() => parseFixture('<html></html>')).toThrow(FixtureParseError);
     expect(isFixturePage('<html></html>')).toBe(false);
   });

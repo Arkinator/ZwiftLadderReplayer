@@ -8,7 +8,8 @@ import { cells, decode, rows, text } from './html';
 export class FixtureParseError extends Error {}
 
 export function isFixturePage(html: string): boolean {
-  return /ladder\.cycleracing\.club\/fixture\/\d+/.test(html.slice(0, 60000)) && /data-team="(home|away)"/.test(html);
+  // With sign-ups, their tables; before anyone signs up, the page's own address in its meta tags.
+  return /ladder\.cycleracing\.club\/fixture\/\d+/.test(html.slice(0, 60000)) && (/data-team="(home|away)"/.test(html) || /<meta property="og:url" content="[^"]*\/fixture\/\d+"/.test(html));
 }
 
 export function parseFixture(html: string): Lineup {
@@ -39,8 +40,9 @@ export function parseFixture(html: string): Lineup {
       });
     }
   }
-  if (!id || !riders.size) {
-    throw new FixtureParseError('No fixture line-ups found. Open a fixture on ladder.cycleracing.club (…/fixture/<id>) with its sign-ups.');
+  // Nobody signed up yet is fine: scouting guesses the line-ups from the teams' rosters.
+  if (!id) {
+    throw new FixtureParseError('No fixture found. Open a fixture on ladder.cycleracing.club (…/fixture/<id>).');
   }
 
   const title = decode(/<meta property="og:title" content="([^"]*)"/.exec(html)?.[1] ?? '');
