@@ -574,7 +574,11 @@ a:hover { color: #FF8A4A; }
 .chead .btn.primary { width: auto; height: 36px; margin: 0; padding: 0 14px; }
 .ctitle { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 15px; letter-spacing: .18em; color: #fff; }
 .cstat { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; letter-spacing: .08em; padding: 3px 7px; border-radius: 2px; border: 1px solid; }
-.cbud { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 16px; align-items: center; }
+.cbud { display: grid; grid-template-columns: minmax(0,1fr) 230px; gap: 6px 16px; align-items: center; }
+/* Its texts change with every dragged bar: one line each, and two kept for the details, so nothing below moves. */
+.cbud-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cbud-v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 0 auto; }
+.cbud-x { min-height: 2.9em; line-height: 1.45; align-self: start; }
 .cmeter { position: relative; height: 12px; background: #122036; border-radius: 2px; overflow: hidden; }
 .cmeter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
 .cfill { position: absolute; inset: 0; width: 100%; height: 100%; }

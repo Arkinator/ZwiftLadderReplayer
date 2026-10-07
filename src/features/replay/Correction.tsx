@@ -121,6 +121,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   // The bar last changed (place in the window): its new value is shown above it.
   const [touched, setTouched] = useState(-1);
   const [gapZoom, setGapZoom] = useState<GapZoom>('line');
+  const gapScale = useRef<{ key: string; lo: number; hi: number } | null>(null);
   // Where the window is; the changes don't depend on it.
   const [start, setStart] = useState(opening);
   const drag = useRef<{ k: number; w: number; rect: DOMRect; ymax: number } | null>(null);
@@ -172,7 +173,14 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
 
   // Editor geometry
   const xOf = (k: number) => (k / BARS) * EW;
-  const ymax = Math.ceil(Math.max(m.cp * 1.8, Math.max(...base) * 1.4, Math.max(...watts) * 1.08) / 100) * 100;
+  // One scale for the whole race, so the graph holds still while bars are dragged or the window
+  // moves: the hardest 2 s of the race with room above, up to the rider's peak (the most a bar may take).
+  const raceTop = useMemo(() => {
+    let top = 0;
+    for (let k = 0, n = m.barAt(m.lastStart) + BARS; k < n; k++) top = Math.max(top, m.raced(k));
+    return top;
+  }, [m]);
+  const ymax = Math.ceil(Math.max(m.cp * 1.8, Math.min(m.peak * 1.05, raceTop * 1.3), raceTop * 1.05) / 100) * 100;
   const Y = (w: number) => EH - (Math.min(w, ymax) / ymax) * EH;
   const zone = (w: number) => zoneOf(w / m.ftp);
   /** A zone's hint: its range for this rider, and how much of the window is in it. */
@@ -249,7 +257,16 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
     .flatMap((arr) => arr.filter((g, j) => Number.isFinite(g) && inView(j)));
   const gmin = Math.min(0, ...ref), gmax = Math.max(gmin + 10, ...ref);
   const pad = Math.max(gapZoom === 'window' ? 2 : 5, (gmax - gmin) * 0.35);
-  const lo = gmin - pad * 0.5, hi = gmax + pad;
+  // The scale holds still while a bar is dragged, and afterwards only grows (for this rider, window
+  // and zoom), so the graph doesn't jump about while a correction is worked out.
+  let lo = gmin - pad * 0.5, hi = gmax + pad;
+  const scaleKey = `${riderId}|${start}|${gapZoom}`;
+  const was = gapScale.current;
+  if (was && was.key === scaleKey) {
+    if (dragK >= 0) { lo = was.lo; hi = was.hi; }
+    else { lo = Math.min(lo, was.lo); hi = Math.max(hi, was.hi); }
+  }
+  gapScale.current = { key: scaleKey, lo, hi };
   const GY = (g: number) => Math.max(0, Math.min(GH, 6 + ((g - lo) / (hi - lo)) * (GH - 12)));
   const gpath = (arr: number[]) => {
     let d = '', pen = false;
@@ -392,17 +409,17 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
       <div class="cbud">
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '5px', gap: '8px' }}>
-            <span class="lbl">W′ left at the hardest point · {fmt.clock(ev.from)} to the finish</span>
-            <span class="mono" style={{ fontSize: '12px', color: '#D5DFEC' }}><b style={{ color: budColor }}>{kj(ev.low)}</b> kJ at {fmt.clock(ev.lowAt)} · raced {kj(ev.racedLow)} kJ at {fmt.clock(ev.racedLowAt)}</span>
+            <span class="lbl cbud-l">W′ left at the hardest point · {fmt.clock(ev.from)} to the finish</span>
+            <span class="mono cbud-v" style={{ fontSize: '12px', color: '#D5DFEC' }}><b style={{ color: budColor }}>{kj(ev.low)}</b> kJ at {fmt.clock(ev.lowAt)} · raced {kj(ev.racedLow)} kJ at {fmt.clock(ev.racedLowAt)}</span>
           </div>
           <div class="cmeter" aria-hidden="true"><i style={{ width: `${budPct}%`, background: budColor }} /></div>
         </div>
         <span class="mono" style={{ fontSize: '12px', fontWeight: 700, color: budColor, minWidth: '120px', textAlign: 'right' }}>{atCap ? 'EMPTY' : `${kj(spare)} kJ to spare`}</span>
-        <span class="mono" style={{ fontSize: '11px', color: MUTED }}>
+        <span class="mono cbud-x" style={{ fontSize: '11px', color: MUTED }}>
           W′ {pct(bal.now[0])} at the window’s start → {pct(wEnd)} at its end (raced {pct(bal.raced[bal.raced.length - 1])}) · lowest {pct(wLow)} · {kj(ev.spent)} kJ above CP {fmt.clock(ev.from)} – {fmt.clock(ev.to)} (raced {kj(ev.racedSpent)}) · CP {Math.round(m.cp)} W · FTP {Math.round(m.ftp)} W
           {m.energyFrom === 'race' ? ' · CP and W′ from this race only' : ''}{m.assumedBody ? ` · ${r.weightKg === null ? 'weight' : 'height'} unknown, assumed` : ''}
         </span>
-        <span class="mono" style={{ fontSize: '11px', color: CAP_COLOR, textAlign: 'right' }}>{capped ? `${fmt.clock(m.barStart(capped.k))} · ${capWhy}` : ''}</span>
+        <span class="mono cbud-v" style={{ fontSize: '11px', color: CAP_COLOR, textAlign: 'right' }}>{capped ? `${fmt.clock(m.barStart(capped.k))} · ${capWhy}` : ''}</span>
       </div>
 
       <div>
