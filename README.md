@@ -30,7 +30,8 @@ sprint and energy against the field average, when and where they attack and how 
 vELO, estimated FTP, power profile and curve and rider type over 30 days to all time, and their
 races with links to each replay. *Compare* lays a second rider over all of it; opened from
 scouting, that's the opponent they're paired with. The rider tab fetches what isn't cached through
-the replay or scouting tab it came from.
+the replay or scouting tab it came from. Clicked on a rider's ZwiftPower profile, the bookmarklet
+opens their rider page with every race ZwiftPower has of theirs, their ranking and their rivals.
 
 The whole viewer is one static HTML file. It runs in your browser: race data goes from the ladder
 tab to the viewer tab and is never uploaded anywhere.

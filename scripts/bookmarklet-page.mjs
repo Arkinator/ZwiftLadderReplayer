@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { PAGE_PATH, START_PATH } from '../src/kernel/ladder/routes.ts';
 import { ZWIFT_API, ZWIFT_API_PATH, ZWIFT_ORIGIN } from '../src/kernel/zwift/routes.ts';
-import { ZP_ORIGIN, ZP_PATH } from '../src/kernel/zwiftpower/routes.ts';
+import { ZP_ORIGIN, ZP_PATH, ZP_START } from '../src/kernel/zwiftpower/routes.ts';
 
 const SOURCE_URL = new URL('../src/bookmarklet/bookmarklet.js', import.meta.url);
 
@@ -22,6 +22,7 @@ export function installPage(fixedViewer = null) {
     .replace('__ZWIFT_ORIGIN__', ZWIFT_ORIGIN)
     .replace('__ZWIFT_API__', ZWIFT_API)
     .replace('__ZP_PATH__', String(ZP_PATH))
+    .replace('__ZP_START__', String(ZP_START))
     .replace('__ZP_ORIGIN__', ZP_ORIGIN);
   return `<!doctype html>
 <html lang="en">

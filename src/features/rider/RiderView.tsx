@@ -16,13 +16,15 @@ import {
 } from '../../kernel/scout/rider';
 import { runScout } from '../../kernel/scout/run';
 import type { PageUi } from '../../shell/Page';
-import { serveTabs } from '../../shell/relay';
+import { ANY_PATH, serveTabs } from '../../shell/relay';
 import { Logo } from '../../ui/kit/Chrome';
 import * as fmt from '../../ui/kit/format';
 import { RIDING_COLOR } from '../../ui/kit/theme';
 import { openRace, raceTitle, type Shown } from '../replay/load';
 import { Replay } from '../replay/Replay';
 import { MARK } from '../scout/RiderCard';
+import { zpBests, type ZpRider } from '../../kernel/zwiftpower/rider';
+import { ZpRaces, ZpRivals, ZpStrip } from './ZpSections';
 
 // The rider page (the "Rider profile" of the design canvas): who they are and how they race, read
 // from their ladder profile and their last races' replays against the field they met there, and
@@ -45,6 +47,8 @@ export interface RiderData {
   /** A rider to compare with from the start: the opponent from scouting. */
   vs: number | null;
   pages: Pages;
+  /** What ZwiftPower has of them, if it could be had. */
+  zp: ZpRider | null;
 }
 
 /** One rider's profile and the digests of their last races (everyone in them, for the field). */
@@ -101,7 +105,7 @@ function useScouted(pages: Pages, id: number | null, given: RiderProfile | null,
 export function RiderPage({ data, ui }: { data: RiderData; ui: PageUi }) {
   const { pages } = data;
   const me = data.profile;
-  useEffect(() => serveTabs(pages), [pages]);
+  useEffect(() => serveTabs(pages, ANY_PATH), [pages]);
   const [cmpId, setCmpId] = useState<number | null>(data.vs);
   const [range, setRange] = useState<number | null>(90);
   const [watching, setWatching] = useState<(Shown & { seq: number }) | null>(null);
@@ -152,7 +156,7 @@ export function RiderPage({ data, ui }: { data: RiderData; ui: PageUi }) {
     <>
       <div class="scout rider" hidden={!!watching}>
         <div class="backdrop" />
-        <RiderView me={me} a={a} b={b} pB={pB} range={range} onRange={setRange} cmpId={cmpId} onCmp={setCmpId} onWatch={(id) => void watch(id)} />
+        <RiderView me={me} zp={data.zp} a={a} b={b} pB={pB} range={range} onRange={setRange} cmpId={cmpId} onCmp={setCmpId} onWatch={(id) => void watch(id)} />
       </div>
       {watching && (
         <Replay
@@ -170,8 +174,9 @@ export function RiderPage({ data, ui }: { data: RiderData; ui: PageUi }) {
   );
 }
 
-function RiderView({ me, a, b, pB, range, onRange, cmpId, onCmp, onWatch }: {
+function RiderView({ me, zp, a, b, pB, range, onRange, cmpId, onCmp, onWatch }: {
   me: RiderProfile;
+  zp: ZpRider | null;
   a: Scouted | null;
   b: Scouted | null;
   pB: RiderProfile | null;
@@ -194,7 +199,11 @@ function RiderView({ me, a, b, pB, range, onRange, cmpId, onCmp, onWatch }: {
   const sB = useMemo(() => (pB ? aggregate(pB.id, digB) : null), [digB, pB]);
   const field = useMemo(() => fieldScouts(digA, [me.id, ...(pB ? [pB.id] : [])]), [digA, pB]);
   const gender = genderOf(sA), genderB = sB ? genderOf(sB) : 'male';
-  const bestsA = bestsSince(me, since), bestsB = pB ? bestsSince(pB, since) : null;
+  // Power from their ladder races, and from every race ZwiftPower has of theirs: the best of either.
+  const zpSince = since ? Date.parse(since) : 0;
+  const bestsA = zp ? maxBests(bestsSince(me, since), zpBests(zp.races, zpSince)) : bestsSince(me, since);
+  const bestsB = pB ? bestsSince(pB, since) : null;
+  const zpRaces = zp ? zp.races.filter((r) => Date.parse(r.date) >= zpSince) : [];
   const type = phenotype(bestsSince(me, sinceDays(90, now)), gender) ?? phenotype(bestsSince(me, ''), gender);
   const name = nameOf(me, me.id), nameB = pB ? nameOf(pB, pB.id) : '';
   const races = racesSince(me, since), racesB = pB ? racesSince(pB, since) : [];
@@ -342,12 +351,20 @@ function RiderView({ me, a, b, pB, range, onRange, cmpId, onCmp, onWatch }: {
         <TimeChart title="FTP" sub="W/kg · the ladder site's estimate from race efforts" range={range} now={now}
           series={[{ color: A, pts: ftpWkgSeries(me) }, ...(pB ? [{ color: B, pts: ftpWkgSeries(pB) }] : [])]}
           f={(v) => v.toFixed(2)} what="FTP in W/kg" />
-        <PowerRadar a={bestsA} b={bestsB} gender={gender} />
-        <PowerCurve a={bestsA} all={bestsSince(me, '')} b={bestsB} />
+        <PowerRadar a={bestsA} b={bestsB} gender={gender} from={zp ? 'their ladder and ZwiftPower races in the range' : undefined} />
+        <PowerCurve a={bestsA} all={zp ? maxBests(bestsSince(me, ''), zpBests(zp.races)) : bestsSince(me, '')} b={bestsB} from={zp ? 'their ladder and ZwiftPower races in the range · dashed = all of them' : undefined} />
         <RiderTypes a={typeScores(bestsA, gender)} b={bestsB ? typeScores(bestsB, genderB) : null} gender={gender} />
       </div>
 
       <RacesTable me={me} races={races} digestOf={digestOf} rangeWord={rangeWord} onWatch={onWatch} />
+
+      {zp && (
+        <>
+          <ZpStrip zp={zp} />
+          <ZpRaces races={zpRaces} rangeWord={rangeWord} ladder={new Set(me.races.flatMap((r) => (r.eventId ? [r.eventId] : [])))} />
+          <ZpRivals zp={zp} />
+        </>
+      )}
 
       <p class="rp-foot">
         The field is the other riders in the same replays, so averages are the riders they actually race. Scouting reads their last {SCOUT_RACES} ladder races with a replay; profiles and replays come from this browser's cache first, the rest through the replay or scouting tab this page was opened from.
@@ -355,6 +372,16 @@ function RiderView({ me, a, b, pB, range, onRange, cmpId, onCmp, onWatch }: {
       </p>
     </main>
   );
+}
+
+/** The better of two sets of bests at each duration. */
+function maxBests(a: Bests, b: Bests): Bests {
+  const m = (x: Record<number, number>, y: Record<number, number>) => {
+    const out = { ...x };
+    for (const [k, v] of Object.entries(y)) if (v > (out[+k] ?? 0)) out[+k] = v;
+    return out;
+  };
+  return { wkg: m(a.wkg, b.wkg), w: m(a.w, b.w) };
 }
 
 function genderOf(s: RiderScout): Gender {

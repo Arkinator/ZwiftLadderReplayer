@@ -19,6 +19,7 @@
   const START = __START_PATH__;
   const ZWIFT_PATH = __ZWIFT_API_PATH__;
   const ZP_PATH = __ZP_PATH__;
+  const ZP_START = __ZP_START__;
   const PARALLEL = 2;
   const GAP_MS = 250;
   const fail = (msg) => alert('Race Replay: ' + msg);
@@ -26,7 +27,9 @@
   let site = null, page = null, token = null;
   if (location.origin === ZP) {
     site = 'zwiftpower';
-    page = '/';
+    // A rider's profile opens their rider page here; anywhere else, the replay that opened this tab is served.
+    const z = /^\/profile\.php$/.test(location.pathname) && new URLSearchParams(location.search).get('z');
+    page = z && /^\d+$/.test(z) ? '/profile.php?z=' + z : '/';
   } else if (location.origin === LADDER) {
     site = 'ladder';
     page = location.pathname.replace(/\/+$/, '');
@@ -63,15 +66,16 @@
 
   const viewerOrigin = new URL(VIEWER).origin;
   let viewer;
-  if (site === 'zwiftpower') {
+  // On ZwiftPower: serve the replay that opened this tab (its ZwiftPower button), or on a rider's profile open their rider page here.
+  const serveOpener = site === 'zwiftpower' && !!window.opener && !window.opener.closed;
+  if (serveOpener) {
     // The replay opened this tab; a message for any other page that might be the opener is dropped.
     viewer = window.opener;
-    if (!viewer || viewer.closed) {
-      fail('open ZwiftPower from the replay: its ZwiftPower button opens this race here; then click the bookmark in that tab.');
-      return;
-    }
-  } else if (site === 'ladder') {
-    // The viewer takes over this tab, in a frame over the ladder page: this page stays underneath
+  } else if (site === 'zwiftpower' && !ZP_START.test(page)) {
+    fail('open a rider\'s profile on ZwiftPower (…/profile.php?z=<id>) to see their rider page, or open ZwiftPower from the replay: its ZwiftPower button opens the race here; then click the bookmark in that tab.');
+    return;
+  } else if (site === 'ladder' || site === 'zwiftpower') {
+    // The viewer takes over this tab, in a frame over the ladder (or ZwiftPower) page: this page stays underneath
     // with the login and fetches for it as long as the tab is open, whatever is opened from there.
     // Clicked again, it starts over in the same frame; reloading the tab brings the ladder page back.
     const url = VIEWER + (VIEWER.includes('?') ? '&' : '?') + 'source=' + site;
@@ -126,7 +130,7 @@
   };
 
   const allowed = site === 'ladder' ? PAGE : site === 'zwift' ? ZWIFT_PATH : ZP_PATH;
-  let ready = site === 'zwiftpower';
+  let ready = serveOpener;
   const timeout = ready ? null : setTimeout(() => { if (!ready) fail('the viewer at ' + VIEWER + ' did not respond. Is it running?'); }, READY_TIMEOUT_MS);
   addEventListener('message', (e) => {
     if (e.origin !== viewerOrigin || e.source !== viewer || !e.data) return;
@@ -135,7 +139,7 @@
       // Also after the viewer reloads: it starts over from this page.
       ready = true;
       clearTimeout(timeout);
-      viewer.postMessage({ type: 'zra-hello', version: 6, page }, viewerOrigin);
+      viewer.postMessage({ type: 'zra-hello', version: 7, page }, viewerOrigin);
     } else if (d.type === 'zra-fetch' && typeof d.id === 'number' && typeof d.path === 'string' && allowed.test(d.path)) {
       queue.push({ id: d.id, path: d.path });
       pump();
@@ -144,5 +148,5 @@
     }
   });
   // The replay is already waiting for this tab.
-  if (site === 'zwiftpower') viewer.postMessage({ type: 'zra-hello', version: 6, page }, viewerOrigin);
+  if (serveOpener) viewer.postMessage({ type: 'zra-hello', version: 7, page }, viewerOrigin);
 })();

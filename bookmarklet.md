@@ -178,6 +178,26 @@ scouting card opens the same page in a new tab, fetching through that tab: keep 
 rider page loads. From scouting, the opponent the rider is paired with is already picked to compare
 with. *Compare* takes any rider this browser has met, by name, or anyone by Zwift ID.
 
+## A rider from ZwiftPower
+
+On a rider's ZwiftPower profile (`zwiftpower.com/profile.php?z=<id>`), logged in there, the
+bookmarklet (version 7, October 2026, or later) turns that tab into their rider page, connected to
+ZwiftPower like the ladder tab is to the ladder. It fetches four things there: their results (every
+race ZwiftPower has, `cache3/profile/<id>_all.json`), their rivals (`api3.php?do=profile_rider_compare`),
+their profile page (ranking, category, racing score, zFTP, weight) and their power profile, each kept
+for a day (the power profile for a week). The rider page shows:
+
+- **On ZwiftPower:** category (pace group), racing score, ZwiftPower ranking, zFTP, races.
+- **All races:** every race with category, place, average and normalized power, best 1, 5 and
+  20 minutes and heart rate, with a link to its results on ZwiftPower; ladder races are marked.
+- **Rivals:** the riders they race most, with wins and losses against each.
+- Power profile, curve and rider type from all of those races.
+
+If this browser has the rider's ladder profile, it's the full ladder rider page with these added,
+and its power counts the ZwiftPower races too. Any rider page shows the ZwiftPower parts when they
+are cached, wherever it was opened from. Clicked on a ZwiftPower tab that the replay's
+*ZwiftPower* button opened, the bookmarklet serves that replay as before.
+
 ## Scouting
 
 On a fixture page (`…/fixture/17117`), the bookmarklet opens opponent scouting:

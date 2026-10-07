@@ -49,7 +49,7 @@ export function mountScouting(kind: 'fixture' | 'team') {
         if (kind !== 'fixture') throw new Error('a zwift.com event is scouted on the fixture page');
         log(`zwift event scouting: ${input.path}`);
         return { zwift: { path: input.path, pages: input.pages }, lineup: ZWIFT_LINEUP, pages: input.pages, shared: null };
-      } else if (input.from === 'link') {
+      } else if (input.from === 'link' || input.from === 'zwiftpower') {
         throw new Error('a rider opens on the rider page');
       } else {
         await ui.step('Fetching the shared report', null);

@@ -1,10 +1,12 @@
 import { log } from '../kernel/debug';
-import { kindOf, LADDER_ORIGIN, PAGE_PATH, ROUTES, START_PATH, type PageKind } from '../kernel/ladder/routes';
-import { devFetcher, devZwiftFetcher, TabLink, ZWIFT_SITE, type Site } from '../kernel/pages/link';
+import { kindOf, LADDER_ORIGIN, ROUTES, START_PATH, type PageKind } from '../kernel/ladder/routes';
+import { devFetcher, devZwiftFetcher, TabLink, ZP_SITE, ZWIFT_SITE, type Site } from '../kernel/pages/link';
+import { ZP_ORIGIN, ZP_START } from '../kernel/zwiftpower/routes';
 import { PACE, Pages } from '../kernel/pages/pages';
 import { gistOf, type GistRef } from '../kernel/share/gist';
-import { ZWIFT_API_PATH, ZWIFT_ORIGIN, ZWIFT_START } from '../kernel/zwift/routes';
+import { ZWIFT_ORIGIN, ZWIFT_START } from '../kernel/zwift/routes';
 import { receive, send, type Parcel } from './handoff';
+import { ANY_PATH } from './relay';
 
 // How a viewer page was opened, and what it was given. Every page starts the same way: the
 // bookmarklet tells it which ladder (or zwift.com) page it was clicked on, or the dev server stands in for the
@@ -21,6 +23,8 @@ export type Input =
   | { from: 'zwift'; path: string; pages: Pages; version: number }
   | { from: 'parcel'; parcel: Parcel; pages: Pages }
   | { from: 'gist'; gist: GistRef; pages: Pages }
+  /** A rider's ZwiftPower profile the bookmarklet was clicked on (/profile.php?z=<id>), and the ZwiftPower tab. */
+  | { from: 'zwiftpower'; path: string; pages: Pages }
   /** A link from another viewer page (rider.html?rider=<id>&vs=<id>): its pages come through that tab. */
   | { from: 'link'; params: URLSearchParams; pages: Pages };
 
@@ -50,8 +54,14 @@ function isZwiftHello(d: unknown): d is LadderHello {
   return !!p && p.type === 'zra-hello' && typeof p.page === 'string' && ZWIFT_START.test(p.page);
 }
 
-/** The bookmarklet opened this page (?source=ladder or zwift). */
-const SOURCES = ['ladder', 'zwift'];
+/** The same hello from a ZwiftPower profile: the rider's page. */
+function isZpHello(d: unknown): d is LadderHello {
+  const p = d as LadderHello | null;
+  return !!p && p.type === 'zra-hello' && typeof p.page === 'string' && ZP_START.test(p.page);
+}
+
+/** The bookmarklet opened this page (?source=ladder, zwift or zwiftpower). */
+const SOURCES = ['ladder', 'zwift', 'zwiftpower'];
 
 /* ── Pages ── */
 
@@ -83,9 +93,8 @@ function openerPages(): Pages {
   try {
     const o = window.opener as Window | null;
     if (o && !o.closed && o.location.origin === location.origin) {
-      // Opened from scouting a zwift.com event (?from=zwift): that tab reaches zwift.com's API, not the ladder.
-      const zwift = new URLSearchParams(location.search).get('from') === 'zwift';
-      const site: Site = { origin: location.origin, allowed: zwift ? ZWIFT_API_PATH : PAGE_PATH, name: zwift ? 'Zwift scouting' : 'replay or scouting' };
+      // Whatever that tab can reach: the ladder, zwift.com's API (Zwift scouting) or ZwiftPower; it says no to the rest.
+      const site: Site = { origin: location.origin, allowed: ANY_PATH, name: 'opening' };
       return new Pages(new TabLink(o, site), PACE.normal);
     }
   } catch {
@@ -192,6 +201,14 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
         else resolve({ from: 'zwift', path: page, pages: new Pages(new TabLink(e.source as Window, ZWIFT_SITE), PACE.normal), version: e.data.version });
         return;
       }
+      if (e.origin === ZP_ORIGIN && isZpHello(e.data)) {
+        const page = e.data.page;
+        log(`ZwiftPower tab is on ${page} (bookmarklet v${e.data.version})`);
+        window.removeEventListener('message', onMessage);
+        if (here !== 'profile') go('profile', { source: 'zwiftpower' });
+        else resolve({ from: 'zwiftpower', path: page, pages: new Pages(new TabLink(e.source as Window, ZP_SITE), PACE.normal) });
+        return;
+      }
       if (e.origin !== LADDER_ORIGIN) return;
       if (isLadderHello(e.data)) {
         const page = e.data.page;
@@ -207,7 +224,7 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
     window.addEventListener('message', onMessage);
     log('opened from another tab: asking it for race data');
     // Whichever site it is: a message for another origin is dropped by the browser.
-    for (const origin of [LADDER_ORIGIN, ZWIFT_ORIGIN]) host.postMessage({ type: 'zra-ready' }, origin);
+    for (const origin of [LADDER_ORIGIN, ZWIFT_ORIGIN, ZP_ORIGIN]) host.postMessage({ type: 'zra-ready' }, origin);
   });
 }
 

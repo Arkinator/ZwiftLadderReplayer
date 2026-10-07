@@ -94,7 +94,7 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
     const shown = await show(z.html, [], 0, ui, false, null, extra);
     return old ? shown : { ...shown, zwift: input.pages };
   }
-  if (input.from === 'link') throw new Error('a rider opens on the rider page');
+  if (input.from === 'link' || input.from === 'zwiftpower') throw new Error('a rider opens on the rider page');
   const { pages } = input;
   let path = input.path;
   if (/^\/result\/\d+$/.test(path)) {
