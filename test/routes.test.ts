@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { isResultPage, replayOfResult } from '../src/kernel/ladder/result';
+import { kindOfPage } from '../src/kernel/ladder/sniff';
 import { kindOf, ladderPath, PAGE_PATH, ROUTES, START_PATH, VIEWER_PAGES, viewerOf } from '../src/kernel/ladder/routes';
 // @ts-expect-error plain JS helper shared with the CLI
 import { installPage } from '../scripts/bookmarklet-page.mjs';
@@ -40,3 +42,21 @@ describe('ladder routes', () => {
 function ladderPathFor(kind: string): string {
   return kind === 'team' ? ladderPath.team('A Team') : (ladderPath as unknown as Record<string, (n: number) => string>)[kind](1);
 }
+
+describe('fixture result pages', () => {
+  it('start the replay viewer, once in the build', () => {
+    expect(kindOf('/result/17340')).toBe('replay');
+    expect(viewerOf('/result/17340')).toBe('replay.html');
+    expect(START_PATH.test('/result/17340')).toBe(true);
+    expect(PAGE_PATH.test(ladderPath.result(17340))).toBe(true);
+    expect(new Set(VIEWER_PAGES).size).toBe(VIEWER_PAGES.length);
+  });
+
+  it('find the replay a result page links to', () => {
+    const page = '<!-- saved from url=(0044)https://ladder.cycleracing.club/result/17340 -->\n<a class="btn" href="https://zwiftracing.app/events/5716888">ZwiftRacing</a>\n<a class="btn" href="https://ladder.cycleracing.club/flybyfitfiles/5716888" target="_blank">Replay</a>';
+    expect(isResultPage(page)).toBe(true);
+    expect(replayOfResult(page)).toBe(5716888);
+    expect(kindOfPage(page)).toBe('replay');
+    expect(replayOfResult('<a href="https://ladder.cycleracing.club/result/1">x</a>')).toBeNull();
+  });
+});

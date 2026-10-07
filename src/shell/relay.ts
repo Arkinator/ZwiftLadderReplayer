@@ -16,7 +16,7 @@ export function serveTabs(pages: Pages): () => void {
     const to = e.source as Window;
     const kind = kindOf(path);
     log(`fetching ${path} for another tab`);
-    pages.get(path, kind === 'replay' ? replayTtl : kind === 'profile' ? TTL.profile : 0).then(
+    pages.get(path, /^\/result\//.test(path) ? TTL.result : kind === 'replay' ? replayTtl : kind === 'profile' ? TTL.profile : 0).then(
       ({ html }) => to.postMessage({ type: 'zra-page', id, html }, location.origin),
       (err: unknown) => to.postMessage({ type: 'zra-page', id, error: err instanceof NotFoundError ? `${path}: HTTP 404` : err instanceof Error ? err.message : String(err) }, location.origin),
     );

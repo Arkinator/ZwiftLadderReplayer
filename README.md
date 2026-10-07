@@ -47,7 +47,7 @@ are drawn on the plain grid. Map © Zwift.
 ## Getting a race into the viewer
 
 - **Bookmarklet (recommended):** click it on a race replay page on `ladder.cycleracing.club` while
-  logged in. It opens the viewer and passes it the replay plus every rider's profile (FTP, vELO,
+  logged in, or on a fixture's result page (`/result/<id>`), which opens its replay. It opens the viewer and passes it the replay plus every rider's profile (FTP, vELO,
   race history, weight), which the W′ model uses. On a fixture page it opens scouting. Pages are
   cached in your browser so the ladder site isn't asked twice. Setup: [bookmarklet.md](bookmarklet.md).
 - **Any Zwift race:** click the same bookmarklet on a race's event page or a rider's activity on

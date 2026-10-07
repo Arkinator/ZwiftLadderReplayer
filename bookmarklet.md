@@ -15,7 +15,7 @@ You click it on a race replay or fixture page while logged in. It then:
    fixture or team page, `/profile/<id>` for riders, and for scouting their past replays,
 3. hands the raw pages to the viewer, which parses them in your browser.
 
-The bookmarklet only fetches `/profile/<n>`, `/flybyfitfiles/<n>`, `/fixture/<n>` and
+The bookmarklet only fetches `/profile/<n>`, `/flybyfitfiles/<n>`, `/result/<n>`, `/fixture/<n>` and
 `/teamView/<team name>`, at most two
 at a time and a quarter second apart, and only for the viewer window it opened. Keep the ladder tab
 open while the viewer loads.
@@ -78,7 +78,8 @@ location.
 ## 4. Use it
 
 1. Log in to `ladder.cycleracing.club`.
-2. Open a race replay (the page address looks like `…/flybyfitfiles/5719825`).
+2. Open a race replay (the page address looks like `…/flybyfitfiles/5719825`), or a fixture's
+   result page (`…/result/17340`): the bookmarklet opens its replay.
 3. Click **Race Replay** in your bookmarks bar.
 
 The viewer opens and shows its progress. After a few seconds the race appears, with a note like
@@ -200,7 +201,7 @@ where you mean to.
 
 | Message | Fix |
 | --- | --- |
-| *open a race replay … first* | You're not on a `/flybyfitfiles/<id>`, `/fixture/<id>`, `/teamView/<team name>` or `/profile/<id>` page. |
+| *open a race replay … first* | You're not on a `/flybyfitfiles/<id>`, `/result/<id>`, `/fixture/<id>`, `/teamView/<team name>` or `/profile/<id>` page. |
 | *the ladder tab did not answer* | The ladder tab was closed or navigated away while loading. Click the bookmarklet again. |
 | *n of m replays aren't available* | The ladder site has no replay for those races; they're left out. |
 | *the viewer window was blocked* | Allow pop-ups for `ladder.cycleracing.club`, then click again. |

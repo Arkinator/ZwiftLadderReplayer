@@ -18,13 +18,15 @@ export interface Route {
 /** Team pages go by the team's name (/teamView/SRT%20Surfers): one path segment, still percent-encoded. */
 export const ROUTES: readonly Route[] = [
   { kind: 'replay', path: String.raw`/flybyfitfiles/\d+`, viewer: 'replay.html' },
+  /** A fixture's result: opens its replay. */
+  { kind: 'replay', path: String.raw`/result/\d+`, viewer: 'replay.html' },
   { kind: 'fixture', path: String.raw`/fixture/\d+`, viewer: 'fixture.html' },
   { kind: 'team', path: String.raw`/teamView/[^/?#\s]+`, viewer: 'team.html' },
   { kind: 'profile', path: String.raw`/profile/\d+`, viewer: 'rider.html' },
 ];
 
 /** The viewer's own pages: the start page the bookmarklet opens, and one per kind of ladder page. */
-export const VIEWER_PAGES = ['index.html', ...ROUTES.flatMap((r) => (r.viewer ? [r.viewer] : []))];
+export const VIEWER_PAGES = [...new Set(['index.html', ...ROUTES.flatMap((r) => (r.viewer ? [r.viewer] : []))])];
 
 const anyOf = (rs: readonly Route[]) => `(?:${rs.map((r) => r.path).join('|')})`;
 
@@ -50,6 +52,7 @@ export function viewerOf(path: string): string | null {
 /** Ladder paths by kind. */
 export const ladderPath = {
   replay: (eventId: number) => `/flybyfitfiles/${eventId}`,
+  result: (id: number) => `/result/${id}`,
   fixture: (id: number) => `/fixture/${id}`,
   team: (name: string) => `/teamView/${encodeURIComponent(name)}`,
   profile: (riderId: number) => `/profile/${riderId}`,

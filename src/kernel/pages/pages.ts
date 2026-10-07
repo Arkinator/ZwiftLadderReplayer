@@ -14,6 +14,8 @@ export const TTL = {
   /** A race in its first two days may still get late results or DQs. */
   freshReplay: 3600 * 1000,
   fixture: 0,
+  /** A result page, for its replay link: it can be rescored, but the race stays the same. */
+  result: DAY,
   team: 0,
   /** A ZwiftPower power profile: its 90-day bests move with every race. */
   zwiftPower: 7 * DAY,

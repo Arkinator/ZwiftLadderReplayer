@@ -1,6 +1,7 @@
 import type { Analysis } from '../../kernel/analysis';
 import { keepInput, log, logRace } from '../../kernel/debug';
 import { ladderVar } from '../../kernel/ladder/extract';
+import { isResultPage, replayOfResult } from '../../kernel/ladder/result';
 import { ladderPath } from '../../kernel/ladder/routes';
 import type { RaceData, RiderProfile } from '../../kernel/model/types';
 import { replayTtl, TTL, type Pages } from '../../kernel/pages/pages';
@@ -51,6 +52,14 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
     adoptCorrections(shared.eventId, shared.corrections);
     return show(shared.replay, shared.profiles, 0, ui, false, input.gist);
   }
+  if (input.from === 'parcel' && isResultPage(input.parcel.html)) {
+    // A saved result page: its replay, if this browser has it (the bookmarklet fetches it otherwise).
+    const id = replayOfResult(input.parcel.html);
+    if (!id) throw new Error('this result page links no replay');
+    return loadReplay({ from: 'ladder', path: ladderPath.replay(id), pages: input.pages }, ui).catch((e: unknown) => {
+      throw new Error(`its replay isn't in this browser yet: click the bookmarklet on the result page instead (${e instanceof Error ? e.message : String(e)})`);
+    });
+  }
   if (input.from === 'parcel') {
     const { parcel } = input;
     // A dropped file: no profiles, except the dev server's saved ones.
@@ -73,7 +82,16 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
     return old ? shown : { ...shown, zwift: input.pages };
   }
   if (input.from === 'link') throw new Error('a rider opens on the rider page');
-  const { pages, path } = input;
+  const { pages } = input;
+  let path = input.path;
+  if (/^\/result\/\d+$/.test(path)) {
+    // A fixture's result page: the race is its replay.
+    await ui.step('Fetching the result', 0.02);
+    const id = replayOfResult((await pages.get(path, TTL.result)).html);
+    if (!id) throw new Error('this result has no replay on the ladder site (yet)');
+    log(`result ${path}: replay ${id}`);
+    path = ladderPath.replay(id);
+  }
   await ui.step('Fetching the race replay', 0.05);
   const replay = (await pages.get(path, replayTtl)).html;
   const ids = [...new Set([...(ladderVar<number[]>(replay, 'home') ?? []), ...(ladderVar<number[]>(replay, 'away') ?? [])])];
