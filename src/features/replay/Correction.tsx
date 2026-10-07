@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
-import { BAR_S, BARS, CHECK_M, standingWith, WINDOW_S, type Capped, type Changes, type CorrectionModel } from '../../kernel/model/correction';
+import { BAR_S, BARS, CHECK_M, distanceAt, standingWith, WINDOW_S, type Capped, type Changes, type CorrectionModel } from '../../kernel/model/correction';
 import { interp } from '../../kernel/model/course';
 import type { RaceData, Side } from '../../kernel/model/types';
 import { Choice } from '../../ui/kit/Dialog';
@@ -233,7 +233,9 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   const gRaced = gap.idx.map((k, j) => m.tRaced[k] - gap.tW[j]);
   const gCorr = gap.idx.map((k, j) => ride.t[k] - gap.tW[j]);
   const inView = (j: number) => m.xs[gap.idx[j]] >= xA && m.xs[gap.idx[j]] <= xB;
-  const ref = [...gRaced, ...gCorr].filter((g, j) => Number.isFinite(g) && inView(j % gap.idx.length));
+  // The height fits every rider's line where it is in view, not just this rider's.
+  const ref = [gRaced, gCorr, ...gap.othersG.filter((o) => !o.r.dq).map((o) => o.g)]
+    .flatMap((arr) => arr.filter((g, j) => Number.isFinite(g) && inView(j)));
   const gmin = Math.min(0, ...ref), gmax = Math.max(gmin + 10, ...ref);
   const pad = Math.max(gapZoom === 'window' ? 2 : 5, (gmax - gmin) * 0.35);
   const lo = gmin - pad * 0.5, hi = gmax + pad;
@@ -266,6 +268,12 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   for (const e of ends) { let tp = (GY(e.g) / GH) * 100; if (tp - lastTop < 8) tp = lastTop + 8; lastTop = tp; e.top = Math.min(100, tp); }
   const gxlabels = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ left: f * 100, text: f === 1 && atLine ? 'finish' : `km ${((xA + f * (xB - xA)) / 1000).toFixed(1)}`, color: f === 1 ? RACED : MUTED }));
   const wx0 = X(m.racedAt(start)), wx1 = X(m.racedAt(end));
+  // The bar being dragged, or the last one changed: where the corrected ride is while riding it.
+  const markK = dragK >= 0 ? dragK : touched;
+  const mark = markK >= 0 && markK < BARS ? (() => {
+    const t = start + markK * BAR_S, x0 = X(distanceAt(m.xs, ride.t, t)), x1 = X(distanceAt(m.xs, ride.t, t + BAR_S));
+    return { x: x0, w: Math.max(3, x1 - x0) };
+  })() : null;
   // The course profile over the stretch in view, along the bottom, and its climbs.
   const profile = useMemo(() => {
     const c0 = race.course;
@@ -539,6 +547,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
             <path d={profile.fill} fill="#FFFFFF" fill-opacity="0.06" />
             <path d={profile.line} fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1" vector-effect="non-scaling-stroke" />
             <rect x={wx0} y={0} width={Math.max(2, wx1 - wx0)} height={GH} fill="#FFFFFF" fill-opacity="0.07" />
+            {mark && <rect x={mark.x} y={0} width={mark.w} height={GH} fill={ACCENT} fill-opacity="0.45" />}
             {ggrid.map((g) => <line key={g} x1={0} y1={GY(g)} x2={GW} y2={GY(g)} stroke="#FFFFFF" stroke-opacity={g === 0 ? 0.18 : 0.06} vector-effect="non-scaling-stroke" />)}
             <g clip-path="url(#cgap-view)">
               {gap.othersG.map((o) => <path key={o.r.id} d={gpath(o.g)} fill="none" stroke={color(o.r)} stroke-opacity="0.35" stroke-width="1" vector-effect="non-scaling-stroke" />)}
