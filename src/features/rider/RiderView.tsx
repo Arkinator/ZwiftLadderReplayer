@@ -5,7 +5,7 @@ import { ladderPath } from '../../kernel/ladder/routes';
 import type { Bests, Dated, RiderProfile } from '../../kernel/model/types';
 import { cachePaths } from '../../kernel/pages/cache';
 import { TTL, type Pages } from '../../kernel/pages/pages';
-import { knownRiders, rememberRiders } from '../../kernel/pages/riders';
+import { knownRiders, myself, rememberRiders } from '../../kernel/pages/riders';
 import { aggregate, SMALL_SAMPLE, type RiderScout } from '../../kernel/scout/aggregate';
 import type { RaceDigest } from '../../kernel/scout/digest';
 import { AXES, phenotype, reference, type Gender } from '../../kernel/scout/phenotype';
@@ -354,39 +354,80 @@ function genderOf(s: RiderScout): Gender {
 function ComparePanel({ me, cmpId, cmpName, loading, onCmp }: { me: RiderProfile; cmpId: number | null; cmpName: string; loading: boolean; onCmp(id: number | null): void }) {
   const [q, setQ] = useState('');
   const [miss, setMiss] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const known = useMemo(() => knownRiders().filter((r) => r.id !== me.id), [cmpId, cmpName]);
+  // The user, when a replay has said who that is, and it isn't them on this page.
+  const self = useMemo(() => { const m = myself(); return m && m.id !== me.id ? m : null; }, [me.id]);
   // Chips: the riders looked at last, then the ones met last; the one compared with always among them.
   const chips = useMemo(() => {
-    const byView = [...known].sort((x, y) => (y.viewed ?? 0) - (x.viewed ?? 0) || y.seen - x.seen).slice(0, 6);
-    const cur = cmpId && !byView.some((r) => r.id === cmpId) ? known.find((r) => r.id === cmpId) : null;
+    const byView = [...known].filter((r) => r.id !== self?.id).sort((x, y) => (y.viewed ?? 0) - (x.viewed ?? 0) || y.seen - x.seen).slice(0, 6);
+    const cur = cmpId && cmpId !== self?.id && !byView.some((r) => r.id === cmpId) ? known.find((r) => r.id === cmpId) : null;
     return cur ? [cur, ...byView.slice(0, 5)] : byView;
-  }, [known]);
-  const label = (r: { id: number; name: string }) => `${stripTags(r.name)} · ${r.id}`;
-  const pick = (raw: string) => {
-    const v = raw.trim();
-    if (!v) { setMiss(''); return; }
-    const id = /^\d+$/.test(v) ? Number(v) : Number(/·\s*(\d+)$/.exec(v)?.[1]) || known.find((r) => stripTags(r.name).toLowerCase() === v.toLowerCase())?.id;
-    if (!id) {
-      // Only call it a miss once nothing known could still match.
-      const could = known.some((r) => stripTags(r.name).toLowerCase().includes(v.toLowerCase()));
-      setMiss(could ? '' : v);
-      return;
-    }
+  }, [known, self]);
+  // The dropdown: riders whose name or id holds what's typed (the last met first), or anyone by a new Zwift id.
+  const v = q.trim(), lv = v.toLowerCase();
+  const matches = (v ? known.filter((r) => stripTags(r.name).toLowerCase().includes(lv) || String(r.id).startsWith(v)) : [...known].sort((x, y) => (y.viewed ?? 0) - (x.viewed ?? 0) || y.seen - x.seen)).slice(0, 8);
+  const options: { id: number; name: string; note: string }[] = [
+    ...matches.map((r) => ({ id: r.id, name: stripTags(r.name), note: r.id === self?.id ? 'you' : r.viewed ? `viewed ${ago(r.viewed)}` : `met ${ago(r.seen)}` })),
+    ...(/^\d{3,}$/.test(v) && !matches.some((r) => String(r.id) === v) && Number(v) !== me.id ? [{ id: Number(v), name: `Zwift ID ${v}`, note: 'fetch their profile' }] : []),
+  ];
+  const choose = (id: number) => {
     setQ('');
     setMiss('');
+    setOpen(false);
     onCmp(id === me.id ? null : id);
   };
+  const submit = () => {
+    const o = options[active];
+    if (open && o) { choose(o.id); return; }
+    if (!v) return;
+    const exact = known.find((r) => stripTags(r.name).toLowerCase() === lv);
+    if (exact) choose(exact.id);
+    else setMiss(v);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((k) => Math.min(options.length - 1, open ? k + 1 : 0)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((k) => Math.max(0, k - 1)); }
+    else if (e.key === 'Enter') { e.preventDefault(); submit(); }
+    else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+  };
+  const showList = open && options.length > 0;
   return (
     <section class="panel rp-box rp-cmp" aria-label="Compare with another rider">
       <span class="lbl" style={{ color: '#fff' }}>Compare with</span>
-      <div class="rp-search">
+      <div class="rp-search" onFocusOut={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setOpen(false); }}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AABC2" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg>
         <label for="rp-cmp" class="sr-only">Search any rider by name or Zwift ID</label>
-        <input id="rp-cmp" class="rp-inp" type="search" list="rp-riders" placeholder="Any rider: name or Zwift ID" value={q}
-          onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)}
-          onChange={(e) => pick((e.currentTarget as HTMLInputElement).value)} />
-        <datalist id="rp-riders">{known.map((r) => <option key={r.id} value={label(r)} />)}</datalist>
+        <input id="rp-cmp" class="rp-inp" type="text" autocomplete="off" spellcheck={false} placeholder="Any rider: name or Zwift ID" value={q}
+          role="combobox" aria-expanded={showList} aria-controls="rp-cmp-list" aria-autocomplete="list"
+          aria-activedescendant={showList && options[active] ? `rp-opt-${options[active].id}` : undefined}
+          onInput={(e) => { setQ((e.currentTarget as HTMLInputElement).value); setOpen(true); setActive(0); setMiss(''); }}
+          onFocus={() => { setOpen(true); setActive(0); }}
+          onClick={() => setOpen(true)}
+          onKeyDown={onKey} />
+        <svg class="rp-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={showList ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} /></svg>
+        {showList && (
+          <ul id="rp-cmp-list" class="rp-list" role="listbox" aria-label="Riders">
+            {!v && <li class="rp-list-h" role="presentation">Riders this browser has met</li>}
+            {options.map((o, k) => (
+              <li key={o.id} id={`rp-opt-${o.id}`} role="option" aria-selected={k === active} class={'rp-opt' + (k === active ? ' on' : '') + (o.id === cmpId ? ' cur' : '')}
+                onPointerDown={(e) => e.preventDefault()} onPointerEnter={() => setActive(k)} onClick={() => choose(o.id)}>
+                <span class="rp-opt-dot" style={{ background: o.id === cmpId ? B : '#4A6A8E' }} />
+                <span class="rp-opt-n">{o.name}</span>
+                <span class="rp-opt-x mono">{o.note}</span>
+                <span class="rp-opt-id mono">{o.id}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
+      {self && (
+        <button class={'rp-chip rp-me' + (cmpId === self.id ? ' on' : '')} aria-pressed={cmpId === self.id} onClick={() => onCmp(cmpId === self.id ? null : self.id)} title={`Compare with yourself: ${stripTags(self.name)}`}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4.5 21c1-4 4-6 7.5-6s6.5 2 7.5 6" /></svg>
+          Me
+        </button>
+      )}
       <div class="rp-chips" role="group" aria-label="Riders looked at recently">
         {chips.map((r) => {
           const on = r.id === cmpId;
@@ -407,6 +448,12 @@ function ComparePanel({ me, cmpId, cmpName, loading, onCmp }: { me: RiderProfile
       {miss && <span class="rp-miss" role="status">“{miss}” isn't among the riders this browser has met. Enter their Zwift ID to fetch their profile.</span>}
     </section>
   );
+}
+
+/** "today", "3 d ago", "5 wk ago". */
+function ago(ms: number): string {
+  const d = Math.floor((Date.now() - ms) / DAY);
+  return d <= 0 ? 'today' : d < 14 ? `${d} d ago` : d < 120 ? `${Math.round(d / 7)} wk ago` : `${Math.round(d / 30)} mo ago`;
 }
 
 /* ── Tactics ── */

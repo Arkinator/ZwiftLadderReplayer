@@ -48,3 +48,24 @@ export function rememberRiders(rs: { id: number; name: string }[], viewed = fals
 export function knownRiders(): KnownRider[] {
   return Object.values(load()).filter((r) => typeof r.id === 'number' && typeof r.name === 'string').sort((a, b) => b.seen - a.seen);
 }
+
+const ME_KEY = 'zra-me';
+
+/** Notes who uses this browser: the rider a ladder replay marks as the logged-in viewer. */
+export function rememberMe(r: { id: number; name: string }) {
+  try {
+    globalThis.localStorage?.setItem(ME_KEY, JSON.stringify({ id: r.id, name: r.name }));
+  } catch {
+    // Only costs the rider page its "Me" button.
+  }
+}
+
+/** The rider using this browser, if a replay has said so. */
+export function myself(): { id: number; name: string } | null {
+  try {
+    const v = JSON.parse(globalThis.localStorage?.getItem(ME_KEY) ?? 'null');
+    return v && typeof v.id === 'number' && typeof v.name === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}

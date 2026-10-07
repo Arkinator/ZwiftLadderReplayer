@@ -3,7 +3,7 @@ import { log, logError, logProfile, stage } from './debug';
 import { attachProfiles, parseProfile } from './ladder/profile';
 import { parseReplay } from './ladder/replay';
 import { withEnergy } from './model/wbal';
-import { rememberRiders } from './pages/riders';
+import { rememberMe, rememberRiders } from './pages/riders';
 import type { RaceData, RiderProfile } from './model/types';
 
 // A replay page read the way every view needs it: parsed, with rider profiles attached and W′
@@ -24,6 +24,9 @@ export function readRace(html: string, profiles: RiderProfile[]): RaceData {
   const riders = stage("estimate W'", () => withEnergy(withProfiles, parsed.date));
   const unmatched = profiles.filter((p) => !riders.some((r) => r.id === p.id));
   if (unmatched.length) log(`profiles not in this race: ${unmatched.map((p) => p.id).join(', ')}`);
+  // The ladder marks the logged-in rider: the rider page's "Me".
+  const me = riders.find((r) => r.isViewer);
+  if (me) rememberMe({ id: me.id, name: me.name });
   return { ...parsed, riders };
 }
 
