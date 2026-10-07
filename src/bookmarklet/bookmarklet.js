@@ -27,9 +27,10 @@
   let site = null, page = null, token = null;
   if (location.origin === ZP) {
     site = 'zwiftpower';
-    // A rider's profile opens their rider page here; anywhere else, the replay that opened this tab is served.
-    const z = /^\/profile\.php$/.test(location.pathname) && new URLSearchParams(location.search).get('z');
-    page = z && /^\d+$/.test(z) ? '/profile.php?z=' + z : '/';
+    // A rider's profile opens their rider page here, a race its replay; otherwise the replay that opened this tab is served.
+    const q = new URLSearchParams(location.search);
+    const z = /^\/profile\.php$/.test(location.pathname) && q.get('z'), zid = /^\/events\.php$/.test(location.pathname) && q.get('zid');
+    page = z && /^\d+$/.test(z) ? '/profile.php?z=' + z : zid && /^\d+$/.test(zid) ? '/events.php?zid=' + zid : '/';
   } else if (location.origin === LADDER) {
     site = 'ladder';
     page = location.pathname.replace(/\/+$/, '');
@@ -72,7 +73,7 @@
     // The replay opened this tab; a message for any other page that might be the opener is dropped.
     viewer = window.opener;
   } else if (site === 'zwiftpower' && !ZP_START.test(page)) {
-    fail('open a rider\'s profile on ZwiftPower (…/profile.php?z=<id>) to see their rider page, or open ZwiftPower from the replay: its ZwiftPower button opens the race here; then click the bookmark in that tab.');
+    fail('open a rider\'s profile (…/profile.php?z=<id>) or a race (…/events.php?zid=<id>) on ZwiftPower, or open ZwiftPower from the replay: its ZwiftPower button opens the race here; then click the bookmark in that tab.');
     return;
   } else if (site === 'ladder' || site === 'zwiftpower') {
     // The viewer takes over this tab, in a frame over the ladder (or ZwiftPower) page: this page stays underneath

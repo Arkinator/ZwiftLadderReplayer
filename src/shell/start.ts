@@ -205,7 +205,9 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
         const page = e.data.page;
         log(`ZwiftPower tab is on ${page} (bookmarklet v${e.data.version})`);
         window.removeEventListener('message', onMessage);
-        if (here !== 'profile') go('profile', { source: 'zwiftpower' });
+        // A rider's profile opens their rider page, a race its replay.
+        const want: PageKind = page.startsWith('/events.php') ? 'replay' : 'profile';
+        if (here !== want) go(want, { source: 'zwiftpower' });
         else resolve({ from: 'zwiftpower', path: page, pages: new Pages(new TabLink(e.source as Window, ZP_SITE), PACE.normal) });
         return;
       }

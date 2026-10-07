@@ -190,6 +190,10 @@ for a day (the power profile for a week). The rider page shows:
 - **On ZwiftPower:** category (pace group), racing score, ZwiftPower ranking, zFTP, races.
 - **All races:** every race with category, place, average and normalized power, best 1, 5 and
   20 minutes and heart rate, with a link to its results on ZwiftPower; ladder races are marked.
+  *Replay* opens the race: the ladder's replay for a ladder race, else the race from zwift.com,
+  from this browser's cache or a tab connected to zwift.com (from Zwift event scouting). ZwiftPower
+  itself has results but no ride data, so a race that's in neither turns its button into a link to
+  the race on zwift.com: click the bookmark there and it replays.
 - **Rivals:** the riders they race most, with wins and losses against each.
 - Power profile, curve and rider type from all of those races.
 
@@ -197,6 +201,10 @@ If this browser has the rider's ladder profile, it's the full ladder rider page 
 and its power counts the ZwiftPower races too. Any rider page shows the ZwiftPower parts when they
 are cached, wherever it was opened from. Clicked on a ZwiftPower tab that the replay's
 *ZwiftPower* button opened, the bookmarklet serves that replay as before.
+
+On a race on ZwiftPower (`zwiftpower.com/events.php?zid=<id>`) the bookmarklet opens its replay, if
+this browser has it (from the ladder, or from zwift.com before); otherwise it says to open the race
+on zwift.com and click the bookmark there.
 
 ## Scouting
 

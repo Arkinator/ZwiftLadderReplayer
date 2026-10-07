@@ -11,8 +11,8 @@ export const ZP_ORIGIN = 'https://zwiftpower.com';
  */
 export const ZP_PATH = /^\/(?:api3\.php\?do=critical_power_profile&zwift_id=\d+&zwift_event_id=&type=watts|cache3\/profile\/\d+_all\.json|api3\.php\?do=profile_rider_compare&zwift_id=\d+|profile\.php\?z=\d+)$/;
 
-/** ZwiftPower pages the bookmarklet starts on, as it hands them over: a rider's profile. */
-export const ZP_START = /^\/profile\.php\?z=\d+$/;
+/** ZwiftPower pages the bookmarklet starts on, as it hands them over: a rider's profile (their rider page), a race (its replay). */
+export const ZP_START = /^\/(?:profile\.php\?z=\d+|events\.php\?zid=\d+)$/;
 
 export const zpPath = {
   /** A rider's best power by duration over the last 30 and 90 days, with the race each came from. */

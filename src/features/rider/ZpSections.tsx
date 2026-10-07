@@ -39,10 +39,26 @@ export function ZpStrip({ zp }: { zp: ZpRider }) {
 }
 
 /** Every race ZwiftPower has of theirs in the range, newest first. */
-export function ZpRaces({ races, rangeWord, ladder }: { races: ZpRace[]; rangeWord: string; ladder?: Set<number> }) {
+export function ZpRaces({ races, rangeWord, ladder, onWatch }: {
+  races: ZpRace[];
+  rangeWord: string;
+  ladder?: Set<number>;
+  /** Opens the race's replay: the ladder's (first, for ladder races), else zwift.com's; false when neither is in reach. */
+  onWatch(eventId: number, ladder: boolean): Promise<boolean>;
+}) {
   const [all, setAll] = useState(false);
+  // Races whose replay couldn't be had from here: their button becomes a link to the race on zwift.com.
+  const [away, setAway] = useState<Set<number>>(new Set());
+  const [busy, setBusy] = useState<number | null>(null);
+  const isLadder = (r: ZpRace) => ladder?.has(r.eventId) ?? /club ladder/i.test(r.title);
+  const watch = async (r: ZpRace) => {
+    setBusy(r.eventId);
+    const ok = await onWatch(r.eventId, isLadder(r)).catch(() => false);
+    setBusy(null);
+    if (!ok) setAway((x) => new Set(x).add(r.eventId));
+  };
   const shown = all ? races : races.slice(0, ROWS);
-  const cols = '96px minmax(0,1.8fr) 40px 64px 56px 56px 56px 56px 56px 50px 70px';
+  const cols = '96px minmax(0,1.8fr) 40px 64px 56px 56px 56px 56px 56px 50px 190px';
   const wk = (r: ZpRace, s: number) => (r.wkg[s] ? r.wkg[s].toFixed(1) : '—');
   return (
     <section class="panel rp-box" aria-label="All races on ZwiftPower">
@@ -53,14 +69,14 @@ export function ZpRaces({ races, rangeWord, ladder }: { races: ZpRace[]; rangeWo
       </div>
       {races.length ? (
         <div class="rp-tscroll">
-          <div class="rp-table" style={{ minWidth: '980px' }} role="table" aria-label="Races on ZwiftPower">
+          <div class="rp-table" style={{ minWidth: '1100px' }} role="table" aria-label="Races on ZwiftPower">
             <div class="rp-trow rp-thead" role="row" style={{ gridTemplateColumns: cols }}>
               {['Date', 'Race', 'Cat', 'Place', 'Avg', 'NP', '1 m', '5 m', '20 m', 'HR', ''].map((h, k) => <span key={k} role="columnheader" class={k >= 3 && k <= 9 ? 'tr' : ''}>{h}</span>)}
             </div>
             {shown.map((r) => (
               <div key={r.eventId} class="rp-trow" role="row" style={{ gridTemplateColumns: cols }}>
                 <span class="mono dim" role="cell">{new Date(r.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' })}</span>
-                <span class="rp-ev" role="cell" title={r.title}>{ladder?.has(r.eventId) && <span class="rp-tag" style={{ background: '#FC6719' }}>LADDER</span>}{r.title}</span>
+                <span class="rp-ev" role="cell" title={r.title}>{isLadder(r) && <span class="rp-tag" style={{ background: '#FC6719' }}>LADDER</span>}{r.title}</span>
                 <span class="mono" role="cell" style={{ fontWeight: 700, color: CATEGORY_COLOR[r.category] ?? '#B9C6D8' }}>{r.category || '—'}</span>
                 <span class="mono tr" role="cell" style={{ fontWeight: 700, color: r.posInCat === 1 ? '#FFD34D' : r.posInCat > 0 && r.posInCat <= 3 ? '#fff' : '#B9C6D8' }}>{r.posInCat ? `${r.posInCat}.` : '—'}</span>
                 <span class="mono tr" role="cell" style={{ color: '#fff' }} title={r.avgW ? `${Math.round(r.avgW)} W` : undefined}>{r.avgWkg?.toFixed(1) ?? '—'}</span>
@@ -69,13 +85,24 @@ export function ZpRaces({ races, rangeWord, ladder }: { races: ZpRace[]; rangeWo
                 <span class="mono tr" role="cell">{wk(r, 300)}</span>
                 <span class="mono tr" role="cell">{wk(r, 1200)}</span>
                 <span class="mono tr" role="cell">{r.avgHr ? Math.round(r.avgHr) : '—'}</span>
-                <span class="rp-links" role="cell"><a class="rp-rlink" href={zpPath.event(r.eventId)} target="_blank" rel="noopener" aria-label={`Results of ${r.title} on ZwiftPower`}>Results</a></span>
+                <span class="rp-links" role="cell">
+                  {away.has(r.eventId) ? (
+                    <a class="rp-rlink" href={`https://www.zwift.com/events/view/${r.eventId}`} target="_blank" rel="noopener" style={{ borderColor: '#FC6719' }}
+                      title="Not in this browser yet: open the race on zwift.com and click the Race Replay bookmark there" aria-label={`Open ${r.title} on zwift.com, then click the bookmark there`}>On zwift.com ↗</a>
+                  ) : (
+                    <button class="rp-rlink" onClick={() => void watch(r)} disabled={busy !== null} aria-label={`Open the replay of ${r.title}`}>
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+                      {busy === r.eventId ? '…' : 'Replay'}
+                    </button>
+                  )}
+                  <a class="rp-rlink" href={zpPath.event(r.eventId)} target="_blank" rel="noopener" aria-label={`Results of ${r.title} on ZwiftPower`}>Results</a>
+                </span>
               </div>
             ))}
           </div>
         </div>
       ) : <p class="rp-hint">No races on ZwiftPower in this range.</p>}
-      <p class="rp-note" style={{ fontSize: '12px', color: '#9AABC2' }}>W/kg as ZwiftPower has them: average, then best 1, 5 and 20 minutes; NP in watts.</p>
+      <p class="rp-note" style={{ fontSize: '12px', color: '#9AABC2' }}>W/kg as ZwiftPower has them: average, then best 1, 5 and 20 minutes; NP in watts. Replay: the ladder's replay for ladder races, else the race from zwift.com, from this browser's cache or a tab connected to zwift.com; races not in reach link to zwift.com, where the bookmark replays them.</p>
     </section>
   );
 }

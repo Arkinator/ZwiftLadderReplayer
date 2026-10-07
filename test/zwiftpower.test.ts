@@ -28,11 +28,13 @@ describe('ZwiftPower', () => {
     expect(r).toEqual([{ id: 5865814, name: 'Matthias Burkhard [ATGNI]', team: 'ATGNI', wins: 1, losses: 0, total: 1, margin: '1.0' }]);
   });
 
-  it('may fetch only what the rider page needs, and starts on profiles', () => {
+  it('may fetch only what the rider page needs, and starts on profiles and races', () => {
     for (const p of [zpPath.results(1), zpPath.rivals(1), zpPath.profile(1), zpPath.powerProfile(1)]) expect(ZP_PATH.test(p)).toBe(true);
     for (const p of ['/profile.php?z=1&x=2', '/cache3/profile/1_signups.json', '/api3.php?do=activities&z=1', '/logout.php']) expect(ZP_PATH.test(p)).toBe(false);
     expect(ZP_START.test('/profile.php?z=7575529')).toBe(true);
-    expect(ZP_START.test('/events.php?zid=1')).toBe(false);
+    expect(ZP_START.test('/events.php?zid=5702394')).toBe(true);
+    expect(ZP_START.test('/events.php?zid=1&x=1')).toBe(false);
+    expect(ZP_START.test('/team.php?id=1')).toBe(false);
   });
 
   it.skipIf(!existsSync(new URL('../zp-profile.html', import.meta.url)))('reads a saved profile page', () => {

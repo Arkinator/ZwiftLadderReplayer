@@ -34,7 +34,7 @@ function keepFor(eventStart: string): number {
 }
 
 export async function fetchZwiftRace(pages: Pages, start: string, progress: (label: string, frac: number) => void): Promise<ZwiftLoad> {
-  const json = async <T>(path: string, ttl: number) => {
+  const json = async <T>(path: string, ttl: number | ((html: string) => number)) => {
     try {
       return JSON.parse((await pages.get(path, ttl)).html) as T;
     } catch (e) {
@@ -65,7 +65,8 @@ export async function fetchZwiftRace(pages: Pages, start: string, progress: (lab
   }
 
   progress('Fetching the event', 0.04);
-  const event = await json<ZEvent>(zwiftPath.event(eventId), TTL.freshReplay);
+  // Kept like its results: for good once the race is two days old, so it replays from the cache alone.
+  const event = await json<ZEvent>(zwiftPath.event(eventId), (html) => keepFor((JSON.parse(html) as ZEvent).eventStart));
   const subgroups = event.eventSubgroups ?? [];
   const picked = subgroups.find((s) => s.id === subgroupId) ?? subgroups[0];
   if (!picked) throw new Error('this event has no categories');

@@ -94,7 +94,16 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
     const shown = await show(z.html, [], 0, ui, false, null, extra);
     return old ? shown : { ...shown, zwift: input.pages };
   }
-  if (input.from === 'link' || input.from === 'zwiftpower') throw new Error('a rider opens on the rider page');
+  if (input.from === 'zwiftpower') {
+    // A race on ZwiftPower: it has results but no ride data, so the replay comes from the ladder or zwift.com, as far as they're in this browser.
+    const id = Number(/[?&]zid=(\d+)/.exec(input.path)?.[1]);
+    if (!id) throw new Error('a rider opens on the rider page');
+    const shown = await openAnyRace(input.pages, id, true, [], undefined, ui);
+    if (!shown) throw new Error(`this race isn't in this browser yet. Open it on zwift.com (zwift.com/events/view/${id}) and click the Race Replay bookmark there, or for a ladder race its replay on the ladder site`);
+    ui.toast(`Loaded ${raceName(shown.race)} from this browser's cache`);
+    return shown;
+  }
+  if (input.from === 'link') throw new Error('a rider opens on the rider page');
   const { pages } = input;
   let path = input.path;
   if (/^\/result\/\d+$/.test(path)) {
@@ -130,6 +139,31 @@ export async function openRace(pages: Pages, eventId: number, profiles: RiderPro
   const shown = await show(html, profiles, 0, ui, true, null);
   ui.done();
   return { ...shown, start };
+}
+
+/**
+ * A race from the rider page's race lists: the ladder replay where there is one (`ladderFirst`),
+ * else the race as zwift.com has it, from the cache or a tab that reaches zwift.com. Null when
+ * neither can be had from here.
+ */
+export async function openAnyRace(pages: Pages, eventId: number, ladderFirst: boolean, profiles: RiderProfile[], start: Shown['start'], ui: PageUi): Promise<Shown | null> {
+  if (ladderFirst) {
+    try {
+      return await openRace(pages, eventId, profiles, start, ui);
+    } catch (e) {
+      log(`no ladder replay of ${eventId}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  try {
+    const z = await fetchZwiftRace(pages, `/events/view/${eventId}`, (label, frac) => ui.progress(label, frac));
+    const shown = await show(z.html, profiles, 0, ui, true, null);
+    ui.done();
+    return { ...shown, start };
+  } catch (e) {
+    ui.done();
+    log(`no zwift.com race ${eventId} from here: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
 }
 
 async function show(html: string, profiles: RiderProfile[], skipped: number, ui: PageUi, quiet = false, gist: GistRef | null = null, extra = ''): Promise<Shown> {

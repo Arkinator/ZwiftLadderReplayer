@@ -13,6 +13,8 @@ import type { PageUi } from '../../shell/Page';
 import { ANY_PATH, serveTabs } from '../../shell/relay';
 import { Logo } from '../../ui/kit/Chrome';
 import * as fmt from '../../ui/kit/format';
+import { openAnyRace, raceTitle, type Shown } from '../replay/load';
+import { Replay } from '../replay/Replay';
 import { PowerCurve, PowerRadar, RiderTypes } from './RiderView';
 import { ZpRaces, ZpRivals, ZpStrip } from './ZpSections';
 
@@ -44,7 +46,14 @@ export function OpenRiderPage({ data, ui }: { data: OpenRiderData; ui: PageUi })
   const [rides, setRides] = useState<RideCurve[] | null>(e ? null : []);
   const [listed, setListed] = useState<ZListedActivity[]>([]);
   const [error, setError] = useState('');
+  const [watching, setWatching] = useState<(Shown & { seq: number }) | null>(null);
   useEffect(() => serveTabs(pages, ANY_PATH), [pages]);
+  useEffect(() => { document.title = watching ? raceTitle(watching.race) : `${name} · Rider profile`; }, [watching]);
+  const watchAny = async (eventId: number, ladder: boolean): Promise<boolean> => {
+    const shown = await openAnyRace(pages, eventId, ladder, [], { t: 0, rider: id }, ui);
+    if (shown) setWatching({ ...shown, seq: Date.now() });
+    return !!shown;
+  };
   useEffect(() => {
     document.title = `${name} · Rider profile`;
     if (!e) return;
@@ -89,7 +98,12 @@ export function OpenRiderPage({ data, ui }: { data: OpenRiderData; ui: PageUi })
   const from = ['their', zp ? 'races on ZwiftPower' : null, rides?.length ? (zp ? 'and rides' : 'rides') : null].filter(Boolean).join(' ') + ' of the last 90 days';
 
   return (
-    <div class="scout rider">
+    <>
+    {watching && (
+      <Replay key={`${watching.race.eventId}:${watching.seq}`} race={watching.race} analysis={watching.analysis} onFile={ui.openFile}
+        start={watching.start} source={watching.source} onBack={() => setWatching(null)} backTo="Rider" />
+    )}
+    <div class="scout rider" hidden={!!watching}>
       <div class="backdrop" />
       <main class="rp" aria-busy={rides === null}>
         <nav class="panel rp-nav" aria-label="Rider profile">
@@ -144,7 +158,7 @@ export function OpenRiderPage({ data, ui }: { data: OpenRiderData; ui: PageUi })
           {zp && <ZpRivals zp={zp} />}
         </div>
 
-        {zp && <ZpRaces races={zp.races} rangeWord="whole history" />}
+        {zp && <ZpRaces races={zp.races} rangeWord="whole history" onWatch={watchAny} />}
 
         {e && (
           <section class="panel rp-box" aria-label="Recent rides">
@@ -176,5 +190,6 @@ export function OpenRiderPage({ data, ui }: { data: OpenRiderData; ui: PageUi })
         <p class="rp-foot">Power: the best 5 s to 20 min of the last 90 days{zp ? ' from their races on ZwiftPower and its power profile' : ''}{e ? `${zp ? ', and' : ' from'} up to five of their rides on zwift.com (races first, then the hardest)` : ''}; dashed in the curve: all of it, any date.</p>
       </main>
     </div>
+    </>
   );
 }

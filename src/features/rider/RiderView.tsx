@@ -20,7 +20,7 @@ import { ANY_PATH, serveTabs } from '../../shell/relay';
 import { Logo } from '../../ui/kit/Chrome';
 import * as fmt from '../../ui/kit/format';
 import { RIDING_COLOR } from '../../ui/kit/theme';
-import { openRace, raceTitle, type Shown } from '../replay/load';
+import { openAnyRace, openRace, raceTitle, type Shown } from '../replay/load';
 import { Replay } from '../replay/Replay';
 import { MARK } from '../scout/RiderCard';
 import { zpBests, type ZpRider } from '../../kernel/zwiftpower/rider';
@@ -151,12 +151,18 @@ export function RiderPage({ data, ui }: { data: RiderData; ui: PageUi }) {
       ui.fail('the race', e);
     }
   };
+  /** A race from ZwiftPower's list: its ladder replay, else as zwift.com has it; false when neither can be had from here. */
+  const watchAny = async (eventId: number, ladder: boolean): Promise<boolean> => {
+    const shown = await openAnyRace(pages, eventId, ladder, [me, ...(pB ? [pB] : [])], { t: 0, rider: me.id }, ui);
+    if (shown) setWatching({ ...shown, seq: Date.now() });
+    return !!shown;
+  };
 
   return (
     <>
       <div class="scout rider" hidden={!!watching}>
         <div class="backdrop" />
-        <RiderView me={me} zp={data.zp} a={a} b={b} pB={pB} range={range} onRange={setRange} cmpId={cmpId} onCmp={setCmpId} onWatch={(id) => void watch(id)} />
+        <RiderView me={me} zp={data.zp} a={a} b={b} pB={pB} range={range} onRange={setRange} cmpId={cmpId} onCmp={setCmpId} onWatch={(id) => void watch(id)} onWatchAny={watchAny} />
       </div>
       {watching && (
         <Replay
@@ -174,7 +180,7 @@ export function RiderPage({ data, ui }: { data: RiderData; ui: PageUi }) {
   );
 }
 
-function RiderView({ me, zp, a, b, pB, range, onRange, cmpId, onCmp, onWatch }: {
+function RiderView({ me, zp, a, b, pB, range, onRange, cmpId, onCmp, onWatch, onWatchAny }: {
   me: RiderProfile;
   zp: ZpRider | null;
   a: Scouted | null;
@@ -185,6 +191,7 @@ function RiderView({ me, zp, a, b, pB, range, onRange, cmpId, onCmp, onWatch }: 
   cmpId: number | null;
   onCmp(id: number | null): void;
   onWatch(eventId: number): void;
+  onWatchAny(eventId: number, ladder: boolean): Promise<boolean>;
 }) {
   const [cmpOpen, setCmpOpen] = useState(cmpId !== null);
   const [cache, setCache] = useState<{ riders: number; races: number } | null>(null);
@@ -361,7 +368,7 @@ function RiderView({ me, zp, a, b, pB, range, onRange, cmpId, onCmp, onWatch }: 
       {zp && (
         <>
           <ZpStrip zp={zp} />
-          <ZpRaces races={zpRaces} rangeWord={rangeWord} ladder={new Set(me.races.flatMap((r) => (r.eventId ? [r.eventId] : [])))} />
+          <ZpRaces races={zpRaces} rangeWord={rangeWord} ladder={new Set(me.races.flatMap((r) => (r.eventId ? [r.eventId] : [])))} onWatch={onWatchAny} />
           <ZpRivals zp={zp} />
         </>
       )}
