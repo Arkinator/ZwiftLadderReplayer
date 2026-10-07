@@ -70,6 +70,24 @@
       fail('open ZwiftPower from the replay: its ZwiftPower button opens this race here; then click the bookmark in that tab.');
       return;
     }
+  } else if (site === 'ladder') {
+    // The viewer takes over this tab, in a frame over the ladder page: this page stays underneath
+    // with the login and fetches for it as long as the tab is open, whatever is opened from there.
+    // Clicked again, it starts over in the same frame; reloading the tab brings the ladder page back.
+    const url = VIEWER + (VIEWER.includes('?') ? '&' : '?') + 'source=' + site;
+    if (window.__zraFrame) {
+      window.__zraFrame.src = url;
+      return;
+    }
+    const frame = document.createElement('iframe');
+    frame.src = url;
+    frame.title = 'Race Replay';
+    frame.allow = 'clipboard-read; clipboard-write; fullscreen';
+    frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;z-index:2147483647;background:#05080F';
+    document.documentElement.style.overflow = 'hidden';
+    document.body.appendChild(frame);
+    window.__zraFrame = frame;
+    viewer = frame.contentWindow;
   } else {
     // Open the viewer right away: pop-up blockers only allow it during the click.
     viewer = window.open(VIEWER + (VIEWER.includes('?') ? '&' : '?') + 'source=' + site, '_blank');
@@ -117,7 +135,7 @@
       // Also after the viewer reloads: it starts over from this page.
       ready = true;
       clearTimeout(timeout);
-      viewer.postMessage({ type: 'zra-hello', version: 5, page }, viewerOrigin);
+      viewer.postMessage({ type: 'zra-hello', version: 6, page }, viewerOrigin);
     } else if (d.type === 'zra-fetch' && typeof d.id === 'number' && typeof d.path === 'string' && allowed.test(d.path)) {
       queue.push({ id: d.id, path: d.path });
       pump();
@@ -126,5 +144,5 @@
     }
   });
   // The replay is already waiting for this tab.
-  if (site === 'zwiftpower') viewer.postMessage({ type: 'zra-hello', version: 5, page }, viewerOrigin);
+  if (site === 'zwiftpower') viewer.postMessage({ type: 'zra-hello', version: 6, page }, viewerOrigin);
 })();

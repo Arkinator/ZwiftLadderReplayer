@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseProfile } from '../src/kernel/ladder/profile';
 import type { RiderProfile } from '../src/kernel/model/types';
+import { racesOf } from '../src/kernel/pages/preload';
 import { knownRiders, rememberRiders } from '../src/kernel/pages/riders';
 import { aggregate } from '../src/kernel/scout/aggregate';
 import { analyseReplay, digestRace, type RaceDigest } from '../src/kernel/scout/digest';
@@ -117,5 +118,15 @@ describe.skipIf(REPLAYS.length < 2 || !PROFILES.length)('a rider against their f
 
   it('tags each race', () => {
     for (const d of s.races) for (const t of raceTags(d)) expect(t.text).toMatch(/^[A-Z]/);
+  });
+});
+
+describe('preloading', () => {
+  it("takes each rider's latest race first, then the next, once each", () => {
+    const race = (eventId: number | null) => ({ resultId: 1, eventId, date: '2026-10-01', team: '', opponent: '', route: '', world: '', result: null, teamScore: null, opponentScore: null, position: null, points: null, avgWkg: null, avgHr: null, curveWkg: {}, curveW: {} });
+    const a = profile({ id: 1, races: [race(10), race(null), race(11), race(12)] });
+    const b = profile({ id: 2, races: [race(10), race(20)] });
+    expect(racesOf([a, b], 2)).toEqual([10, 11, 20]);
+    expect(racesOf([a, b], 10, [10])).toEqual([11, 20, 12]);
   });
 });

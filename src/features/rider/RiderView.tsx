@@ -5,6 +5,7 @@ import { ladderPath } from '../../kernel/ladder/routes';
 import type { Bests, Dated, RiderProfile } from '../../kernel/model/types';
 import { cachePaths } from '../../kernel/pages/cache';
 import { TTL, type Pages } from '../../kernel/pages/pages';
+import { preload } from '../../kernel/pages/preload';
 import { knownRiders, myself, rememberRiders } from '../../kernel/pages/riders';
 import { aggregate, SMALL_SAMPLE, type RiderScout } from '../../kernel/scout/aggregate';
 import type { RaceDigest } from '../../kernel/scout/digest';
@@ -121,6 +122,16 @@ export function RiderPage({ data, ui }: { data: RiderData; ui: PageUi }) {
       setCmpId(null);
     }
   }, [b?.done]);
+
+  // Once their races are read: the profiles of everyone they raced, in the background, so those
+  // riders' pages open later too.
+  useEffect(() => {
+    if (!a?.done) return;
+    const ctl = new AbortController();
+    const ids = [...new Set(a.digests.map((d) => d.rider))].filter((id) => id !== me.id);
+    void preload(pages, ids.map((id) => ladderPath.profile(id)), ctl.signal);
+    return () => ctl.abort();
+  }, [a?.done]);
 
   const pB = b?.profile ?? null;
   const name = nameOf(me, me.id), nameB = pB ? nameOf(pB, pB.id) : '';

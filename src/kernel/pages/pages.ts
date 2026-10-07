@@ -91,6 +91,11 @@ export class Pages {
     return { html, cached: false };
   }
 
+  /** True when pages not in the cache can be fetched (a ladder tab, or the dev server). */
+  get online(): boolean {
+    return this.source !== null;
+  }
+
   /** Another queue on the same source, so stopping one run doesn't stop the other's pages. */
   fork(): Pages {
     return new Pages(this.source, this.pace);

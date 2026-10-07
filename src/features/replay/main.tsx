@@ -5,6 +5,7 @@ import { analyseRace, readRace } from '../../kernel/race';
 import { zwiftHistory } from '../../kernel/zwift/history';
 import { mountPage, type PageUi } from '../../shell/Page';
 import { serveTabs } from '../../shell/relay';
+import { preload, PRELOAD_RACES, racesOf, replayPaths } from '../../kernel/pages/preload';
 import { localPages } from '../../shell/start';
 import { loadReplay, raceTitle, type Shown, type Start } from './load';
 import { Replay } from './Replay';
@@ -28,6 +29,14 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
   useEffect(() => { document.title = raceTitle(shown.race); }, [shown]);
   // Rider pages opened from here fetch through this tab: the ladder tab behind it, or the cache.
   useEffect(() => serveTabs(first.pages ?? localPages()), [first]);
+  // While connected to the ladder, the riders' last races go into the cache in the background, so
+  // their rider pages and races open later even without a ladder tab.
+  useEffect(() => {
+    if (!first.pages || first.race.categories) return;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => void preload(first.pages!, replayPaths(racesOf(first.source.profiles, PRELOAD_RACES, [first.race.eventId])), ctl.signal), 5000);
+    return () => { clearTimeout(timer); ctl.abort(); };
+  }, [first]);
 
   /** The race again with these profiles (replacing any the riders had), reopened at `at`. */
   const withProfiles = (got: RiderProfile[], at: Start | undefined, from: string) => {

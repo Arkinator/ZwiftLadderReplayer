@@ -9,7 +9,8 @@ No saving HTML files by hand.
 
 You click it on a race replay or fixture page while logged in. It then:
 
-1. opens the viewer in a new tab and tells it which page you're on (on zwift.com: see
+1. turns the ladder tab into the viewer (the viewer fills the tab, with the ladder page still
+   underneath) and tells it which page you're on (on zwift.com it opens a new tab: see
    [Any Zwift race](#any-zwift-race-zwiftcom)),
 2. fetches ladder pages for the viewer from the ladder site itself, with your login: the replay or
    fixture or team page, `/profile/<id>` for riders, and for scouting their past replays,
@@ -17,8 +18,20 @@ You click it on a race replay or fixture page while logged in. It then:
 
 The bookmarklet only fetches `/profile/<n>`, `/flybyfitfiles/<n>`, `/result/<n>`, `/fixture/<n>` and
 `/teamView/<team name>`, at most two
-at a time and a quarter second apart, and only for the viewer window it opened. Keep the ladder tab
-open while the viewer loads.
+at a time and a quarter second apart, and only for the viewer it opened.
+
+As long as that tab is open, the viewer in it is connected to the ladder: every race, fixture,
+team and rider page you open from there loads, rider pages in new tabs included (they fetch through
+it). Reload the tab to get the ladder page back; click the bookmarklet on another ladder page to
+start over from there.
+
+While connected, the viewer also fetches what you're likely to open next into the cache, one page
+a second, after what you click: on a replay, each rider's last ten races; on a rider page, the
+profiles of everyone they raced. Later those open from the cache, with no ladder tab at all.
+
+Framed in the ladder tab, the viewer keeps its own cache and settings, apart from viewer pages opened
+on their own (browsers separate a framed site's storage by the site around it; Safari may not keep
+any there).
 
 The viewer keeps the pages it got in your browser (IndexedDB), gzipped, so it doesn't fetch them
 again: replays of finished races for good, rider profiles for 30 days, pages the site doesn't have

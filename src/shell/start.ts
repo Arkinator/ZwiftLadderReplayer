@@ -174,7 +174,9 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
     return Promise.resolve({ from: 'ladder', path: dev, pages: new Pages(devFetcher, PACE.normal) });
   }
 
-  if (!window.opener) {
+  // The bookmarklet's tab: the one that opened this page, or the ladder page this one is framed in.
+  const host = (window.opener as Window | null) ?? (window.parent !== window ? window.parent : null);
+  if (!host) {
     // Opened for the ladder tab, which has gone: keep waiting, as there's nothing else to show.
     return SOURCES.includes(params.get('source') ?? '') ? new Promise(() => {}) : Promise.resolve(null);
   }
@@ -205,7 +207,7 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
     window.addEventListener('message', onMessage);
     log('opened from another tab: asking it for race data');
     // Whichever site it is: a message for another origin is dropped by the browser.
-    for (const origin of [LADDER_ORIGIN, ZWIFT_ORIGIN]) window.opener.postMessage({ type: 'zra-ready' }, origin);
+    for (const origin of [LADDER_ORIGIN, ZWIFT_ORIGIN]) host.postMessage({ type: 'zra-ready' }, origin);
   });
 }
 
