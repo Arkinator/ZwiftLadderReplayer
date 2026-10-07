@@ -204,6 +204,17 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   const WY = (b: number) => EH - (Math.max(0, b) / m.wPrime) * (EH - 5);
   const wline = (ser: Float64Array) => 'M' + Array.from(ser, (b, s) => `${((s / (ser.length - 1)) * EW).toFixed(1)} ${WY(b).toFixed(1)}`).join(' L');
   const kg = r.weightKg;
+  // The course under the window, by where the corrected ride is each moment, behind the bars.
+  const eProfile = (() => {
+    const c0 = race.course;
+    const eles = Array.from({ length: PROFILE_N + 1 }, (_, k) => interp(c0.d, c0.ele, distanceAt(m.xs, ride.t, start + (k / PROFILE_N) * WINDOW_S)));
+    const elo = Math.min(...eles), ehi = Math.max(...eles), rise = Math.max(10, ehi - elo);
+    const py = (e: number) => EH - ((e - elo) / rise) * EH * PROFILE_H;
+    const line = eles.map((e, k) => `${k ? 'L' : 'M'}${((k / PROFILE_N) * EW).toFixed(1)} ${py(e).toFixed(1)}`).join(' ');
+    const d0 = distanceAt(m.xs, ride.t, start), d1 = distanceAt(m.xs, ride.t, end);
+    const grade = d1 - d0 > 1 ? ((interp(c0.d, c0.ele, d1) - interp(c0.d, c0.ele, d0)) / (d1 - d0)) * 100 : 0;
+    return { line, fill: `${line} L${EW} ${EH} L0 ${EH} Z`, elo, ehi, grade };
+  })();
 
   // Finish, place, ladder
   const dS = ride.t[ride.t.length - 1] - m.tRaced[m.tRaced.length - 1];
@@ -443,10 +454,12 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
           aria-label="Power editor for the window"
         >
           <svg viewBox={`0 0 ${EW} ${EH}`} preserveAspectRatio="none" class="cfill" aria-hidden="true">
+            <path d={eProfile.fill} fill="#FFFFFF" fill-opacity="0.07" />
             {wgrid.map((w) => <line key={w} x1={0} y1={Y(w)} x2={EW} y2={Y(w)} stroke="#FFFFFF" stroke-opacity="0.06" vector-effect="non-scaling-stroke" />)}
             {watts.map((w, k) => (
               <rect key={k} x={xOf(k) + 0.6} y={Y(w)} width={Math.max(0, EW / BARS - 1.2)} height={Math.max(0, EH - Y(w))} fill={cappedAt === k ? CAP_COLOR : zone(w)[2]} fill-opacity="0.85" />
             ))}
+            <path d={eProfile.line} fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.2" vector-effect="non-scaling-stroke" />
             <path d={base.map((b, k) => `${k ? 'L' : 'M'}${xOf(k).toFixed(1)} ${Y(b).toFixed(1)} L${xOf(k + 1).toFixed(1)} ${Y(b).toFixed(1)}`).join(' ')} fill="none" stroke={RACED} stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />
             <line x1={0} y1={Y(m.cp)} x2={EW} y2={Y(m.cp)} stroke={CP_COLOR} stroke-width="1.2" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
             <path d={wline(bal.raced)} fill="none" stroke={WBAL_COLOR} stroke-opacity="0.5" stroke-width="1.2" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
@@ -456,6 +469,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
           {wgrid.map((w) => <span key={w} class="cyl" style={{ top: `${(Y(w) / EH) * 100}%` }}>{w} W</span>)}
           {kg && wgrid.map((w) => <span key={w} class="cyr" style={{ top: `${(Y(w) / EH) * 100}%` }}>{(w / kg).toFixed(1)}</span>)}
           {kg && <span class="cyr unit" style={{ top: '-6%' }}>W/kg</span>}
+          <span class="cprof mono" style={{ bottom: 'auto', top: '4px' }}>profile {Math.round(eProfile.elo)}–{Math.round(eProfile.ehi)} m · {eProfile.grade >= 0 ? '+' : '−'}{Math.abs(eProfile.grade).toFixed(1)} % avg</span>
           <span class="cwl" style={{ top: '2%' }}>W′ 100%</span>
           <span class="cwl" style={{ top: '97%' }}>W′ 0%</span>
           {watts.map((w, k) => (
