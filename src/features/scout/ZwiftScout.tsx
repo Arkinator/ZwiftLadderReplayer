@@ -12,7 +12,8 @@ import * as fmt from '../../ui/kit/format';
 import { CATEGORY_COLOR } from '../../ui/kit/theme';
 import { stored, store } from './common';
 import { PowerRadar, radarScale, UnitSwitch } from './Radar';
-import { Num, ProfileLinks } from './RiderCard';
+import { Info } from '../../ui/kit/Info';
+import { Num, PHENOTYPE_INFO, ProfileLinks } from './RiderCard';
 
 // Scouting an open zwift.com event before it starts (fixture.html?zwift): the riders signed up
 // for a category, each with what their Zwift profile says and their power from their own recent
@@ -23,6 +24,18 @@ const UNIT_KEY = 'zra-radar-unit';
 const SORT_KEY = 'zra-zwift-sort';
 type SortBy = 'score' | 'ftp' | 'b60' | 'b300' | 'b1200' | 'weight';
 const SORTS: [SortBy, string][] = [['score', 'Racing score'], ['ftp', 'FTP'], ['b60', '1 min power'], ['b300', '5 min power'], ['b1200', '20 min power'], ['weight', 'Weight']];
+
+/** What a card shows and where it comes from, for the (i) beside each rider. */
+const CARD_INFO =
+  "From Zwift, read through the zwift.com tab. FTP, weight, racing score and category are the rider's Zwift profile as it is now (riders can hide their weight; FTP is what Zwift has, set by the rider or estimated). " +
+  'The power comes from their own rides: up to five of the last 90 days, at least 15 minutes, races first (by the activity name), then the hardest by average power. ' +
+  "Private activities can't be read, so a rider who keeps theirs private shows their profile only. Open events have no ladder replays, so there are no tactics (attacks, follows, sprints) here.";
+
+const POWER_INFO =
+  'Best average power over 5 s to 20 min in the rides read: the last 90 days filled, the last 30 dashed, in W/kg (with a weight) or watts. Each spoke runs from zero to the best of any rider in this category at that duration. ' +
+  'Bests from a handful of rides only show what the rider did in them, so a rider who rode easy lately looks weaker than they are. ' + PHENOTYPE_INFO.slice(PHENOTYPE_INFO.indexOf('The type reads'));
+
+const RECENT_INFO = "Their latest events from their activity list (group rides and races, by name), with average power and W/kg: how much they've raced lately and how hard.";
 
 /** One rider's rides, as read (null while still to come). */
 interface Read {
@@ -205,7 +218,7 @@ function ZwiftCard({ r, read, bests, scale, unit, onUnit }: {
   return (
     <article class="panel scout-card" style={{ '--team': color }} aria-label={r.name}>
       <header class="sc-head">
-        <div class="cname withlinks"><span class="cname-t">{r.name}</span><ProfileLinks id={r.id} name={r.name} riderPage={false} /></div>
+        <div class="cname withlinks"><span class="cname-t">{r.name}</span><Info title={`${r.name}: where this comes from`} text={CARD_INFO} /><ProfileLinks id={r.id} name={r.name} riderPage={false} /></div>
         <div class="mono dim">{[r.category && `Cat ${r.category}`, r.country?.toUpperCase(), r.playerType && r.playerType.toLowerCase()].filter(Boolean).join(' · ')}</div>
       </header>
       <div class="sc-nums">
@@ -217,7 +230,7 @@ function ZwiftCard({ r, read, bests, scale, unit, onUnit }: {
       {read?.error && <p class="hint">{read.error}</p>}
       {has ? (
         <section class="sec">
-          <div class="lbl">Power profile</div>
+          <div class="lbl">Power profile<Info title="Power profile" text={POWER_INFO} /></div>
           {type && <div class="sc-line"><span class="ptype">{type.type}</span> strongest at <b class="mono">{type.best.label}</b>, {Math.round(type.best.abovePct)} % above their average</div>}
           {unit === 'wkg' && !r.weightKg
             ? <p class="hint">Weight hidden: power in watts only.</p>
@@ -233,7 +246,7 @@ function ZwiftCard({ r, read, bests, scale, unit, onUnit }: {
       ) : read && <p class="hint">{read.error ? '' : 'No public rides with power in the last 90 days.'}</p>}
       {read && read.recent.length > 0 && (
         <section class="sec">
-          <div class="lbl">Recent events</div>
+          <div class="lbl">Recent events<Info title="Recent events" text={RECENT_INFO} /></div>
           {read.recent.map((a) => (
             <div key={a.id_str} class="sc-line" style={{ display: 'flex', gap: '8px', fontSize: '12px' }}>
               <span class="mono dim" style={{ flex: '0 0 auto' }}>{(a.startDate ?? '').slice(5, 10).replace('-', '/')}</span>
