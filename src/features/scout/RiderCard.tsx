@@ -440,9 +440,9 @@ export function RaceLines({ races, onWatch }: { races: RaceDigest[]; onWatch(eve
 }
 
 /** The rider's own page in a new tab, compared with `vs` if given. */
-export function RiderPageLink({ id, name, vs }: { id: number; name: string; vs?: number | null }) {
+export function RiderPageLink({ id, name, vs, extra }: { id: number; name: string; vs?: number | null; extra?: Record<string, string> }) {
   return (
-    <a class="extlink rider" href={riderLink(id, vs)} {...OPENER_TAB} title={`${name}'s rider profile: form, power and how they race`} aria-label={`${name}'s rider profile`}>
+    <a class="extlink rider" href={riderLink(id, vs, extra)} {...OPENER_TAB} title={`${name}'s rider profile: form, power and how they race`} aria-label={`${name}'s rider profile`}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="8" r="4" />
         <path d="M4.5 21c1-4 4-6 7.5-6s6.5 2 7.5 6" />

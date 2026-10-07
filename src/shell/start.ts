@@ -3,7 +3,7 @@ import { kindOf, LADDER_ORIGIN, PAGE_PATH, ROUTES, START_PATH, type PageKind } f
 import { devFetcher, devZwiftFetcher, TabLink, ZWIFT_SITE, type Site } from '../kernel/pages/link';
 import { PACE, Pages } from '../kernel/pages/pages';
 import { gistOf, type GistRef } from '../kernel/share/gist';
-import { ZWIFT_ORIGIN, ZWIFT_START } from '../kernel/zwift/routes';
+import { ZWIFT_API_PATH, ZWIFT_ORIGIN, ZWIFT_START } from '../kernel/zwift/routes';
 import { receive, send, type Parcel } from './handoff';
 
 // How a viewer page was opened, and what it was given. Every page starts the same way: the
@@ -71,8 +71,8 @@ function go(kind: PageKind, params: Record<string, string>, newTab = false) {
 }
 
 /** The rider page for a Zwift id, opened from another viewer page; `vs` is a rider to compare with. */
-export function riderLink(id: number, vs?: number | null): string {
-  return `${pageFor('profile')}?${new URLSearchParams({ rider: String(id), ...(vs ? { vs: String(vs) } : {}) })}`;
+export function riderLink(id: number, vs?: number | null, extra: Record<string, string> = {}): string {
+  return `${pageFor('profile')}?${new URLSearchParams({ rider: String(id), ...(vs ? { vs: String(vs) } : {}), ...extra })}`;
 }
 
 /** A link's anchor attributes: a new tab that keeps this page as its opener, to fetch through (shell/relay.ts). */
@@ -83,7 +83,9 @@ function openerPages(): Pages {
   try {
     const o = window.opener as Window | null;
     if (o && !o.closed && o.location.origin === location.origin) {
-      const site: Site = { origin: location.origin, allowed: PAGE_PATH, name: 'replay or scouting' };
+      // Opened from scouting a zwift.com event (?from=zwift): that tab reaches zwift.com's API, not the ladder.
+      const zwift = new URLSearchParams(location.search).get('from') === 'zwift';
+      const site: Site = { origin: location.origin, allowed: zwift ? ZWIFT_API_PATH : PAGE_PATH, name: zwift ? 'Zwift scouting' : 'replay or scouting' };
       return new Pages(new TabLink(o, site), PACE.normal);
     }
   } catch {

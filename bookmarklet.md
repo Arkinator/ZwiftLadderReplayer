@@ -127,6 +127,12 @@ profile only. There are no tactics here: those need whole races, which open even
 the ladder. It needs the bookmarklet from October 2026 (version 5) or later; an older one says so.
 Riders' rides are cached, so the next look is quick.
 
+The person icon beside each name opens the rider's page. If this browser has their ladder profile
+(they race the ladder and you've opened one of their races or fixtures), it's the full rider page;
+otherwise a page from zwift.com: their profile, power profile and curve, rider type and recent rides,
+with their ZwiftPower power if that's cached too. Keep the scouting tab open: the rider page reads
+zwift.com through it.
+
 ### W′ from the riders' rides
 
 Zwift's results carry no power history, so W′ and CP start out empty. Once the race is on screen,

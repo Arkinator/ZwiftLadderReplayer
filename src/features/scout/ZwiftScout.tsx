@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { log } from '../../kernel/debug';
-import { CancelledError, type Pages } from '../../kernel/pages/pages';
+import { CancelledError, TTL, type Pages } from '../../kernel/pages/pages';
 import { phenotype, type Unit } from '../../kernel/scout/phenotype';
 import type { ZEvent, ZListedActivity, ZSubgroup } from '../../kernel/zwift/api';
 import { riderRides, type RideCurve } from '../../kernel/zwift/history';
 import { routeMeta, type RouteMeta } from '../../kernel/zwift/routeData';
-import { zwiftPath } from '../../kernel/zwift/routes';
-import { categoryOf, EVENT_TTL, fetchEntrants, recentEvents, riderBests, type Entrant } from '../../kernel/zwift/scout';
+import { ZWIFT_API_PATH, zwiftPath } from '../../kernel/zwift/routes';
+import { serveTabs } from '../../shell/relay';
+import { categoryOf, ENTRANTS_TTL, EVENT_TTL, fetchEntrants, recentEvents, riderBests, type Entrant } from '../../kernel/zwift/scout';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
 import * as fmt from '../../ui/kit/format';
 import { CATEGORY_COLOR } from '../../ui/kit/theme';
 import { stored, store } from './common';
 import { PowerRadar, radarScale, UnitSwitch } from './Radar';
 import { Info } from '../../ui/kit/Info';
-import { Num, PHENOTYPE_INFO, ProfileLinks } from './RiderCard';
+import { Num, PHENOTYPE_INFO, ProfileLinks, RiderPageLink } from './RiderCard';
 
 // Scouting an open zwift.com event before it starts (fixture.html?zwift): the riders signed up
 // for a category, each with what their Zwift profile says and their power from their own recent
@@ -24,6 +25,11 @@ const UNIT_KEY = 'zra-radar-unit';
 const SORT_KEY = 'zra-zwift-sort';
 type SortBy = 'score' | 'ftp' | 'b60' | 'b300' | 'b1200' | 'weight';
 const SORTS: [SortBy, string][] = [['score', 'Racing score'], ['ftp', 'FTP'], ['b60', '1 min power'], ['b300', '5 min power'], ['b1200', '20 min power'], ['weight', 'Weight']];
+
+/** How long a zwift.com answer fetched for a rider page is kept. */
+function zwiftTtl(path: string): number {
+  return /\/entrants\//.test(path) ? ENTRANTS_TTL : /\/public\/events\//.test(path) ? EVENT_TTL : /\/profiles\/\d+\/activities/.test(path) ? DAY : TTL.replay;
+}
 
 /** What a card shows and where it comes from, for the (i) beside each rider. */
 const CARD_INFO =
@@ -62,6 +68,8 @@ export function ZwiftScout({ path, pages, onFile }: { path: string; pages: Pages
   });
   const setSort = (by: SortBy) => { setSortState(by); store(SORT_KEY, { by }); };
   const run = useRef(0);
+  // Rider pages opened from the cards read zwift.com through this tab.
+  useEffect(() => serveTabs(pages, ZWIFT_API_PATH, zwiftTtl), [pages]);
 
   // The event and its course.
   useEffect(() => {
@@ -187,7 +195,7 @@ export function ZwiftScout({ path, pages, onFile }: { path: string; pages: Pages
         {error && <div class="scout-notes" role="note">{error}</div>}
         {riders && (
           <div class="scout-strip">
-            <span><span class="lbl">Signed up</span><b class="mono">{riders.length}</b></span>
+            <span><span class="lbl">Signed up</span><b class="mono">{riders.length}</b><Info title="Where the cards come from" text={CARD_INFO} /></span>
             <span><span class="lbl">With power</span><b class="mono">{withPower}</b><span class="mono dim">from their last 90 days of public rides</span></span>
             <span class="dim" style={{ fontSize: '12px' }}>No ladder profiles or replays here: power and form from Zwift, no race tactics.</span>
           </div>
@@ -218,7 +226,7 @@ function ZwiftCard({ r, read, bests, scale, unit, onUnit }: {
   return (
     <article class="panel scout-card" style={{ '--team': color }} aria-label={r.name}>
       <header class="sc-head">
-        <div class="cname withlinks"><span class="cname-t">{r.name}</span><Info title={`${r.name}: where this comes from`} text={CARD_INFO} /><ProfileLinks id={r.id} name={r.name} riderPage={false} /></div>
+        <div class="cname withlinks"><span class="cname-t">{r.name}</span><span class="sc-links"><RiderPageLink id={r.id} name={r.name} extra={{ from: 'zwift', zr: JSON.stringify(r) }} /></span><ProfileLinks id={r.id} name={r.name} riderPage={false} /></div>
         <div class="mono dim">{[r.category && `Cat ${r.category}`, r.country?.toUpperCase(), r.playerType && r.playerType.toLowerCase()].filter(Boolean).join(' · ')}</div>
       </header>
       <div class="sc-nums">

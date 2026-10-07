@@ -39,6 +39,7 @@ const RACE_ROWS = 12;
 const LADDER = 'https://ladder.cycleracing.club';
 
 export interface RiderData {
+  kind: 'ladder';
   profile: RiderProfile;
   /** A rider to compare with from the start: the opponent from scouting. */
   vs: number | null;
@@ -635,7 +636,7 @@ function niceTicks(lo: number, hi: number): number[] {
   return out;
 }
 
-function PowerRadar({ a, b, gender }: { a: Bests; b: Bests | null; gender: Gender }) {
+export function PowerRadar({ a, b, gender, from = 'their ladder races in the range' }: { a: Bests; b: Bests | null; gender: Gender; from?: string }) {
   const cx = 210, cy = 152, R = 96, n = AXES.length;
   const med = AXES.map(({ secs }) => reference(gender, 'wkg', secs).find(([p]) => p === 50)![1]);
   const va = AXES.map(({ secs }) => a.wkg[secs] ?? null), vb = b ? AXES.map(({ secs }) => b.wkg[secs] ?? null) : null;
@@ -648,7 +649,7 @@ function PowerRadar({ a, b, gender }: { a: Bests; b: Bests | null; gender: Gende
   const weak = AXES.filter((_, k) => va[k] !== null && va[k]! <= med[k] * 0.97).map((x) => x.label);
   return (
     <section class="panel rp-box" aria-label="Power profile">
-      <div class="rp-sh"><span class="lbl" style={{ color: '#fff' }}>Power profile</span><span class="rp-sub">best W/kg in their ladder races in the range · dashed = median cyclist ({gender === 'female' ? 'women' : 'men'})</span></div>
+      <div class="rp-sh"><span class="lbl" style={{ color: '#fff' }}>Power profile</span><span class="rp-sub">best W/kg in {from} · dashed = median cyclist ({gender === 'female' ? 'women' : 'men'})</span></div>
       {has ? (
         <>
           <svg width="100%" viewBox="0 0 420 300" class="rp-radar" role="img" aria-label={`Power profile in W/kg: ${AXES.map((x, k) => `${x.label} ${f(va[k])} (median ${f(med[k])})`).join(', ')}`}>
@@ -676,7 +677,7 @@ function PowerRadar({ a, b, gender }: { a: Bests; b: Bests | null; gender: Gende
   );
 }
 
-function PowerCurve({ a, all, b }: { a: Bests; all: Bests; b: Bests | null }) {
+export function PowerCurve({ a, all, b, from }: { a: Bests; all: Bests; b: Bests | null; from?: string }) {
   const secs = [...new Set([...Object.keys(all.wkg), ...Object.keys(b?.wkg ?? {})].map(Number))].filter((s) => s >= 5).sort((x, y) => x - y);
   if (secs.length < 2) {
     return (
@@ -699,11 +700,11 @@ function PowerCurve({ a, all, b }: { a: Bests; all: Bests; b: Bests | null }) {
   const v = (s: number) => a.wkg[s]?.toFixed(1) ?? '—';
   return (
     <section class="panel rp-box" aria-label="Power curve">
-      <div class="rp-sh"><span class="lbl" style={{ color: '#fff' }}>Power curve</span><span class="rp-sub">best W/kg per duration in the range · dashed = all their ladder races</span></div>
+      <div class="rp-sh"><span class="lbl" style={{ color: '#fff' }}>Power curve</span><span class="rp-sub">{from ? `best W/kg per duration in ${from}` : 'best W/kg per duration in the range · dashed = all their ladder races'}</span></div>
       <div class="rp-chart">
         <svg viewBox={`0 0 ${CW} ${CH}`} preserveAspectRatio="none" class="rp-svg" role="img" aria-label={`Power curve: 5 s ${v(5)}, 1 min ${v(60)}, 5 min ${v(300)}, 20 min ${v(1200)} W/kg`}>
           {grid.map((g) => <line key={g} x1="0" y1={Y(g)} x2={CW} y2={Y(g)} stroke="#FFFFFF" stroke-opacity="0.07" vector-effect="non-scaling-stroke" />)}
-          <path d={line(all)} fill="none" stroke={A} stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />
+          {all !== a && <path d={line(all)} fill="none" stroke={A} stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />}
           <path d={line(a)} fill="none" stroke={A} stroke-width="2.5" vector-effect="non-scaling-stroke" />
           {b && <path d={line(b)} fill="none" stroke={B} stroke-width="2.5" vector-effect="non-scaling-stroke" />}
         </svg>
@@ -714,7 +715,7 @@ function PowerCurve({ a, all, b }: { a: Bests; all: Bests; b: Bests | null }) {
   );
 }
 
-function RiderTypes({ a, b, gender }: { a: { type: string; score: number | null }[]; b: { type: string; score: number | null }[] | null; gender: Gender }) {
+export function RiderTypes({ a, b, gender }: { a: { type: string; score: number | null }[]; b: { type: string; score: number | null }[] | null; gender: Gender }) {
   return (
     <section class="panel rp-box" aria-label="Rider type">
       <div class="rp-sh"><span class="lbl" style={{ color: '#fff' }}>Rider type</span><span class="rp-sub">percentile among cyclists ({gender === 'female' ? 'women' : 'men'}), 0–100, from the bests in the range</span></div>
@@ -788,7 +789,7 @@ function RacesTable({ me, races, digestOf, rangeWord, onWatch }: { me: RiderProf
 
 /* ── Icons ── */
 
-const ICON = {
+export const ICON = {
   Scout: ['M11 17a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM20 20l-4.5-4.5', 'M8.5 11h5M11 8.5v5'],
   Attacks: ['M13 3 5 13.5h6L10 21l8-10.5h-6z', 'M2 8h3M1.5 12h3M2 16h3'],
   Counters: ['M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z', 'M9 12l2.2 2.2L15.5 10'],
@@ -802,7 +803,7 @@ const INSIGHT_ICON: Record<string, readonly [string, string]> = {
   attacks: ICON.Attacks, timing: ICON.Clock, sprint: ICON.Sprint, counters: ICON.Counters, dropped: ICON.Energy, riding: ICON.Wheel, terrain: ICON.Attacks,
 };
 
-function Ico({ d, bare = false }: { d: readonly [string, string]; bare?: boolean }) {
+export function Ico({ d, bare = false }: { d: readonly [string, string]; bare?: boolean }) {
   const svg = (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d={d[0]} stroke="#E6EEF8" />
