@@ -34,7 +34,8 @@
   } else if (location.origin === ZWIFT) {
     site = 'zwift';
     // /uk/events/view/<event>/<category>/1 → /events/view/<event>/<category>
-    const ev = /\/events\/view\/(\d+)(?:\/(\d+))?/.exec(location.pathname);
+    // /uk/events/view/<event>[/<category>], also from a tagged list (/events/tag/<tag>/view/<event>).
+    const ev = /\/events\/(?:[^/]+\/)*?view\/(\d+)(?:\/(\d+))?/.exec(location.pathname);
     const act = /\/activit(?:y|ies)\/(\d+)/.exec(location.pathname);
     page = ev ? '/events/view/' + ev[1] + (ev[2] ? '/' + ev[2] : '') : act ? '/activity/' + act[1] : null;
     // zwift.com puts the logged-in user's API login in every page it serves.
@@ -116,7 +117,7 @@
       // Also after the viewer reloads: it starts over from this page.
       ready = true;
       clearTimeout(timeout);
-      viewer.postMessage({ type: 'zra-hello', version: 4, page }, viewerOrigin);
+      viewer.postMessage({ type: 'zra-hello', version: 5, page }, viewerOrigin);
     } else if (d.type === 'zra-fetch' && typeof d.id === 'number' && typeof d.path === 'string' && allowed.test(d.path)) {
       queue.push({ id: d.id, path: d.path });
       pump();
@@ -125,5 +126,5 @@
     }
   });
   // The replay is already waiting for this tab.
-  if (site === 'zwiftpower') viewer.postMessage({ type: 'zra-hello', version: 4, page }, viewerOrigin);
+  if (site === 'zwiftpower') viewer.postMessage({ type: 'zra-hello', version: 5, page }, viewerOrigin);
 })();

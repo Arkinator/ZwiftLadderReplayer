@@ -115,6 +115,18 @@ from [zwift-data](https://github.com/andipaetzold/zwift-data), bundled with the 
 newer than the bundle is looked up on jsDelivr when a zwift.com race on it opens. A route it doesn't know yet still plays, without lap line or banners. There
 are no ladder points for these races.
 
+### Scouting an upcoming Zwift event
+
+Clicked on an event that hasn't started yet (also from a tagged event list,
+`zwift.com/…/events/tag/<tag>/view/<event>`), the bookmarklet opens scouting instead of a replay:
+who signed up for the category you're on (switch categories at the top), each with what their Zwift
+profile shows (FTP, weight unless hidden, racing score and category) and their power: the best 5 s
+to 20 min of up to five of their rides from the last 90 days (races first, then the hardest), as a
+radar and rider type, plus their recent events. Riders who keep their activities private show their
+profile only. There are no tactics here: those need whole races, which open events don't have on
+the ladder. It needs the bookmarklet from October 2026 (version 5) or later; an older one says so.
+Riders' rides are cached, so the next look is quick.
+
 ### W′ from the riders' rides
 
 Zwift's results carry no power history, so W′ and CP start out empty. Once the race is on screen,

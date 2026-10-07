@@ -452,10 +452,10 @@ export function RiderPageLink({ id, name, vs }: { id: number; name: string; vs?:
 }
 
 /** The rider's own page and the rider on Zwift Racing and ZwiftPower, all by Zwift id: small buttons with the sites' marks redrawn in this page's style. */
-export function ProfileLinks({ id, name, vs }: { id: number; name: string; vs?: number | null }) {
+export function ProfileLinks({ id, name, vs, riderPage = true }: { id: number; name: string; vs?: number | null; riderPage?: boolean }) {
   return (
     <span class="sc-links">
-      <RiderPageLink id={id} name={name} vs={vs} />
+      {riderPage && <RiderPageLink id={id} name={name} vs={vs} />}
       <a class="extlink zr" href={`https://www.zwiftracing.app/riders/${id}`} target="_blank" rel="noopener" title={`${name} on Zwift Racing`} aria-label={`${name} on Zwift Racing`}>
         <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
           <rect x="0.75" y="0.75" width="16.5" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" />

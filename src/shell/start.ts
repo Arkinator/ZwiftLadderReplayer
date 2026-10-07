@@ -92,6 +92,14 @@ function openerPages(): Pages {
   return localPages();
 }
 
+/** Sends a zwift.com event that hasn't started to scouting: the fixture page, with the same zwift.com tab (or dev answers). */
+export function scoutZwiftEvent(): Promise<never> {
+  const params = new URLSearchParams(location.search);
+  params.set('zwift', '1');
+  go('fixture', Object.fromEntries(params));
+  return new Promise(() => {});
+}
+
 /** Hands a page's input to the viewer page for its kind. False if this browser can't hold it. */
 export async function handOver(kind: PageKind, parcel: Parcel, newTab = false): Promise<boolean> {
   const key = await send(parcel);
@@ -141,9 +149,11 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
     });
   }
 
+  // An upcoming zwift.com event is scouted on the fixture page (?zwift); everything else from there is a race.
+  const zwiftHere = here === 'replay' || (here === 'fixture' && params.has('zwift'));
   const zdev = devZwift();
   if (zdev) {
-    if (here !== 'replay') {
+    if (!zwiftHere) {
       go('replay', { 'dev-zwift': zdev });
       return new Promise(() => {});
     }
@@ -174,7 +184,7 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
         const page = e.data.page;
         log(`zwift.com tab is on ${page} (bookmarklet v${e.data.version})`);
         window.removeEventListener('message', onMessage);
-        if (here !== 'replay') go('replay', { source: 'zwift' });
+        if (!zwiftHere) go('replay', { source: 'zwift' });
         else resolve({ from: 'zwift', path: page, pages: new Pages(new TabLink(e.source as Window, ZWIFT_SITE), PACE.normal), version: e.data.version });
         return;
       }

@@ -55,7 +55,8 @@ are drawn on the plain grid. Map © Zwift.
   with the login zwift.com gives its own pages, for every category on the same course, coloured by
   category. While it plays, it reads each rider's recent public rides through the same tab for
   their W′ and CP; *ZwiftPower* in the replay adds power profiles from zwiftpower.com for riders
-  with none. See [bookmarklet.md](bookmarklet.md#any-zwift-race-zwiftcom).
+  with none. On an event that hasn't started, it scouts who signed up instead: their Zwift profile
+and power from their recent rides. See [bookmarklet.md](bookmarklet.md#any-zwift-race-zwiftcom).
 - **Saved page:** save a replay page as HTML and drop it onto the viewer. This works without
   hosting anything, but without rider profiles.
 

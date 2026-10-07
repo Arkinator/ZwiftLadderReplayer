@@ -78,3 +78,25 @@ export interface ZRideData {
   speedInCmPerSec: number[];
   altitudeInCm: number[];
 }
+
+/**
+ * One rider signed up for a category (/api/events/subgroups/entrants/<id>): their Zwift profile.
+ * Only the fields the viewer reads; weight and FTP are left out by riders who hide them.
+ */
+export interface ZEntrant {
+  id: number;
+  firstName?: string;
+  lastName?: string;
+  male?: boolean;
+  countryAlpha3?: string;
+  playerType?: string;
+  /** g. */
+  weight?: number;
+  /** mm. */
+  height?: number;
+  ftp?: number;
+  age?: number;
+  privacy?: { displayWeight?: boolean };
+  competitionMetrics?: { racingScore?: number; category?: string; categoryWomen?: string };
+  eventCategory?: string;
+}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { categoryOf, riderBests, toEntrant, upcoming } from '../src/kernel/zwift/scout';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { packShare, slimReplay, unpackShare, SHARE_VERSION } from '../src/kernel/share/gist';
 import type { ZEntry, ZRideData, ZSubgroup } from '../src/kernel/zwift/api';
@@ -271,5 +272,38 @@ describe('power history from Zwift rides', () => {
 
   it('has nothing without rides', () => {
     expect(historyProfile(7, 'Rider', [])).toBeNull();
+  });
+});
+
+describe('scouting a zwift.com event', () => {
+  it('starts on tagged event lists too, and may read who signed up', () => {
+    expect(zwiftStart('/uk/events/tag/tourofwatopia2026/view/5717093')).toBe('/events/view/5717093');
+    expect(zwiftStart('/events/tag/x/view/5717093/7363089')).toBe('/events/view/5717093/7363089');
+    expect(ZWIFT_API_PATH.test(zwiftPath.entrants(7363089, 0))).toBe(true);
+    expect(ZWIFT_API_PATH.test('/api/events/subgroups/entrants/7363089?participation=signed_up&limit=100&start=0')).toBe(false);
+  });
+
+  it('reads an entrant, with hidden weight and FTP left out', () => {
+    const r = toEntrant({ id: 5, firstName: 'A', lastName: 'B', male: false, weight: 61000, height: 1700, ftp: 210, competitionMetrics: { racingScore: 495, category: 'C', categoryWomen: 'B' } });
+    expect(r).toMatchObject({ id: 5, name: 'A B', gender: 'female', weightKg: 61, heightCm: 170, ftp: 210, racingScore: 495, category: 'B' });
+    expect(toEntrant({ id: 6, male: true, weight: 0 })).toMatchObject({ name: '6', weightKg: null, ftp: null, category: null });
+  });
+
+  it('knows an upcoming event and its category', () => {
+    const ev = { id: 1, name: 'x', eventStart: '2026-12-02T18:30:00Z', eventSubgroups: [{ id: 11, subgroupLabel: 'A', routeId: 1, laps: 1, eventSubgroupStart: '2026-12-02T18:30:00Z' }, { id: 12, subgroupLabel: 'B', routeId: 1, laps: 1, eventSubgroupStart: '2026-12-02T18:32:00Z' }] };
+    expect(categoryOf(ev, 12)!.subgroupLabel).toBe('B');
+    expect(categoryOf(ev, null)!.subgroupLabel).toBe('A');
+    expect(upcoming(ev, categoryOf(ev, 12), Date.parse('2026-12-02T18:31:00Z'))).toBe(true);
+    expect(upcoming(ev, categoryOf(ev, 11), Date.parse('2026-12-02T18:31:00Z'))).toBe(false);
+  });
+
+  it('takes bests over the windows, per kg with a weight', () => {
+    const now = Date.parse('2026-10-07');
+    const rides = [{ eventId: null, date: '2026-10-01', curveW: { 5: 800, 300: 300 } }, { eventId: null, date: '2026-08-01', curveW: { 5: 900, 300: 280 } }];
+    const b = riderBests(rides, 80, now);
+    expect(b.d90.w).toEqual({ 5: 900, 300: 300 });
+    expect(b.d30.w).toEqual({ 5: 800, 300: 300 });
+    expect(b.d90.wkg[300]).toBeCloseTo(3.75, 6);
+    expect(riderBests(rides, null, now).d90.wkg).toEqual({});
   });
 });

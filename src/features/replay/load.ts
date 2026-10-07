@@ -8,9 +8,11 @@ import { replayTtl, TTL, type Pages } from '../../kernel/pages/pages';
 import { analyseRace, readProfiles, readRace, type RawProfile } from '../../kernel/race';
 import { fetchShare, savedLogin, type GistRef } from '../../kernel/share/gist';
 import { fetchZwiftRace } from '../../kernel/zwift/fetch';
-import { ZWIFT_HISTORY_VERSION } from '../../kernel/zwift/routes';
+import type { ZEvent } from '../../kernel/zwift/api';
+import { ZWIFT_HISTORY_VERSION, ZWIFT_SCOUT_VERSION, zwiftPath } from '../../kernel/zwift/routes';
+import { categoryOf, EVENT_TTL, upcoming } from '../../kernel/zwift/scout';
 import type { PageUi } from '../../shell/Page';
-import { FETCH_SHARE, type Input } from '../../shell/start';
+import { FETCH_SHARE, scoutZwiftEvent, type Input } from '../../shell/start';
 import { adoptCorrections } from './corrections';
 
 // Getting a race on screen: the replay page and every rider's profile, from the ladder tab (through
@@ -68,6 +70,17 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
     return show(parcel.html, await devProfiles(), 0, ui);
   }
   if (input.from === 'zwift') {
+    // An event that hasn't started has no race yet: scout who signed up instead.
+    const ev = /^\/events\/view\/(\d+)(?:\/(\d+))?$/.exec(input.path);
+    if (ev) {
+      await ui.step('Fetching the event', 0.03);
+      const event = JSON.parse((await input.pages.get(zwiftPath.event(ev[1]), EVENT_TTL)).html) as ZEvent;
+      if (upcoming(event, categoryOf(event, ev[2] ? +ev[2] : null))) {
+        if (input.version < ZWIFT_SCOUT_VERSION) throw new Error('this event hasn\'t started yet. Reinstall the bookmarklet to scout who signed up for it');
+        log(`zwift event ${ev[1]} starts ${event.eventStart}: scouting`);
+        return scoutZwiftEvent();
+      }
+    }
     // No ladder profiles for an open race: the riders' data is what Zwift's results carry.
     const z = await fetchZwiftRace(input.pages, input.path, (label, frac) => ui.progress(label, frac));
     const old = input.version < ZWIFT_HISTORY_VERSION;

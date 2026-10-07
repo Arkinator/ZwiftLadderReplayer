@@ -30,6 +30,9 @@ export interface RideCurve {
   date: string;
   /** Best average power by duration, s → W. */
   curveW: Record<number, number>;
+  activityId?: string;
+  /** The activity's name ("Zwift - Race: …"). */
+  name?: string;
 }
 
 /** Best average power over each duration, from one sample a second (gaps hold the last value). */
@@ -72,31 +75,36 @@ export function historyProfile(id: number, name: string, rides: RideCurve[]): Ri
   return races.length ? powerProfile(id, name, races) : null;
 }
 
+/** A rider's activities before `day` (the window back from it), and the best power of the ones worth reading. */
+export async function riderRides(pages: Pages, id: number, day: string): Promise<{ listed: ZListedActivity[]; rides: RideCurve[] }> {
+  const json = async <T>(path: string, ttl: number) => JSON.parse((await pages.get(path, ttl)).html) as T;
+  const listed: ZListedActivity[] = [];
+  const from = Date.parse(day.slice(0, 10)) - WINDOW_DAYS * DAY;
+  for (let p = 0; p < MAX_PAGES; p++) {
+    const page = await json<ZListedActivity[]>(zwiftPath.activities(id, p * PAGE, PAGE), LIST_TTL);
+    listed.push(...page);
+    if (page.length < PAGE || Date.parse(page[page.length - 1].startDate ?? '') < from) break;
+  }
+  const rides: RideCurve[] = [];
+  for (const a of pickRides(listed, day)) {
+    const act = await json<ZActivity>(zwiftPath.activity(a.id_str), TTL.replay);
+    const url = act.fitnessData?.fullDataUrl;
+    if (!url) continue;
+    const u = new URL(url);
+    const ride = await json<ZRideData>(u.pathname + u.search, TTL.replay);
+    rides.push({ eventId: act.eventInfo?.id ?? null, date: (a.startDate ?? '').slice(0, 10), curveW: bestPowers(ride), activityId: a.id_str, name: a.name ?? '' });
+  }
+  return { listed, rides };
+}
+
 /** Every rider's power history before the race; riders with nothing public are left out. */
 export async function zwiftHistory(pages: Pages, race: RaceData, progress: (done: number, of: number) => void): Promise<RiderProfile[]> {
   const riders = race.riders.filter((r) => r.stream);
-  const json = async <T>(path: string, ttl: number) => JSON.parse((await pages.get(path, ttl)).html) as T;
   let done = 0;
   progress(0, riders.length);
   const got = await Promise.all(riders.map(async (r) => {
     try {
-      const listed: ZListedActivity[] = [];
-      const from = Date.parse(race.date.slice(0, 10)) - WINDOW_DAYS * DAY;
-      for (let p = 0; p < MAX_PAGES; p++) {
-        const page = await json<ZListedActivity[]>(zwiftPath.activities(r.id, p * PAGE, PAGE), LIST_TTL);
-        listed.push(...page);
-        if (page.length < PAGE || Date.parse(page[page.length - 1].startDate ?? '') < from) break;
-      }
-      const rides: RideCurve[] = [];
-      for (const a of pickRides(listed, race.date)) {
-        const act = await json<ZActivity>(zwiftPath.activity(a.id_str), TTL.replay);
-        const url = act.fitnessData?.fullDataUrl;
-        if (!url) continue;
-        const u = new URL(url);
-        const ride = await json<ZRideData>(u.pathname + u.search, TTL.replay);
-        rides.push({ eventId: act.eventInfo?.id ?? null, date: (a.startDate ?? '').slice(0, 10), curveW: bestPowers(ride) });
-      }
-      return historyProfile(r.id, r.name, rides);
+      return historyProfile(r.id, r.name, (await riderRides(pages, r.id, race.date)).rides);
     } catch (e) {
       if (e instanceof CancelledError) throw e;
       log(`no Zwift power history for ${r.id}: ${e instanceof Error ? e.message : String(e)}`);

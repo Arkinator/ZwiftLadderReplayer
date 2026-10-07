@@ -17,15 +17,20 @@ export const ZWIFT_API = 'https://us-or-rly101.zwift.com';
 export const ZWIFT_START = /^\/(?:events\/view\/\d+(?:\/\d+)?|activity\/\d+)$/;
 
 /** API paths the viewer may ask for; the bookmarklet checks the same list. */
-export const ZWIFT_API_PATH = /^\/api\/(?:public\/events\/\d+|race-results\/entries\?event_subgroup_id=\d+&limit=\d+&start=\d+|activities\/\d+(?:\/file\/\d+)?|profiles\/\d+\/activities\?start=\d+&limit=\d+)$/;
+export const ZWIFT_API_PATH = /^\/api\/(?:public\/events\/\d+|events\/subgroups\/entrants\/\d+\?participation=signed_up&limit=\d+&start=\d+&type=all|race-results\/entries\?event_subgroup_id=\d+&limit=\d+&start=\d+|activities\/\d+(?:\/file\/\d+)?|profiles\/\d+\/activities\?start=\d+&limit=\d+)$/;
 
 /** The bookmarklet version from which it lets the viewer read riders' activity lists (their power history). */
 export const ZWIFT_HISTORY_VERSION = 4;
+
+/** The bookmarklet version from which it lets the viewer read who signed up for an event (scouting). */
+export const ZWIFT_SCOUT_VERSION = 5;
 
 /** API paths by what they return. */
 export const zwiftPath = {
   /** An event with its categories; needs no login. */
   event: (eventId: number | string) => `/api/public/events/${eventId}`,
+  /** One page of the riders signed up for a category; needs the login. */
+  entrants: (subgroupId: number | string, start: number, limit = 100) => `/api/events/subgroups/entrants/${subgroupId}?participation=signed_up&limit=${limit}&start=${start}&type=all`,
   /** One page of a category's results. */
   results: (subgroupId: number | string, start: number, limit = 50) => `/api/race-results/entries?event_subgroup_id=${subgroupId}&limit=${limit}&start=${start}`,
   /** A rider's activity, with the link to its ride data. */
@@ -34,9 +39,9 @@ export const zwiftPath = {
   activities: (profileId: number | string, start: number, limit = 30) => `/api/profiles/${profileId}/activities?start=${start}&limit=${limit}`,
 };
 
-/** The start page as the bookmarklet hands it over, or null: /uk/events/view/1/2/1 → /events/view/1/2. */
+/** The start page as the bookmarklet hands it over, or null: /uk/events/view/1/2/1 → /events/view/1/2; tagged lists too (/events/tag/x/view/1). */
 export function zwiftStart(pathname: string): string | null {
-  const ev = /\/events\/view\/(\d+)(?:\/(\d+))?/.exec(pathname);
+  const ev = /\/events\/(?:[^/]+\/)*?view\/(\d+)(?:\/(\d+))?/.exec(pathname);
   if (ev) return `/events/view/${ev[1]}${ev[2] ? `/${ev[2]}` : ''}`;
   const act = /\/activit(?:y|ies)\/(\d+)/.exec(pathname);
   return act ? `/activity/${act[1]}` : null;

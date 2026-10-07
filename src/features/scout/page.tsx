@@ -11,11 +11,14 @@ import { openRace, raceTitle, type Shown } from '../replay/load';
 import { Replay } from '../replay/Replay';
 import { fetchScout, savedLogin, type GistRef, type SharedScout } from '../../kernel/share/gist';
 import { Scout, type WatchRequest } from './ScoutView';
+import { ZwiftScout } from './ZwiftScout';
 
 // fixture.html and team.html: scouting a fixture's two line-ups or a team's roster. A moment picked
 // on a card opens on top in the replay view, and "Scouting" goes back without losing anything.
 
 interface Scouting {
+  /** An upcoming zwift.com event instead of a ladder fixture: its start page and the zwift.com tab. */
+  zwift?: { path: string; pages: Pages };
   lineup: Lineup;
   pages: Pages;
   /** Opened from a share link: the report as it was shared. */
@@ -26,6 +29,9 @@ const READ = {
   fixture: { noun: 'the fixture', fetching: 'Fetching the fixture', ttl: TTL.fixture, parse: (html: string) => stage('parse fixture', () => parseFixture(html)) },
   team: { noun: 'the team', fetching: 'Fetching the team', ttl: TTL.team, parse: (html: string) => stage('parse team', () => parseTeam(html)) },
 };
+
+/** Stands in for the line-up of a zwift.com event, whose riders the Zwift view reads itself. */
+const ZWIFT_LINEUP: Lineup = { kind: 'fixture', id: 0, teams: { home: { name: '' }, away: { name: '' } }, route: null, world: null, date: null, distanceM: null, riders: [] };
 
 export function mountScouting(kind: 'fixture' | 'team') {
   const read = READ[kind];
@@ -39,8 +45,12 @@ export function mountScouting(kind: 'fixture' | 'team') {
         html = (await input.pages.get(input.path, read.ttl)).html;
       } else if (input.from === 'parcel') {
         html = input.parcel.html;
-      } else if (input.from === 'zwift' || input.from === 'link') {
-        throw new Error(input.from === 'zwift' ? 'a zwift.com race opens on the replay page' : 'a rider opens on the rider page');
+      } else if (input.from === 'zwift') {
+        if (kind !== 'fixture') throw new Error('a zwift.com event is scouted on the fixture page');
+        log(`zwift event scouting: ${input.path}`);
+        return { zwift: { path: input.path, pages: input.pages }, lineup: ZWIFT_LINEUP, pages: input.pages, shared: null };
+      } else if (input.from === 'link') {
+        throw new Error('a rider opens on the rider page');
       } else {
         await ui.step('Fetching the shared report', null);
         const snap = await fetchScout(input.gist, savedLogin());
@@ -52,7 +62,9 @@ export function mountScouting(kind: 'fixture' | 'team') {
       log(`${lineup.kind} ${lineup.id}: ${lineup.riders.length} riders`);
       return { lineup, pages: input.pages, shared: null };
     },
-    view: (s, ui) => <ScoutPage key={`${s.lineup.kind}:${s.lineup.id}`} scouting={s} ui={ui} />,
+    view: (s, ui) => (s.zwift
+      ? <ZwiftScout path={s.zwift.path} pages={s.zwift.pages} onFile={ui.openFile} />
+      : <ScoutPage key={`${s.lineup.kind}:${s.lineup.id}`} scouting={s} ui={ui} />),
   });
 }
 
