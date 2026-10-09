@@ -1097,3 +1097,7 @@ a.btn { text-decoration: none; }
 .rp-rival-n { display: flex; align-items: center; gap: 8px; min-width: 0; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-rival-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 @media (max-width: 560px) { .rp-rival { grid-template-columns: minmax(0,1fr) 50px; } .rp-rival-t, .rp-rival > :last-child { display: none; } }
+
+/* An outdated bookmarklet: a note at the top until dismissed. */
+.outdated { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 8px 10px 8px 14px; border: 1px solid #F2B630; border-radius: 3px; background: rgba(20,16,4,.96); color: #F8E3A3; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.outdated a { color: #F2B630; font-weight: 600; white-space: nowrap; }

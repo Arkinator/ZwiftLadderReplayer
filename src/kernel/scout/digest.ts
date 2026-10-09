@@ -125,6 +125,24 @@ export interface RaceDigest {
   best1mWkg: number | null;
 }
 
+/**
+ * A digest as today's code reads it, from one an older version shared (scouting reports keep their
+ * digests): what it didn't have yet is empty rather than missing, so the views never meet undefined.
+ */
+export function normalizeDigest(d: Partial<RaceDigest> & Pick<RaceDigest, 'eventId' | 'rider'>): RaceDigest {
+  const nulls = () => new Array<number | null>(CURVE_BINS).fill(null);
+  const fit = (a: (number | null)[] | undefined) => (Array.isArray(a) && a.length === CURVE_BINS ? a : nulls());
+  return {
+    date: '', name: '', distanceM: 0, gender: null, side: 'home', team: '', opponent: '', result: 'D',
+    finishPos: null, finishers: 0, dq: false, dnf: false, weightKg: null,
+    sprint: null, dropped: null, leadingPct: 0, shelteredPct: 0, soloPct: 0, oppAttacksSeen: 0, oppAttacksFollowed: 0,
+    anaerobicPct: null, smoothPct: 0, maxHr: null, avgHr: null, anaerobicKjKg: null, driftPct: null, avgWkg: null, best5sWkg: null, best1mWkg: null,
+    ...d,
+    attacks: d.attacks ?? [], follows: d.follows ?? [], closes: d.closes ?? [], holds: d.holds ?? [], chases: d.chases ?? [], pressure: d.pressure ?? [],
+    curve: { hr: fit(d.curve?.hr), wbalPct: fit(d.curve?.wbalPct) },
+  };
+}
+
 /** Parses and analyses a replay page the way the viewer does, with whatever profiles are known. */
 export function analyseReplay(html: string, profiles: RiderProfile[]): { race: RaceData; analysis: Analysis } {
   const parsed = parseReplay(html);

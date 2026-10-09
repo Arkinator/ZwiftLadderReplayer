@@ -2,7 +2,7 @@ import { ladderVar } from '../ladder/extract';
 import type { Changes } from '../model/correction';
 import type { Lineup } from '../model/lineup';
 import type { RiderProfile, Side } from '../model/types';
-import type { RaceDigest } from '../scout/digest';
+import { normalizeDigest, type RaceDigest } from '../scout/digest';
 
 // Sharing a race or a scouting report through a GitHub gist. A race: the replay's data, the riders'
 // profiles and the sharer's power corrections; a scouting report: what the scouting page worked out
@@ -155,7 +155,8 @@ export async function unpackScout(text: string): Promise<SharedScout> {
   }
   if (!f.lineup || !Array.isArray(f.digests) || !Array.isArray(f.profiles)) throw new Error('this is not a shared scouting report');
   if (f.v > SCOUT_VERSION) throw new Error('this report was shared from a newer version of Race Replay: reload the page');
-  return f;
+  // Reports shared before a digest gained a field: filled in, so they still open.
+  return { ...f, digests: f.digests.map(normalizeDigest) };
 }
 
 const mapValues = <A, B>(o: Record<string, A>, f: (a: A) => B): Record<string, B> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));

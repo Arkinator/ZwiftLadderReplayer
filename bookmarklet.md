@@ -261,6 +261,7 @@ where you mean to.
 | Message | Fix |
 | --- | --- |
 | *open a race replay … first* | You're not on a `/flybyfitfiles/<id>`, `/result/<id>`, `/fixture/<id>`, `/teamView/<team name>` or `/profile/<id>` page. |
+| *Your Race Replay bookmark is older than this viewer* | The viewer was updated since you installed the bookmark: reinstall it from the install page. Until then, what the old one doesn't fetch fails at once with *reinstall it*. |
 | *the ladder tab did not answer* | The ladder tab was closed or navigated away while loading. Click the bookmarklet again. |
 | *n of m replays aren't available* | The ladder site has no replay for those races; they're left out. |
 | *the viewer window was blocked* | Allow pop-ups for `ladder.cycleracing.club`, then click again. |
@@ -271,6 +272,15 @@ where you mean to.
 
 If the ladder site changes its page layout, the parsers in `src/kernel/ladder/` may need updating. Saving a
 replay page as HTML and dropping it on the viewer keeps working as a fallback.
+
+## Versions
+
+The bookmarklet carries a version and a fingerprint of its built source (`8+1c2d3e4f`), and tells
+the viewer both, with the pages it will fetch, when it says hello. A bookmark from another build
+gets a note at the top of the viewer asking for a reinstall, and a request it wouldn't serve fails
+straight away instead of after a long wait. The start page shows the viewer's build and the
+bookmarklet it expects; `version.json` beside the pages has both. What else is versioned, and how:
+`src/kernel/version.ts`.
 
 ## Development
 

@@ -19,11 +19,6 @@ export const ZWIFT_START = /^\/(?:events\/view\/\d+(?:\/\d+)?|activity\/\d+)$/;
 /** API paths the viewer may ask for; the bookmarklet checks the same list. */
 export const ZWIFT_API_PATH = /^\/api\/(?:public\/events\/\d+|events\/subgroups\/entrants\/\d+\?participation=signed_up&limit=\d+&start=\d+&type=all|race-results\/entries\?event_subgroup_id=\d+&limit=\d+&start=\d+|activities\/\d+(?:\/file\/\d+)?|profiles\/\d+\/activities\?start=\d+&limit=\d+)$/;
 
-/** The bookmarklet version from which it lets the viewer read riders' activity lists (their power history). */
-export const ZWIFT_HISTORY_VERSION = 4;
-
-/** The bookmarklet version from which it lets the viewer read who signed up for an event (scouting). */
-export const ZWIFT_SCOUT_VERSION = 5;
 
 /** API paths by what they return. */
 export const zwiftPath = {

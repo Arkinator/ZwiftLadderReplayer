@@ -9,7 +9,8 @@ import { kindOfPage } from '../kernel/ladder/sniff';
 import { FileButton, Logo } from '../ui/kit/Chrome';
 import { TooltipLayer } from '../ui/kit/Info';
 import '../ui/kit/styles.css';
-import { expectsInput, handOver, localPages, waitForInput, type Input, type Progress } from './start';
+import { BOOKMARKLET_ID, BUILD } from '../kernel/version';
+import { bookmarklet, expectsInput, handOver, localPages, waitForInput, type Input, type Progress } from './start';
 
 // The frame every viewer page shares: it waits for the page's input (start.ts), shows the landing
 // page until there is some, a loading bar while the feature reads it, and toasts for what went
@@ -60,6 +61,8 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
   const [progress, setProgress] = useState<Progress | null>(() => (waiting ? { label: new URLSearchParams(location.search).get('source') === 'zwift' ? 'Waiting for the zwift.com tab' : 'Waiting for the ladder tab', frac: null } : null));
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hasData = useRef(false);
+  // The bookmarklet this page was opened by, when it isn't the one this build makes.
+  const [outdated, setOutdated] = useState<string | null>(null);
 
   const ui: PageUi = {
     async step(label, frac) {
@@ -91,6 +94,11 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
 
   const show = async (input: Input) => {
     if (!feature) return;
+    const b = bookmarklet;
+    if (b && b.build !== BOOKMARKLET_ID && BOOKMARKLET_ID !== 'dev') {
+      log(`bookmarklet ${b.build ?? `v${b.version}`} is not this build's (${BOOKMARKLET_ID})`);
+      setOutdated(b.build ?? `version ${b.version}`);
+    }
     try {
       const d = await feature.load(input, ui);
       hasData.current = true;
@@ -126,6 +134,7 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
   };
 
   useEffect(() => {
+    log(`Race Replay ${BUILD}, bookmarklet ${BOOKMARKLET_ID}`);
     void waitForInput(feature?.kind ?? null).then((input) => {
       if (input) void show(input);
       else {
@@ -171,6 +180,15 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
       {feature && data !== null ? feature.view(data, ui) : <Landing onFile={ui.openFile} waiting={waiting} progress={progress} />}
       {data !== null && progress && <div class="progtop" role="progressbar" aria-label={progress.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((progress.frac ?? 0) * 100)}><i style={{ width: `${(progress.frac ?? 0) * 100}%` }} /></div>}
       {toast && <div class="toast" role="status">{toast}</div>}
+      {outdated && (
+        <div class="outdated" role="status">
+          <span>Your Race Replay bookmark is older than this viewer, so some things won't load.</span>
+          <a href="bookmarklet.html" target="_blank" rel="noopener">Reinstall it</a>
+          <button class="minbtn" onClick={() => setOutdated(null)} aria-label="Dismiss">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+      )}
       {dragging && <div class="dropzone"><span>DROP RACE HTML</span></div>}
       <TooltipLayer />
     </div>
@@ -199,6 +217,7 @@ function Landing({ onFile, waiting, progress }: { onFile(file: File): void; wait
             <p style={{ fontSize: '12px', color: '#8EA0BA' }}>Everything is read in your browser and never uploaded.</p>
             <FileButton onFile={onFile} label="Load race HTML" wide />
             <p style={{ fontSize: '13px', margin: '14px 0 0' }}><a href="bookmarklet.html">Install the bookmarklet</a></p>
+            <p class="mono" style={{ fontSize: '10px', color: '#5F7290', margin: '10px 0 0' }} title={`Viewer build ${BUILD}; bookmarklet ${BOOKMARKLET_ID}`}>build {BUILD} · bookmarklet {BOOKMARKLET_ID}</p>
           </>
         )}
       </section>

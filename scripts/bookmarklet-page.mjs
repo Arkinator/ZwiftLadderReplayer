@@ -14,8 +14,16 @@ const ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewB
 
 const scriptJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 
-export function installPage(fixedViewer = null) {
-  const source = readFileSync(SOURCE_URL, 'utf8')
+/** 32-bit FNV-1a, as hex: the bookmarklet's fingerprint (the analysis uses the same for its thresholds). */
+function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** The source with the paths filled in, before its own id. */
+function filled() {
+  return readFileSync(SOURCE_URL, 'utf8')
     .replace('__PAGE_PATH__', String(PAGE_PATH))
     .replace('__START_PATH__', String(START_PATH))
     .replace('__ZWIFT_API_PATH__', String(ZWIFT_API_PATH))
@@ -24,6 +32,25 @@ export function installPage(fixedViewer = null) {
     .replace('__ZP_PATH__', String(ZP_PATH))
     .replace('__ZP_START__', String(ZP_START))
     .replace('__ZP_ORIGIN__', ZP_ORIGIN);
+}
+
+/**
+ * "8+1c2d3e4f": the bookmarklet's VERSION plus a hash of its built source (paths included, viewer
+ * URL not), so any change to what it does or may fetch gives a new id, bumped or not.
+ */
+export function bookmarkletId() {
+  const src = filled();
+  const version = /const VERSION = (\d+);/.exec(src)?.[1] ?? '0';
+  return `${version}+${fnv1a(src)}`;
+}
+
+/** The bookmarklet's source as installed, but for the viewer URL. */
+export function bookmarkletSource() {
+  return filled().replace('__BOOKMARKLET_ID__', bookmarkletId());
+}
+
+export function installPage(fixedViewer = null) {
+  const source = bookmarkletSource();
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

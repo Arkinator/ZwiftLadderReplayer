@@ -101,6 +101,15 @@ A new kind of page (a results page, say) is a route in `src/kernel/ladder/routes
 `src/kernel/ladder/`, a folder in `src/features/` that calls `mountPage`, and its `.html` entry in
 the project root.
 
+### Versions
+
+Everything that two sides must agree on carries a version that the reading side checks: the
+viewer build (commit and day, in `dist/version.json` and on the start page), the bookmarklet
+(version plus a fingerprint of its source, compared with the viewer's on every hello), the analysis
+(version plus a hash of its thresholds), shared races and scouting reports, and saved corrections.
+The list, and what each check does: `src/kernel/version.ts`. The deploy script compares the
+bookmarklet's fingerprint with the one online and says when everyone has to reinstall it.
+
 ### Test fixtures and personal data
 
 The tests and the dev server use saved ladder pages in the project root: `replay*.html` for races,

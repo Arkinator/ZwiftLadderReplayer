@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
@@ -6,7 +7,20 @@ import { parseProfile } from './src/kernel/ladder/profile';
 import { ladderPath, PAGE_SOURCE, VIEWER_PAGES } from './src/kernel/ladder/routes';
 import { devZwiftFile, ZWIFT_API_PATH } from './src/kernel/zwift/routes';
 // @ts-expect-error plain JS helper shared with the CLI
-import { installPage } from './scripts/bookmarklet-page.mjs';
+import { bookmarkletId, installPage } from './scripts/bookmarklet-page.mjs';
+
+/** "1a2b3c4 2026-10-09": the commit built (with "+" for uncommitted changes) and the day; "dev" without git. */
+function buildId(): string {
+  try {
+    const hash = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    const dirty = execSync('git status --porcelain', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() ? '+' : '';
+    return `${hash}${dirty} ${new Date().toISOString().slice(0, 10)}`;
+  } catch {
+    return 'dev';
+  }
+}
+const BUILD = buildId();
+const BOOKMARKLET = bookmarkletId() as string;
 
 /** Saved rider profile pages picked up from the project root (not the rider.html viewer page). */
 const isRiderFile = (f: string) => /^rider.*\.html$/i.test(f) && !VIEWER_PAGES.includes(f);
@@ -148,7 +162,10 @@ function bookmarkletPage(): Plugin {
       });
     },
     generateBundle() {
-      if (withStartPage) this.emitFile({ type: 'asset', fileName: 'bookmarklet.html', source: installPage() });
+      if (!withStartPage) return;
+      this.emitFile({ type: 'asset', fileName: 'bookmarklet.html', source: installPage() });
+      // What was built, for the deploy script (a new bookmarklet means everyone has to reinstall it) and for anyone asking.
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD, bookmarklet: BOOKMARKLET }) + '\n' });
     },
   };
 }
@@ -158,6 +175,8 @@ function bookmarkletPage(): Plugin {
 // dist/bookmarklet.html along. Upload dist/ to any folder of any web host; all links are relative.
 export default defineConfig({
   base: './',
+  // The build and the bookmarklet it expects (src/kernel/version.ts).
+  define: { __BUILD__: JSON.stringify(BUILD), __BOOKMARKLET_ID__: JSON.stringify(BOOKMARKLET) },
   plugins: [riderProfiles(), devLadder(), devZwift(), bookmarkletPage(), viteSingleFile()],
   test: {
     environment: 'node',

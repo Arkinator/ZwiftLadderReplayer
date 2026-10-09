@@ -91,6 +91,11 @@ export class Pages {
     return { html, cached: false };
   }
 
+  /** False when `path` surely can't be fetched from here (not cached pages aside): an older bookmarklet, say. */
+  can(path: string): boolean {
+    return !!this.source && (this.source.can?.(path) ?? true);
+  }
+
   /** True when pages not in the cache can be fetched (a ladder tab, or the dev server). */
   get online(): boolean {
     return this.source !== null;

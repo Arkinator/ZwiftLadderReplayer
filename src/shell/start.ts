@@ -20,7 +20,7 @@ export const FETCH_SHARE = 0.8;
 export type Input =
   | { from: 'ladder'; path: string; pages: Pages }
   /** A race on zwift.com: path is the event (/events/view/<id>[/<category id>]) or activity (/activity/<id>). */
-  | { from: 'zwift'; path: string; pages: Pages; version: number }
+  | { from: 'zwift'; path: string; pages: Pages }
   | { from: 'parcel'; parcel: Parcel; pages: Pages }
   | { from: 'gist'; gist: GistRef; pages: Pages }
   /** A rider's ZwiftPower profile the bookmarklet was clicked on (/profile.php?z=<id>), and the ZwiftPower tab. */
@@ -41,6 +41,34 @@ interface LadderHello {
   type: 'zra-hello';
   version: number;
   page: string;
+  /** Its id (version + fingerprint, kernel/version.ts) and the paths it fetches, as a RegExp source; missing before version 8. */
+  build?: string;
+  allowed?: string;
+}
+
+/** The bookmarklet this page is connected to, once it said hello: for the reinstall banner. */
+export let bookmarklet: { version: number; build: string | null } | null = null;
+
+/**
+ * What a bookmarklet will fetch: what it says, or for one too old to say, what is known of its
+ * version (the paths each version added; anything else it may or may not do).
+ */
+export function remoteOf(h: LadderHello): (path: string) => boolean {
+  bookmarklet = { version: h.version, build: typeof h.build === 'string' ? h.build : null };
+  if (typeof h.allowed === 'string') {
+    try {
+      const re = new RegExp(h.allowed);
+      return (p) => re.test(p);
+    } catch {
+      // Not a pattern after all: as if it hadn't said.
+    }
+  }
+  const LEGACY: [RegExp, number][] = [
+    [/^\/api\/profiles\/\d+\/activities\?/, 4],
+    [/^\/api\/events\/subgroups\/entrants\//, 5],
+    [/^\/(?:cache3\/profile\/|profile\.php|api3\.php\?do=profile_rider_compare)/, 7],
+  ];
+  return (p) => LEGACY.every(([re, from]) => !re.test(p) || h.version >= from);
 }
 
 function isLadderHello(d: unknown): d is LadderHello {
@@ -169,7 +197,7 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
       return new Promise(() => {});
     }
     log(`dev: loading ${zdev} from the saved Zwift answers`);
-    return Promise.resolve({ from: 'zwift', path: zdev, pages: new Pages(devZwiftFetcher, PACE.normal), version: Infinity });
+    return Promise.resolve({ from: 'zwift', path: zdev, pages: new Pages(devZwiftFetcher, PACE.normal) });
   }
 
   const dev = devPath();
@@ -198,7 +226,7 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
         log(`zwift.com tab is on ${page} (bookmarklet v${e.data.version})`);
         window.removeEventListener('message', onMessage);
         if (!zwiftHere) go('replay', { source: 'zwift' });
-        else resolve({ from: 'zwift', path: page, pages: new Pages(new TabLink(e.source as Window, ZWIFT_SITE), PACE.normal), version: e.data.version });
+        else resolve({ from: 'zwift', path: page, pages: new Pages(new TabLink(e.source as Window, ZWIFT_SITE, remoteOf(e.data)), PACE.normal) });
         return;
       }
       if (e.origin === ZP_ORIGIN && isZpHello(e.data)) {
@@ -208,7 +236,7 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
         // A rider's profile opens their rider page, a race its replay.
         const want: PageKind = page.startsWith('/events.php') ? 'replay' : 'profile';
         if (here !== want) go(want, { source: 'zwiftpower' });
-        else resolve({ from: 'zwiftpower', path: page, pages: new Pages(new TabLink(e.source as Window, ZP_SITE), PACE.normal) });
+        else resolve({ from: 'zwiftpower', path: page, pages: new Pages(new TabLink(e.source as Window, ZP_SITE, remoteOf(e.data)), PACE.normal) });
         return;
       }
       if (e.origin !== LADDER_ORIGIN) return;
@@ -218,7 +246,7 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
         window.removeEventListener('message', onMessage);
         const kind = kindOf(page)!;
         if (kind !== here) go(kind, { source: 'ladder' });
-        else resolve({ from: 'ladder', path: page, pages: new Pages(new TabLink(e.source as Window), PACE.normal) });
+        else resolve({ from: 'ladder', path: page, pages: new Pages(new TabLink(e.source as Window, undefined, remoteOf(e.data)), PACE.normal) });
         return;
       }
       if ((e.data as { type?: string } | null)?.type !== 'zra-page') log('ignored a message from the ladder tab that is not race data:', e.data);

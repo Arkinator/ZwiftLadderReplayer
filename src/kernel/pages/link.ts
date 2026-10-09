@@ -26,8 +26,17 @@ export class TabLink {
   private next = 1;
   private waiting = new Map<number, { resolve(html: string): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> }>();
 
-  constructor(private win: Window, private site: Site = LADDER_SITE) {
+  /**
+   * `remote`: what the tab will fetch, as its bookmarklet said in its hello (an older one says
+   * nothing; then only what is known about its version, see shell/start.ts).
+   */
+  constructor(private win: Window, private site: Site = LADDER_SITE, private remote: (path: string) => boolean = () => true) {
     window.addEventListener('message', this.onMessage);
+  }
+
+  /** True when this tab will fetch `path`. */
+  can(path: string): boolean {
+    return this.site.allowed.test(path) && this.remote(path);
   }
 
   close() {
@@ -38,6 +47,8 @@ export class TabLink {
 
   fetch(path: string): Promise<string> {
     if (!this.site.allowed.test(path)) return Promise.reject(new Error(`not a ${this.site.name} page: ${path}`));
+    // An older bookmarklet would drop it without a word: say so now rather than time out.
+    if (!this.remote(path)) return Promise.reject(new Error(`your Race Replay bookmark is too old to fetch ${path.replace(/\d{4,}/g, '…')}: reinstall it from bookmarklet.html`));
     const id = this.next++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -65,6 +76,8 @@ export class TabLink {
 /** Anything that can fetch a page by path: the bookmarklet's tab, or the dev server's stand-in. */
 export interface Fetcher {
   fetch(path: string): Promise<string>;
+  /** False for paths it surely won't fetch; missing: it might. */
+  can?(path: string): boolean;
 }
 
 /** Dev only: serves saved pages from the project folder in place of the ladder tab (vite.config.ts). */

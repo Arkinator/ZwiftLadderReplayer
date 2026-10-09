@@ -7,6 +7,10 @@
 // the viewer window it opened. Nothing leaves your browser.
 // Built into a javascript: URL by scripts/bookmarklet-page.mjs, which fills in the paths and the viewer URL.
 (() => {
+  // Its version, by hand, and the fingerprint of this very source as built (scripts/bookmarklet-page.mjs):
+  // the viewer compares the fingerprint with its own build's and asks for a reinstall when they differ.
+  const VERSION = 8;
+  const BUILD = '__BOOKMARKLET_ID__';
   const VIEWER = '__VIEWER_URL__';
   const LADDER = 'https://ladder.cycleracing.club';
   const ZWIFT = '__ZWIFT_ORIGIN__';
@@ -131,6 +135,8 @@
   };
 
   const allowed = site === 'ladder' ? PAGE : site === 'zwift' ? ZWIFT_PATH : ZP_PATH;
+  // What this bookmarklet is and what it fetches for the viewer: the viewer refuses at once what it won't.
+  const hello = () => ({ type: 'zra-hello', version: VERSION, build: BUILD, allowed: allowed.source, page });
   let ready = serveOpener;
   const timeout = ready ? null : setTimeout(() => { if (!ready) fail('the viewer at ' + VIEWER + ' did not respond. Is it running?'); }, READY_TIMEOUT_MS);
   addEventListener('message', (e) => {
@@ -140,7 +146,7 @@
       // Also after the viewer reloads: it starts over from this page.
       ready = true;
       clearTimeout(timeout);
-      viewer.postMessage({ type: 'zra-hello', version: 7, page }, viewerOrigin);
+      viewer.postMessage(hello(), viewerOrigin);
     } else if (d.type === 'zra-fetch' && typeof d.id === 'number' && typeof d.path === 'string' && allowed.test(d.path)) {
       queue.push({ id: d.id, path: d.path });
       pump();
@@ -149,5 +155,5 @@
     }
   });
   // The replay is already waiting for this tab.
-  if (serveOpener) viewer.postMessage({ type: 'zra-hello', version: 7, page }, viewerOrigin);
+  if (serveOpener) viewer.postMessage(hello(), viewerOrigin);
 })();
