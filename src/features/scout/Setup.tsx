@@ -66,9 +66,10 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
   }, []);
   const chosen = new Set(s.riders);
   const toggle = (id: number) => onChange({ ...s, riders: chosen.has(id) ? s.riders.filter((x) => x !== id) : [...s.riders, id] });
-  // All: the side's signed-up riders; None: everyone on the side, roster guesses too.
+  // All: the side's signed-up riders, or its roster when nobody has signed up; None: everyone on the side, roster guesses too.
   const setSide = (side: Side, on: boolean) => {
-    const ids = lineup.riders.filter((r) => r.side === side && (!on || !r.guess)).map((r) => r.id);
+    const signedUp = lineup.riders.some((r) => r.side === side && !r.guess);
+    const ids = lineup.riders.filter((r) => r.side === side && (!on || !signedUp || !r.guess)).map((r) => r.id);
     onChange({ ...s, riders: on ? [...new Set([...s.riders, ...ids])] : s.riders.filter((x) => !ids.includes(x)) });
   };
   const riders = lineup.riders.filter((r) => chosen.has(r.id));
@@ -107,7 +108,7 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
                 <legend class="tname" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</legend>
                 <div class="scout-colbar">
                   {lineup.kind === 'fixture' && <button class={'btn sm' + (mine === side ? ' on' : '')} aria-pressed={mine === side} onClick={() => onMine(mine === side ? null : side)} title="Mark your team: remembered for its next fixtures, which then start with the other side ticked">My team</button>}
-                  <button class="btn sm" onClick={() => setSide(side, !any)} title={any ? 'Untick everyone on this side' : 'Tick the signed-up riders'}>{any ? 'None' : 'All'}</button>
+                  <button class="btn sm" onClick={() => setSide(side, !any)} title={any ? 'Untick everyone on this side' : list.length ? 'Tick the signed-up riders' : 'Tick everyone from the roster'}>{any ? 'None' : 'All'}</button>
                 </div>
                 {lineup.kind === 'fixture' && !list.length && <p class="hint">Nobody has signed up yet.</p>}
                 <PickTable riders={list} teamId={() => lineup.team?.id ?? null} {...table} />
