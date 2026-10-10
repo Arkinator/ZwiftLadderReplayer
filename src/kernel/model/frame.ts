@@ -104,6 +104,8 @@ export function computeFrame(race: RaceData, t: number): Frame {
     const state: RiderState =
       rider.lineTime !== null && t >= rider.lineTime ? 'finished' : rider.lineTime === null && t > streamEnd(s) ? 'out' : 'racing';
     const i = idxAt(s, t);
+    // Over the line, a rider stays where they crossed it: the data runs on, and Zwift may move them back to the start.
+    const at = state === 'finished' ? rider.lineTime! : t;
     let p = 0, c = 0;
     for (let k = Math.max(0, i - POWER_AVG_S + 1); k <= i; k++) { p += s.power[k]; c++; }
     const power = state === 'racing' ? p / c : 0;
@@ -111,9 +113,9 @@ export function computeFrame(race: RaceData, t: number): Frame {
       rider,
       state,
       d: state === 'finished' ? total : interp(s.t, s.d, t),
-      rawD: interp(s.t, s.rawD, t),
-      x: interp(s.t, s.x, t),
-      y: interp(s.t, s.y, t),
+      rawD: interp(s.t, s.rawD, at),
+      x: interp(s.t, s.x, at),
+      y: interp(s.t, s.y, at),
       power,
       wkg: rider.weightKg ? power / rider.weightKg : null,
       speed: state === 'racing' ? s.speed[i] : 0,
