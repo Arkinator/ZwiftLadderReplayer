@@ -210,8 +210,9 @@ on zwift.com and click the bookmark there.
 
 On a fixture page (`…/fixture/17117`), the bookmarklet opens opponent scouting:
 
-1. **Setup.** Tick the riders to look at. *My team* ticks the other team's riders and is
-   remembered for next time. Choose how many races per rider (3–12), how far back (30 days to all),
+1. **Setup.** Tick the riders to look at; the rider, race count and last race columns sort. *All*
+   ticks a side's signed-up riders, or its roster when nobody has signed up yet. *My team* marks
+   your team and is remembered: its next fixtures open with the other team ticked. Choose how many races per rider (3–12), how far back (30 days to all),
    and the pace: *Gentle* fetches one page a second, *Normal* two at a time. The dialog shows the
    most it will fetch; pages in the cache are free.
 2. **Loading.** Each rider's profile, then the replays of their last races. Riders who raced
@@ -220,6 +221,19 @@ On a fixture page (`…/fixture/17117`), the bookmarklet opens opponent scouting
    time), then attacks, counters, sprint, riding style and energy over the scouted races, and one
    line per race with its attacks, follows, sprint and the moment they were dropped. Click a mark
    to watch that moment in the replay; *Scouting* in the replay's top bar goes back.
+
+### Sharing a fixture before the line-ups are set
+
+Early on, tick everyone the rosters offer (*Add from roster*, then *All*) and **Share**. When you
+open the fixture again with the bookmarklet, the viewer compares its line-ups with the shared
+report's and says who has signed up or dropped out since; while the tab stays open it looks again
+every 10 minutes. *Update the shared report* scouts the riders again with the report's settings
+(the newly signed up ones too, on the sides it looked at; mostly from the cache) and shares into the
+same gist, so the link doesn't change. Riders no longer signed up stay in it, as roster guesses.
+Whoever opens the link sees when it was shared, and the signed-up riders before the guesses.
+
+Only a browser logged in to the ladder site can read a fixture, so the line-ups in a shared report
+are as fresh as its last update.
 
 ### Early scouting: a team page
 

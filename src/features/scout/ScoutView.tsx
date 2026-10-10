@@ -1,7 +1,7 @@
 import * as fmt from '../../ui/kit/format';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type RiderProfile, type Side } from '../../kernel/model/types';
-import { stripTags } from '../../kernel/ladder/fixture';
+import { parseFixture, stripTags } from '../../kernel/ladder/fixture';
 import { valueAt } from '../../kernel/ladder/profile';
 import { type Lineup, type LineupRider } from '../../kernel/model/lineup';
 import { aggregate, type RiderScout } from '../../kernel/scout/aggregate';
@@ -19,11 +19,12 @@ import { TeamCompare, type CompareTeam } from './Compare';
 import { teamHeat } from '../../kernel/scout/heat';
 import { meetings } from '../../kernel/scout/history';
 import { withBests } from '../../kernel/scout/bests';
+import { changed, lineupChange, ridersToUpdate, updatedLineup, type LineupChange } from '../../kernel/scout/update';
 import { pairingMarkdown, scoutMarkdown } from '../../kernel/scout/export';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { ExportDialog } from './ExportDialog';
-import { fetchNotes, savedLogin, shareScout, type GistRef, type Note, type SharedScout } from '../../kernel/share/gist';
+import { fetchNotes, fetchScout, myScoutShare, savedLogin, shareScout, type GistRef, type Note, type SharedScout } from '../../kernel/share/gist';
 import { NotesPanel, ShareWindow } from '../replay/Share';
 import { RiderCard } from './RiderCard';
 import { PairCard } from './PairCard';
@@ -67,6 +68,25 @@ const MERGED_KEY = 'zra-scout-merged';
 /** Below this width two cards don't fit side by side, and each team gets its own strip of cards. */
 const H2H_MIN_PX = 900;
 
+/** While a fixture shared from this browser is open: how often its line-up is read again, to tell what changed. */
+const RECHECK_MS = 10 * 60 * 1000;
+
+/** Who signed up, dropped out or changed, in a sentence. */
+function describeChange(c: LineupChange): string {
+  const names = (rs: LineupRider[]) => rs.map((r) => r.name).join(', ');
+  return [
+    c.joined.length && `${names(c.joined)} signed up`,
+    c.left.length && `${names(c.left)} no longer signed up`,
+    c.flipped.length && `${names(c.flipped)} marked as ${c.flipped.length === 1 && c.flipped[0].notRacing ? 'not racing' : 'racing or not racing'}`,
+  ].filter(Boolean).join('; ');
+}
+
+/** "Sat 14:05" for a time this week, else the date. */
+function when(iso: string): string {
+  const d = new Date(iso);
+  return Date.now() - d.getTime() < 6 * DAY ? d.toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : fmt.date(iso);
+}
+
 /** Listed by Zwift id only: the fixture page had no name for them. */
 const unnamed = (r: LineupRider) => r.name === String(r.id);
 
@@ -96,15 +116,18 @@ function useNarrow(px: number): boolean {
   return narrow;
 }
 
-export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile }: Props) {
+export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }: Props) {
   const snap = shared?.snap ?? null;
+  // The fixture's line-ups: as opened, then as read again (RECHECK_MS) while a report on it is shared.
+  const [signedUp, setSignedUp] = useState(opened);
   // Riders added from the teams' rosters, as a guess at who will start.
   const [guesses, setGuesses] = useState<LineupRider[]>([]);
   // Names from the teams' rosters, for riders the fixture page lists by Zwift id only.
   const [names, setNames] = useState<Map<number, string>>(new Map());
   const lineup0 = useMemo(() => {
     const named = (r: LineupRider) => (unnamed(r) && names.has(r.id) ? { ...r, name: names.get(r.id)! } : r);
-    return { ...signedUp, riders: [...signedUp.riders, ...guesses].map(named) };
+    const ids = new Set(signedUp.riders.map((r) => r.id));
+    return { ...signedUp, riders: [...signedUp.riders, ...guesses.filter((r) => !ids.has(r.id))].map(named) };
   }, [signedUp, guesses, names]);
   // Each team's roster page, fetched once: for the names, and for guessing the line-up.
   const rosters = useRef(new Map<Side, Promise<Lineup>>());
@@ -166,6 +189,28 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
     if (!gist) return;
     fetchNotes(gist, savedLogin()).then((n) => { setGNotes(n); setGNotesErr(''); }, (e: unknown) => setGNotesErr(e instanceof Error ? e.message : String(e)));
   }, [gist]);
+  // This fixture's report as last shared from this browser: to tell what changed in the line-ups since, and update it.
+  const [before, setBefore] = useState<{ gist: GistRef; snap: SharedScout } | null>(null);
+  useEffect(() => {
+    if (snap || opened.kind !== 'fixture') return;
+    const g = myScoutShare('fixture', opened.id);
+    if (!g) return;
+    fetchScout(g, savedLogin()).then((s) => { setBefore({ gist: g, snap: s }); setGist(g); }, (e) => logError('the report shared before', e));
+  }, []);
+  useEffect(() => {
+    if (!before) return;
+    const t = setInterval(() => {
+      pages.get(ladderPath.fixture(opened.id), TTL.fixture).then(
+        ({ html }) => { const now = parseFixture(html); setSignedUp((cur) => (changed(lineupChange(cur, now)) ? now : cur)); },
+        (e) => logError('reading the line-ups again', e),
+      );
+    }, RECHECK_MS);
+    return () => clearInterval(t);
+  }, [!!before]);
+  const change = before ? lineupChange(before.snap.lineup, signedUp) : null;
+  // Bringing the shared report up to date: scouting the riders again (mostly from the cache), then sharing.
+  const [updating, setUpdating] = useState<'run' | 'share' | null>(null);
+  const [updated, setUpdated] = useState('');
   // W/kg or watts for every radar on the page; remembered in this browser.
   const [unit, setUnitState] = useState<Unit>(() => stored<{ unit: Unit }>(UNIT_KEY, { unit: 'wkg' }).unit === 'w' ? 'w' : 'wkg');
   const setUnit = (u: Unit) => { setUnitState(u); store(UNIT_KEY, { unit: u }); };
@@ -232,6 +277,7 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
   };
 
   const cancel = () => {
+    setUpdating(null);
     run.current?.abort();
     run.current = null;
     pages.stop();
@@ -273,8 +319,9 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
   const sides = (['home', 'away'] as Side[]).filter((side) => (isTeam && turnouts && side === 'home') || scouted.some((id) => lineup.riders.find((r) => r.id === id)?.side === side));
   const sections = sides.map((side) => {
     const ids = scouted.filter((id) => lineup.riders.find((r) => r.id === id)?.side === side);
-    // Strongest first by the chosen measure on both sides, so each row of a head to head pairs equals.
-    ids.sort((a, b) => sortValue(b) - sortValue(a));
+    // Signed up before roster guesses, then strongest first by the chosen measure on both sides, so each row of a head to head pairs equals.
+    const guessed = (id: number) => (lineup.riders.find((r) => r.id === id)?.guess ? 1 : 0);
+    ids.sort((a, b) => guessed(a) - guessed(b) || sortValue(b) - sortValue(a));
     return { side, ids };
   });
   // Both teams scouted: compared side by side on every screen; the cards in pairs only where two fit.
@@ -322,12 +369,55 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
     settings: { perRider: settings.perRider, days: settings.days },
   }));
   const title = `Scouting ${isTeam ? lineup.teams.home.name : `${lineup.teams.home.name} vs ${lineup.teams.away.name}`}${lineup.date ? ` · ${fmt.date(lineup.date)}` : ''}`;
+  const report = (): SharedScout => ({
+    v: 1, lineup, profiles: [...profiles.values()], digests, scouted, settings: { perRider: settings.perRider, days: settings.days }, mine, notes, at: new Date().toISOString(),
+  });
   const shareWhat = {
     noun: 'scouting report', extra: '', page: lineup.kind, from: shared?.gist ?? null,
-    share: (l: Parameters<typeof shareScout>[0]) => shareScout(l, {
-      v: 1, lineup, profiles: [...profiles.values()], digests, scouted, settings: { perRider: settings.perRider, days: settings.days }, mine, notes,
-    }, title, shared?.gist ?? null),
+    share: async (l: Parameters<typeof shareScout>[0]) => {
+      const r = report();
+      const g = await shareScout(l, r, title, shared?.gist ?? null);
+      if (!snap) setBefore({ gist: g, snap: r });
+      return g;
+    },
   };
+  // The fixture as it is now, with every rider the shared report had; the same settings; then shared into the same gist.
+  const update = () => {
+    if (!before || !change) return;
+    const b = before.snap;
+    const ids = new Set(signedUp.riders.map((r) => r.id));
+    const rest = updatedLineup(b.lineup, signedUp).riders.filter((r) => !ids.has(r.id));
+    setGuesses((g) => [...g.filter((r) => !rest.some((x) => x.id === r.id)), ...rest]);
+    setMine(b.mine);
+    setSettings((s) => ({ ...s, perRider: b.settings.perRider, days: b.settings.days, riders: ridersToUpdate(b, change) }));
+    setUpdated('');
+    setUpdating('run');
+  };
+  useEffect(() => {
+    if (updating === 'run') {
+      setUpdating('share');
+      void start(settings);
+    } else if (updating === 'share' && !running) {
+      setUpdating(null);
+      const l = savedLogin();
+      if (!l) { setOverlay('share'); return; }
+      shareWhat.share(l).then(() => setUpdated('The shared report is up to date: its link shows the line-ups as they are now.'), (e: unknown) => {
+        logError('updating the shared report', e);
+        setOverlay('share');
+      });
+    }
+  }, [updating, running]);
+  // What changed in the line-ups since this fixture was shared, and the button to update it: over the riders, or in the setup dialog.
+  const updateNotice = before && change && (changed(change) || updating || updated) && (
+    <div class="scout-notes scout-update" role="status">
+      {updating ? <span>Updating the shared report…</span> : updated ? <span>{updated}</span> : (
+        <>
+          <span>Since you shared this report{before.snap.at ? ` (${when(before.snap.at)})` : ''}: {describeChange(change)}.</span>
+          <button class="btn sm" onClick={update} disabled={running} title="Scouts the riders again (mostly from this browser's cache) and shares into the same link">Update the shared report</button>
+        </>
+      )}
+    </div>
+  );
   const watch = (eventId: number, rider: number, t: number) => onWatch({ eventId, rider, t, profiles: [...profiles.values()] });
 
   return (
@@ -391,6 +481,8 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
       )}
 
       <main class="scout-main">
+        {!dialog && updateNotice}
+        {snap?.at && lineup.kind === 'fixture' && <p class="hint" style={{ margin: 0 }}>Shared {when(snap.at)}: the line-ups as they were then.{scouted.some((id) => lineup.riders.find((r) => r.id === id)?.guess) && ' Riders not signed up, guessed from the rosters, come after the signed-up ones.'}</p>}
         {!scouted.length && !turnouts && !dialog && <p class="scout-empty">No riders chosen yet. Open <b>Setup</b> to pick who to scout.</p>}
         {notes.length > 0 && (
           <div class="scout-notes" role="note">
@@ -488,6 +580,7 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
           settings={settings}
           mine={mine}
           canClose={scouted.length > 0 || !!turnouts}
+          notice={updateNotice}
           onMine={pickMine}
           onChange={setSettings}
           onStart={() => void start(settings)}

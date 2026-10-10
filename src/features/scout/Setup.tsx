@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type Side } from '../../kernel/model/types';
 import { type Lineup, type LineupRider } from '../../kernel/model/lineup';
@@ -21,7 +22,7 @@ export const PER_RIDER = [3, 5, 8, 12];
 
 export const DAYS: (number | null)[] = [30, 90, 180, null];
 
-export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine, canClose, onMine, onChange, onStart, onClose }: {
+export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine, canClose, notice, onMine, onChange, onStart, onClose }: {
   lineup: Lineup;
   /** A team's roster from its team page, fetched once per side. */
   roster(side: Side): Promise<Lineup>;
@@ -30,6 +31,8 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
   settings: Settings;
   mine: Side | null;
   canClose: boolean;
+  /** Shown above the riders: what changed since this fixture was shared, say. */
+  notice?: ComponentChildren;
   onMine(side: Side | null): void;
   onChange(s: Settings): void;
   onStart(): void;
@@ -96,6 +99,7 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
             : 'Pick the riders to look at. Their recent ladder races are fetched from the ladder site and analysed here. Not everyone has signed up yet? Add riders from a team\'s roster to guess the line-up.'}
         </p>
 
+        {notice}
         <div class="scout-teams">
           {(['home', 'away'] as Side[]).filter((side) => lineup.kind === 'fixture' || lineup.riders.some((r) => r.side === side)).map((side) => {
             const list = lineup.riders.filter((r) => r.side === side && !r.guess);

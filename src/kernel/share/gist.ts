@@ -63,6 +63,8 @@ export interface SharedScout {
   mine: Side | null;
   /** Problems the run noted. */
   notes: string[];
+  /** When it was shared (ISO); missing in reports shared before it was kept. */
+  at?: string;
 }
 
 export interface GitHubLogin {
@@ -302,6 +304,11 @@ export function saveLogin(l: GitHubLogin | null) {
 }
 
 /** The gist this browser last shared a race (by event id) or a scouting report (by "fixture:id" or "team:id") in: sharing it again updates that gist. */
+/** The gist this browser shared a fixture's or team's scouting report in, if any. */
+export function myScoutShare(kind: 'fixture' | 'team', id: number): GistRef | null {
+  return myShares()[`${kind}:${id}`] ?? null;
+}
+
 function myShares(): Record<string, GistRef> {
   try {
     const v = JSON.parse(localStorage.getItem(MINE_KEY) ?? '{}');
