@@ -1280,9 +1280,22 @@ function buildGeometry(race: RaceData): Geometry {
       .map((x) => ({ d: pathBetween(view, x.from, x.to), color: x.color }))
     : c.climbs.map((cl) => ({ d: pathBetween(view, cl.from, cl.to), color: CLIMB_COLOR }));
 
+  // The route polyline in view coords: marks sit on the road's centre line, not on the rider's lane.
+  const rx = Array.from(c.mapX, (mx, i) => toView(mx, c.mapY[i]));
+  const onRoute = ([x, y]: [number, number]): { p: [number, number]; deg: number } => {
+    let best = Infinity, p: [number, number] = [x, y], deg = 0;
+    for (let i = 1; i < rx.length; i++) {
+      const [ax, ay] = rx[i - 1], [bx, by] = rx[i], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+      const f = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
+      const qx = ax + dx * f, qy = ay + dy * f, dist = Math.hypot(qx - x, qy - y);
+      if (dist < best) { best = dist; p = [qx, qy]; deg = (Math.atan2(dy, dx) * 180) / Math.PI; }
+    }
+    return { p, deg };
+  };
+
   const marks: MapMark[] = [];
   const addMark = (dv: number, label: string, color: string, at?: [number, number]) => {
-    const [x, y] = at ? toView(...at) : pointAt(view, dv);
+    const [x, y] = onRoute(at ? toView(...at) : pointAt(view, dv)).p;
     const near = marks.find((m) => Math.hypot(m.x - x, m.y - y) < MARK_MERGE);
     if (!near) marks.push({ x, y, label, color });
     else if (!near.label.split(' · ').includes(label)) near.label += ' · ' + label;
@@ -1325,11 +1338,10 @@ function buildGeometry(race: RaceData): Geometry {
     }
   }
 
-  // The finish line where its banner is, if it is one; the road's heading from the course just before.
+  // The finish line where its banner is, if it is one, across the road's centre line.
   const finAt = c.marks.find((m) => m.kind === 'finish')?.at;
-  const [fx, fy] = finAt ? toView(...finAt) : pointAt(view, c.total);
-  const [px, py] = pointAt(view, Math.max(0, c.total - 15)), [qx, qy] = pointAt(view, c.total);
-  const finish = { x: fx, y: fy, deg: (Math.atan2(qy - py, qx - px) * 180) / Math.PI };
+  const fin = onRoute(finAt ? toView(...finAt) : pointAt(view, c.total));
+  const finish = { x: fin.p[0], y: fin.p[1], deg: fin.deg };
 
   return { toView, routeD, stretches, marks, world, perM: k, roadsD, chevrons, finish };
 }
