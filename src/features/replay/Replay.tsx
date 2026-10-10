@@ -33,6 +33,8 @@ const ROUTE_FILL = '#9FB6D0', ROUTE_EDGE = '#03060C', ROUTE_GLOW = '#8CC4FF';
 const ROADS_FILL = '#243A55', ROADS_EDGE = '#070D18';
 /** Other roads' width, as a share of the route's. */
 const ROADS_SHARE = 0.56;
+/** Around the route the world's roads are hidden this many route widths wide: theirs and the route's data can be metres apart. */
+const ROUTE_CLEAR = 1.6;
 /** A direction chevron on the route every this many metres. */
 const CHEVRON_M = 150;
 /** The finish line across the road: chequers across it, and rows along it. */
@@ -515,6 +517,10 @@ export class Replay extends Component<Props, State> {
           <pattern id="rr-grid" width="40" height="40" patternUnits="userSpaceOnUse">
             <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#10283F" stroke-width={u.toFixed(4)} />
           </pattern>
+          <mask id="rr-offroute" maskUnits="userSpaceOnUse" x="-3000" y="-3000" width="8000" height="7000">
+            <rect x="-3000" y="-3000" width="8000" height="7000" fill="#fff" />
+            <path d={geo.routeD} fill="none" stroke="#000" stroke-width={(roadW * ROUTE_CLEAR + 14 * u).toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />
+          </mask>
           <filter id="rr-world" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
             <feColorMatrix type="matrix" values={WORLD_MASKS} />
             <feComponentTransfer><feFuncG type="gamma" amplitude="1" exponent="2" offset="0" /></feComponentTransfer>
@@ -532,9 +538,14 @@ export class Replay extends Component<Props, State> {
         <rect x="-3000" y="-3000" width="8000" height="7000" fill="url(#rr-grid)" opacity={withWorld ? 0.3 : 0.55} />
         {/* Over a world map the route needs more contrast than over the plain grid. */}
         {/* The world's other roads under the route: thin and dim, outline first so crossings join up. */}
-        {geo.roadsD && <path d={geo.roadsD} fill="none" stroke={ROADS_EDGE} stroke-width={(roadsW + 2.5 * u).toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />}
-        {geo.roadsD && <path d={geo.roadsD} fill="none" stroke={ROADS_FILL} stroke-width={roadsW.toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />}
-        <path d={geo.routeD} fill="none" stroke={ROUTE_GLOW} stroke-opacity="0.09" stroke-width={(roadW * 2.75).toFixed(4)} stroke-linejoin="round" />
+        {/* The two road networks don't quite line up: hide the world's roads along the route, where they'd peek out beside it. */}
+        {geo.roadsD && (
+          <g mask="url(#rr-offroute)">
+            <path d={geo.roadsD} fill="none" stroke={ROADS_EDGE} stroke-width={(roadsW + 2.5 * u).toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />
+            <path d={geo.roadsD} fill="none" stroke={ROADS_FILL} stroke-width={roadsW.toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />
+          </g>
+        )}
+        <path d={geo.routeD} fill="none" stroke={ROUTE_GLOW} stroke-opacity="0.09" stroke-width={(roadW + 14 * u).toFixed(4)} stroke-linejoin="round" />
         <path d={geo.routeD} fill="none" stroke={ROUTE_EDGE} stroke-width={(roadW + 5 * u).toFixed(4)} stroke-linejoin="round" />
         <path d={geo.routeD} fill="none" stroke={ROUTE_FILL} stroke-width={roadW.toFixed(4)} stroke-linejoin="round" />
         {geo.stretches.map((x, i) => <path key={i} d={x.d} fill="none" stroke={x.color} stroke-width={roadW.toFixed(4)} stroke-linecap="round" />)}
@@ -1270,13 +1281,13 @@ function buildGeometry(race: RaceData): Geometry {
     : c.climbs.map((cl) => ({ d: pathBetween(view, cl.from, cl.to), color: CLIMB_COLOR }));
 
   const marks: MapMark[] = [];
-  const addMark = (dv: number, label: string, color: string) => {
-    const [x, y] = pointAt(view, dv);
+  const addMark = (dv: number, label: string, color: string, at?: [number, number]) => {
+    const [x, y] = at ? toView(...at) : pointAt(view, dv);
     const near = marks.find((m) => Math.hypot(m.x - x, m.y - y) < MARK_MERGE);
     if (!near) marks.push({ x, y, label, color });
     else if (!near.label.split(' · ').includes(label)) near.label += ' · ' + label;
   };
-  for (const m of c.marks) addMark(m.d, m.label, m.kind === 'banner' ? BANNER_COLOR : LINE_COLOR);
+  for (const m of c.marks) addMark(m.d, m.label, m.kind === 'banner' ? BANNER_COLOR : LINE_COLOR, m.at);
   for (const cl of c.climbs) addMark(cl.to, `CLIMB ${cl.grade.toFixed(1)}%`, '#FF6B86');
 
   // Zwift's map image of the world, placed at its corners (latitude and longitude) like the riders.
@@ -1314,8 +1325,11 @@ function buildGeometry(race: RaceData): Geometry {
     }
   }
 
-  const [fx, fy] = pointAt(view, c.total), [px, py] = pointAt(view, Math.max(0, c.total - 5));
-  const finish = { x: fx, y: fy, deg: (Math.atan2(fy - py, fx - px) * 180) / Math.PI };
+  // The finish line where its banner is, if it is one; the road's heading from the course just before.
+  const finAt = c.marks.find((m) => m.kind === 'finish')?.at;
+  const [fx, fy] = finAt ? toView(...finAt) : pointAt(view, c.total);
+  const [px, py] = pointAt(view, Math.max(0, c.total - 15)), [qx, qy] = pointAt(view, c.total);
+  const finish = { x: fx, y: fy, deg: (Math.atan2(qy - py, qx - px) * 180) / Math.PI };
 
   return { toView, routeD, stretches, marks, world, perM: k, roadsD, chevrons, finish };
 }

@@ -137,6 +137,8 @@ export interface CourseMark {
   d: number; // course distance in m
   label: string;
   kind: 'start' | 'finish' | 'lap' | 'banner';
+  /** A banner's own place in map coords, where the route data puts it; the track passes it a few metres off. */
+  at?: [number, number];
 }
 
 export interface Climb {

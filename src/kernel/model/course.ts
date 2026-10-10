@@ -58,7 +58,7 @@ export function buildCourse(route: RawRoute, laps: number, project: Projection, 
     .filter((b) => b.d < course.total - 1 && b.d >= course.total - FINISH_BANNER_M)
     .sort((p, q) => q.d - p.d)[0];
   if (arch) course = assemble(route, laps, project, ref, lapXY, lapPts, arch.d);
-  course.marks = buildMarks(course, bannerPasses(route, course, project, lapXY));
+  course.marks = buildMarks(course, bannerPasses(route, course, project, lapXY), arch?.at);
   return course;
 }
 
@@ -168,7 +168,7 @@ function bannerPasses(route: RawRoute, c: Course, project: Projection, lapXY: [n
   const addBanner = (xy: [number, number][], seg: RawSegment) => {
     if (seg.type !== 'banner' || xy.length < 2) return;
     const [px, py] = alongPolyline(xy, seg.distance);
-    for (const d of passes(c.x, c.y, c.d, px, py)) banners.push({ d, label: bannerName(seg.id), kind: 'banner' });
+    for (const d of passes(c.x, c.y, c.d, px, py)) banners.push({ d, label: bannerName(seg.id), kind: 'banner', at: [px, py] });
   };
   for (const seg of route.segments?.leadIn ?? []) addBanner(leadInXY, seg);
   for (const seg of route.segments?.lap ?? []) addBanner(lapXY, seg);
@@ -176,10 +176,11 @@ function bannerPasses(route: RawRoute, c: Course, project: Projection, lapXY: [n
   return banners;
 }
 
-function buildMarks(c: Course, banners: CourseMark[]): CourseMark[] {
+/** `finishAt`: the banner the finish line is, where the route data puts it. */
+function buildMarks(c: Course, banners: CourseMark[], finishAt?: [number, number]): CourseMark[] {
   const fixed: CourseMark[] = [{ d: 0, label: 'START', kind: 'start' }];
   c.lapStarts.forEach((d, k) => { if (k > 0) fixed.push({ d, label: `LAP ${k + 1}`, kind: 'lap' }); });
-  fixed.push({ d: c.total, label: 'FINISH', kind: 'finish' });
+  fixed.push({ d: c.total, label: 'FINISH', kind: 'finish', ...(finishAt && { at: finishAt }) });
   const out = [...fixed];
   for (const b of banners.sort((p, q) => p.d - q.d)) {
     if (out.every((m) => Math.abs(m.d - b.d) > MARK_MERGE_M)) out.push(b);
