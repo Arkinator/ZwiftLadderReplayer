@@ -73,9 +73,9 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
     onChange({ ...s, riders: on ? [...new Set([...s.riders, ...ids])] : s.riders.filter((x) => !ids.includes(x)) });
   };
   const riders = lineup.riders.filter((r) => chosen.has(r.id));
-  // One sort for both sides' tables; a column sorts its first click from the most (races, recency).
+  // One sort for both sides' tables; a column's first click: names A to Z, the most races, the most recent race.
   const [sort, setSort] = useState<PickSort>(null);
-  const onSort = (key: 'races' | 'last') => setSort((x) => (x?.key === key ? { key, dir: x.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: 'desc' }));
+  const onSort = (key: PickKey) => setSort((x) => (x?.key === key ? { key, dir: x.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'rider' ? 'asc' : 'desc' }));
   const table = { chosen, cat: lineup.riders.some((r) => r.roster?.category), sort, onSort, onToggle: toggle };
   const maxReplays = riders.reduce((n, r) => n + Math.min(s.perRider, r.racesPlayed ?? s.perRider), 0);
 
@@ -170,9 +170,10 @@ function RosterWait({ path, since }: { path: string; since: number }) {
   );
 }
 
-type PickSort = { key: 'races' | 'last'; dir: 'asc' | 'desc' } | null;
+type PickKey = 'rider' | 'races' | 'last';
+type PickSort = { key: PickKey; dir: 'asc' | 'desc' } | null;
 
-const pickValue = (r: LineupRider, key: 'races' | 'last') => (key === 'races' ? r.racesPlayed : r.roster?.lastRace ?? null);
+const pickValue = (r: LineupRider, key: PickKey) => (key === 'rider' ? r.name.toLowerCase() : key === 'races' ? r.racesPlayed : r.roster?.lastRace ?? null);
 
 /** The riders in the sorted column's order (nulls last either way); unsorted, as they came. */
 function sortPicks(list: LineupRider[], sort: PickSort): LineupRider[] {
@@ -192,14 +193,14 @@ function PickTable({ riders, teamId, chosen, cat, sort, onSort, onToggle }: {
   chosen: Set<number>;
   cat: boolean;
   sort: PickSort;
-  onSort(key: 'races' | 'last'): void;
+  onSort(key: PickKey): void;
   onToggle(id: number): void;
 }) {
   if (!riders.length) return null;
-  const th = (key: 'races' | 'last', label: string, title: string) => {
+  const th = (key: PickKey, label: string, title: string) => {
     const on = sort?.key === key;
     return (
-      <th class="num" aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <th class={key === 'rider' ? '' : 'num'} aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
         <button type="button" class={`thsort${on ? ' on' : ''}`} onClick={() => onSort(key)} title={title}>
           {label}{on && <span class="sortarrow" aria-hidden="true">{sort.dir === 'asc' ? '▲' : '▼'}</span>}
         </button>
@@ -211,7 +212,7 @@ function PickTable({ riders, teamId, chosen, cat, sort, onSort, onToggle }: {
       <thead>
         <tr>
           <th aria-label="Scout" />
-          <th>Rider</th>
+          {th('rider', 'Rider', 'By name')}
           {cat && <th>Cat</th>}
           {th('races', 'Races', 'Ladder races: for this team where the roster says, else played')}
           {th('last', 'Last race', 'Last ladder race, from the team\'s roster')}
