@@ -25,8 +25,16 @@ const BANNER_COLOR = '#4ADE80';
 const LINE_COLOR = '#E6EEF8';
 /** The route on the map: a road's width in Zwift, m, and at least this many pixels. */
 const ROAD_M = 10, ROAD_MIN_PX = 3;
-/** The route and every other rideable road, over a world map. */
-const ROUTE_EDGE = '#04070D', ROUTE_FILL = '#5B8FC4';
+/**
+ * The race's route, bright in a dark casing and a faint glow; the world's other rideable roads
+ * thinner and dim, so the route stands out from the roads it doesn't take.
+ */
+const ROUTE_FILL = '#9FB6D0', ROUTE_EDGE = '#03060C', ROUTE_GLOW = '#8CC4FF';
+const ROADS_FILL = '#243A55', ROADS_EDGE = '#070D18';
+/** Other roads' width, as a share of the route's. */
+const ROADS_SHARE = 0.56;
+/** A direction chevron on the route every this many metres. */
+const CHEVRON_M = 400;
 /**
  * Zwift's world maps in navy, for every world's style (islands, cities): three masks from the
  * image's colours, then each mask pulls the colour from land towards its own, 0–1.
@@ -82,8 +90,10 @@ interface Geometry {
   world: WorldImage | null;
   /** View units per metre. */
   perM: number;
-  /** The world's other rideable roads, drawn like the route. */
+  /** The world's other rideable roads. */
   roadsD: string;
+  /** Direction chevrons along the route: where, and its heading in degrees. */
+  chevrons: { x: number; y: number; deg: number }[];
 }
 
 interface Props {
@@ -410,8 +420,7 @@ export class Replay extends Component<Props, State> {
     const withWorld = !!geo.world && !st.noWorld;
     // The route as wide as Zwift's road, and never thinner than a few pixels when zoomed out.
     const roadW = Math.max(ROAD_M * geo.perM, ROAD_MIN_PX * u);
-    // Over a map, or with the world's roads around it, the route takes the roads' look.
-    const roadsStyle = withWorld || !!geo.roadsD;
+    const roadsW = roadW * ROADS_SHARE;
     const live = (id: number, at: number) => liveAction(this.actions, id, at);
 
     // Map overlays
@@ -518,13 +527,17 @@ export class Replay extends Component<Props, State> {
         )}
         <rect x="-3000" y="-3000" width="8000" height="7000" fill="url(#rr-grid)" opacity={withWorld ? 0.3 : 0.55} />
         {/* Over a world map the route needs more contrast than over the plain grid. */}
-        {/* The world's roads and the route, drawn alike: every outline first, so crossings join up. */}
-        {geo.roadsD && <path d={geo.roadsD} fill="none" stroke={ROUTE_EDGE} stroke-width={(roadW + 2.5 * u).toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />}
-        <path d={geo.routeD} fill="none" stroke={roadsStyle ? ROUTE_EDGE : '#0D1828'} stroke-width={(roadW + 2.5 * u).toFixed(4)} stroke-linejoin="round" />
-        {geo.roadsD && <path d={geo.roadsD} fill="none" stroke={ROUTE_FILL} stroke-width={roadW.toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />}
-        <path d={geo.routeD} fill="none" stroke={roadsStyle ? ROUTE_FILL : '#263F5B'} stroke-width={roadW.toFixed(4)} stroke-linejoin="round" />
+        {/* The world's other roads under the route: thin and dim, outline first so crossings join up. */}
+        {geo.roadsD && <path d={geo.roadsD} fill="none" stroke={ROADS_EDGE} stroke-width={(roadsW + 2.5 * u).toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />}
+        {geo.roadsD && <path d={geo.roadsD} fill="none" stroke={ROADS_FILL} stroke-width={roadsW.toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />}
+        <path d={geo.routeD} fill="none" stroke={ROUTE_GLOW} stroke-opacity="0.09" stroke-width={(roadW * 2.75).toFixed(4)} stroke-linejoin="round" />
+        <path d={geo.routeD} fill="none" stroke={ROUTE_EDGE} stroke-width={(roadW + 5 * u).toFixed(4)} stroke-linejoin="round" />
+        <path d={geo.routeD} fill="none" stroke={ROUTE_FILL} stroke-width={roadW.toFixed(4)} stroke-linejoin="round" />
         {geo.stretches.map((x, i) => <path key={i} d={x.d} fill="none" stroke={x.color} stroke-width={roadW.toFixed(4)} stroke-linecap="round" />)}
-        <path d={geo.routeD} fill="none" stroke="#6FB6E8" stroke-opacity="0.4" stroke-width={u.toFixed(4)} stroke-dasharray={`${(u * 6).toFixed(3)} ${(u * 6).toFixed(3)}`} />
+        {geo.chevrons.map((v, i) => (
+          <path key={i} transform={`translate(${v.x.toFixed(1)} ${v.y.toFixed(1)}) rotate(${v.deg.toFixed(1)}) scale(${(roadW / 8).toFixed(4)})`} d="M-1 -1.6 L0.8 0 L-1 1.6"
+            fill="none" stroke="#0B1626" stroke-opacity="0.6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+        ))}
 
         {geo.marks.map((m) => (
           <g key={m.label} transform={scaled(m.x, m.y)}>
@@ -1279,7 +1292,18 @@ function buildGeometry(race: RaceData): Geometry {
     }).join(' ');
   }
 
-  return { toView, routeD, stretches, marks, world, perM: k, roadsD };
+  // Which way the route runs: a chevron every CHEVRON_M along it.
+  const chevrons: Geometry['chevrons'] = [];
+  for (let i = 1, run = CHEVRON_M / 2; i < c.mapX.length; i++) {
+    const [ax, ay] = toView(c.mapX[i - 1], c.mapY[i - 1]), [bx, by] = toView(c.mapX[i], c.mapY[i]);
+    const m = Math.hypot(bx - ax, by - ay) / k;
+    for (run -= m; run <= 0; run += CHEVRON_M) {
+      const f = 1 + run / (m || 1);
+      chevrons.push({ x: ax + (bx - ax) * f, y: ay + (by - ay) * f, deg: (Math.atan2(by - ay, bx - ax) * 180) / Math.PI });
+    }
+  }
+
+  return { toView, routeD, stretches, marks, world, perM: k, roadsD, chevrons };
 }
 
 /** An open race's header: each category with how many of its riders are home, over the same pips. */
