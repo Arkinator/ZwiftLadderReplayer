@@ -34,7 +34,9 @@ const ROADS_FILL = '#243A55', ROADS_EDGE = '#070D18';
 /** Other roads' width, as a share of the route's. */
 const ROADS_SHARE = 0.56;
 /** A direction chevron on the route every this many metres. */
-const CHEVRON_M = 400;
+const CHEVRON_M = 150;
+/** The finish line across the road: chequers across it, and rows along it. */
+const FINISH_CHECKS = 6, FINISH_ROWS = 2;
 /**
  * Zwift's world maps in navy, for every world's style (islands, cities): three masks from the
  * image's colours, then each mask pulls the colour from land towards its own, 0–1.
@@ -94,6 +96,8 @@ interface Geometry {
   roadsD: string;
   /** Direction chevrons along the route: where, and its heading in degrees. */
   chevrons: { x: number; y: number; deg: number }[];
+  /** The finish line, where it crosses the road, and the road's heading there in degrees. */
+  finish: { x: number; y: number; deg: number };
 }
 
 interface Props {
@@ -534,6 +538,13 @@ export class Replay extends Component<Props, State> {
         <path d={geo.routeD} fill="none" stroke={ROUTE_EDGE} stroke-width={(roadW + 5 * u).toFixed(4)} stroke-linejoin="round" />
         <path d={geo.routeD} fill="none" stroke={ROUTE_FILL} stroke-width={roadW.toFixed(4)} stroke-linejoin="round" />
         {geo.stretches.map((x, i) => <path key={i} d={x.d} fill="none" stroke={x.color} stroke-width={roadW.toFixed(4)} stroke-linecap="round" />)}
+        {/* The finish line on the road: chequers across it, a little wider than the road. */}
+        <g transform={`translate(${geo.finish.x.toFixed(1)} ${geo.finish.y.toFixed(1)}) rotate(${geo.finish.deg.toFixed(1)})`}>
+          {Array.from({ length: FINISH_CHECKS * FINISH_ROWS }, (_, i) => {
+            const sq = (roadW + 5 * u) / FINISH_CHECKS, row = Math.floor(i / FINISH_CHECKS), col = i % FINISH_CHECKS;
+            return <rect key={i} x={((row - FINISH_ROWS / 2) * sq).toFixed(4)} y={((col - FINISH_CHECKS / 2) * sq).toFixed(4)} width={sq.toFixed(4)} height={sq.toFixed(4)} fill={(row + col) % 2 ? '#04070D' : '#F5F7FA'} />;
+          })}
+        </g>
         {geo.chevrons.map((v, i) => (
           <path key={i} transform={`translate(${v.x.toFixed(1)} ${v.y.toFixed(1)}) rotate(${v.deg.toFixed(1)}) scale(${(roadW / 8).toFixed(4)})`} d="M-1 -1.6 L0.8 0 L-1 1.6"
             fill="none" stroke="#0B1626" stroke-opacity="0.6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
@@ -1303,7 +1314,10 @@ function buildGeometry(race: RaceData): Geometry {
     }
   }
 
-  return { toView, routeD, stretches, marks, world, perM: k, roadsD, chevrons };
+  const [fx, fy] = pointAt(view, c.total), [px, py] = pointAt(view, Math.max(0, c.total - 5));
+  const finish = { x: fx, y: fy, deg: (Math.atan2(fy - py, fx - px) * 180) / Math.PI };
+
+  return { toView, routeD, stretches, marks, world, perM: k, roadsD, chevrons, finish };
 }
 
 /** An open race's header: each category with how many of its riders are home, over the same pips. */
