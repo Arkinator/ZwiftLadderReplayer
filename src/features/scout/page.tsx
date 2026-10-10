@@ -85,7 +85,7 @@ function ScoutPage({ scouting: { lineup, pages, shared }, ui }: { scouting: Scou
   };
 
   useEffect(() => {
-    document.title = watching ? raceTitle(watching.race) : `Scouting ${lineup.kind === 'team' ? lineup.teams.home.name || 'team' : `${lineup.teams.home.name || 'Home'} vs ${lineup.teams.away.name || 'Away'}`} · Race Replay`;
+    document.title = watching ? raceTitle(watching.race) : `Scouting ${lineup.kind === 'team' ? lineup.teams.home.name || 'team' : `${lineup.teams.home.name || 'Home'} vs ${lineup.teams.away.name || 'Away'}`} · Wattson`;
   }, [watching, lineup]);
 
   return (

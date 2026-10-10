@@ -75,7 +75,7 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
   const zwiftPower = (at: Start) => {
     const { race } = shown;
     const { tab, ready } = connectZwiftPower(race.eventId);
-    ui.progress('In the ZwiftPower tab: log in if needed, then click the Race Replay bookmark', null);
+    ui.progress('In the ZwiftPower tab: log in if needed, then click the Wattson bookmark', null);
     void (async () => {
       try {
         const pages = await ready;

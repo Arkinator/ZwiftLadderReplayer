@@ -1,4 +1,4 @@
-// Install page for the Race Replay bookmarklet, shared by the build (vite.config.ts) and the CLI
+// Install page for the Wattson bookmarklet, shared by the build (vite.config.ts) and the CLI
 // (scripts/bookmarklet.mjs). Without a fixed viewer URL the page builds the bookmarklet in the
 // browser for the index.html next to it, so dist/ can be uploaded to any folder on any host.
 import { readFileSync } from 'node:fs';
@@ -54,7 +54,7 @@ export function installPage(fixedViewer = null) {
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Install Race Replay</title>
+<title>Install Wattson</title>
 <link rel="icon" type="image/svg+xml" href="${ICON}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -102,12 +102,12 @@ footer{margin-top:48px;font-size:14px;color:var(--muted)}
 @media (max-width:560px){main{padding-top:32px}h1{font-size:28px}td,td:first-child{display:block;width:auto;padding:0}tr{display:block;border-top:1px solid var(--line);padding:9px 0}td{border:0}td:last-child{margin-top:2px}}
 </style></head>
 <body><main>
-<header><img src="${ICON}" alt=""><div><div class="lbl">Race Replay</div><h1>Bookmarklet</h1></div></header>
+<header><img src="${ICON}" alt=""><div><div class="lbl">Bookmarklet</div><h1>Wattson</h1></div></header>
 <p class="lead">One click on a ladder, Zwift or ZwiftPower page opens it in the viewer: the race replayed on the map, opponents scouted, riders profiled. Everything runs in your browser.</p>
 <p id="warn" class="warn" hidden></p>
 
 <div class="panel install">
-  <a class="bm" id="bm" href="#"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5 28 9.25v13.5L16 29.5 4 22.75V9.25z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M11.5 11.5h9l-9 9h9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Race Replay</a>
+  <a class="bm" id="bm" href="#"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5 28 9.25v13.5L16 29.5 4 22.75V9.25z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M11.5 11.5h9l-9 9h9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Wattson</a>
   <p>Drag this button to your bookmarks bar.<br><span class="small">Safari: right-click it, <em>Copy Link</em>, and paste that as a new bookmark's address.</span></p>
 </div>
 
@@ -147,8 +147,8 @@ footer{margin-top:48px;font-size:14px;color:var(--muted)}
 </div>
 
 <h2>With an icon</h2>
-<p>Browsers show no icon for a dragged bookmarklet. For one with the Race Replay icon,
-<a id="file" href="#" download="race-replay-bookmark.html">download it as a bookmarks file</a> and import it:
+<p>Browsers show no icon for a dragged bookmarklet. For one with the Wattson icon,
+<a id="file" href="#" download="wattson-bookmark.html">download it as a bookmarks file</a> and import it:
 Chrome/Edge <em>Bookmarks → Import bookmarks and settings → Bookmarks HTML file</em>, Firefox <em>Bookmarks → Manage bookmarks → Import and Backup → Import Bookmarks from HTML</em>.
 It lands in an “Imported” folder; drag it to the bookmarks bar from there.</p>
 
@@ -169,7 +169,7 @@ img.onload = () => {
   c.width = c.height = 32;
   c.getContext('2d').drawImage(img, 0, 0, 32, 32);
   const file = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\\n<TITLE>Bookmarks</TITLE>\\n<H1>Bookmarks</H1>\\n<DL><p>\\n'
-    + '<DT><A HREF="' + esc(document.getElementById('bm').href) + '" ICON="' + c.toDataURL('image/png') + '">Race Replay</A>\\n</DL><p>\\n';
+    + '<DT><A HREF="' + esc(document.getElementById('bm').href) + '" ICON="' + c.toDataURL('image/png') + '">Wattson</A>\\n</DL><p>\\n';
   document.getElementById('file').href = URL.createObjectURL(new Blob([file], { type: 'text/html' }));
 };
 img.src = ${scriptJson(ICON)};

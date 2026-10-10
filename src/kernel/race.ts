@@ -54,7 +54,7 @@ export function readProfiles(raw: RawProfile[]): { profiles: RiderProfile[]; ski
       profiles.push(profile);
     } catch (err) {
       skipped++;
-      console.warn('[race-replay]', `skipped profile ${p.id}:`, err);
+      console.warn('[wattson]', `skipped profile ${p.id}:`, err);
     }
   }
   rememberRiders(profiles);

@@ -3,7 +3,7 @@ import type { RaceData, RiderProfile } from './model/types';
 // Console diagnostics, always on: loading problems are otherwise hard to report. Everything stays
 // in this browser tab; zraDebug.download() saves the last input so a failure can be reproduced.
 
-const PREFIX = '[race-replay]';
+const PREFIX = '[wattson]';
 
 export function log(...args: unknown[]) {
   console.info(PREFIX, ...args);
@@ -50,7 +50,7 @@ export function keepInput(input: DebugInput) {
       const blob = new Blob([JSON.stringify({ ...input, at })], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `race-replay-debug-${Date.now()}.json`;
+      a.download = `wattson-debug-${Date.now()}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },

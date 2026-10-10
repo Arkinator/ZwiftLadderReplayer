@@ -180,7 +180,7 @@ function teamMarkdown(names: [string, string], sections: { title: string; rows: 
   const out = [
     `# ${names[0]} vs ${names[1]}: the teams compared`,
     '',
-    `Zwift club ladder (ladder.cycleracing.club), from Race Replay's scouting, ${days === null ? 'races of any date' : `races from the last ${days} days`}. ${names[0]}: ${info(teams[0])}. ${names[1]}: ${info(teams[1])}. Team values are averages over the riders scouted. "Ahead" marks the better team where a measure has a better side; style measures have none.`,
+    `Zwift club ladder (ladder.cycleracing.club), from Wattson's scouting, ${days === null ? 'races of any date' : `races from the last ${days} days`}. ${names[0]}: ${info(teams[0])}. ${names[1]}: ${info(teams[1])}. Team values are averages over the riders scouted. "Ahead" marks the better team where a measure has a better side; style measures have none.`,
     '',
   ];
   for (const g of sections) {

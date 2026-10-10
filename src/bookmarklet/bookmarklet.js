@@ -1,4 +1,4 @@
-// Race Replay bookmarklet. Runs on a ladder.cycleracing.club race replay, fixture or team page, or on
+// Wattson bookmarklet. Runs on a ladder.cycleracing.club race replay, fixture or team page, or on
 // a zwift.com event or activity, while you're logged in: opens the viewer and then fetches for it
 // (ladder pages with your cookies; Zwift's API with the login zwift.com put in its page), so the
 // viewer can use its own cache and only ask for what it doesn't have yet. On zwiftpower.com it opens
@@ -26,7 +26,7 @@
   const ZP_START = __ZP_START__;
   const PARALLEL = 2;
   const GAP_MS = 250;
-  const fail = (msg) => alert('Race Replay: ' + msg);
+  const fail = (msg) => alert('Wattson: ' + msg);
 
   let site = null, page = null, token = null;
   if (location.origin === ZP) {
@@ -90,7 +90,7 @@
     }
     const frame = document.createElement('iframe');
     frame.src = url;
-    frame.title = 'Race Replay';
+    frame.title = 'Wattson';
     frame.allow = 'clipboard-read; clipboard-write; fullscreen';
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;z-index:2147483647;background:#05080F';
     document.documentElement.style.overflow = 'hidden';

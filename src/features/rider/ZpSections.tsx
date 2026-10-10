@@ -88,7 +88,7 @@ export function ZpRaces({ races, rangeWord, ladder, onWatch }: {
                 <span class="rp-links" role="cell">
                   {away.has(r.eventId) ? (
                     <a class="rp-rlink" href={`https://www.zwift.com/events/view/${r.eventId}`} target="_blank" rel="noopener" style={{ borderColor: '#FC6719' }}
-                      title="Not in this browser yet: open the race on zwift.com and click the Race Replay bookmark there" aria-label={`Open ${r.title} on zwift.com, then click the bookmark there`}>On zwift.com ↗</a>
+                      title="Not in this browser yet: open the race on zwift.com and click the Wattson bookmark there" aria-label={`Open ${r.title} on zwift.com, then click the bookmark there`}>On zwift.com ↗</a>
                   ) : (
                     <button class="rp-rlink" onClick={() => void watch(r)} disabled={busy !== null} aria-label={`Open the replay of ${r.title}`}>
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>

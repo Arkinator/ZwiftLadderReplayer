@@ -828,7 +828,7 @@ export class Replay extends Component<Props, State> {
               </button>
             )}
             {this.zpWanted() && (
-              <button class="btn" onClick={() => this.zwiftPower()} title="Riders' power profiles from ZwiftPower, for their W′ and CP: opens the race on zwiftpower.com, then click the Race Replay bookmark there">
+              <button class="btn" onClick={() => this.zwiftPower()} title="Riders' power profiles from ZwiftPower, for their W′ and CP: opens the race on zwiftpower.com, then click the Wattson bookmark there">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>
                 ZwiftPower
               </button>

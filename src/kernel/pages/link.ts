@@ -48,7 +48,7 @@ export class TabLink {
   fetch(path: string): Promise<string> {
     if (!this.site.allowed.test(path)) return Promise.reject(new Error(`not a ${this.site.name} page: ${path}`));
     // An older bookmarklet would drop it without a word: say so now rather than time out.
-    if (!this.remote(path)) return Promise.reject(new Error(`your Race Replay bookmark is too old to fetch ${path.replace(/\d{4,}/g, '…')}: reinstall it from bookmarklet.html`));
+    if (!this.remote(path)) return Promise.reject(new Error(`your Wattson bookmark is too old to fetch ${path.replace(/\d{4,}/g, '…')}: reinstall it from bookmarklet.html`));
     const id = this.next++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {

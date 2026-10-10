@@ -30,7 +30,7 @@ describe('ladder routes', () => {
   });
 
   it('puts the same paths into the bookmarklet', () => {
-    const page = installPage('https://example.com/race-replay/') as string;
+    const page = installPage('https://example.com/wattson/') as string;
     const source = JSON.parse(/const SOURCE = (.*);\n/.exec(page)![1]) as string;
     expect(source).toContain(`const PAGE = ${PAGE_PATH};`);
     expect(source).toContain(`const START = ${START_PATH};`);

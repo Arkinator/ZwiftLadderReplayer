@@ -1,6 +1,6 @@
-# Race Replay bookmarklet
+# Wattson bookmarklet
 
-The bookmarklet opens a ladder race straight from `ladder.cycleracing.club` in the Race Replay
+The bookmarklet opens a ladder race straight from `ladder.cycleracing.club` in the Wattson
 viewer: replay, map, groups, live score, and every rider's profile (FTP, vELO, race history, W').
 On a fixture or team page it opens opponent scouting instead (see [Scouting](#scouting)).
 No saving HTML files by hand.
@@ -59,7 +59,7 @@ This writes these files, each complete on its own:
 ## 2. Upload to your web space
 
 Upload **all of them into the same folder** on your web space with your FTP client, for example
-`https://example.com/race-replay/`. Any folder works; all links are relative. Re-upload them
+`https://example.com/wattson/`. Any folder works; all links are relative. Re-upload them
 after each `npm run build`.
 
 The files contain no race or rider data. That only travels from the ladder tab to the viewer tab in
@@ -69,13 +69,13 @@ Prefer `https://` if your host offers it. Plain `http://` works too.
 
 ## 3. Install the bookmarklet
 
-Open the install page **from your web space**, e.g. `https://example.com/race-replay/bookmarklet.html`.
+Open the install page **from your web space**, e.g. `https://example.com/wattson/bookmarklet.html`.
 The viewer's start page links to it as well ("Install the bookmarklet").
 
 The page builds the bookmarklet for the `index.html` next to it. Then:
 
 - **Chrome, Edge, Firefox, Brave:** show the bookmarks bar (Ctrl/Cmd+Shift+B) and drag the orange
-  **Race Replay** button onto it.
+  **Wattson** button onto it.
 - **Safari:** dragging doesn't work for `javascript:` links. Right-click the button, choose
   *Copy Link*, add any bookmark, then edit it and paste the copied link as its address.
   Safari also needs *Settings → Advanced → Show features for web developers* and
@@ -93,7 +93,7 @@ location.
 1. Log in to `ladder.cycleracing.club`.
 2. Open a race replay (the page address looks like `…/flybyfitfiles/5719825`), or a fixture's
    result page (`…/result/17340`): the bookmarklet opens its replay.
-3. Click **Race Replay** in your bookmarks bar.
+3. Click **Wattson** in your bookmarks bar.
 
 The viewer opens and shows its progress. After a few seconds the race appears, with a note like
 "8 of 8 rider profiles". Races and profiles you've opened before load from the cache.
@@ -109,7 +109,7 @@ if yours is older than this):
 1. Log in on `zwift.com`.
 2. Open the race's event page with its results (`zwift.com/…/events/view/<event>/<category>`), or
    one rider's activity from the race (`zwift.com/activity/<id>`).
-3. Click **Race Replay**.
+3. Click **Wattson**.
 
 It loads the event, the results of every category that rode the same course as the one you're on,
 then each rider's activity and ride data: two requests a rider, two at a time. A race of 50 takes
@@ -163,7 +163,7 @@ older one says so when the race opens.
 
 For riders with no public rides, **ZwiftPower** in the
 replay's top bar (phone: the ⋯ menu) opens the race on `zwiftpower.com`. Log in there if needed and
-click **Race Replay** in that tab: the bookmarklet sees that the replay opened the tab and fetches,
+click **Wattson** in that tab: the bookmarklet sees that the replay opened the tab and fetches,
 for it, each rider's ZwiftPower power profile (best power by duration over the last 90 days, one
 request a rider). The replay closes the ZwiftPower tab, which brings you back, and carries on where
 it was with W′ and CP for every rider ZwiftPower has efforts for. Only efforts from before the
@@ -275,14 +275,14 @@ where you mean to.
 | Message | Fix |
 | --- | --- |
 | *open a race replay … first* | You're not on a `/flybyfitfiles/<id>`, `/result/<id>`, `/fixture/<id>`, `/teamView/<team name>` or `/profile/<id>` page. |
-| *Your Race Replay bookmark is older than this viewer* | The viewer was updated since you installed the bookmark: reinstall it from the install page. Until then, what the old one doesn't fetch fails at once with *reinstall it*. |
+| *Your Wattson bookmark is older than this viewer* | The viewer was updated since you installed the bookmark: reinstall it from the install page. Until then, what the old one doesn't fetch fails at once with *reinstall it*. |
 | *the ladder tab did not answer* | The ladder tab was closed or navigated away while loading. Click the bookmarklet again. |
 | *n of m replays aren't available* | The ladder site has no replay for those races; they're left out. |
 | *the viewer window was blocked* | Allow pop-ups for `ladder.cycleracing.club`, then click again. |
 | *the viewer at … did not respond* | The viewer isn't reachable at that address: check all the files in dist/ were uploaded to the folder the message names, or reinstall the bookmarklet from where they are now. |
 | *HTTP 401/403* | You're logged out of the ladder site. |
 | Fewer rider profiles than riders | Those profile pages failed to load or couldn't be read. |
-| Anything else | Open the browser console in the viewer tab: lines starting with `[race-replay]` say what arrived and which step failed. `zraDebug.download()` saves the received pages as a file for a bug report (it contains other riders' data). |
+| Anything else | Open the browser console in the viewer tab: lines starting with `[wattson]` say what arrived and which step failed. `zraDebug.download()` saves the received pages as a file for a bug report (it contains other riders' data). |
 
 If the ladder site changes its page layout, the parsers in `src/kernel/ladder/` may need updating. Saving a
 replay page as HTML and dropping it on the viewer keeps working as a fallback.

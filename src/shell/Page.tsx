@@ -134,7 +134,7 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
   };
 
   useEffect(() => {
-    log(`Race Replay ${BUILD}, bookmarklet ${BOOKMARKLET_ID}`);
+    log(`Wattson ${BUILD}, bookmarklet ${BOOKMARKLET_ID}`);
     void waitForInput(feature?.kind ?? null).then((input) => {
       if (input) void show(input);
       else {
@@ -172,7 +172,7 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
   }, []);
 
   useEffect(() => {
-    if (data === null) document.title = 'Race Replay';
+    if (data === null) document.title = 'Wattson';
   }, [data]);
 
   return (
@@ -182,7 +182,7 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
       {toast && <div class="toast" role="status">{toast}</div>}
       {outdated && (
         <div class="outdated" role="status">
-          <span>Your Race Replay bookmark is older than this viewer, so some things won't load.</span>
+          <span>Your Wattson bookmark is older than this viewer, so some things won't load.</span>
           <a href="bookmarklet.html" target="_blank" rel="noopener">Reinstall it</a>
           <button class="minbtn" onClick={() => setOutdated(null)} aria-label="Dismiss">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
@@ -204,7 +204,7 @@ function Landing({ onFile, waiting, progress }: { onFile(file: File): void; wait
           <Logo />
           <span class="lbl" style={{ color: '#3FD7FF' }}>Zwift ladder race</span>
         </div>
-        <h1>RACE REPLAY</h1>
+        <h1>WATTSON</h1>
         {waiting || progress ? (
           <LoadingBar progress={progress ?? { label: 'Loading', frac: null }} />
         ) : (
@@ -212,7 +212,7 @@ function Landing({ onFile, waiting, progress }: { onFile(file: File): void; wait
             <p>Replays a club ladder race from its saved replay page: map, groups, gaps and the live team score.</p>
             <ol>
               <li>Open the race replay on <code>ladder.cycleracing.club</code> (<code>/flybyfitfiles/…</code>), a fixture (<code>/fixture/…</code>) or a team (<code>/teamView/…</code>) to scout the riders.</li>
-              <li>Click the Race Replay bookmarklet, or save the page as HTML and drop the file here.</li>
+              <li>Click the Wattson bookmarklet, or save the page as HTML and drop the file here.</li>
             </ol>
             <p style={{ fontSize: '12px', color: '#8EA0BA' }}>Everything is read in your browser and never uploaded.</p>
             <FileButton onFile={onFile} label="Load race HTML" wide />

@@ -141,7 +141,7 @@ export function ZwiftScout({ path, pages, onFile }: { path: string; pages: Pages
   const withPower = sorted.filter((r) => Object.keys(bests.get(r.id)?.d90.w ?? {}).length).length;
 
   useEffect(() => {
-    document.title = event ? `Scouting ${event.name}${sg ? ` · ${sg.subgroupLabel}` : ''} · Race Replay` : 'Scouting · Race Replay';
+    document.title = event ? `Scouting ${event.name}${sg ? ` · ${sg.subgroupLabel}` : ''} · Wattson` : 'Scouting · Wattson';
   }, [event, sg]);
 
   return (

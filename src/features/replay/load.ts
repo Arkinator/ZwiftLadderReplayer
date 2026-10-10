@@ -99,7 +99,7 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
     const id = Number(/[?&]zid=(\d+)/.exec(input.path)?.[1]);
     if (!id) throw new Error('a rider opens on the rider page');
     const shown = await openAnyRace(input.pages, id, true, [], undefined, ui);
-    if (!shown) throw new Error(`this race isn't in this browser yet. Open it on zwift.com (zwift.com/events/view/${id}) and click the Race Replay bookmark there, or for a ladder race its replay on the ladder site`);
+    if (!shown) throw new Error(`this race isn't in this browser yet. Open it on zwift.com (zwift.com/events/view/${id}) and click the Wattson bookmark there, or for a ladder race its replay on the ladder site`);
     ui.toast(`Loaded ${raceName(shown.race)} from this browser's cache`);
     return shown;
   }
@@ -185,7 +185,7 @@ async function devProfiles(): Promise<RiderProfile[]> {
     const res = await fetch('/riders.json');
     if (!res.ok) return [];
     const body = (await res.json()) as { profiles?: RiderProfile[]; errors?: { file: string; error: string }[] };
-    for (const e of body.errors ?? []) console.warn('[race-replay]', `skipped ${e.file}: ${e.error}`);
+    for (const e of body.errors ?? []) console.warn('[wattson]', `skipped ${e.file}: ${e.error}`);
     log(`dev helper: ${body.profiles?.length ?? 0} rider profiles from rider*.html`);
     return body.profiles ?? [];
   } catch {
@@ -200,5 +200,5 @@ export function raceName(race: RaceData): string {
 
 /** The tab title for a race. */
 export function raceTitle(race: RaceData): string {
-  return `${raceName(race)} · Race Replay`;
+  return `${raceName(race)} · Wattson`;
 }

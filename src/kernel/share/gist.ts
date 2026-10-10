@@ -134,10 +134,10 @@ export async function unpackShare(text: string): Promise<SharedRace> {
   try {
     f = await unpack<SharedFile>(text);
   } catch {
-    throw new Error('this is not a shared race, or it was shared from an older version of Race Replay: ask for it to be shared again');
+    throw new Error('this is not a shared race, or it was shared from an older version of Wattson: ask for it to be shared again');
   }
-  if (f.v > SHARE_VERSION) throw new Error('this race was shared from a newer version of Race Replay: reload the page');
-  if (f.v !== SHARE_VERSION || !f.vars || !Array.isArray(f.profiles)) throw new Error('this race was shared from an older version of Race Replay: ask for it to be shared again');
+  if (f.v > SHARE_VERSION) throw new Error('this race was shared from a newer version of Wattson: reload the page');
+  if (f.v !== SHARE_VERSION || !f.vars || !Array.isArray(f.profiles)) throw new Error('this race was shared from an older version of Wattson: ask for it to be shared again');
   const vars = { ...f.vars };
   if (vars.riders) vars.riders = mapValues(vars.riders as Record<string, Record<string, unknown>>, unpackStream);
   const replay = `<script>\n${Object.entries(vars).map(([k, v]) => `Ladder.${k} = ${JSON.stringify(v)};`).join('\n')}\n</script>\n`;
@@ -156,7 +156,7 @@ export async function unpackScout(text: string): Promise<SharedScout> {
     throw new Error('this is not a shared scouting report');
   }
   if (!f.lineup || !Array.isArray(f.digests) || !Array.isArray(f.profiles)) throw new Error('this is not a shared scouting report');
-  if (f.v > SCOUT_VERSION) throw new Error('this report was shared from a newer version of Race Replay: reload the page');
+  if (f.v > SCOUT_VERSION) throw new Error('this report was shared from a newer version of Wattson: reload the page');
   // Reports shared before a digest gained a field: filled in, so they still open.
   return { ...f, digests: f.digests.map(normalizeDigest) };
 }
@@ -377,12 +377,12 @@ interface RawGist { id: string; owner: { login: string } | null; files: Record<s
  * shows where it came from), else a new public gist.
  */
 export async function shareRace(l: GitHubLogin, s: SharedRace, title: string, from: GistRef | null): Promise<GistRef> {
-  return publish(l, String(s.eventId), FILE, await packShare(s), title, (g) => `# ${title}\n\nA race shared from Race Replay. Watch it: ${shareLink(g)}\n\nNotes on the race are this gist's comments.\n`, from);
+  return publish(l, String(s.eventId), FILE, await packShare(s), title, (g) => `# ${title}\n\nA race shared from Wattson. Watch it: ${shareLink(g)}\n\nNotes on the race are this gist's comments.\n`, from);
 }
 
 export async function shareScout(l: GitHubLogin, s: SharedScout, title: string, from: GistRef | null): Promise<GistRef> {
   const page = s.lineup.kind;
-  return publish(l, `${page}:${s.lineup.id}`, SCOUT_FILE, await packScout(s), title, (g) => `# ${title}\n\nA scouting report shared from Race Replay. Read it: ${shareLink(g, location.href, page)}\n\nNotes on it are this gist's comments.\n`, from);
+  return publish(l, `${page}:${s.lineup.id}`, SCOUT_FILE, await packScout(s), title, (g) => `# ${title}\n\nA scouting report shared from Wattson. Read it: ${shareLink(g, location.href, page)}\n\nNotes on it are this gist's comments.\n`, from);
 }
 
 /**

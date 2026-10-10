@@ -39,7 +39,7 @@ export function scoutMarkdown(x: ExportInput): string {
     ? [f.team?.club && `club ${f.team.club}`, f.team?.races != null && `${f.team.races} ladder races, ${f.team.won ?? 0} won`, f.team?.lastRace && `last race ${day(f.team.lastRace)}`, `${f.riders.length} riders on the roster`]
     : [f.route && `route ${f.route}`, f.world && `world ${f.world}`, f.date && `date ${day(f.date)}`, f.distanceM && `${(f.distanceM / 1000).toFixed(1)} km`];
   out.push(`Zwift club ladder (ladder.cycleracing.club), ${isTeam ? 'team page' : 'fixture'}: ${facts.filter(Boolean).join(', ')}.`);
-  out.push(`Scouted: up to ${x.settings.perRider} ladder races per rider, ${x.settings.days === null ? 'any date' : `from the last ${x.settings.days} days`}. Generated ${day(now.toISOString())} by Race Replay.`, '');
+  out.push(`Scouted: up to ${x.settings.perRider} ladder races per rider, ${x.settings.days === null ? 'any date' : `from the last ${x.settings.days} days`}. Generated ${day(now.toISOString())} by Wattson.`, '');
   out.push(GLOSSARY, '');
 
   for (const { side, riders } of x.sections) {
@@ -86,7 +86,7 @@ export function pairingMarkdown(x: PairingInput): string {
   const facts = [f.route && `route ${f.route}`, f.world && `world ${f.world}`, f.date && `date ${day(f.date)}`, f.distanceM && `${(f.distanceM / 1000).toFixed(1)} km`];
   out.push(`Zwift club ladder (ladder.cycleracing.club) fixture ${f.teams.home.name} vs ${f.teams.away.name}: ${facts.filter(Boolean).join(', ')}.`);
   out.push('On the ladder the teams race each other as a whole; these two riders are paired because they rank the same by vELO in their teams, so they are likely to meet in the same group.');
-  out.push(`Scouted: up to ${x.settings.perRider} ladder races per rider, ${x.settings.days === null ? 'any date' : `from the last ${x.settings.days} days`}. Generated ${day(now.toISOString())} by Race Replay.`, '');
+  out.push(`Scouted: up to ${x.settings.perRider} ladder races per rider, ${x.settings.days === null ? 'any date' : `from the last ${x.settings.days} days`}. Generated ${day(now.toISOString())} by Wattson.`, '');
   const ours = riders.find((r) => r.fr.side === x.mine), theirs = riders.find((r) => r.fr.side !== x.mine);
   out.push('## Task', '');
   out.push(ours && theirs

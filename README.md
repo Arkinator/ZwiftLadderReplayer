@@ -1,4 +1,4 @@
-# Zwift Ladder Replayer
+# Wattson
 
 A replay viewer for [Zwift club ladder](https://ladder.cycleracing.club) races. It turns a race
 replay page into an animated race with a map, groups, a live score, every rider's power and W′, a
