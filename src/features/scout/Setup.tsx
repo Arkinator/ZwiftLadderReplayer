@@ -72,11 +72,15 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
     onChange({ ...s, riders: on ? [...new Set([...s.riders, ...ids])] : s.riders.filter((x) => !ids.includes(x)) });
   };
   const riders = lineup.riders.filter((r) => chosen.has(r.id));
+  // One sort for both sides' tables; a column sorts its first click from the most (races, recency).
+  const [sort, setSort] = useState<PickSort>(null);
+  const onSort = (key: 'races' | 'last') => setSort((x) => (x?.key === key ? { key, dir: x.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: 'desc' }));
+  const table = { chosen, cat: lineup.riders.some((r) => r.roster?.category), sort, onSort, onToggle: toggle };
   const maxReplays = riders.reduce((n, r) => n + Math.min(s.perRider, r.racesPlayed ?? s.perRider), 0);
 
   return (
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="scout-setup-title">
-      <section class="panel modal-panel">
+      <section class={'panel modal-panel' + (lineup.kind === 'fixture' ? ' scout-setup' : '')}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <h2 class="h2" id="scout-setup-title">{lineup.kind === 'team' ? 'Scout this team' : 'Scout this fixture'}</h2>
           {canClose && (
@@ -102,15 +106,15 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
               <fieldset key={side} class="scout-col">
                 <legend class="tname" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</legend>
                 <div class="scout-colbar">
-                  {lineup.kind === 'fixture' && <button class={'btn sm' + (mine === side ? ' on' : '')} aria-pressed={mine === side} onClick={() => onMine(mine === side ? null : side)} title="Your team: scouting ticks the other one">My team</button>}
+                  {lineup.kind === 'fixture' && <button class={'btn sm' + (mine === side ? ' on' : '')} aria-pressed={mine === side} onClick={() => onMine(mine === side ? null : side)} title="Mark your team: remembered for its next fixtures, which then start with the other side ticked">My team</button>}
                   <button class="btn sm" onClick={() => setSide(side, !any)} title={any ? 'Untick everyone on this side' : 'Tick the signed-up riders'}>{any ? 'None' : 'All'}</button>
                 </div>
                 {lineup.kind === 'fixture' && !list.length && <p class="hint">Nobody has signed up yet.</p>}
-                {list.map((r) => <RiderPick key={r.id} r={r} teamId={lineup.team?.id ?? null} checked={chosen.has(r.id)} onToggle={() => toggle(r.id)} />)}
+                <PickTable riders={list} teamId={() => lineup.team?.id ?? null} {...table} />
                 {lineup.kind === 'fixture' && (
                   <div class="scout-roster">
                     {guessed.length > 0 && <div class="lbl">From the roster, not signed up</div>}
-                    {guessed.map((r) => <RiderPick key={r.id} r={r} teamId={r.guess!.teamId} checked={chosen.has(r.id)} onToggle={() => toggle(r.id)} />)}
+                    <PickTable riders={guessed} teamId={(r) => r.guess!.teamId} {...table} />
                     {!guessed.length && typeof ro !== 'object' && (
                       <button class="btn sm" onClick={() => void loadRoster(side)} title={`Load ${lineup.teams[side].name}'s roster from the ladder site, to add riders who haven't signed up`}>
                         Add from roster
@@ -165,19 +169,77 @@ function RosterWait({ path, since }: { path: string; since: number }) {
   );
 }
 
-export function RiderPick({ r, teamId, checked, onToggle }: { r: LineupRider; teamId: number | null; checked: boolean; onToggle(): void }) {
+type PickSort = { key: 'races' | 'last'; dir: 'asc' | 'desc' } | null;
+
+const pickValue = (r: LineupRider, key: 'races' | 'last') => (key === 'races' ? r.racesPlayed : r.roster?.lastRace ?? null);
+
+/** The riders in the sorted column's order (nulls last either way); unsorted, as they came. */
+function sortPicks(list: LineupRider[], sort: PickSort): LineupRider[] {
+  if (!sort) return list;
+  return [...list].sort((a, b) => {
+    const va = pickValue(a, sort.key), vb = pickValue(b, sort.key);
+    if (va === null || vb === null) return va === vb ? 0 : va === null ? 1 : -1;
+    const c = typeof va === 'string' ? va.localeCompare(vb as string) : va - (vb as number);
+    return sort.dir === 'asc' ? c : -c;
+  });
+}
+
+/** A side's riders to tick, with the races and last race columns sorting. */
+function PickTable({ riders, teamId, chosen, cat, sort, onSort, onToggle }: {
+  riders: LineupRider[];
+  teamId: (r: LineupRider) => number | null;
+  chosen: Set<number>;
+  cat: boolean;
+  sort: PickSort;
+  onSort(key: 'races' | 'last'): void;
+  onToggle(id: number): void;
+}) {
+  if (!riders.length) return null;
+  const th = (key: 'races' | 'last', label: string, title: string) => {
+    const on = sort?.key === key;
+    return (
+      <th class="num" aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+        <button type="button" class={`thsort${on ? ' on' : ''}`} onClick={() => onSort(key)} title={title}>
+          {label}{on && <span class="sortarrow" aria-hidden="true">{sort.dir === 'asc' ? '▲' : '▼'}</span>}
+        </button>
+      </th>
+    );
+  };
+  return (
+    <table class="pick-table">
+      <thead>
+        <tr>
+          <th aria-label="Scout" />
+          <th>Rider</th>
+          {cat && <th>Cat</th>}
+          {th('races', 'Races', 'Ladder races: for this team where the roster says, else played')}
+          {th('last', 'Last race', 'Last ladder race, from the team\'s roster')}
+        </tr>
+      </thead>
+      <tbody>
+        {sortPicks(riders, sort).map((r) => <RiderPick key={r.id} r={r} teamId={teamId(r)} cat={cat} checked={chosen.has(r.id)} onToggle={() => onToggle(r.id)} />)}
+      </tbody>
+    </table>
+  );
+}
+
+export function RiderPick({ r, teamId, cat, checked, onToggle }: { r: LineupRider; teamId: number | null; cat: boolean; checked: boolean; onToggle(): void }) {
   const few = r.racesPlayed !== null && r.racesPlayed < SMALL_SAMPLE;
   const ro = r.roster;
   return (
-    <label class="pick">
-      <input type="checkbox" checked={checked} onChange={onToggle} />
-      <span class="nm">{r.name}</span>
-      {r.notRacing && <span class="tag">not racing</span>}
-      {ro?.category && <span class="mono dim">{ro.category}</span>}
-      {ro && <span class="mono dim" title="Last ladder race">{ro.lastRace ? ago(ro.lastRace) : 'never'}</span>}
-      {ro && teamId !== null && ro.lastTeamId !== null && ro.lastTeamId !== teamId && <span class="tag" title="Their last ladder race was for another team">other team</span>}
-      <span class="mono dim" title={ro ? 'Ladder races for this team' : 'Ladder races played'}>{r.racesPlayed ?? '?'} races</span>
-      {few && <Warn title="Few races" text={`${r.racesPlayed} ladder races so far: too few to say much about how they race.`} />}
-    </label>
+    <tr class={'pick' + (checked ? ' on' : '')} onClick={onToggle}>
+      <td><input type="checkbox" checked={checked} onChange={onToggle} onClick={(e) => e.stopPropagation()} aria-label={r.name} /></td>
+      <td class="pick-who">
+        <span class="nm" title={r.name}>{r.name}</span>
+        {r.notRacing && <span class="tag">not racing</span>}
+        {ro && teamId !== null && ro.lastTeamId !== null && ro.lastTeamId !== teamId && <span class="tag" title="Their last ladder race was for another team">other team</span>}
+      </td>
+      {cat && <td class="mono dim">{ro?.category ?? ''}</td>}
+      <td class="num mono dim" title={ro ? 'Ladder races for this team' : 'Ladder races played'}>
+        {few && <Warn title="Few races" text={`${r.racesPlayed} ladder races so far: too few to say much about how they race.`} />}
+        {r.racesPlayed ?? '?'}
+      </td>
+      <td class="num mono dim" title={ro?.lastRace ?? undefined}>{ro ? (ro.lastRace ? ago(ro.lastRace) : 'never') : '—'}</td>
+    </tr>
   );
 }

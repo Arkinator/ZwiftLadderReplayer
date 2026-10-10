@@ -185,8 +185,6 @@ export function Scout({ lineup: signedUp, pages, shared, hidden, onWatch, onFile
     setMine(side);
     const names = myTeams().filter((n) => n !== lineup.teams.home.name && n !== lineup.teams.away.name);
     store(MY_TEAMS_KEY, side ? [...names, lineup.teams[side].name] : names);
-    // The other side's confirmed line-up: signed up, racing, not a guess from the roster.
-    if (side) setSettings((s) => ({ ...s, riders: lineup.riders.filter((r) => r.side === other(side) && !r.notRacing && !r.guess).map((r) => r.id) }));
   };
 
   const start = async (s: Settings) => {

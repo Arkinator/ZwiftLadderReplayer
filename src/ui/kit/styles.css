@@ -402,13 +402,23 @@ a:hover { color: #FF8A4A; }
 .modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-start; justify-content: center; padding: 60px 16px 24px; overflow-y: auto; background: rgba(3,5,10,.6); box-sizing: border-box; }
 .modal-panel { position: relative; width: min(760px, 100%); padding: 20px 22px; box-sizing: border-box; }
 .hint { margin: 8px 0; font-size: 13px; line-height: 1.5; color: var(--ink-3); }
-.scout-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; margin: 12px 0; }
+.scout-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 14px; margin: 12px 0; }
 .scout-col { margin: 0; padding: 10px 12px; border: 1px solid rgba(110,160,210,.15); border-radius: 3px; min-width: 0; }
 .scout-col legend { padding: 0 6px; }
 .scout-colbar { display: flex; gap: 6px; margin-bottom: 6px; }
-.pick { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
-.pick input { width: 16px; height: 16px; accent-color: var(--accent); flex: 0 0 auto; }
-.pick .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-panel.scout-setup { width: min(1180px, 100%); }
+.pick-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 13px; }
+.pick-table th { padding: 2px 6px 4px; text-align: left; font-family: 'Chakra Petch', sans-serif; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.pick-table th.num, .pick-table td.num { text-align: right; }
+.pick-table td { padding: 0 6px; height: 32px; white-space: nowrap; }
+.pick-table td:first-child, .pick-table th:first-child { width: 16px; padding-left: 0; }
+.pick { color: var(--ink-2); cursor: pointer; }
+.pick:hover { background: rgba(110,160,210,.06); }
+.pick input { display: block; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.pick-who { width: 100%; max-width: 0; overflow: hidden; } /* takes the room left over, ellipsis past it */
+.pick-who .nm { display: inline; margin-right: 6px; }
+.pick-who .tag { margin-right: 4px; }
+.pick-table td.num .warn { margin-right: 4px; }
 .tag, .pick .tag { font-size: 10px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 2px; color: var(--muted); white-space: nowrap; }
 .scout-opts { display: flex; flex-wrap: wrap; gap: 14px 22px; margin: 10px 0 4px; }
 .choice .lbl { margin-bottom: 5px; }
@@ -646,9 +656,8 @@ a:hover { color: #FF8A4A; }
 .scout-h2h-cell { display: flex; flex-direction: column; min-width: 0; }
 .scout-h2h-cell > .scout-card { flex: 1 1 auto; }
 .scout-roster { box-sizing: border-box; width: 100%; padding: 8px 0 0; margin-left: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(110,160,210,.25); }
-.scout-roster .pick { align-self: stretch; }
+.scout-roster .pick-table { align-self: stretch; }
 .scout-roster .hint { margin: 2px 0 0; font-size: 12px; }
-.pick .mono { flex: 0 0 auto; white-space: nowrap; }
 
 /* Phones: the map full screen, a bottom sheet per tab over it, the playback dock and a tab bar. */
 @media (max-width: 600px) { .app { height: 100vh; height: 100dvh; min-height: 0; } }
