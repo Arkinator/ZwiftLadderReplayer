@@ -7,6 +7,7 @@ import { gistOf, type GistRef } from '../kernel/share/gist';
 import { ZWIFT_ORIGIN, ZWIFT_START } from '../kernel/zwift/routes';
 import { receive, send, type Parcel } from './handoff';
 import { ANY_PATH } from './relay';
+import { BUILD } from '../kernel/version';
 
 // How a viewer page was opened, and what it was given. Every page starts the same way: the
 // bookmarklet tells it which ladder (or zwift.com) page it was clicked on, or the dev server stands in for the
@@ -102,7 +103,8 @@ export function pageFor(kind: PageKind): string {
 
 /** Opens the viewer page for `kind`: in this tab, or in a new one so what's on screen stays. */
 function go(kind: PageKind, params: Record<string, string>, newTab = false) {
-  const url = new URL(`${pageFor(kind)}?${new URLSearchParams(params)}`, location.href).href;
+  // The build in the address: a page cached from an older build is never taken for this one's.
+  const url = new URL(`${pageFor(kind)}?${new URLSearchParams(import.meta.env.DEV ? params : { ...params, v: BUILD })}`, location.href).href;
   log(`handing over to ${url}`);
   if (newTab && window.open(url, '_blank')) return;
   location.replace(url);
@@ -218,8 +220,8 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
     return SOURCES.includes(params.get('source') ?? '') ? new Promise(() => {}) : Promise.resolve(null);
   }
 
-  // Opened by the bookmarklet: say we're ready, then follow its lead.
-  return new Promise((resolve) => {
+  // Opened by the bookmarklet: make sure this is the build that's online, say we're ready, then follow its lead.
+  return latestBuild().then(() => new Promise((resolve) => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin === ZWIFT_ORIGIN && isZwiftHello(e.data)) {
         const page = e.data.page;
@@ -255,7 +257,31 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
     log('opened from another tab: asking it for race data');
     // Whichever site it is: a message for another origin is dropped by the browser.
     for (const origin of [LADDER_ORIGIN, ZWIFT_ORIGIN, ZP_ORIGIN]) host.postMessage({ type: 'zra-ready' }, origin);
-  });
+  }));
+}
+
+/**
+ * Resolves when this page is the build that's online (or that can't be told within a moment); else
+ * loads that build instead, under an address with its id, which no cache has an older page for. The
+ * bookmarklet opens the same addresses every time, and a browser can keep serving one it cached
+ * before a deploy, whatever reloading another tab does. Only before the page has taken anything in.
+ */
+async function latestBuild(): Promise<void> {
+  if (import.meta.env.DEV) return;
+  let online: string | undefined;
+  try {
+    const res = await fetch('version.json', { cache: 'no-store', signal: AbortSignal.timeout(2000) });
+    online = ((await res.json()) as { build?: unknown }).build as string | undefined;
+  } catch {
+    return;
+  }
+  const url = new URL(location.href);
+  // Already asked for that build and still got this one: carry on rather than go round in circles.
+  if (typeof online !== 'string' || online === BUILD || url.searchParams.get('v') === online) return;
+  log(`this is build ${BUILD}, ${online} is online: loading that`);
+  url.searchParams.set('v', online);
+  location.replace(url.href);
+  return new Promise(() => {});
 }
 
 /** Dev only: ?dev-ladder=/fixture/<id> (or a replay or team path) loads from the saved pages as if the bookmarklet sent it. */
