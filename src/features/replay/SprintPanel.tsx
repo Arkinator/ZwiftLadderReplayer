@@ -3,6 +3,7 @@ import type { FinalSprint, SprintGroup, SprintRow } from '../../kernel/analysis'
 import { interp } from '../../kernel/model/course';
 import { timeAtDistance } from '../../kernel/model/frame';
 import type { RaceData, Rider } from '../../kernel/model/types';
+import { zoneThreshold } from '../../kernel/model/wbal';
 import type { ColorOf } from '../../ui/kit/theme';
 import * as fmt from '../../ui/kit/format';
 import { Info, INFO } from '../../ui/kit/Info';
@@ -198,7 +199,7 @@ export function SprintSheet(p: Omit<Props, 'left' | 'right' | 'onClose'>) {
 function PowerTrail({ rider, row, windowM, total, toLineNow }: { rider: Rider; row: SprintRow; windowM: number; total: number; toLineNow: number }) {
   const dashes = useMemo(() => {
     const s = rider.stream!;
-    const ftp = rider.ftp ?? rider.energy?.cp ?? null;
+    const ftp = zoneThreshold(rider)?.w ?? null;
     const out: { x: number; w: number; color: string; wind: boolean; watts: number }[] = [];
     for (let toLine = windowM; toLine > 0; toLine -= DASH_M) {
       const t0 = timeAtDistance(s, total - toLine), t1 = timeAtDistance(s, total - Math.max(0, toLine - DASH_M));

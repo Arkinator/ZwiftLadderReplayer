@@ -3,6 +3,7 @@ import { POWER_AVG_S, type Frame, type RiderFrame } from '../../kernel/model/fra
 import { averagePower, normalizedPower, smoothness, smoothPct } from '../../kernel/model/power';
 import { Info, INFO } from '../../ui/kit/Info';
 import type { Course, RaceData, Rider } from '../../kernel/model/types';
+import { zoneThreshold } from '../../kernel/model/wbal';
 import { valueAt } from '../../kernel/ladder/profile';
 import { ACTION_STYLE, type Action } from './actions';
 import * as fmt from '../../ui/kit/format';
@@ -55,7 +56,8 @@ export function RiderCard(p: Props) {
   const g = fr.groups[tr.group];
   const racing = tr.state === 'racing';
   const tEnd = Math.min(t, r.lineTime ?? Infinity, s.t[s.t.length - 1]);
-  const ftp = r.ftp ?? r.energy?.cp ?? null;
+  const thr = zoneThreshold(r);
+  const ftp = thr?.w ?? null;
   const zone = racing && ftp ? zoneOf(tr.power / ftp) : null;
   const smooth = racing ? smoothness(s, tEnd - 30, tEnd) : null;
 
@@ -104,7 +106,7 @@ export function RiderCard(p: Props) {
           <div class="sec" style={{ display: 'flex', alignItems: 'flex-end', gap: '16px' }}>
             <div>
               <div class="mono" style={{ fontSize: '40px', fontWeight: 700, lineHeight: 1, color: '#fff' }}>{racing && tr.wkg !== null ? tr.wkg.toFixed(1) : '—'}</div>
-              <div class="slbl">W/kg{zone && <><span class="zchip" style={{ background: zone[2] }}>{zone[1]}</span><Info title="Power zone" text={INFO.zone} /></>}</div>
+              <div class="slbl">W/kg{zone && <><span class="zchip" style={{ background: zone[2] }} title={thr?.from === 'race' ? 'Estimated: no FTP or recent rides for this rider, so the zones use CP fitted from this race alone' : undefined}>{zone[1]}{thr?.from === 'race' ? '?' : ''}</span><Info title="Power zone" text={INFO.zone} /></>}</div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px 12px', flex: 1 }}>
               <div><div class="sval">{racing ? Math.round(tr.power) : '—'}</div><div class="slbl">Watts</div></div>
@@ -115,7 +117,7 @@ export function RiderCard(p: Props) {
           </div>
 
           <RideStats race={race} tr={tr} tEnd={tEnd} />
-          <PowerChart rider={r} t={t} tEnd={tEnd} ftp={ftp} />
+          <PowerChart rider={r} t={t} tEnd={tEnd} ftp={ftp} ftpLabel={thr?.from === 'ftp' ? 'FTP' : thr?.from === 'cp' ? 'CP' : 'CP?'} />
           <NextKm course={race.course} fr={fr} tracked={tr} color={colorOf(race)} />
         </>
       )}
@@ -244,7 +246,7 @@ function RideStats({ race, tr, tEnd }: { race: RaceData; tr: RiderFrame; tEnd: n
 }
 
 /** Last 2:30 of power, coloured by zone, on a fixed axis so quiet stretches look quiet. */
-function PowerChart({ rider, t, tEnd, ftp }: { rider: Rider; t: number; tEnd: number; ftp: number | null }) {
+function PowerChart({ rider, t, tEnd, ftp, ftpLabel }: { rider: Rider; t: number; tEnd: number; ftp: number | null; ftpLabel: string }) {
   const s = rider.stream!;
   const per = rider.weightKg ?? 1;
   const top = rider.weightKg ? WKG_TOP : Math.max(600, Math.ceil(((ftp ?? 300) * 2.2) / 100) * 100);
@@ -297,7 +299,7 @@ function PowerChart({ rider, t, tEnd, ftp }: { rider: Rider; t: number; tEnd: nu
           <path d={line} fill="none" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {ftpY !== null && <line x1="0" y1={ftpY} x2="300" y2={ftpY} stroke="#3FD7FF" stroke-opacity="0.8" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />}
         </svg>
-        {ftpY !== null && <span class="mono ftpl" style={{ top: `${((ftpY / 60) * 100).toFixed(1)}%` }}>FTP</span>}
+        {ftpY !== null && <span class="mono ftpl" style={{ top: `${((ftpY / 60) * 100).toFixed(1)}%` }}>{ftpLabel}</span>}
       </div>
       {ftp && <div class="zleg" aria-hidden="true">{ZONES.map((z) => <span key={z[1]} style={{ background: z[2] }} />)}</div>}
     </div>

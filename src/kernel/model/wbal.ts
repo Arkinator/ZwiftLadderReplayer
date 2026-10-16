@@ -97,6 +97,44 @@ export function estimateEnergy(rider: Rider, raceDate: string): Energy | null {
   return { cp, wPrime: fit.wPrime, cpRaised: cp > fit.cp, history, balance: wPrimeBalance(s, cp, fit.wPrime, until) };
 }
 
+/** What power zones are measured against, and where it came from. */
+export interface Threshold {
+  w: number;
+  /** ftp: the rider's profile FTP; cp: CP from their recent races; race: CP fitted from this race alone, a rough guess. */
+  from: 'ftp' | 'cp' | 'race';
+}
+
+const raceCp = new WeakMap<Stream, number | null>();
+
+/**
+ * The power zones' 100%: profile FTP, else CP from recent races, else CP fitted from this race
+ * alone (a zwift.com race before, or without, the riders' public rides). The last is raised until
+ * the race just empties W' once, like estimateEnergy, so it isn't the low bound race bests give.
+ */
+export function zoneThreshold(rider: Rider): Threshold | null {
+  if (rider.ftp) return { w: rider.ftp, from: 'ftp' };
+  if (rider.energy) return { w: rider.energy.cp, from: 'cp' };
+  const s = rider.stream;
+  if (!s) return null;
+  if (!raceCp.has(s)) {
+    const best = meanMaxPower(s, FIT_DURATIONS);
+    const fit = fitCriticalPower(FIT_DURATIONS.filter((d) => best[d]).map((d) => ({ t: d, p: best[d] })));
+    let cp: number | null = null;
+    if (fit) {
+      const until = rider.lineTime ?? Infinity;
+      const minBalance = (c: number) => Math.min(...wPrimeBalance(s, c, fit.wPrime, until));
+      let lo = fit.cp, hi = fit.cp * CP_MAX_RAISE;
+      if (minBalance(lo) < 0) {
+        for (let k = 0; k < CP_SEARCH_ROUNDS; k++) { const mid = (lo + hi) / 2; if (minBalance(mid) < 0) lo = mid; else hi = mid; }
+        cp = hi;
+      } else cp = lo;
+    } else if (best[600]) cp = best[600] * 0.9;
+    raceCp.set(s, cp && cp > 50 ? cp : null);
+  }
+  const w = raceCp.get(s);
+  return w ? { w, from: 'race' } : null;
+}
+
 /** Riders with their W' estimate attached; run after profiles are attached so their history counts. */
 export function withEnergy(riders: Rider[], raceDate: string): Rider[] {
   return riders.map((r) => ({ ...r, energy: estimateEnergy(r, raceDate) }));
