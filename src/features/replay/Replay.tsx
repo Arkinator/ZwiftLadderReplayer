@@ -23,6 +23,8 @@ const ACCENT = TEAM_COLOR.home;
 const CLIMB_COLOR = '#C93E58';
 const BANNER_COLOR = '#4ADE80';
 const LINE_COLOR = '#E6EEF8';
+/** The click a browser sends at the end of a drag comes within this long of the pointer going up, ms. */
+const DRAG_CLICK_MS = 300;
 /** The route on the map: a road's width in Zwift, m, and at least this many pixels. */
 const ROAD_M = 10, ROAD_MIN_PX = 3;
 /**
@@ -172,7 +174,8 @@ export class Replay extends Component<Props, State> {
   private snap = true;
   private svgEl: SVGSVGElement | null = null;
   private drag: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null;
-  private justDragged = false;
+  /** When a drag of the map last ended (performance.now()): the click that ends a drag picks no rider. */
+  private dragEndAt = -Infinity;
   private u = 1; // view units per screen px
   private cw = 1440;
   private vw = 1440;
@@ -382,8 +385,14 @@ export class Replay extends Component<Props, State> {
     return m === 'free' || m === 'race' ? 'rider' : m;
   }
 
+  private endDrag = () => {
+    if (this.drag?.moved) this.dragEndAt = performance.now();
+    this.drag = null;
+  };
+
   private pickRider(id: number) {
-    if (this.justDragged) return;
+    // Only the click that ends a drag of the map; it used to block every later pick until the map was pressed again.
+    if (performance.now() - this.dragEndAt < DRAG_CLICK_MS) return;
     this.panelAt = 0;
     this.setState({ tracked: id, mode: this.followMode(), selAct: null });
   }
@@ -495,7 +504,7 @@ export class Replay extends Component<Props, State> {
         ref={(el) => { this.svgEl = el; }}
         viewBox={`${(c.x - vw / 2).toFixed(2)} ${(c.y - vh / 2).toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}`}
         preserveAspectRatio="xMidYMid slice"
-        onPointerDown={(e) => { this.justDragged = false; this.drag = { x: e.clientX, y: e.clientY, cx: c.x, cy: c.y, moved: false }; }}
+        onPointerDown={(e) => { this.drag = { x: e.clientX, y: e.clientY, cx: c.x, cy: c.y, moved: false }; }}
         onPointerMove={(e) => {
           const d = this.drag;
           if (!d) return;
@@ -507,8 +516,9 @@ export class Replay extends Component<Props, State> {
           }
           if (d.moved) { c.x = d.cx - dx * this.u; c.y = d.cy - dy * this.u; }
         }}
-        onPointerUp={() => { if (this.drag) this.justDragged = this.drag.moved; this.drag = null; }}
-        onPointerLeave={() => { if (this.drag) this.justDragged = this.drag.moved; this.drag = null; }}
+        onPointerUp={this.endDrag}
+        onPointerLeave={this.endDrag}
+        onPointerCancel={this.endDrag}
         onWheel={(e) => { e.preventDefault(); this.zoomBy(Math.exp(-e.deltaY * 0.0016)); }}
         role="img"
         aria-label="Race map with live rider positions"
