@@ -18,6 +18,30 @@ import { bookmarklet, expectsInput, handOver, localPages, waitForInput, type Inp
 
 const TOAST_MS = 5000;
 
+/**
+ * The race is on another site this tab can't read: the user carries on there with one more click of
+ * the bookmarklet. Shown as a step-2 panel instead of an error toast. A bookmarklet only runs when
+ * clicked, and zwift.com refuses to be framed (frame-ancestors *.zwift.com), so this is as far as
+ * the viewer can take them.
+ */
+export class HandoffError extends Error {
+  constructor(
+    /** The step: "This race's ride data is on zwift.com". */
+    readonly title: string,
+    /** Why, in a sentence. */
+    readonly why: string,
+    /** Where to carry on. */
+    readonly href: string,
+    /** The link's label: "Open the event on zwift.com". */
+    readonly action: string,
+    /** What else would work, if anything. */
+    readonly alt?: string,
+  ) {
+    super(`${title}: ${why}`);
+    this.name = 'HandoffError';
+  }
+}
+
 /** What a page can ask of the frame around it. */
 export interface PageUi {
   /** Shows a loading step, then yields so the bar is painted before the work starts. */
@@ -63,6 +87,8 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
   const hasData = useRef(false);
   // The bookmarklet this page was opened by, when it isn't the one this build makes.
   const [outdated, setOutdated] = useState<string | null>(null);
+  // The race is to be fetched on another site: where to go next.
+  const [handoff, setHandoff] = useState<HandoffError | null>(null);
 
   const ui: PageUi = {
     async step(label, frac) {
@@ -83,8 +109,13 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
     fail(what, e) {
       setWaiting(false);
       setProgress(null);
-      logError(what, e);
       const cause = e instanceof StageError ? e.cause : e;
+      if (cause instanceof HandoffError && !hasData.current) {
+        log(`hand-off: ${cause.message} → ${cause.href}`);
+        setHandoff(cause);
+        return;
+      }
+      logError(what, e);
       ui.toast(cause instanceof ReplayParseError || cause instanceof FixtureParseError ? cause.message : `Could not read ${what}: ${e instanceof Error ? e.message : String(e)} (details in the console)`);
     },
     openFile(file) {
@@ -177,7 +208,7 @@ function Page<T>({ feature }: { feature: Feature<T> | null }) {
 
   return (
     <div class="app">
-      {feature && data !== null ? feature.view(data, ui) : <Landing onFile={ui.openFile} waiting={waiting} progress={progress} />}
+      {feature && data !== null ? feature.view(data, ui) : handoff ? <Handoff h={handoff} /> : <Landing onFile={ui.openFile} waiting={waiting} progress={progress} />}
       {data !== null && progress && <div class="progtop" role="progressbar" aria-label={progress.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((progress.frac ?? 0) * 100)}><i style={{ width: `${(progress.frac ?? 0) * 100}%` }} /></div>}
       {toast && <div class="toast" role="status">{toast}</div>}
       {outdated && (
@@ -220,6 +251,34 @@ function Landing({ onFile, waiting, progress }: { onFile(file: File): void; wait
             <p class="mono" style={{ fontSize: '10px', color: '#5F7290', margin: '10px 0 0' }} title={`Viewer build ${BUILD}; bookmarklet ${BOOKMARKLET_ID}`}>build {BUILD} · bookmarklet {BOOKMARKLET_ID}</p>
           </>
         )}
+      </section>
+    </>
+  );
+}
+
+/** Step 2 of 2: carry on where the race can be read, with one more click of the bookmarklet there. */
+function Handoff({ h }: { h: HandoffError }) {
+  return (
+    <>
+      <div class="backdrop" />
+      <section class="panel landing handoff" aria-labelledby="handoff-title">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <Logo />
+          <span class="lbl" style={{ color: '#3FD7FF' }}>Step 2 of 2</span>
+        </div>
+        <h1 id="handoff-title">{h.title}</h1>
+        <p>{h.why}</p>
+        <ol>
+          <li>Open it there: the button below takes this tab along.</li>
+          <li>Click the <b>Wattson</b> bookmark once more on that page. The replay opens in a new tab.</li>
+        </ol>
+        {/* _top: the viewer is framed over the ZwiftPower page; the whole tab moves on, not just the frame. */}
+        <a class="btn handoff-go" href={h.href} target="_top" rel="noopener">
+          {h.action}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+        </a>
+        <p class="mono handoff-url">{h.href.replace(/^https:\/\/(www\.)?/, '')}</p>
+        {h.alt && <p style={{ fontSize: '13px', margin: '14px 0 0' }}>{h.alt}</p>}
       </section>
     </>
   );

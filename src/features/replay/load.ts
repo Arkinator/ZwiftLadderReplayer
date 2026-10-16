@@ -9,9 +9,9 @@ import { analyseRace, readProfiles, readRace, type RawProfile } from '../../kern
 import { fetchShare, savedLogin, type GistRef } from '../../kernel/share/gist';
 import { fetchZwiftRace } from '../../kernel/zwift/fetch';
 import type { ZEvent } from '../../kernel/zwift/api';
-import { zwiftPath } from '../../kernel/zwift/routes';
+import { ZWIFT_ORIGIN, zwiftPath } from '../../kernel/zwift/routes';
 import { categoryOf, EVENT_TTL, upcoming } from '../../kernel/zwift/scout';
-import type { PageUi } from '../../shell/Page';
+import { HandoffError, type PageUi } from '../../shell/Page';
 import { FETCH_SHARE, scoutZwiftEvent, type Input } from '../../shell/start';
 import { adoptCorrections } from './corrections';
 
@@ -99,7 +99,15 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
     const id = Number(/[?&]zid=(\d+)/.exec(input.path)?.[1]);
     if (!id) throw new Error('a rider opens on the rider page');
     const shown = await openAnyRace(input.pages, id, true, [], undefined, ui);
-    if (!shown) throw new Error(`this race isn't in this browser yet. Open it on zwift.com (zwift.com/events/view/${id}) and click the Wattson bookmark there, or for a ladder race its replay on the ladder site`);
+    if (!shown) {
+      throw new HandoffError(
+        'Fetch the race on zwift.com',
+        'ZwiftPower only has the results. Every rider\'s ride, which the replay is built from, comes from Zwift with your zwift.com login, and this tab can\'t use that.',
+        `${ZWIFT_ORIGIN}/events/view/${id}`,
+        'Open the event on zwift.com',
+        'A ladder race? Those aren\'t on zwift.com: click the bookmark on its replay on ladder.cycleracing.club instead.',
+      );
+    }
     ui.toast(`Loaded ${raceName(shown.race)} from this browser's cache`);
     return shown;
   }

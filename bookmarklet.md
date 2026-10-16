@@ -203,8 +203,11 @@ are cached, wherever it was opened from. Clicked on a ZwiftPower tab that the re
 *ZwiftPower* button opened, the bookmarklet serves that replay as before.
 
 On a race on ZwiftPower (`zwiftpower.com/events.php?zid=<id>`) the bookmarklet opens its replay, if
-this browser has it (from the ladder, or from zwift.com before); otherwise it says to open the race
-on zwift.com and click the bookmark there.
+this browser has it (from the ladder, or from zwift.com before). Otherwise it shows *Step 2 of 2*:
+ZwiftPower only has results, and the riders' rides the replay is built from come from Zwift with the
+zwift.com login, which a ZwiftPower tab can't use. Its button takes the tab to the event on
+zwift.com; click the bookmark once more there and the replay opens. It can't go further on its own:
+a bookmarklet only runs when clicked, and zwift.com doesn't allow being framed by other sites.
 
 ## Scouting
 
