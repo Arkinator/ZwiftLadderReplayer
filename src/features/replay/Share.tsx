@@ -57,20 +57,37 @@ function Who({ l, onLogout }: { l: GitHubLogin; onLogout(): void }) {
   );
 }
 
-/** A link with Copy. */
+/** A link with Copy: the button turns into "Copied…" for a moment. */
 function LinkBox({ link }: { link: string }) {
   const [copied, setCopied] = useState<boolean | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const timer = useRef(0);
   const copy = async () => {
-    try { await navigator.clipboard.writeText(link); setCopied(true); } catch { setCopied(false); }
+    clearTimeout(timer.current);
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      // A pop on every copy, not just the first.
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        btn.current?.animate([
+          { transform: 'scale(.92)', boxShadow: '0 0 0 0 rgba(184,242,58,.6)' },
+          { transform: 'scale(1.06)', offset: .5 },
+          { transform: 'scale(1)', boxShadow: '0 0 0 8px rgba(184,242,58,0)' },
+        ], { duration: 350, easing: 'ease-out' });
+      }
+      timer.current = window.setTimeout(() => setCopied(null), 2000);
+    } catch { setCopied(false); }
   };
-  useEffect(() => { void copy(); }, [link]);
+  useEffect(() => { void copy(); return () => clearTimeout(timer.current); }, [link]);
   return (
     <>
       <div class="share-row">
         <input class="mono share-input" readOnly value={link} onFocus={(e) => (e.currentTarget as HTMLInputElement).select()} aria-label="Share link" />
-        <button class="btn" onClick={() => void copy()}>Copy</button>
+        <button ref={btn} class={'btn copy-btn' + (copied ? ' copied' : '')} onClick={() => void copy()}>
+          {copied ? <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={3} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>Copied…</> : 'Copy'}
+        </button>
       </div>
-      <p class="mono dim" role="status">{copied === true ? 'Copied.' : copied === false ? 'Copying was blocked: select the link and copy it.' : ''}</p>
+      <p class="mono dim" role="status">{copied === false ? 'Copying was blocked: select the link and copy it.' : ''}<span class="sr-only">{copied ? 'Copied.' : ''}</span></p>
     </>
   );
 }

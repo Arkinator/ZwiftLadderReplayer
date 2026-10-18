@@ -557,6 +557,9 @@ a:hover { color: #FF8A4A; }
 .share-input { flex: 1; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 10px; background: #0B1626; color: #DCE6F2; border: 1px solid #24405F; border-radius: 3px; font-size: 12px; }
 .share-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .share-err { color: #FF8A8A; }
+.copy-btn { min-width: 96px; transition: color .2s, border-color .2s, background .2s; }
+.copy-btn.copied, .copy-btn.copied:hover { color: #B8F23A; border-color: #B8F23A; background: rgba(184,242,58,.14); }
+@media (prefers-reduced-motion: reduce) { .copy-btn { transition: none; } }
 .share-who { font-size: 11px; margin-top: 4px; }
 .share-login { margin: 0; }
 .notes { list-style: none; margin: 4px 0; padding: 0; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
