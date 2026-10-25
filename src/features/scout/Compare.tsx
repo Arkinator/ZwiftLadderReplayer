@@ -4,6 +4,7 @@ import type { LineupRider } from '../../kernel/model/lineup';
 import { valueAt } from '../../kernel/ladder/profile';
 import type { RiderScout } from '../../kernel/scout/aggregate';
 import { ACTING, REACTING, type TeamHeat } from '../../kernel/scout/heat';
+import { forecast, type Forecast } from '../../kernel/scout/forecast';
 import type { Meeting } from '../../kernel/scout/history';
 import { AXES, type Unit } from '../../kernel/scout/phenotype';
 import { stripTags } from '../../kernel/ladder/fixture';
@@ -61,6 +62,34 @@ function meetingTip(m: Meeting, [a, b]: [CompareTeam, CompareTeam]): TipContent 
   };
 }
 
+/** The two teams' racing riders and their vELO now, for the forecast. */
+function expected([a, b]: [CompareTeam, CompareTeam]): Forecast | null {
+  return forecast([a, b].flatMap((t, side) => t.riders.filter((r) => !r.notRacing).map((r) => {
+    const p = t.profiles.get(r.id), v = p ? valueAt(p.velo1, now()) : null;
+    return { id: r.id, side: side as 0 | 1, rating: v || null };
+  })));
+}
+
+const pct = (x: number) => `${Math.round(x * 100)} %`;
+
+/** The forecast on hover: both teams' expected points, the odds, and each rider's expected place. */
+function forecastTip(f: Forecast, [a, b]: [CompareTeam, CompareTeam]): TipContent {
+  const d = f.a - f.b, fav = Math.abs(d) < 0.5 ? null : d > 0 ? a : b;
+  const name = (side: 0 | 1, id: number) => stripTags((side ? b : a).riders.find((r) => r.id === id)?.name ?? String(id));
+  const guessed = f.riders.some((r) => r.guessed);
+  return {
+    title: 'Expected ladder score',
+    text: `${fav ? `${fav.name} by about ${Math.round(Math.abs(d))} ${Math.round(Math.abs(d)) === 1 ? 'point' : 'points'}` : 'Too close to call'}. From the racing riders' vELO now: a higher rating finishes ahead more often (400 apart: 10 times in 11), the race simulated 4,000 times, 11 − place points each.${guessed ? ' Riders without a vELO count as their team\'s average (~).' : ''} A guide, not a result: turnout, tactics and the route are not in it.`,
+    color: fav?.color,
+    // Each team, then its riders by expected place.
+    rows: ([a, b] as const).flatMap((t, side): [string, string][] => [
+      [t.name, `${(side ? f.b : f.a).toFixed(1)} pts · win ${pct(side ? f.loss : f.win)}`],
+      ...f.riders.filter((r) => r.side === side).sort((x, y) => x.place - y.place)
+        .map((r): [string, string] => [`  ${name(r.side, r.id)}${r.guessed ? ' ~' : ''}`, `P${r.place.toFixed(1)} · ${r.points.toFixed(1)} pts`]),
+    ]).concat(f.draw >= 0.005 ? [['Draw', pct(f.draw)]] : []),
+  };
+}
+
 export function TeamCompare({ teams: [a, b], days, unit, onUnit, history }: { teams: [CompareTeam, CompareTeam]; days: number | null; unit: Unit; onUnit(u: Unit): void; history: Meeting[] }) {
   const both = (f: (t: CompareTeam) => number | null) => [f(a), f(b)] as const;
   const duel = (k: string, x: string, dir: Duel['dir'], f: Duel['f'], get: (t: CompareTeam) => number | null): Judged => {
@@ -115,13 +144,14 @@ export function TeamCompare({ teams: [a, b], days, unit, onUnit, history }: { te
     </span>
   );
   const card = useRef<HTMLElement>(null);
+  const fc = expected([a, b]);
   const last = history.slice(-5);
   const hA = last.filter((m) => m.a > m.b).length, hB = last.filter((m) => m.a < m.b).length;
 
   return (
     <section ref={card} class="panel scout-card pair-card vs-card team-vs" style={{ '--team-a': a.color, '--team-b': b.color }} aria-label="Teams head to head">
       <CardTools card={card} name={`${a.name} vs ${b.name}`} side="right" md={{ noun: 'team comparison', hint: 'both teams in numbers and their past meetings, to plan the race' }}
-        pairing={() => teamMarkdown([a.name, b.name], sections, history, info, [a, b], days, unit)} />
+        pairing={() => teamMarkdown([a.name, b.name], sections, history, info, [a, b], days, unit, fc)} />
       <div class="vs-stripe" aria-hidden="true"><i /><i /></div>
       <header class="tvs-head">
         <div class="tvs-team a">
@@ -139,6 +169,25 @@ export function TeamCompare({ teams: [a, b], days, unit, onUnit, history }: { te
           </div>
           <span class="lbl" style={{ fontSize: '10px' }}>Head to head</span>
           <span class="vs-edge" style={{ margin: 0 }}>edge <b style={{ color: a.color }}>{total[0]}</b> – <b style={{ color: b.color }}>{total[1]}</b></span>
+          {fc && (() => {
+            const d = Math.round(fc.a - fc.b), w = d > 0 ? 0 : d < 0 ? 1 : -1;
+            return (
+              <div class="tvs-fc" tabIndex={0} {...tipHandlers(forecastTip(fc, [a, b]))}
+                aria-label={`Expected score: ${a.name} ${fc.a.toFixed(1)}, ${b.name} ${fc.b.toFixed(1)}. ${a.name} wins ${pct(fc.win)}, ${b.name} ${pct(fc.loss)}.`}>
+                <span class="tvs-hist-t">Expected <b class="mono" style={{ color: a.color }}>{Math.round(fc.a)}</b> – <b class="mono" style={{ color: b.color }}>{Math.round(fc.b)}</b></span>
+                <span class="tvs-game mono" aria-hidden="true"
+                  style={{ background: w === 0 ? 'rgba(252,103,25,.18)' : w === 1 ? 'rgba(63,215,255,.14)' : 'rgba(255,255,255,.04)', borderColor: w === 0 ? a.color : w === 1 ? b.color : 'rgba(110,160,210,.3)', color: w === 0 ? LIGHT[0] : w === 1 ? LIGHT[1] : '#B9C6D8', borderStyle: 'dashed' }}>
+                  {d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '='}
+                </span>
+                <span class="tvs-fc-odds" aria-hidden="true">
+                  <i style={{ width: pct(fc.win).replace(' ', ''), background: a.color }} />
+                  <i style={{ width: pct(fc.draw).replace(' ', ''), background: '#5B6B82' }} />
+                  <i style={{ flex: 1, background: b.color }} />
+                </span>
+                <span class="tvs-hist-k">win <b style={{ color: LIGHT[0] }}>{pct(fc.win)}</b> – <b style={{ color: LIGHT[1] }}>{pct(fc.loss)}</b> · from vELO</span>
+              </div>
+            );
+          })()}
           <div class="tvs-hist" aria-label={last.length ? `Their last ${last.length} ${last.length === 1 ? 'meeting' : 'meetings'}: ${a.name} won ${hA}, ${b.name} won ${hB}. ${last.map((m) => `${m.date.slice(0, 10)} ${m.a}–${m.b}`).join(', ')}` : 'No past meetings found'}>
             {last.length ? (
               <>
@@ -196,7 +245,7 @@ export function TeamCompare({ teams: [a, b], days, unit, onUnit, history }: { te
 }
 
 /** The Team VS card as Markdown for an AI chat: one table per box, and the teams' past meetings. */
-function teamMarkdown(names: [string, string], sections: { title: string; rows: Judged[] }[], history: Meeting[], info: (t: CompareTeam) => string, teams: [CompareTeam, CompareTeam], days: number | null, unit: Unit): string {
+function teamMarkdown(names: [string, string], sections: { title: string; rows: Judged[] }[], history: Meeting[], info: (t: CompareTeam) => string, teams: [CompareTeam, CompareTeam], days: number | null, unit: Unit, fc: Forecast | null): string {
   const cell = (s: string) => s.replace(/\|/g, '\\|');
   const out = [
     `# ${names[0]} vs ${names[1]}: the teams compared`,
@@ -208,6 +257,9 @@ function teamMarkdown(names: [string, string], sections: { title: string; rows: 
     out.push(`## ${g.title}${g.title === 'Power profile' ? ` (team average of 90-day bests, ${unit === 'wkg' ? 'W/kg' : 'W'})` : ''}`, '', `| Measure | ${cell(names[0])} | ${cell(names[1])} | Ahead |`, '| --- | ---: | ---: | --- |');
     for (const r of g.rows) out.push(`| ${cell(r.k)}${r.x ? ` (${cell(r.x)})` : ''} | ${r.fa} | ${r.fb} | ${r.win === 1 ? cell(names[0]) : r.win === -1 ? cell(names[1]) : r.dir === 0 ? 'style' : '—'} |`);
     out.push('');
+  }
+  if (fc) {
+    out.push('## Expected score', '', `From the racing riders' vELO now, the race simulated as an Elo finish order (11 − place points each): ${cell(names[0])} ${fc.a.toFixed(1)}, ${cell(names[1])} ${fc.b.toFixed(1)}. ${cell(names[0])} wins ${pct(fc.win)}, ${cell(names[1])} ${pct(fc.loss)}, draw ${pct(fc.draw)}.`, '');
   }
   out.push('## Past meetings', '');
   if (!history.length) out.push("None found in the scouted riders' ladder races.");
