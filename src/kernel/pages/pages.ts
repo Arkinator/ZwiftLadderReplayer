@@ -17,6 +17,8 @@ export const TTL = {
   /** A result page, for its replay link: it can be rescored, but the race stays the same. */
   result: DAY,
   team: 0,
+  /** A route's lead-in and lap: they change only when Zwift moves a road. */
+  path: 30 * DAY,
   /** A ZwiftPower power profile: its 90-day bests move with every race. */
   zwiftPower: 7 * DAY,
 };

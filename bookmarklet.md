@@ -16,8 +16,8 @@ You click it on a race replay or fixture page while logged in. It then:
    fixture or team page, `/profile/<id>` for riders, and for scouting their past replays,
 3. hands the raw pages to the viewer, which parses them in your browser.
 
-The bookmarklet only fetches `/profile/<n>`, `/flybyfitfiles/<n>`, `/result/<n>`, `/fixture/<n>` and
-`/teamView/<team name>`, at most two
+The bookmarklet only fetches `/profile/<n>`, `/flybyfitfiles/<n>`, `/result/<n>`, `/fixture/<n>`,
+`/path/<route id>` (a fixture route's profile) and `/teamView/<team name>`, at most two
 at a time and a quarter second apart, and only for the viewer it opened.
 
 As long as that tab is open, the viewer in it is connected to the ladder: every race, fixture,

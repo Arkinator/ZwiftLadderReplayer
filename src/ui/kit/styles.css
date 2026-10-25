@@ -1120,3 +1120,42 @@ a.btn { text-decoration: none; }
 /* An outdated bookmarklet: a note at the top until dismissed. */
 .outdated { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 8px 10px 8px 14px; border: 1px solid #F2B630; border-radius: 3px; background: rgba(20,16,4,.96); color: #F8E3A3; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
 .outdated a { color: #F2B630; font-weight: 600; white-space: nowrap; }
+
+/* The route in the scouting header and its card (features/scout/RouteInfo.tsx). */
+.route-wrap { position: relative; display: inline-block; }
+.route-name { padding: 0; border: 0; border-bottom: 1px dotted var(--muted); background: none; color: var(--ink-2); font: inherit; cursor: help; }
+.route-name:hover, .route-name[aria-expanded="true"] { color: #fff; border-bottom-color: #3FD7FF; }
+.route-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.route-card { position: absolute; top: calc(100% + 8px); left: -12px; z-index: 30; width: 392px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 14px 16px 14px; background: #090F1B; border: 1px solid rgba(110,160,210,.35); border-top: 3px solid #3FD7FF; border-radius: 3px; box-shadow: 0 16px 40px rgba(0,0,0,.6); font-family: 'Barlow', system-ui, sans-serif; font-size: 12.5px; color: var(--ink-2); text-align: left; white-space: normal; cursor: default; }
+/* The gap between the name and the card still counts as on it. */
+.route-card::before { content: ''; position: absolute; left: 0; right: 0; top: -12px; height: 12px; }
+.route-head .lbl { font-size: 10px; color: #3FD7FF; }
+.route-title { margin-top: 2px; font-family: 'Chakra Petch', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff; line-height: 1.15; }
+.route-tags { display: flex; gap: 6px; margin-top: 6px; }
+.route-tags span { padding: 1px 6px; border: 1px solid rgba(252,103,25,.5); border-radius: 2px; color: #FFB48A; font: 600 9.5px 'Chakra Petch', sans-serif; letter-spacing: .1em; text-transform: uppercase; }
+.route-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 12px 0 10px; background: rgba(110,160,210,.15); border: 1px solid rgba(110,160,210,.15); border-radius: 2px; overflow: hidden; }
+.route-stat { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; background: #0B1322; }
+.route-stat .lbl { font-size: 9px; letter-spacing: .12em; }
+.route-stat b { font-size: 13px; color: #fff; white-space: nowrap; }
+.route-prof svg { display: block; touch-action: none; cursor: crosshair; }
+.route-ax { font: 9px 'JetBrains Mono', ui-monospace, monospace; fill: #7C8BA1; }
+.route-read { min-height: 16px; margin-top: 2px; font-size: 10.5px; color: #9AABC2; }
+.route-read b { color: #fff; font-weight: 600; }
+.route-key { display: inline-block; width: 8px; height: 4px; margin: 0 2px 1px 6px; border-radius: 1px; vertical-align: middle; }
+.route-key.k { background: #FC6719; }
+.route-key.s { background: #3DDC84; }
+.route-key.c { height: 8px; background: rgba(252,103,25,.3); }
+.route-none { margin: 4px 0; font-size: 11.5px; color: var(--muted); }
+.route-rows { display: grid; gap: 4px; margin: 10px 0 0; padding-top: 8px; border-top: 1px solid rgba(110,160,210,.18); }
+.route-rows > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.route-rows dt { font: 600 9.5px 'Chakra Petch', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.route-rows dd { margin: 0; color: #fff; }
+.route-teams { display: grid; gap: 3px; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(110,160,210,.18); }
+.route-teams .lbl { font-size: 9.5px; margin-bottom: 2px; }
+.route-team { display: flex; justify-content: space-between; gap: 10px; }
+.route-team b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.route-team .mono { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.route-k { font-size: 10px; color: #7C8BA1; }
+.route-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.route-links .btn { text-decoration: none; }
+.route-links .btn.primary { width: auto; height: 28px; margin: 0; font-size: 10px; }

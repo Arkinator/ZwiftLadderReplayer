@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
 import { viteSingleFile } from 'vite-plugin-singlefile';
@@ -57,7 +57,7 @@ function riderProfiles(): Plugin {
 /**
  * Dev-only stand-in for the ladder tab: /dev-ladder/<path> serves the saved page for a ladder path
  * (/profile/<id>, /flybyfitfiles/<id>, /fixture/<id>, /teamView/<team name or id>) from the *.html files in the project root and
- * in DEV_LADDER_DIR, if set. 404 when there's no such page, like a replay that was never saved.
+ * in DEV_LADDER_DIR, if set, and a route's /path/<id> from path-<id>.json there. 404 when there's no such page, like a replay that was never saved.
  * Open the viewer with ?dev-ladder=/fixture/<id> to start as if the bookmarklet was clicked there.
  */
 function devLadder(): Plugin {
@@ -89,6 +89,16 @@ function devLadder(): Plugin {
       server.middlewares.use('/dev-ladder', (req, res) => {
         const want = decodeURIComponent((req.url ?? '').split('?')[0]);
         const dirs = [server.config.root, process.env.DEV_LADDER_DIR].filter((d): d is string => !!d);
+        // A route's data (JSON) is saved as path-<route id>.json.
+        const route = /^\/path\/(\d+)$/.exec(want)?.[1];
+        if (route) {
+          const file = dirs.map((d) => resolve(d, `path-${route}.json`)).find((f) => existsSync(f));
+          if (file) {
+            res.setHeader('Content-Type', 'application/json');
+            res.end(readFileSync(file));
+            return;
+          }
+        }
         for (const dir of dirs) {
           for (const f of readdirSync(dir).filter((x) => x.endsWith('.html') && !VIEWER_PAGES.includes(x))) {
             const file = resolve(dir, f);

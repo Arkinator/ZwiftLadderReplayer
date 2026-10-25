@@ -16,7 +16,7 @@ export const ANY_PATH = { test: (p: string) => PAGE_PATH.test(p) || ZWIFT_API_PA
 function ladderTtl(path: string): number | ((html: string) => number) {
   const kind = kindOf(path);
   if (ZP_PATH.test(path)) return /critical_power/.test(path) ? TTL.zwiftPower : ZP_TTL;
-  return /^\/result\//.test(path) ? TTL.result : kind === 'replay' ? replayTtl : kind === 'profile' ? TTL.profile : 0;
+  return /^\/result\//.test(path) ? TTL.result : kind === 'replay' ? replayTtl : kind === 'profile' ? TTL.profile : kind === 'path' ? TTL.path : 0;
 }
 
 /**

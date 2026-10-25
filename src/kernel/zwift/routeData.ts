@@ -26,6 +26,13 @@ export interface RouteMeta {
   distanceKm: number;
   leadInKm: number;
   segments: RouteSegment[];
+  /** Climbing of one lap and of the lead-in, m. */
+  elevationM?: number;
+  leadInElevationM?: number;
+  /** Only ridden in events; needs a Zwift level. */
+  eventOnly?: boolean;
+  levelLocked?: boolean;
+  links?: { zwiftInsider?: string; whatsOnZwift?: string; strava?: string };
 }
 
 interface ZdRoute {
@@ -35,6 +42,13 @@ interface ZdRoute {
   distance: number;
   leadInDistance?: number;
   segmentsOnRoute?: { from: number; to: number; segment: string }[];
+  elevation?: number;
+  leadInElevation?: number;
+  eventOnly?: boolean;
+  levelLocked?: boolean;
+  zwiftInsiderUrl?: string;
+  whatsOnZwiftUrl?: string;
+  stravaSegmentUrl?: string;
 }
 interface ZdSegment { slug: string; name: string; type: RouteSegment['type'] }
 interface ZdWorld { id: number; slug: string; name: string }
@@ -103,6 +117,9 @@ export async function routeMeta(routeId: number, mapId?: number): Promise<RouteM
   }
 }
 
+/** A link as zwift-data has it, or as the bundle keeps it (without its common start). */
+const url = (base: string, v: string | undefined) => (!v ? undefined : /^https?:/.test(v) ? v : base + v);
+
 /** zwift-data's route as the converter needs it. */
 export function toMeta(route: ZdRoute, segments: ZdSegment[], world: string): RouteMeta {
   return {
@@ -114,5 +131,10 @@ export function toMeta(route: ZdRoute, segments: ZdSegment[], world: string): Ro
       const seg = segments.find((x) => x.slug === s.segment);
       return { name: (seg?.name ?? s.segment).replace(/\s+Rev\.?$/i, ''), type: seg?.type ?? 'segment', fromKm: s.from, toKm: s.to };
     }),
+    elevationM: route.elevation,
+    leadInElevationM: route.leadInElevation,
+    eventOnly: route.eventOnly,
+    levelLocked: route.levelLocked,
+    links: { zwiftInsider: url('https://zwiftinsider.com/route/', route.zwiftInsiderUrl), whatsOnZwift: url('https://whatsonzwift.com/world/', route.whatsOnZwiftUrl), strava: url('https://www.strava.com/segments/', route.stravaSegmentUrl) },
   };
 }

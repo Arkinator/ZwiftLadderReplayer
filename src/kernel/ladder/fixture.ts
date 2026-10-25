@@ -63,6 +63,10 @@ export function parseFixture(html: string): Lineup {
     // The page's clock badges count from this: "let forTime = '2026-10-04T15:00:00.000Z';".
     startsAt: startOf(html),
     distanceM: numOr(/let distance = (\d+(?:\.\d+)?);/.exec(html)?.[1]),
+    // The page draws its route profile from these: "let routeId = 172610229; let distance = 18069; let laps = null;".
+    routeId: numOr(/let routeId\s*=\s*(-?\d+);/.exec(html)?.[1]),
+    laps: numOr(/let laps\s*=\s*(\d+);/.exec(html)?.[1]),
+    powerups: [...html.matchAll(/const fixturePU\d\s*=\s*'([A-Za-z_]+)'/g)].map((m) => m[1]).filter((p) => p.toLowerCase() !== 'none'),
     riders: [...riders.values()],
   };
 }

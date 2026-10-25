@@ -17,7 +17,10 @@ import { radarScale, UnitSwitch } from './Radar';
 import { HeatBar, HeatCompare } from './Heat';
 import { TeamCompare, type CompareTeam } from './Compare';
 import { teamHeat } from '../../kernel/scout/heat';
-import { meetings } from '../../kernel/scout/history';
+import { meetings, routeRecord } from '../../kernel/scout/history';
+import { raceCourse, type RaceCourse } from '../../kernel/scout/course';
+import { bundledRoute, routeMeta, type RouteMeta } from '../../kernel/zwift/routeData';
+import { RouteName } from './RouteInfo';
 import { withBests } from '../../kernel/scout/bests';
 import { changed, lineupChange, ridersToUpdate, updatedLineup, type LineupChange } from '../../kernel/scout/update';
 import { pairingMarkdown, scoutMarkdown } from '../../kernel/scout/export';
@@ -211,6 +214,20 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   // Bringing the shared report up to date: scouting the riders again (mostly from the cache), then sharing.
   const [updating, setUpdating] = useState<'run' | 'share' | null>(null);
   const [updated, setUpdated] = useState('');
+  // The fixture's route: zwift-data's facts about it, and the race's own profile from the ladder's route data (kept in a shared report).
+  const [routeInfo, setRouteInfo] = useState<RouteMeta | null>(null);
+  const [course, setCourse] = useState<RaceCourse | null>(snap?.lineup.course ?? null);
+  useEffect(() => {
+    const { route, world, routeId, distanceM, laps } = lineup0;
+    if (lineup0.kind !== 'fixture') return;
+    if (routeId) routeMeta(routeId).then((m) => setRouteInfo(m ?? (route && world ? bundledRoute(route, world) : null)));
+    else if (route && world) setRouteInfo(bundledRoute(route, world));
+    if (!routeId || snap) return;
+    pages.get(ladderPath.path(routeId), TTL.path).then(
+      ({ html }) => setCourse(raceCourse(html, distanceM, laps ?? null)),
+      (e) => logError("the route's profile", e),
+    );
+  }, [lineup0.routeId]);
   // W/kg or watts for every radar on the page; remembered in this browser.
   const [unit, setUnitState] = useState<Unit>(() => stored<{ unit: Unit }>(UNIT_KEY, { unit: 'wkg' }).unit === 'w' ? 'w' : 'wkg');
   const setUnit = (u: Unit) => { setUnitState(u); store(UNIT_KEY, { unit: u }); };
@@ -370,7 +387,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   }));
   const title = `Scouting ${isTeam ? lineup.teams.home.name : `${lineup.teams.home.name} vs ${lineup.teams.away.name}`}${lineup.date ? ` · ${fmt.date(lineup.date)}` : ''}`;
   const report = (): SharedScout => ({
-    v: 1, lineup, profiles: [...profiles.values()], digests, scouted, settings: { perRider: settings.perRider, days: settings.days }, mine, notes, at: new Date().toISOString(),
+    v: 1, lineup: course ? { ...lineup, course } : lineup, profiles: [...profiles.values()], digests, scouted, settings: { perRider: settings.perRider, days: settings.days }, mine, notes, at: new Date().toISOString(),
   });
   const shareWhat = {
     noun: 'scouting report', extra: '', page: lineup.kind, from: shared?.gist ?? null,
@@ -441,7 +458,10 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
           <div class="mono sub">
             {isTeam
               ? [lineup.team?.club, lineup.team?.races != null && `${lineup.team.races} races, ${lineup.team.won ?? 0} won`, lineup.team?.lastRace && `last race ${fmt.date(lineup.team.lastRace)}`, `${lineup.riders.length} riders`].filter(Boolean).join(' · ')
-              : [lineup.route, lineup.world, lineup.date && (
+              : [lineup.route && (
+                  <RouteName key="route" name={lineup.route} world={lineup.world} meta={routeInfo} course={course} distanceM={lineup.distanceM} laps={lineup.laps ?? null} powerups={lineup.powerups ?? []}
+                    teams={(['home', 'away'] as Side[]).map((side) => ({ name: lineup.teams[side].name, color: TEAM_COLOR[side], record: routeRecord(lineup.teams[side].name, lineup.route!, [...profiles.values()]) }))} />
+                ), lineup.world, lineup.date && (
                   <span key="when">{fmt.date(lineup.date)}{lineup.startsAt && <> <Kickoff at={lineup.startsAt} profiles={lineup.riders.flatMap((r) => profiles.get(r.id) ?? [])} /></>}</span>
                 ), lineup.distanceM && fmt.km(lineup.distanceM)].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}
           </div>

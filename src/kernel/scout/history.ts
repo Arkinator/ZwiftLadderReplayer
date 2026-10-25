@@ -1,4 +1,4 @@
-import type { RiderProfile } from '../model/types';
+import type { ProfileRace, RiderProfile } from '../model/types';
 
 // Past meetings of two teams, from the race lists on their riders' profiles: every ladder race a
 // scouted rider rode for one of the teams against the other, with both teams' scores. Only races a
@@ -37,4 +37,31 @@ export function meetings(a: string, b: string, profiles: RiderProfile[]): Meetin
   }
   for (const m of seen.values()) m.riders.sort((x, y) => (x.position ?? Infinity) - (y.position ?? Infinity));
   return [...seen.values()].sort((x, y) => x.date.localeCompare(y.date));
+}
+
+/** A team's ladder races on a route: how many, and how many won and lost. */
+export interface RouteRecord {
+  races: number;
+  won: number;
+  lost: number;
+  last: string | null;
+}
+
+/** The team's (by name) races on the route (by name), one per race, from the riders' race lists. */
+export function routeRecord(team: string, route: string, profiles: RiderProfile[]): RouteRecord {
+  const nt = norm(team), nr = norm(route);
+  const seen = new Map<string, ProfileRace>();
+  for (const p of profiles) {
+    for (const r of p.races) {
+      if (norm(r.team) !== nt || norm(r.route) !== nr) continue;
+      seen.set(r.eventId !== null ? `e${r.eventId}` : `d${r.date.slice(0, 10)}`, r);
+    }
+  }
+  const rs = [...seen.values()];
+  return {
+    races: rs.length,
+    won: rs.filter((r) => r.result === 'W').length,
+    lost: rs.filter((r) => r.result === 'L').length,
+    last: rs.map((r) => r.date).sort().at(-1) ?? null,
+  };
 }

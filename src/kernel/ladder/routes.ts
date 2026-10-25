@@ -5,7 +5,7 @@
 /** The only origin the bookmarklet runs on; messages from anywhere else are ignored. */
 export const LADDER_ORIGIN = 'https://ladder.cycleracing.club';
 
-export type PageKind = 'replay' | 'fixture' | 'team' | 'profile';
+export type PageKind = 'replay' | 'fixture' | 'team' | 'profile' | 'path';
 
 export interface Route {
   kind: PageKind;
@@ -23,6 +23,8 @@ export const ROUTES: readonly Route[] = [
   { kind: 'fixture', path: String.raw`/fixture/\d+`, viewer: 'fixture.html' },
   { kind: 'team', path: String.raw`/teamView/[^/?#\s]+`, viewer: 'team.html' },
   { kind: 'profile', path: String.raw`/profile/\d+`, viewer: 'rider.html' },
+  /** A Zwift route's lead-in and lap with their altitude (JSON), as a fixture page draws its profile from. */
+  { kind: 'path', path: String.raw`/path/\d+`, viewer: null },
 ];
 
 /** The viewer's own pages: the start page the bookmarklet opens, and one per kind of ladder page. */
@@ -56,4 +58,5 @@ export const ladderPath = {
   fixture: (id: number) => `/fixture/${id}`,
   team: (name: string) => `/teamView/${encodeURIComponent(name)}`,
   profile: (riderId: number) => `/profile/${riderId}`,
+  path: (routeId: number) => `/path/${routeId}`,
 };
