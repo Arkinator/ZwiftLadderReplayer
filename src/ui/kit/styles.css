@@ -369,6 +369,8 @@ a:hover { color: #FF8A4A; }
 .scout-notes { padding: 10px 14px; border: 1px solid rgba(242,182,48,.5); border-radius: 3px; background: rgba(242,182,48,.06); font-size: 12px; color: var(--ink-3); max-height: 120px; overflow-y: auto; }
 .scout-update { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; max-height: none; border-color: rgba(63,215,255,.45); background: rgba(63,215,255,.06); font-size: 13px; color: var(--ink-2); }
 .scout-update .btn { width: auto; margin: 0; }
+.found-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.found-acts .btn { width: auto; margin: 0; }
 .scout-team { display: flex; flex-direction: column; gap: 10px; }
 .scout-strip { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: baseline; font-size: 13px; color: var(--ink-2); }
 .scout-strip > span { display: inline-flex; align-items: baseline; gap: 8px; }
