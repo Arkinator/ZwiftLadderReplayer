@@ -309,6 +309,11 @@ export function myScoutShare(kind: 'fixture' | 'team', id: number): GistRef | nu
   return myShares()[`${kind}:${id}`] ?? null;
 }
 
+/** Takes a scouting report's gist as this browser's share of it: sharing it again updates that gist. */
+export function linkScoutShare(kind: 'fixture' | 'team', id: number, g: GistRef) {
+  rememberShare(`${kind}:${id}`, g);
+}
+
 function myShares(): Record<string, GistRef> {
   try {
     const v = JSON.parse(localStorage.getItem(MINE_KEY) ?? '{}');
@@ -412,6 +417,25 @@ async function publish(l: GitHubLogin, key: string, file: string, content: strin
   await fill(g);
   rememberShare(key, g);
   return g;
+}
+
+/**
+ * The logged-in user's own gist of a fixture's or team's scouting report, shared from any browser:
+ * the newest of their scouting gists whose description names the teams and whose report is of that
+ * fixture or team. Null if there is none.
+ */
+export async function findScoutShare(l: GitHubLogin, kind: 'fixture' | 'team', id: number, teams: string[]): Promise<{ gist: GistRef; snap: SharedScout } | null> {
+  const all = await apiAll<RawGist & { description: string | null; updated_at: string }>('/gists?per_page=100', l.token);
+  const named = all
+    .filter((g) => g.files[SCOUT_FILE] && (g.description ?? '').startsWith('Scouting ') && teams.every((t) => (g.description ?? '').includes(t)))
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .slice(0, 5);
+  for (const g of named) {
+    const ref = { owner: g.owner?.login ?? l.login, id: g.id };
+    const snap = await fetchScout(ref, l).catch(() => null);
+    if (snap && snap.lineup.kind === kind && snap.lineup.id === id) return { gist: ref, snap };
+  }
+  return null;
 }
 
 /**

@@ -27,7 +27,7 @@ import { pairingMarkdown, scoutMarkdown } from '../../kernel/scout/export';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { ExportDialog } from './ExportDialog';
-import { fetchNotes, fetchScout, myScoutShare, savedLogin, shareScout, type GistRef, type Note, type SharedScout } from '../../kernel/share/gist';
+import { fetchNotes, fetchScout, findScoutShare, linkScoutShare, myScoutShare, savedLogin, shareLink, shareScout, type GistRef, type Note, type SharedScout } from '../../kernel/share/gist';
 import { NotesPanel, ShareWindow } from '../replay/Share';
 import { RiderCard } from './RiderCard';
 import { PairCard } from './PairCard';
@@ -199,6 +199,13 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     const g = myScoutShare('fixture', opened.id);
     if (!g) return;
     fetchScout(g, savedLogin()).then((s) => { setBefore({ gist: g, snap: s }); setGist(g); }, (e) => logError('the report shared before', e));
+  }, []);
+  // Not shared from this browser, but logged in to GitHub: a report on this fixture shared from elsewhere, to link to or update.
+  const [found, setFound] = useState<{ gist: GistRef; snap: SharedScout } | null>(null);
+  useEffect(() => {
+    const l = savedLogin();
+    if (snap || opened.kind !== 'fixture' || !l || myScoutShare('fixture', opened.id)) return;
+    findScoutShare(l, 'fixture', opened.id, [opened.teams.home.name, opened.teams.away.name]).then(setFound, (e) => logError('looking for a shared report on GitHub', e));
   }, []);
   useEffect(() => {
     if (!before) return;
@@ -399,14 +406,15 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     },
   };
   // The fixture as it is now, with every rider the shared report had; the same settings; then shared into the same gist.
-  const update = () => {
-    if (!before || !change) return;
-    const b = before.snap;
+  const update = (b = before?.snap) => {
+    if (!b) return;
+    const change = lineupChange(b.lineup, signedUp);
     const ids = new Set(signedUp.riders.map((r) => r.id));
     const rest = updatedLineup(b.lineup, signedUp).riders.filter((r) => !ids.has(r.id));
     setGuesses((g) => [...g.filter((r) => !rest.some((x) => x.id === r.id)), ...rest]);
     setMine(b.mine);
-    setSettings((s) => ({ ...s, perRider: b.settings.perRider, days: b.settings.days, riders: ridersToUpdate(b, change) }));
+    // Unchanged line-ups: the same riders scouted again, for their latest races.
+    setSettings((s) => ({ ...s, perRider: b.settings.perRider, days: b.settings.days, riders: changed(change) ? ridersToUpdate(b, change) : b.scouted }));
     setUpdated('');
     setUpdating('run');
   };
@@ -431,12 +439,34 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     if (before || myScoutShare(lineup.kind, lineup.id)) setUpdating('run');
     else void start(settings);
   };
-  const updateNotice = (updating || updated || (before && change && changed(change))) && (
+  // Taking the report found on GitHub as this fixture's share: shown, updated and shared into from now on.
+  const link = (andUpdate: boolean) => {
+    if (!found) return;
+    linkScoutShare('fixture', opened.id, found.gist);
+    setBefore(found);
+    setGist(found.gist);
+    setFound(null);
+    if (andUpdate) update(found.snap);
+    else if (!changed(lineupChange(found.snap.lineup, signedUp))) setUpdated('Linked: sharing this scouting again updates that report and its link.');
+  };
+  const foundNotice = found && !before && (
+    <div class="scout-notes scout-update" role="status">
+      <span>
+        You shared a scouting report on this race{found.snap.at ? ` ${when(found.snap.at)}` : ''}
+        {' '}(<a href={shareLink(found.gist, location.href, 'fixture')} target="_blank" rel="noopener">open it</a>).
+        {' '}{changed(lineupChange(found.snap.lineup, signedUp)) ? `Since then: ${describeChange(lineupChange(found.snap.lineup, signedUp))}.` : 'The line-ups are the same.'} Link this page to it?
+      </span>
+      <button class="btn sm" onClick={() => link(true)} disabled={running} title="Scouts the riders again (mostly from this browser's cache) and shares into the same link">Link and update</button>
+      <button class="btn sm" onClick={() => link(false)} disabled={running} title="Takes that report as this race's share: sharing again updates it, and changes to the line-ups show here">Link only</button>
+      <button class="btn sm" onClick={() => setFound(null)} title="Leaves it: sharing from here makes a new report">Not now</button>
+    </div>
+  );
+  const updateNotice = foundNotice || (updating || updated || (before && change && changed(change))) && (
     <div class="scout-notes scout-update" role="status">
       {updating ? <span>Updating the shared report…</span> : updated ? <span>{updated}</span> : (
         <>
           <span>Since you shared this report{before!.snap.at ? ` (${when(before!.snap.at)})` : ''}: {describeChange(change!)}.</span>
-          <button class="btn sm" onClick={update} disabled={running} title="Scouts the riders again (mostly from this browser's cache) and shares into the same link">Update the shared report</button>
+          <button class="btn sm" onClick={() => update()} disabled={running} title="Scouts the riders again (mostly from this browser's cache) and shares into the same link">Update the shared report</button>
         </>
       )}
     </div>
