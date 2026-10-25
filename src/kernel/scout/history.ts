@@ -10,11 +10,15 @@ export interface Meeting {
   /** Ladder points of the first and the second team. */
   a: number;
   b: number;
+  route: string;
+  world: string;
+  /** The scouted riders in it, for team a (side 0) or b (side 1), with their place and points. */
+  riders: { name: string; side: 0 | 1; position: number | null; points: number | null }[];
 }
 
 const norm = (name: string) => name.toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** Meetings of team a and team b (by name), oldest first; one per race however many riders list it. */
+/** Meetings of team a and team b (by name), oldest first; one per race however many riders list it, with those riders. */
 export function meetings(a: string, b: string, profiles: RiderProfile[]): Meeting[] {
   const na = norm(a), nb = norm(b);
   const seen = new Map<string, Meeting>();
@@ -25,9 +29,12 @@ export function meetings(a: string, b: string, profiles: RiderProfile[]): Meetin
       const forA = team === na && opp === nb, forB = team === nb && opp === na;
       if (!forA && !forB) continue;
       const key = r.eventId !== null ? `e${r.eventId}` : `d${r.date.slice(0, 10)}`;
-      if (seen.has(key)) continue;
-      seen.set(key, { date: r.date, eventId: r.eventId, a: forA ? r.teamScore : r.opponentScore, b: forA ? r.opponentScore : r.teamScore });
+      const m = seen.get(key) ?? { date: r.date, eventId: r.eventId, a: forA ? r.teamScore : r.opponentScore, b: forA ? r.opponentScore : r.teamScore, route: r.route, world: r.world, riders: [] };
+      seen.set(key, m);
+      if (!m.route) { m.route = r.route; m.world = r.world; }
+      if (!m.riders.some((x) => x.name === p.name)) m.riders.push({ name: p.name, side: forA ? 0 : 1, position: r.position, points: r.points });
     }
   }
+  for (const m of seen.values()) m.riders.sort((x, y) => (x.position ?? Infinity) - (y.position ?? Infinity));
   return [...seen.values()].sort((x, y) => x.date.localeCompare(y.date));
 }

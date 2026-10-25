@@ -408,11 +408,17 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     }
   }, [updating, running]);
   // What changed in the line-ups since this fixture was shared, and the button to update it: over the riders, or in the setup dialog.
-  const updateNotice = before && change && (changed(change) || updating || updated) && (
+  // A new scouting from the setup (another line-up, other riders) of a report this browser shared: shared into the same link too.
+  const restart = () => {
+    setUpdated('');
+    if (before || myScoutShare(lineup.kind, lineup.id)) setUpdating('run');
+    else void start(settings);
+  };
+  const updateNotice = (updating || updated || (before && change && changed(change))) && (
     <div class="scout-notes scout-update" role="status">
       {updating ? <span>Updating the shared report…</span> : updated ? <span>{updated}</span> : (
         <>
-          <span>Since you shared this report{before.snap.at ? ` (${when(before.snap.at)})` : ''}: {describeChange(change)}.</span>
+          <span>Since you shared this report{before!.snap.at ? ` (${when(before!.snap.at)})` : ''}: {describeChange(change!)}.</span>
           <button class="btn sm" onClick={update} disabled={running} title="Scouts the riders again (mostly from this browser's cache) and shares into the same link">Update the shared report</button>
         </>
       )}
@@ -583,7 +589,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
           notice={updateNotice}
           onMine={pickMine}
           onChange={setSettings}
-          onStart={() => void start(settings)}
+          onStart={restart}
           onClose={() => setDialog(false)}
         />
       )}

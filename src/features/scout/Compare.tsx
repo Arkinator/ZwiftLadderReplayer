@@ -6,6 +6,9 @@ import type { RiderScout } from '../../kernel/scout/aggregate';
 import { ACTING, REACTING, type TeamHeat } from '../../kernel/scout/heat';
 import type { Meeting } from '../../kernel/scout/history';
 import { AXES, type Unit } from '../../kernel/scout/phenotype';
+import { stripTags } from '../../kernel/ladder/fixture';
+import * as fmt from '../../ui/kit/format';
+import { tipHandlers, type TipContent } from '../../ui/kit/Info';
 import { ICONS, Ico, judge, MRow, type Duel, type Judged } from './PairCard';
 import { PairRadar, radarScale } from './Radar';
 import { CardTools } from './RiderCard';
@@ -39,6 +42,24 @@ function ftpOf(t: CompareTeam, id: number, perKg: boolean): number | null {
 
 /** The radar's values: lighter shades of the team colours, so they read on the dark ground. */
 const LIGHT = ['#FFB48A', '#9BE9FF'];
+
+/** A past meeting on hover: who won by how much, where, and the scouted riders who rode it. */
+function meetingTip(m: Meeting, [a, b]: [CompareTeam, CompareTeam]): TipContent {
+  const d = m.a - m.b, by = Math.abs(d);
+  const won = d > 0 ? a : d < 0 ? b : null;
+  return {
+    title: `${fmt.date(m.date)}${m.route ? ` · ${m.route}` : ''}`,
+    text: won
+      ? `${won.name} won by ${by} ladder ${by === 1 ? 'point' : 'points'}, ${Math.max(m.a, m.b)} – ${Math.min(m.a, m.b)}.${m.world ? ` In ${m.world}.` : ''}`
+      : `A draw, ${m.a} – ${m.b}.${m.world ? ` In ${m.world}.` : ''}`,
+    color: won?.color,
+    rows: [
+      [a.name, `${m.a} pts`],
+      [b.name, `${m.b} pts`],
+      ...m.riders.map((r): [string, string] => [stripTags(r.name), [r.position !== null && `P${r.position}`, r.points !== null && `${r.points} pts`, (r.side ? b : a).name].filter(Boolean).join(' · ')]),
+    ],
+  };
+}
 
 export function TeamCompare({ teams: [a, b], days, unit, onUnit, history }: { teams: [CompareTeam, CompareTeam]; days: number | null; unit: Unit; onUnit(u: Unit): void; history: Meeting[] }) {
   const both = (f: (t: CompareTeam) => number | null) => [f(a), f(b)] as const;
@@ -126,7 +147,7 @@ export function TeamCompare({ teams: [a, b], days, unit, onUnit, history }: { te
                   {last.map((m) => {
                     const d = m.a - m.b, w = d > 0 ? 0 : d < 0 ? 1 : -1;
                     return (
-                      <span key={m.eventId ?? m.date} class="tvs-game mono" title={`${m.date.slice(0, 10)}: ${a.name} ${m.a} – ${m.b} ${b.name}`}
+                      <span key={m.eventId ?? m.date} class="tvs-game mono" {...tipHandlers(meetingTip(m, [a, b]))}
                         style={{ background: w === 0 ? 'rgba(252,103,25,.18)' : w === 1 ? 'rgba(63,215,255,.14)' : 'rgba(255,255,255,.04)', borderColor: w === 0 ? a.color : w === 1 ? b.color : 'rgba(110,160,210,.3)', color: w === 0 ? LIGHT[0] : w === 1 ? LIGHT[1] : '#B9C6D8' }}>
                         {d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '='}
                       </span>
