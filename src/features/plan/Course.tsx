@@ -77,8 +77,8 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   ours: SimRider[];
   side: Side;
   teams: Record<Side, string>;
-  /** Adds a move at a point of the course, m (an attack by `rider`). */
-  onAdd(type: UiMove['type'], m: number, rider?: number): void;
+  /** Adds a move at a point of the course, m (an attack by `rider`, solo or with the team following). */
+  onAdd(type: UiMove['type'], m: number, rider?: number, team?: boolean): void;
 }) {
   const L = c.distanceKm * 1000;
   const lo = Math.min(...c.alt), hi = Math.max(...c.alt), span = Math.max(hi - lo, 40);
@@ -103,7 +103,7 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
     menuRef.current?.querySelector('button')?.focus();
     return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', esc, true); };
   }, [menu]);
-  const openMenu = (m: number) => { setMenu(Math.round(m / 50) * 50); setHover(null); drag.current = null; };
+  const openMenu = (m: number) => { if (!Number.isFinite(m)) return; setMenu(Math.round(m / 50) * 50); setHover(null); drag.current = null; };
   const unpress = () => { if (press.current) { window.clearTimeout(press.current.t); press.current = null; } };
 
   const mAt = (e: PointerEvent) => {
@@ -227,9 +227,11 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
                 <div class="pl-menu-h mono">km {km(menu)} · {where(c, menu)}</div>
                 <div class="lbl">Attack here{ci >= 0 ? `, to the top of climb ${ci + 1}` : ', for a minute'}</div>
                 {ours.map((r) => (
-                  <button key={r.id} role="menuitem" class={`pl-menu-i pl-c-${side}`} onClick={() => { setMenu(null); onAdd('attack', menu, r.id); }}>
-                    {name(r.id)}<span class="mono">{(r.cp / r.weightKg).toFixed(1)} W/kg CP</span>
-                  </button>
+                  <div key={r.id} class="pl-menu-r">
+                    <span class={`pl-c-${side}`}>{name(r.id)}<small class="mono">{(r.cp / r.weightKg).toFixed(1)} W/kg CP</small></span>
+                    <button role="menuitem" class="pl-menu-b" aria-label={`${name(r.id)}: solo attack`} onClick={() => { setMenu(null); onAdd('attack', menu, r.id, false); }}>Solo</button>
+                    <button role="menuitem" class="pl-menu-b" aria-label={`${name(r.id)}: attack, the team follows`} onClick={() => { setMenu(null); onAdd('attack', menu, r.id, true); }}>Team follows</button>
+                  </div>
                 ))}
                 <div class="pl-menu-sep" />
                 {toGo <= 1000 && toGo >= 100 && <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('sprint', menu); }}>Sprint from here<span class="mono">{Math.round(toGo / 25) * 25} m to go</span></button>}

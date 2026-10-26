@@ -189,7 +189,13 @@ function AttackEditor({ m, put, ours, c, pick, name }: { m: Attack; put(m: UiMov
   return (
     <>
       <div class="pl-field">
-        <span class="lbl">Attacking</span>
+        <div class="pl-frow" style={{ justifyContent: 'space-between' }}>
+          <span class="lbl">Attacking</span>
+          <div class="pl-seg" role="group" aria-label="Kind of attack">
+            <button aria-pressed={!m.followers?.length} title="Teammates let it go and sit in" onClick={() => set({ followers: [] })}>Solo</button>
+            <button aria-pressed={!!m.followers?.length} title="The team is told and goes with it on the wheel" onClick={() => { if (!m.followers?.length) set({ followers: ours.filter((r) => !m.riders.includes(r.id)).map((r) => r.id) }); }}>Team follows</button>
+          </div>
+        </div>
         <Chips ids={ours.map((r) => r.id)} on={m.riders} name={name}
           toggle={(id) => set(m.riders.includes(id)
             ? { riders: m.riders.filter((x) => x !== id), followers: [...(m.followers ?? []), id] }
@@ -251,14 +257,14 @@ function AttackEditor({ m, put, ours, c, pick, name }: { m: Attack; put(m: UiMov
         </div>
         <span class="pl-note">{'m' in m.until ? `${((m.until.m - m.fromM) / 1000).toFixed(1)} km${climbAt(c, m.until.m - 50) >= 0 && Math.abs(m.until.m - c.climbs[climbAt(c, m.until.m - 50)].toKm * 1000) < 60 ? ', to the top' : ''}; then they race on.` : 'Then they sit up and race on.'}</span>
       </div>
-      {ours.length > m.riders.length && (() => {
+      {ours.length > m.riders.length && !!m.followers?.length && (() => {
         const rest = ours.filter((r) => !m.riders.includes(r.id)), told = rest.filter((r) => (m.followers ?? []).includes(r.id));
         return (
           <details class="pl-team-x">
-            <summary class="pl-note">Team: {told.length === rest.length ? 'everyone told' : told.length ? `${told.length} of ${rest.length} told` : 'no one told'}</summary>
+            <summary class="pl-note">Following: {told.length === rest.length ? 'the whole team' : `${told.length} of ${rest.length}`}</summary>
             <Chips ids={rest.map((r) => r.id)} on={m.followers ?? []} name={name}
               toggle={(id) => { const f = m.followers ?? []; set({ followers: f.includes(id) ? f.filter((x) => x !== id) : [...f, id] }); }} />
-            <span class="pl-note">Told before it goes, they're on the wheel when it does; untick to leave someone out. Riders with orders or a sprint job do that instead. Anyone caught out has to jump across first: about {JUMP_S} s at the attacker's W/kg, out of their W′.</span>
+            <span class="pl-note">Told before it goes, they're on the wheel when it does; untick to leave someone in the bunch. Riders with orders or a sprint job do that instead. Anyone caught out has to jump across first: about {JUMP_S} s at the attacker's W/kg, out of their W′.</span>
           </details>
         );
       })()}

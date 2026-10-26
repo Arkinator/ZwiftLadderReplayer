@@ -129,7 +129,7 @@ export function moveText(m: UiMove, name: (id: number) => string, c: RaceCourse)
     case 'attack': {
       const who = m.riders.length ? m.riders.map((id) => short(name(id))).join(' + ') : 'No rider yet';
       const until = 'm' in m.until ? (climbAt(c, m.until.m) >= 0 ? 'to the top' : `to km ${km(m.until.m)}`) : `${m.until.s} s`;
-      return { title: `${who} attack${m.riders.length > 1 ? '' : 's'}`, sub: `${intensityText(m.intensity)} · ${m.shape === 'ramp' ? 'ramping' : 'steady'} · ${until}`, at: `km ${km(m.fromM)}` };
+      return { title: `${who} attack${m.riders.length > 1 ? '' : 's'}${m.followers?.length ? ', team follows' : ' solo'}`, sub: `${intensityText(m.intensity)} · ${m.shape === 'ramp' ? 'ramping' : 'steady'} · ${until}`, at: `km ${km(m.fromM)}` };
     }
     case 'orders': {
       const set = m.orders.filter((o) => o.order.kind !== 'free');

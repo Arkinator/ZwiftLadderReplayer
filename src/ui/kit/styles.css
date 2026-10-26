@@ -1319,7 +1319,7 @@ a.btn { text-decoration: none; }
 .pl-fa.home { fill: var(--pl-home); background: var(--pl-home); opacity: .55; } .pl-fa.away { fill: var(--pl-away); background: var(--pl-away); opacity: .55; }
 .pl-fn { position: absolute; left: 4px; font-size: 10px; color: var(--pl-tx3); line-height: 1; }
 .pl-fn.up { top: 3px; } .pl-fn.dn { bottom: 3px; }
-.pl-menu { position: absolute; top: 6px; z-index: 6; width: 250px; max-width: calc(100vw - 32px); transform: translateX(8px); padding: 8px; background: var(--pl-tipbg); border: 1px solid var(--pl-line); border-radius: 4px; box-shadow: 0 10px 28px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.pl-menu { position: absolute; top: 6px; z-index: 6; width: 320px; max-width: calc(100vw - 32px); transform: translateX(8px); padding: 8px; background: var(--pl-tipbg); border: 1px solid var(--pl-line); border-radius: 4px; box-shadow: 0 10px 28px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .pl-menu.left { transform: translateX(calc(-100% - 8px)); }
 .pl-menu .lbl { margin: 4px 6px 2px; }
 .pl-menu-h { padding: 2px 6px 6px; color: var(--pl-hi); font-size: 12px; border-bottom: 1px solid var(--pl-line2); }
@@ -1328,6 +1328,11 @@ a.btn { text-decoration: none; }
 .pl-menu-i.pl-c-home, .pl-menu-i.pl-c-away { font-weight: 600; }
 .pl-menu-i.pl-c-home { color: var(--pl-home); } .pl-menu-i.pl-c-away { color: var(--pl-away); }
 .pl-menu-i:hover, .pl-menu-i:focus-visible { background: var(--pl-panel2); outline: none; }
+.pl-menu-r { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; align-items: center; padding: 2px 2px 2px 8px; }
+.pl-menu-r > span { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-menu-r small { display: block; font-weight: 400; font-size: 10px; color: var(--pl-tx3); }
+.pl-menu-b { min-height: 32px; padding: 4px 8px; background: var(--pl-panel2); border: 1px solid var(--pl-line); border-radius: 3px; color: var(--pl-tx); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.pl-menu-b:hover, .pl-menu-b:focus-visible { border-color: var(--pl-A); outline: none; }
 .pl-menu-sep { height: 1px; background: var(--pl-line2); margin: 4px 0; }
 .pl-menu .pl-note { padding: 4px 6px 0; font-size: 11px; }
 .pl-prof { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
