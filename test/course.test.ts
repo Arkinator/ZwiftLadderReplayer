@@ -36,3 +36,17 @@ describe('race course', () => {
     expect(raceCourse('{"leadIn":[],"lap":[]}', 20000, null)).toBeNull();
   });
 });
+
+describe('climbs', () => {
+  it('finds a short steep climb after a long false flat, from where it steepens', async () => {
+    const { findClimbs } = await import('../src/kernel/model/course');
+    // Innsbruckring's Leg Snapper: 2 km rising 5 m, then 30 m in 450 m, then down.
+    const d = Float64Array.from({ length: 401 }, (_, i) => i * 10);
+    const ele = Float64Array.from(d, (m) => (m < 2000 ? 280 : m < 2500 ? 280 + ((m - 2000) / 500) * 5 : m < 2950 ? 285 + ((m - 2500) / 450) * 30 : Math.max(285, 315 - (m - 2950) / 20)));
+    const c = findClimbs(d, ele);
+    expect(c).toHaveLength(1);
+    expect(c[0].from).toBeGreaterThan(2400);
+    expect(c[0].to).toBeLessThan(3050);
+    expect(c[0].grade).toBeGreaterThan(5);
+  });
+});

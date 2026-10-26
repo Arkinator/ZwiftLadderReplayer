@@ -195,6 +195,8 @@ const CLIMB_MIN_GRADE = 2; // %
 const CLIMB_HYSTERESIS_M = 4;
 const RESAMPLE_M = 25;
 const SMOOTH_M = 100;
+/** A climb's ends are trimmed to where the next 100 m rise at CLIMB_MIN_GRADE or more. */
+const TRIM_STEPS = 4;
 
 export function findClimbs(d: Float64Array, ele: Float64Array): Climb[] {
   const total = d[d.length - 1];
@@ -229,13 +231,17 @@ export function findClimbs(d: Float64Array, ele: Float64Array): Climb[] {
 
   const climbs: Climb[] = [];
   for (let k = 0; k + 1 < turns.length; k++) {
-    const a = turns[k], b = turns[k + 1];
-    if (a.peak || !b.peak) continue;
-    const gain = sm[b.i] - sm[a.i];
-    const len = (b.i - a.i) * RESAMPLE_M;
+    if (turns[k].peak || !turns[k + 1].peak) continue;
+    let a = turns[k].i, b = turns[k + 1].i;
+    // Trim the false flat before and after: the climb runs where the road actually rises.
+    const steep = (i: number) => ((sm[i + TRIM_STEPS] - sm[i]) / (TRIM_STEPS * RESAMPLE_M)) * 100 >= CLIMB_MIN_GRADE;
+    while (a + TRIM_STEPS < b && !steep(a)) a++;
+    while (b - TRIM_STEPS > a && !steep(b - TRIM_STEPS)) b--;
+    const gain = sm[b] - sm[a];
+    const len = (b - a) * RESAMPLE_M;
     const grade = (gain / len) * 100;
     if (gain >= CLIMB_MIN_GAIN_M && grade >= CLIMB_MIN_GRADE) {
-      climbs.push({ from: a.i * RESAMPLE_M, to: b.i * RESAMPLE_M, gain, grade });
+      climbs.push({ from: a * RESAMPLE_M, to: b * RESAMPLE_M, gain, grade });
     }
   }
   return climbs;
