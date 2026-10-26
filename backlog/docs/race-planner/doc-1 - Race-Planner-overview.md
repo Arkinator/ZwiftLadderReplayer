@@ -124,3 +124,13 @@ What it showed on the way (unit scenarios and the Issendorf fixture, Condors v G
 - Covering a rival who attacks a lot pays most (+1.1 team points in the scenario); a chase order mostly costs the chaser W′; a lead-out barely helps the sprinter (a wheel saves 12 % of drag in the model, as replays show) and costs everyone in the group W′.
 - Issendorf: the Gold Diggers win every baseline run, so no plan can raise the win chance; Schleck attacking the last climb (1.5× CP to the top) splits his group in 79 % of runs, sticks in 66 %, +0.5 points for him, team unchanged: marginal.
 - Speed (Node, laptop, 10 riders, 14 km): 1,000 baseline runs 2.1 s, 1,000 plan runs 2.7 s, both 4.8 s. Baseline runs depend only on the riders, behaviour and key point: `baseRuns` works them out once and `runPlan` reuses them while the plan is edited (TASK-6 keeps them in the worker).
+
+## The worker (TASK-6)
+
+The sim runs in a Web Worker (`features/plan/sim.worker.ts`, imported `?worker&inline`, so it travels inside the single-file page as a blob and works through the bookmarklet); the page talks to it through `SimClient` (`features/plan/simClient.ts`), the worker's side is `serve` in `kernel/plan/runner.ts`. Pages where a worker can't start run the same code on the page's thread, still in steps.
+
+- The race (course, riders, behaviour) goes over once as a context; baseline and plan requests name it.
+- Runs go in steps of 20 (`planSteps`, `baseRunSteps`: generators), a progress message after each (n / runs); a newer request or a cancel stops the one running at its next step, and its promise resolves to null. The planner's baseline shows "Running… n / 300" and the page keeps drawing.
+- Baseline runs are kept per context (the last 4 key points/run counts): editing a plan only rides the plan's half. A new context (riders, reaction level) drops them.
+
+Speed in Chrome (laptop, Issendorf fixture, 10 riders, 14.4 km, Schleck attacking the last climb), through the worker: 1,000 paired runs 3.1 s the first time, 1.7 s for every edit after with the baseline kept. Under the ~3 s aim for an edit; no WebAssembly.

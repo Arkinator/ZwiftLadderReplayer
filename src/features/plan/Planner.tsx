@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { LineupRider } from '../../kernel/model/lineup';
 import type { RiderProfile, Side } from '../../kernel/model/types';
 import { valueAt } from '../../kernel/ladder/profile';
-import { baseline, BASELINE_RUNS, type Baseline } from '../../kernel/plan/baseline';
+import { BASELINE_RUNS, type Baseline } from '../../kernel/plan/baseline';
 import { behaviours, GUESS_RACES, type Behaviour, type Reaction } from '../../kernel/plan/behaviour';
 import type { RaceDigest } from '../../kernel/scout/digest';
 import { simCourse } from '../../kernel/plan/course';
@@ -13,6 +13,7 @@ import type { RaceCourse } from '../../kernel/scout/course';
 import { Logo } from '../../ui/kit/Chrome';
 import { tipHandlers } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
+import { SimClient } from './simClient';
 
 // The race planner, opened from a fixture's scouting. The baseline race: everyone races the whole
 // course as they have raced before (their scouted races: attacks, following, chasing, the sprint),
@@ -59,12 +60,21 @@ export function Planner({ course, riders, profiles, digests, mine, before, teams
     }));
   }, [riders, profiles, before]);
 
+  // The sim runs in a worker; one for the planner's life, told the race again when riders or reactions change.
+  const [client] = useState(() => new SimClient());
+  useEffect(() => () => client.dispose(), [client]);
+  // Dev only: the sim and the race, to time plans from the console.
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).planSim = { client, sim, bs };
+  const [baseDone, setBaseDone] = useState(0);
   useEffect(() => {
     setBase(null);
-    // After the first paint: the whole race a few hundred times takes about half a second.
-    const t = window.setTimeout(() => setBase(baseline(sim.course, sim.riders, BASELINE_RUNS, FORM_SPREAD, 1, bs)), 60);
-    return () => window.clearTimeout(t);
-  }, [sim, bs]);
+    setBaseDone(0);
+    client.race(sim.course, sim.riders, bs);
+    client.baseline(BASELINE_RUNS, FORM_SPREAD, 1, (done) => setBaseDone(done))
+      .then((d) => { if (d) setBase(d.result); })
+      .catch((e) => console.error('baseline', e));
+    return () => client.cancel();
+  }, [client, sim, bs]);
 
   useEffect(() => {
     if (pick === null) return;
@@ -100,7 +110,7 @@ export function Planner({ course, riders, profiles, digests, mine, before, teams
       </header>
       <main class="scout-main">
         <section class={`panel plan-panel${base ? '' : ' plan-running'}`} aria-label="Baseline race" aria-busy={!base}>
-          <div class="plan-tag"><i />Baseline · the race with no plan{!base && <span class="plan-run">Running…</span>}</div>
+          <div class="plan-tag"><i />Baseline · the race with no plan{!base && <span class="plan-run">Running… {baseDone} / {BASELINE_RUNS}</span>}</div>
           <p class="plan-q">
             Everyone races as they have raced: at their own pace, a bit harder up the climbs and easier down, in a group that rides together; each attacks as often and where they do, and goes with an opponent's attack as often as they do.
             With only teammates up the road a rider sits in; with only opponents, they chase. Each launches their sprint where they usually do. Run {base?.runs ?? BASELINE_RUNS} times with each rider's form a little up or down.

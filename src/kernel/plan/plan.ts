@@ -214,9 +214,26 @@ export interface BaseRuns {
 }
 
 export function baseRuns(course: SimCourse, riders: SimRider[], bs: Behaviour[], keyM: number | null, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1): BaseRuns {
-  const master = masterOf(riders, seed);
-  return { keyM, spread, seed, runs: Array.from({ length: runs }, () => raceRun(course, drawRun(course, riders, bs, spread, master), bs, null, keyM)) };
+  return drain(baseRunSteps(course, riders, bs, keyM, runs, spread, seed));
 }
+
+/** baseRuns a step at a time: yields the runs done every `every` runs (for the worker's progress and cancel). */
+export function* baseRunSteps(course: SimCourse, riders: SimRider[], bs: Behaviour[], keyM: number | null, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1, every = STEP_RUNS): Generator<number, BaseRuns> {
+  const master = masterOf(riders, seed), out: Run[] = [];
+  for (let k = 0; k < runs; k++) {
+    out.push(raceRun(course, drawRun(course, riders, bs, spread, master), bs, null, keyM));
+    if ((k + 1) % every === 0 && k + 1 < runs) yield k + 1;
+  }
+  return { keyM, spread, seed, runs: out };
+}
+
+/** Runs a step generator to its end. */
+export function drain<T>(g: Generator<number, T>): T {
+  for (;;) { const x = g.next(); if (x.done) return x.value; }
+}
+
+/** Runs between progress steps: a few dozen milliseconds of work. */
+export const STEP_RUNS = 20;
 
 /**
  * The plan against the baseline over `runs` paired runs. `bs`: every rider's behaviour (rivals'
@@ -224,6 +241,14 @@ export function baseRuns(course: SimCourse, riders: SimRider[], bs: Behaviour[],
  * riders and behaviour, used if they match the plan's key point, draws and number of runs.
  */
 export function runPlan(course: SimCourse, riders: SimRider[], bs: Behaviour[], plan: Plan, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1, cached?: BaseRuns): PlanResult {
+  return drain(planSteps(course, riders, bs, plan, runs, spread, seed, cached)).result;
+}
+
+/**
+ * runPlan a step at a time: yields the paired runs done every `every` runs; returns the result and
+ * the baseline runs it paired with (to cache for the next edit of the plan).
+ */
+export function* planSteps(course: SimCourse, riders: SimRider[], bs: Behaviour[], plan: Plan, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1, cached?: BaseRuns, every = STEP_RUNS): Generator<number, { result: PlanResult; base: BaseRuns }> {
   const n = riders.length, rp = compile(plan, riders, course.lengthM), side = plan.side;
   const first = rp.attacks[0];
   const keyM = keyOf(plan, riders, course.lengthM);
@@ -235,6 +260,7 @@ export function runPlan(course: SimCourse, riders: SimRider[], bs: Behaviour[], 
     const d = drawRun(course, riders, bs, spread, master);
     if (!reuse) base.push(raceRun(course, d, bs, null, keyM));
     mine.push(raceRun(course, d, bs, rp, keyM));
+    if ((k + 1) % every === 0 && k + 1 < runs) yield k + 1;
   }
 
   // Team points and results, paired.
@@ -333,7 +359,7 @@ export function runPlan(course: SimCourse, riders: SimRider[], bs: Behaviour[], 
   });
   const focusI = plan.focus == null ? -1 : riders.findIndex((r) => r.id === plan.focus);
   const dWin = (win - bwin) / runs;
-  return {
+  const out: PlanResult = {
     runs, side, base: summarize(riders, base),
     points: pts / runs, basePoints: bpts / runs,
     win: win / runs, draw: draw / runs, loss: 1 - (win + draw) / runs,
@@ -344,6 +370,7 @@ export function runPlan(course: SimCourse, riders: SimRider[], bs: Behaviour[], 
     keyM, outcomes, sticks: keyM === null ? 0 : sticks / runs, fails, reactions, riders: ridersOut,
     timeline: timeline(mine, course.lengthM), baseTimeline: timeline(base, course.lengthM),
   };
+  return { result: out, base: reuse ? cached : { keyM, spread, seed, runs: base } };
 }
 
 export { GROUP_GAP_S };
