@@ -525,7 +525,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
 
   return (
     <>
-    {planning && course && !hidden && <Planner course={course} riders={racing} teams={{ home: lineup.teams.home.name, away: lineup.teams.away.name }} onBack={() => setPlanning(false)} />}
+    {planning && course && !hidden && <Planner course={course} riders={racing} profiles={profiles} before={past} teams={{ home: lineup.teams.home.name, away: lineup.teams.away.name }} onBack={() => setPlanning(false)} />}
     <div class="scout" hidden={hidden || planning}>
       <div class="backdrop" />
       <header class="scout-top" aria-label="Fixture">

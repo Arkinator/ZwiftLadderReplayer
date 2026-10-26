@@ -1193,6 +1193,7 @@ a.btn { text-decoration: none; }
 .plan-head > span { font-family: 'Chakra Petch', sans-serif; font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .plan-name { font-weight: 600; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .plan-row .hi { color: #fff; font-weight: 700; }
+.plan-flag.est { border-color: #8EA0BA; color: #8EA0BA; }
 .plan-flag { font-family: 'Chakra Petch', sans-serif; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; padding: 0 4px; border: 1px dashed #FF6B86; color: #FF6B86; border-radius: 2px; }
 .plan-sum { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(110,160,210,.15); font-size: 13px; line-height: 1.55; color: var(--ink-3); }
 .plan-foot { margin: 0; font-size: 12px; }

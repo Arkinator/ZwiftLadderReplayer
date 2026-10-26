@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { LineupRider } from '../../kernel/model/lineup';
-import type { Side } from '../../kernel/model/types';
+import type { RiderProfile, Side } from '../../kernel/model/types';
 import { simCourse } from '../../kernel/plan/course';
 import { AFTER_M, FORM_SPREAD, GROUP_GAP_S, hardTest, type HardTest, type Sizes } from '../../kernel/plan/hardtest';
 import { simRider, type SimRider } from '../../kernel/plan/rider';
@@ -20,14 +20,17 @@ const km = (m: number) => (m / 1000).toFixed(1);
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const watts = (w: number, kg: number) => `${Math.round(w)} W · ${(w / kg).toFixed(1)}/kg`;
 
-export function Planner({ course, riders, teams, onBack }: {
+export function Planner({ course, riders, profiles, before, teams, onBack }: {
   course: RaceCourse;
-  /** The racing riders, with their power bests. */
+  /** The racing riders, with their power bests; their profiles, for those without. */
   riders: LineupRider[];
+  profiles: Map<number, RiderProfile>;
+  /** A race already ridden: the riders as they were before it (ISO date). */
+  before?: string;
   teams: Record<Side, string>;
   onBack(): void;
 }) {
-  const sim = useMemo(() => ({ course: simCourse(course), riders: riders.map(simRider) }), [course, riders]);
+  const sim = useMemo(() => ({ course: simCourse(course), riders: riders.map((r) => simRider(r, profiles.get(r.id), before)) }), [course, riders, profiles, before]);
   const climbs = course.climbs;
   const [pick, setPick] = useState<number | null>(() => (climbs.length ? climbs.reduce((b, c, i) => (c.gain > climbs[b].gain ? i : b), 0) : null));
   const [result, setResult] = useState<HardTest | null>(null);
@@ -51,7 +54,7 @@ export function Planner({ course, riders, teams, onBack }: {
     return () => window.removeEventListener('keydown', onKey);
   }, [onBack]);
 
-  const noData = sim.riders.filter((r) => r.noData);
+  const noData = sim.riders.filter((r) => r.from === 'typical'), zwift = sim.riders.filter((r) => r.from === 'zwift');
   const c = pick === null ? null : climbs[pick];
 
   return (
@@ -97,8 +100,9 @@ export function Planner({ course, riders, teams, onBack }: {
         <p class="hint plan-foot">
           {result ? `${result.runs} runs, form on the day ±${Math.round(FORM_SPREAD * 100)}%. ` : ''}
           Everyone starts the climb fresh and holds the wheel as long as their reserve (W′) lasts; then they race on at their threshold.
-          CP and W′ come from each rider's 90-day power bests.
-          {noData.length > 0 && <> No power bests for {noData.map((r) => r.name).join(', ')}: typical numbers for their category stand in.</>}
+          CP and W′ come from each rider's 90-day power bests{before ? ' before the race' : ''}, held to their 1-minute best.
+          {zwift.length > 0 && <> No bests for {zwift.map((r) => r.name).join(', ')}: Zwift's estimates on their profile (zFTP, zMAP) stand in.</>}
+          {noData.length > 0 && <> No power data for {noData.map((r) => r.name).join(', ')}: typical numbers for their category stand in.</>}
           {' '}A model, not a prediction.
         </p>
       </main>
@@ -129,7 +133,7 @@ function HardTestResult({ r, teams, riders }: { r: HardTest; teams: Record<Side,
             color: TEAM_COLOR[x.side],
             text: `In the front group at the top in ${pct(x.top)} of runs, ${on} in ${pct(x.after)}.`
               + (x.wbalTop > 0.1 ? ` ${pct(x.wbalTop)} of W′ (their reserve above threshold) left at the top: ${x.top > 0.5 ? 'sitting in the draft costs less than leading' : 'a climb this short ends before they can spend it all'}.` : '')
-              + (x.noData ? ' No power bests: typical numbers for their category.' : ''),
+              + (x.from === 'zwift' ? ' No power bests: Zwift\'s estimates (zFTP, zMAP) stand in.' : x.from === 'typical' ? ' No power data: typical numbers for their category.' : ''),
             rows: [
               [`Hold the front · ${clock(r.frontS)}`, watts(x.needW, kg)],
               ...(x.frontW !== null ? [['Paid in it', watts(x.frontW, kg)] as [string, string]] : []),
@@ -141,7 +145,7 @@ function HardTestResult({ r, teams, riders }: { r: HardTest; teams: Record<Side,
           });
           return (
             <div key={x.id} class={`plan-row${x.noData ? ' nodata' : ''}`} role="row" tabIndex={0} {...tip}>
-              <span role="cell" class="plan-name" style={{ color: TEAM_COLOR[x.side] }}>{x.name}{x.noData && <span class="plan-flag">No data</span>}</span>
+              <span role="cell" class="plan-name" style={{ color: TEAM_COLOR[x.side] }}>{x.name}{x.from === 'typical' ? <span class="plan-flag">No data</span> : x.from === 'zwift' && <span class="plan-flag est" title="No power bests: Zwift's estimates (zFTP, zMAP)">Zwift est.</span>}</span>
               <span role="cell" class="mono r hi">{pct(x.top)}</span>
               <span role="cell" class="mono r">{pct(x.after)}</span>
               <span role="cell" class="mono r">{clock(x.climbS)}</span>

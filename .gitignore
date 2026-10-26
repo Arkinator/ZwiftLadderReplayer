@@ -9,6 +9,8 @@ dist/
 !team.html
 !rider.html
 *_files/
+# shared races (gist content) carry the riders' profiles
+*.zra
 # saved Zwift API answers for the dev server: other riders' ride data
 zwift-saved/
 .DS_Store

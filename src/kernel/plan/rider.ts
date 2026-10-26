@@ -1,11 +1,11 @@
-import type { Bests, Side } from '../model/types';
+import type { Bests, Dated, RiderProfile, Side } from '../model/types';
 import type { LineupRider } from '../model/lineup';
 import { fitCriticalPower } from '../model/wbal';
 import { gaussian, type Random } from './random';
 
 // A rider as the race simulation sees them: CP and W′ (the anaerobic reserve) fitted from their
-// power bests, their sprint, weight and drag. Riders without bests get their category's typical
-// numbers and are marked noData; the planner draws them lighter.
+// power bests, their sprint, weight and drag. Riders without bests: Zwift's estimates on their
+// profile (zFTP for CP, zMAP for W′), else their category's typical numbers, marked noData.
 
 export interface SimRider {
   id: number;
@@ -20,20 +20,29 @@ export interface SimRider {
   p15: number;
   /** Drag area alone in the wind, m². */
   cda: number;
-  /** No power bests: the category's typical numbers stand in. */
+  /** Where the numbers come from: power bests, Zwift's estimates (zFTP, zMAP), or the category's typical numbers. */
+  from: 'bests' | 'zwift' | 'typical';
+  /** No power data at all: the category's typical numbers stand in. */
   noData: boolean;
 }
 
 const FIT_DURATIONS = [60, 120, 300, 600, 1200];
+/** zMAP is about the power a rider holds for this long: W′ = (zMAP − zFTP) × this. */
+const MAP_S = 300;
+const W_PRIME_MIN = 6000, W_PRIME_MAX = 30000;
 const DEFAULT_KG = 75;
 /** Solo CdA at 75 kg, scaling with weight^0.425 like frontal area: fitted to riders alone in ladder replays (test/plan-replay.test.ts). */
 export const CDA_75 = 0.265;
-/** Typical numbers per category, W/kg: CP, W′ in J/kg, 5 s and 15 s. Unknown category: B. */
+/**
+ * Typical numbers per category, W/kg: CP, W′ in J/kg, 5 s and 15 s. Unknown category: B. W′ as
+ * C and D riders' bests give it once held to their 1-minute best (80–155 J/kg, Innsbruckring
+ * replay), a little more per category up.
+ */
 const TYPICAL: Record<string, { cp: number; wPrime: number; p5: number; p15: number }> = {
-  A: { cp: 4.2, wPrime: 250, p5: 13, p15: 11 },
-  B: { cp: 3.5, wPrime: 230, p5: 12, p15: 10 },
-  C: { cp: 2.9, wPrime: 210, p5: 11, p15: 9 },
-  D: { cp: 2.3, wPrime: 190, p5: 10, p15: 8 },
+  A: { cp: 4.2, wPrime: 180, p5: 13, p15: 11 },
+  B: { cp: 3.5, wPrime: 160, p5: 12, p15: 10 },
+  C: { cp: 2.9, wPrime: 145, p5: 11, p15: 9 },
+  D: { cp: 2.3, wPrime: 130, p5: 10, p15: 8 },
 };
 
 const has = (b: Bests) => Object.values(b.w).some((v) => v > 0) || Object.values(b.wkg).some((v) => v > 0);
@@ -41,28 +50,44 @@ const has = (b: Bests) => Object.values(b.w).some((v) => v > 0) || Object.values
 /** Watts at a duration: as given, or from W/kg and the weight. */
 const wattsAt = (b: Bests, s: number, kg: number) => b.w[s] || (b.wkg[s] ? b.wkg[s] * kg : 0);
 
-/** Weight from the roster, else from a duration with both W and W/kg. */
-function weightOf(r: LineupRider): number | null {
+/** The last value on or before `before` (ISO date; any without). */
+const at = (xs: Dated[] | undefined, before?: string) => (xs ?? []).filter((x) => !before || x.date.slice(0, 10) <= before).at(-1)?.value ?? null;
+
+/** Weight from the roster, from a duration with both W and W/kg, else the profile. */
+function weightOf(r: LineupRider, p?: RiderProfile, before?: string): number | null {
   if (r.roster?.weightKg) return r.roster.weightKg;
   for (const b of [r.bests.d90, r.bests.all, r.bests.d30])
     for (const [s, w] of Object.entries(b.w)) if (w > 0 && b.wkg[Number(s)] > 0) return w / b.wkg[Number(s)];
-  return null;
+  return at(p?.weightKg, before);
 }
 
-export function simRider(r: LineupRider): SimRider {
-  const kg = weightOf(r) ?? DEFAULT_KG;
+/** The rider for the simulation, from their bests; else from their profile (as it stood `before` a race already ridden). */
+export function simRider(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
+  const kg = weightOf(r, p, before) ?? DEFAULT_KG;
   const base = { id: r.id, name: r.name, side: r.side, weightKg: kg, cda: CDA_75 * (kg / DEFAULT_KG) ** 0.425 };
   const b = has(r.bests.d90) ? r.bests.d90 : r.bests.all;
   const points = FIT_DURATIONS.map((t) => ({ t, p: wattsAt(b, t, kg) })).filter((q) => q.p > 0);
   const fit = fitCriticalPower(points);
+  const category = (r.roster?.category ?? p?.category ?? 'B').charAt(0).toUpperCase();
+  const t = TYPICAL[category] ?? TYPICAL.B;
   if (!fit) {
-    const t = TYPICAL[(r.roster?.category ?? 'B').charAt(0).toUpperCase()] ?? TYPICAL.B;
-    return { ...base, cp: t.cp * kg, wPrime: t.wPrime * kg, p5: t.p5 * kg, p15: t.p15 * kg, noData: true };
+    const ftp = at(p?.zftp, before), map = at(p?.zmap, before);
+    if (ftp) {
+      // From zMAP as a 5-minute power, which overstates it for a minute's effort: no more than the category's typical W′.
+      const wPrime = map && map > ftp ? Math.min(t.wPrime * kg, W_PRIME_MAX, Math.max(W_PRIME_MIN, (map - ftp) * MAP_S)) : t.wPrime * kg;
+      // The sprint: the category's, scaled by how this rider's CP compares with the category's.
+      const k = ftp / (t.cp * kg);
+      return { ...base, cp: ftp, wPrime, p5: t.p5 * kg * k, p15: t.p15 * kg * k, from: 'zwift', noData: false };
+    }
+    return { ...base, cp: t.cp * kg, wPrime: t.wPrime * kg, p5: t.p5 * kg, p15: t.p15 * kg, from: 'typical', noData: true };
   }
   // Short bests can be missing; then a sprint in line with the rider's CP.
   const p15 = wattsAt(b, 15, kg) || Math.max(wattsAt(b, 30, kg), fit.cp * 2.2);
   const p5 = wattsAt(b, 5, kg) || p15 * 1.15;
-  return { ...base, cp: fit.cp, wPrime: fit.wPrime, p5, p15, noData: false };
+  // The fit leans on the longer efforts and overstates W′ for a minute or so: no faster over 60 s than their best.
+  const p60 = wattsAt(b, 60, kg);
+  const wPrime = p60 > fit.cp ? Math.min(fit.wPrime, Math.max(W_PRIME_MIN, (p60 - fit.cp) * 60)) : fit.wPrime;
+  return { ...base, cp: fit.cp, wPrime, p5, p15, from: 'bests', noData: false };
 }
 
 /** The riders on the day: CP, W′ and sprint each a few % up or down (`spread`, one standard deviation). */

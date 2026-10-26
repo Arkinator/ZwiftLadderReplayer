@@ -15,6 +15,8 @@ export interface HardTestRider {
   name: string;
   side: Side;
   noData: boolean;
+  /** Where their numbers come from: power bests, Zwift's estimates, or their category's typical numbers. */
+  from: SimRider['from'];
   /** Share of runs in the front group at the top, and AFTER_M later. */
   top: number;
   after: number;
@@ -192,7 +194,7 @@ export function hardTest(course: SimCourse, riders: SimRider[], fromM: number, t
     riders: riders.map((r, i) => {
       const solo = soloPacing(part, r, topM, v0);
       return {
-        id: r.id, name: r.name, side: r.side, noData: r.noData, top: inTop[i] / runs, after: inAfter[i] / runs, wbalTop: median(wb[i]),
+        id: r.id, name: r.name, side: r.side, noData: r.noData, from: r.from, top: inTop[i] / runs, after: inAfter[i] / runs, wbalTop: median(wb[i]),
         climbS: median(climbS[i]), gapS: median(gapS[i]), frontW: frontW[i].length ? median(frontW[i]) : null,
         needW: powerFor(part, r, medFrontS, topM, v0, frontSize), soloW: solo.w, soloS: solo.s, points: pts[i] / runs,
       };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LineupRider } from '../src/kernel/model/lineup';
+import type { RiderProfile } from '../src/kernel/model/types';
 import { simCourse, stretches } from '../src/kernel/plan/course';
 import { aeroShare, rideTo, speedAt, startRace, type Policy } from '../src/kernel/plan/engine';
 import { CDA_75, onTheDay, simRider, type SimRider } from '../src/kernel/plan/rider';
@@ -8,7 +9,7 @@ import { GROUP_GAP_S, hardTest } from '../src/kernel/plan/hardtest';
 
 const rider = (id: number, kg: number, cpWkg: number, wPrime = 18000): SimRider => ({
   id, name: `R${id}`, side: id % 2 ? 'away' : 'home', weightKg: kg, cp: cpWkg * kg, wPrime,
-  p5: cpWkg * kg * 3.5, p15: cpWkg * kg * 2.8, cda: CDA_75 * (kg / 75) ** 0.425, noData: false,
+  p5: cpWkg * kg * 3.5, p15: cpWkg * kg * 2.8, cda: CDA_75 * (kg / 75) ** 0.425, from: 'bests', noData: false,
 });
 
 /** Everyone at a share of their CP at the front, holding the wheel with all they have. */
@@ -41,6 +42,23 @@ describe('plan: riders', () => {
     const r = simRider(lineupRider({}, { roster: { category: 'C', weightKg: 70 } as LineupRider['roster'] }));
     expect(r).toMatchObject({ noData: true, weightKg: 70 });
     expect(r.cp / 70).toBeCloseTo(2.9, 5);
+  });
+
+  it('without bests takes Zwift’s estimates as they stood before the race, and the profile’s category', () => {
+    const d = (date: string, value: number) => ({ date, value });
+    const p = { id: 1, category: 'D', weightKg: [d('2026-09-01', 70)], zftp: [d('2026-09-01', 180), d('2026-11-01', 250)], zmap: [d('2026-09-01', 215)] } as unknown as RiderProfile;
+    const r = simRider(lineupRider({}), p, '2026-10-10');
+    expect(r).toMatchObject({ from: 'zwift', noData: false, weightKg: 70, cp: 180 });
+    // (215 − 180) × 300 s, under D's typical 130 J/kg.
+    expect(r.wPrime).toBeCloseTo(9100, 0);
+    const none = simRider(lineupRider({}), { ...p, zftp: [], zmap: [] }, '2026-10-10');
+    expect(none).toMatchObject({ from: 'typical', noData: true });
+    expect(none.cp / 70).toBeCloseTo(2.3, 5);
+  });
+
+  it('holds W′ to what the 1-minute best allows', () => {
+    const r = simRider(lineupRider({ w: { 60: 400, 120: 360, 300: 330, 600: 300, 1200: 285 }, wkg: { 60: 5, 120: 4.5, 300: 4.125, 600: 3.75, 1200: 3.5625 } }));
+    expect(r.cp + r.wPrime / 60).toBeLessThanOrEqual(400.5);
   });
 
   it('varies form on the day around the rider’s numbers', () => {
