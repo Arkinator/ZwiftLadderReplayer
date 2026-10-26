@@ -3,7 +3,7 @@ import type { SimCourse } from './course';
 import { summarize, type Baseline } from './baseline';
 import { keyOf, planResult, rideRange, STEP_RUNS, type BaseRuns, type Plan, type PlanResult } from './plan';
 import type { Run, Start } from './racing';
-import { liveRange, type LiveJob } from './live';
+import { liveRange, strideOf, type LiveJob } from './live';
 import type { SimRider } from './rider';
 
 // The sim off the page's thread: what the page and the worker (features/plan/sim.worker.ts) say to
@@ -27,7 +27,7 @@ export type SimRequest =
   | { type: 'context'; ctx: number; course: SimCourse; riders: SimRider[]; bs: Behaviour[] }
   | { type: 'baseline'; id: number; ctx: number; runs: number; spread: number; seed: number }
   | { type: 'plan'; id: number; ctx: number; plan: Plan; runs: number; spread: number; seed: number }
-  /** A race ridden, judged as it went (live.ts): every job ridden `runs` times on from its start; replies each run's team points. */
+  /** A race ridden, judged as it went (live.ts): every job ridden `runs` times on from its start; replies each run's team and rider points (live.ts strideOf). */
   | { type: 'live'; id: number; ctx: number; starts: Start[]; jobs: LiveJob[]; runs: number; spread: number; seed: number }
   | { type: 'cancel'; id: number }
   /** To a helper: units u0 to u1 of a live request (live.ts liveRange). */
@@ -142,7 +142,7 @@ export function serve(post: (r: SimReply) => void, pause = yielder(), now = () =
 
   /** A live request's units, shared out as rideAll does runs: each run's team points, in order; null when superseded. */
   function liveAll(q: Extract<SimRequest, { type: 'live' }>, c: Extract<SimRequest, { type: 'context' }>): Promise<Float64Array | null> {
-    const total = q.jobs.length * q.runs, pts = new Float64Array(2 * total);
+    const S = strideOf(c.riders.length), total = q.jobs.length * q.runs, pts = new Float64Array(S * total);
     const chunk = helpers.length ? HELP_RUNS : STEP_RUNS;
     let next = 0, done = 0, settled = false;
     return new Promise((resolve, reject) => {
@@ -155,8 +155,8 @@ export function serve(post: (r: SimReply) => void, pause = yielder(), now = () =
       };
       const put = (u0: number, part: Float64Array) => {
         if (settled) return;
-        pts.set(part, 2 * u0);
-        done += part.length / 2;
+        pts.set(part, S * u0);
+        done += part.length / S;
         if (current !== q.id) end(null);
         else if (done === total) end(pts);
         else post({ type: 'progress', id: q.id, done, runs: total });

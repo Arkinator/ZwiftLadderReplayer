@@ -100,7 +100,11 @@ describe('plan: the sim off the page', () => {
       sim.dispose();
     }
     // Every run is a whole race from there: 10 + 9 + 8 + 7 points.
-    for (let u = 0; u < 60; u++) expect(want[2 * u] + want[2 * u + 1]).toBe(34);
+    for (let u = 0; u < 60; u++) {
+      expect(want[6 * u] + want[6 * u + 1]).toBe(34);
+      // And the riders' own, adding up to their team's.
+      expect(want[6 * u + 2] + want[6 * u + 4]).toBe(want[6 * u]);
+    }
   });
 });
 

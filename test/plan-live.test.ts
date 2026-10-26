@@ -4,7 +4,7 @@ import { analyzeRace } from '../src/kernel/analysis';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { behaviours } from '../src/kernel/plan/behaviour';
 import { simCourse } from '../src/kernel/plan/course';
-import { chanceOf, liveRange, livePlan, pairedOf, startAt } from '../src/kernel/plan/live';
+import { chanceOf, liveRange, livePlan, pairedOf, startAt, strideOf } from '../src/kernel/plan/live';
 import { FORM_SPREAD } from '../src/kernel/plan/hardtest';
 import { simRider } from '../src/kernel/plan/rider';
 import { withBests } from '../src/kernel/scout/bests';
@@ -47,13 +47,15 @@ describe.skipIf(!RACES.length)('plan: a race ridden, judged as it went', () => {
       const real = race.riders.filter((r) => r.finishPos && !r.dq).sort((x, y) => x.finishPos! - y.finishPos!);
       const score = { home: 0, away: 0 };
       real.forEach((r, i) => { score[r.side] += Math.max(0, 10 - i); });
-      const curve = lp.curve.map((c) => chanceOf(pts, c.job, runs, 'home').win);
+      const S = strideOf(riders.length);
+      const curve = lp.curve.map((c) => chanceOf(pts, S, c.job, runs, 'home').win);
       if (process.env.PLAN_FIT) {
         console.log(`${race.routeName}: real ${score.home}–${score.away}; home win ${curve.map((w) => Math.round(w * 100)).join(' ')}`);
         for (const m of lp.moves) {
-          const b = chanceOf(pts, m.before, runs, m.move.side), a = chanceOf(pts, m.after, runs, m.move.side), p = pairedOf(pts, m.forced, m.before, runs, m.move.side);
+          const i = riders.findIndex((r) => r.id === m.move.rider);
+          const b = chanceOf(pts, S, m.before, runs, m.move.side, i), a = chanceOf(pts, S, m.after, runs, m.move.side, i), p = pairedOf(pts, S, m.forced, m.before, runs, m.move.side, i);
           const name = race.riders.find((r) => r.id === m.move.rider)!.name;
-          console.log(`  ${Math.floor(m.move.t0 / 60)}:${String(m.move.t0 % 60).padStart(2, '0')} ${name} (${m.move.side}) ${m.move.kind} ${m.move.t1 - m.move.t0 + 1}s ${Math.round(m.move.power)}W: ${Math.round(b.win * 100)}% → ${Math.round(a.win * 100)}%, pts ${b.points.toFixed(1)} → ${a.points.toFixed(1)}; forced ${(p.dWin * 100).toFixed(0)}, ${p.dPoints.toFixed(2)} pts`);
+          console.log(`  ${Math.floor(m.move.t0 / 60)}:${String(m.move.t0 % 60).padStart(2, '0')} ${name} (${m.move.side}) ${m.move.kind} ${m.move.t1 - m.move.t0 + 1}s ${Math.round(m.move.power)}W: ${Math.round(b.win * 100)}% → ${Math.round(a.win * 100)}%, own ${b.own.toFixed(1)} → ${a.own.toFixed(1)}, team ${b.points.toFixed(1)} → ${a.points.toFixed(1)}; forced own ${p.dOwn.toFixed(2)}, team ${p.dPoints.toFixed(2)}`);
         }
       }
       expect(curve.every((w) => w >= 0 && w <= 1)).toBe(true);

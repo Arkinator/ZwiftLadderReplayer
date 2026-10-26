@@ -83,13 +83,16 @@ export function startAt(race: RaceData, riders: SimRider[], lengthM: number, t: 
 /** One thing to ride on from: a start (index into the starts sent) and a plan forced on it, or none. */
 export interface LiveJob { start: number; plan: RunPlan | null }
 
+/** Numbers kept per run: the team points [home, away], then every rider's points. */
+export const strideOf = (riders: number) => 2 + riders;
+
 /**
  * Units u0 to u1 of the jobs, `runs` runs each (unit u: job ⌊u / runs⌋, run u mod runs), each run's
- * team points [home, away]. Run k is draw k for every job, whoever rides it: jobs from the same
- * moment pair up run for run.
+ * team points [home, away] and every rider's points (strideOf). Run k is draw k for every job,
+ * whoever rides it: jobs from the same moment pair up run for run.
  */
 export function liveRange(course: SimCourse, riders: SimRider[], bs: Behaviour[], starts: Start[], jobs: LiveJob[], runs: number, spread: number, seed: number, u0: number, u1: number): Float64Array {
-  const out = new Float64Array(2 * (u1 - u0));
+  const S = strideOf(riders.length), out = new Float64Array(S * (u1 - u0));
   for (let u = u0; u < u1;) {
     const j = Math.floor(u / runs), k0 = u % runs, k1 = Math.min(runs, k0 + (u1 - u));
     const master = masterOf(riders, seed);
@@ -98,40 +101,47 @@ export function liveRange(course: SimCourse, riders: SimRider[], bs: Behaviour[]
     for (let k = k0; k < k1; k++, u++) {
       const d = drawRun(course, riders, bs, spread, master);
       const run = raceRun(course, d, bs, job.plan, null, from);
-      const { team } = result(riders, run.finish);
-      out[2 * (u - u0)] = team.home;
-      out[2 * (u - u0) + 1] = team.away;
+      const { team, pts } = result(riders, run.finish), o = S * (u - u0);
+      out[o] = team.home;
+      out[o + 1] = team.away;
+      out.set(pts, o + 2);
     }
   }
   return out;
 }
 
-export interface Chance { win: number; draw: number; loss: number; points: number; them: number }
+/** A job's runs from `side`'s point of view: the share won, drawn, lost, the team's mean points and the other's; `own`: rider `i`'s mean points (NaN without one). */
+export interface Chance { win: number; draw: number; loss: number; points: number; them: number; own: number }
 
-/** A job's runs from `side`'s point of view: the share won, drawn, lost, and the mean points. */
-export function chanceOf(pts: Float64Array, job: number, runs: number, side: Side): Chance {
-  const c = { win: 0, draw: 0, loss: 0, points: 0, them: 0 };
+export function chanceOf(pts: Float64Array, S: number, job: number, runs: number, side: Side, i = -1): Chance {
+  const c = { win: 0, draw: 0, loss: 0, points: 0, them: 0, own: 0 };
   for (let k = 0; k < runs; k++) {
-    const h = pts[2 * (job * runs + k)], a = pts[2 * (job * runs + k) + 1];
+    const o = S * (job * runs + k), h = pts[o], a = pts[o + 1];
     const us = side === 'home' ? h : a, th = side === 'home' ? a : h;
     if (us > th) c.win++; else if (us < th) c.loss++; else c.draw++;
     c.points += us; c.them += th;
+    if (i >= 0) c.own += pts[o + 2 + i];
   }
-  return { win: c.win / runs, draw: c.draw / runs, loss: c.loss / runs, points: c.points / runs, them: c.them / runs };
+  return { win: c.win / runs, draw: c.draw / runs, loss: c.loss / runs, points: c.points / runs, them: c.them / runs, own: i >= 0 ? c.own / runs : NaN };
 }
 
-/** Paired: the share of runs job a scores more for `side` than job b on the same draw, and the mean difference. */
-export function pairedOf(pts: Float64Array, a: number, b: number, runs: number, side: Side): { better: number; worse: number; dPoints: number; dWin: number } {
-  let better = 0, worse = 0, d = 0, dw = 0;
+/**
+ * Paired, job a against job b on the same draws, for rider i of `side`: the share of runs the rider
+ * scores more and less, and the mean difference in the rider's points; the team's points and win chance.
+ */
+export function pairedOf(pts: Float64Array, S: number, a: number, b: number, runs: number, side: Side, i: number): { better: number; worse: number; dOwn: number; dPoints: number; dWin: number } {
+  let better = 0, worse = 0, dOwn = 0, d = 0, dw = 0;
   const o = side === 'home' ? 0 : 1;
   for (let k = 0; k < runs; k++) {
-    const ia = 2 * (a * runs + k), ib = 2 * (b * runs + k);
+    const ia = S * (a * runs + k), ib = S * (b * runs + k);
     const x = pts[ia + o] - pts[ia + 1 - o], y = pts[ib + o] - pts[ib + 1 - o];
-    if (pts[ia + o] > pts[ib + o]) better++; else if (pts[ia + o] < pts[ib + o]) worse++;
+    const ra = pts[ia + 2 + i], rb = pts[ib + 2 + i];
+    if (ra > rb) better++; else if (ra < rb) worse++;
+    dOwn += ra - rb;
     d += pts[ia + o] - pts[ib + o];
     dw += (x > 0 ? 1 : x === 0 ? 0.5 : 0) - (y > 0 ? 1 : y === 0 ? 0.5 : 0);
   }
-  return { better: better / runs, worse: worse / runs, dPoints: d / runs, dWin: dw / runs };
+  return { better: better / runs, worse: worse / runs, dOwn: dOwn / runs, dPoints: d / runs, dWin: dw / runs };
 }
 
 /** An attack of the race, as the analysis read it: who, when, how hard. */

@@ -182,9 +182,11 @@ The replay's **Moves** button, in the timeline bar (the More menu on a phone; no
   - riders already over the line keep their line time; riders whose data stops are out.
 - **Riding on from there:** `raceRun` takes such a start. The rider's natural attacks before that point are skipped. Each moment is ridden 200 times on the usual draws (form on the day, sprint luck, the field's typical behaviour: a replay carries no earlier races to scout).
 - **The curve:** 48 moments, evenly from the start to the first rider over the line. It shows home's chance to win (a draw counted half), shaded towards the team ahead, with the attacks as bands.
-- **Each move** is three jobs, using the attacking team's numbers:
-  - **Did it work:** the chance and expected points just before the move, against 30 s after its end (`AFTER_S`). What others did meanwhile counts too.
-  - **Was it worth it:** the moment just before, ridden with the move forced (the rider at its mean power for its length, no one told) against without it, on the same draws. This is the model's view of whether it was a good idea, however it went.
+- **Each move** is three jobs, judged for the rider who made it (green good for them, red bad), with the team's numbers on hover:
+  - **Did it work:** their team's win chance and their own expected points just before the move, against 30 s after its end (`AFTER_S`). What others did meanwhile counts too.
+  - **Was it worth it:** the moment just before, ridden with the move forced (the rider at its mean power for its length, no one told) against without it, on the same draws: the rider's own points. This is the model's view of whether it was a good idea, however it went.
+  - Each run keeps every rider's points as well as the teams' (`strideOf`).
+  - Rider and team can disagree. On the second Innsbruckring, Clemente's counter at 17:07 is worth −0.15 points to him but +1.1 to SZ Snö: a move for the team.
 - **Runner:** a `live` request (starts, jobs, runs), shared out to the helpers like plan runs, units of (job, run). Run k is draw k for every job, so the result doesn't depend on the helpers.
 - **Timing:** about 3 s in Chrome for an Innsbruckring race of 13 moves (87 jobs × 200 runs).
 - **On the eight shared races** (`PLAN_FIT=1 npx vitest run test/plan-live.test.ts`): the curves move in the close races (R.G.V. 60 → 35 → 55 → 2 %; the second Innsbruckring 50 → 86 % for the team that won 29–26). In the one-sided ones they sit at 0 or 100 % from the start, the baseline's overconfidence (to be calibrated), so the change in team points is the more telling number there. The biggest swings line up with what decided the race: on the second Innsbruckring, Björkman's attack at 24:50 took SZ Snö from 34 % to 13 %.

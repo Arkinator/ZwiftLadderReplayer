@@ -3,7 +3,7 @@ import type { Analysis } from '../../kernel/analysis';
 import type { RaceData, Side } from '../../kernel/model/types';
 import { behaviours } from '../../kernel/plan/behaviour';
 import { FORM_SPREAD } from '../../kernel/plan/hardtest';
-import { AFTER_S, chanceOf, livePlan, pairedOf, simOfRace, type Chance, type Move } from '../../kernel/plan/live';
+import { AFTER_S, chanceOf, livePlan, pairedOf, simOfRace, strideOf, type Chance, type Move } from '../../kernel/plan/live';
 import * as fmt from '../../ui/kit/format';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { SimClient } from '../plan/simClient';
@@ -63,15 +63,19 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
     client.live(lp.starts, lp.jobs, RUNS, FORM_SPREAD, 1, (done, runs) => { if (live) setProgress({ done, runs }); })
       .then((d) => {
         if (!d || !live) return;
-        const pts = d.result;
+        const pts = d.result, S = strideOf(sim.riders.length);
         const j: Judged = {
-          curve: lp.curve.map((c) => ({ t: c.t, home: chanceOf(pts, c.job, RUNS, 'home') })),
-          moves: lp.moves.map((m) => ({
-            move: m.move,
-            before: chanceOf(pts, m.before, RUNS, m.move.side),
-            after: chanceOf(pts, m.after, RUNS, m.move.side),
-            worth: pairedOf(pts, m.forced, m.before, RUNS, m.move.side),
-          })),
+          curve: lp.curve.map((c) => ({ t: c.t, home: chanceOf(pts, S, c.job, RUNS, 'home') })),
+          moves: lp.moves.map((m) => {
+            // The rider's own points, and their team's chance.
+            const i = sim.riders.findIndex((r) => r.id === m.move.rider);
+            return {
+              move: m.move,
+              before: chanceOf(pts, S, m.before, RUNS, m.move.side, i),
+              after: chanceOf(pts, S, m.after, RUNS, m.move.side, i),
+              worth: pairedOf(pts, S, m.forced, m.before, RUNS, m.move.side, i),
+            };
+          }),
           runs: RUNS, ms: d.ms, kg: new Map(sim.riders.map((r) => [r.id, r.weightKg])),
         };
         kept.set(race.eventId, j);
@@ -85,7 +89,7 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
   const riders = new Map(race.riders.map((r) => [r.id, r]));
   const name = (id: number) => riders.get(id)?.name ?? String(id);
   const teamName = (s: Side) => race.teams[s].name;
-  const rows = judged ? [...judged.moves].sort((a, b) => (sort === 'time' ? a.move.t0 - b.move.t0 : Math.abs(b.after.points - b.before.points) - Math.abs(a.after.points - a.before.points))) : [];
+  const rows = judged ? [...judged.moves].sort((a, b) => (sort === 'time' ? a.move.t0 - b.move.t0 : Math.abs(b.after.own - b.before.own) - Math.abs(a.after.own - a.before.own))) : [];
 
   return (
     <section class="panel analysis judge" style={{ left: `${left}px`, right: `${right}px` }} aria-label="Moves judged">
@@ -121,14 +125,14 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
               <thead>
                 <tr>
                   <th>Time</th><th>Rider</th><th>Move</th>
-                  <th class="num" title="The attacking team's win chance just before the move, and 30 s after it ended"><span class="jd-b">Win chance</span><span class="jd-s">Win</span></th>
-                  <th class="num" title={`The attacking team's expected points: just before → ${AFTER_S} s after the move`}><span class="jd-b">Team </span>pts</th>
-                  <th class="num" title="The same moment ridden with the move and without it (the rider racing as they do), on the same draws: what the move is worth in the model, in team points and win chance">Worth</th>
+                  <th class="num" title={`The rider's team's chance to win, just before the move and ${AFTER_S} s after it ended`}><span class="jd-b">Team win</span><span class="jd-s">Win</span></th>
+                  <th class="num" title={`The rider's own expected points: just before the move against ${AFTER_S} s after it`}>Pts</th>
+                  <th class="num" title="The rider's own expected points, the same moment ridden with the move and without it (the rider racing as they do), on the same draws: what the move was worth to them in the model">Worth</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(({ move: m, before: b, after: a, worth: w }) => {
-                  const kg = judged.kg.get(m.rider) ?? 75, dW = a.win - b.win, dP = a.points - b.points;
+                  const kg = judged.kg.get(m.rider) ?? 75, dW = a.win - b.win, dP = a.own - b.own, dT = a.points - b.points;
                   return (
                     <tr key={m.id} tabIndex={0} onClick={() => onPick(m.t0, m.rider)} onKeyDown={(k) => { if (k.key === 'Enter') onPick(m.t0, m.rider); }}
                       onMouseEnter={() => setHover(m.id)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(m.id)} onBlur={() => setHover(null)}>
@@ -136,9 +140,9 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
                       <td><span class="an-who"><i style={{ background: TEAM_COLOR[m.side] }} />{name(m.rider)}</span></td>
                       <td>{m.kind === 'counter' ? 'Counter' : 'Attack'} <span class="mono jd-sub">{m.t1 - m.t0 + 1} s · {(m.power / kg).toFixed(1)} W/kg</span></td>
                       <td class="num mono"><span class="jd-b">{pctText(b.win)} → </span><b>{pctText(a.win)}</b> <span class={tone(dW, 0.02)}>{signed(dW * 100, 0)}</span></td>
-                      <td class="num mono"><span class={tone(dP, 0.2)}>{signed(dP)}</span></td>
-                      <td class="num mono" title={`With the move the team scores more in ${pctText(w.better)} of the same draws, less in ${pctText(w.worse)}; win chance ${signed(w.dWin * 100, 0)} points`}>
-                        <span class={tone(w.dPoints, 0.2)}>{signed(w.dPoints)}</span>
+                      <td class="num mono" title={`${name(m.rider)}: ${b.own.toFixed(1)} → ${a.own.toFixed(1)} points expected; the team ${b.points.toFixed(1)} → ${a.points.toFixed(1)} (${signed(dT)})`}><span class={tone(dP, 0.2)}>{signed(dP)}</span></td>
+                      <td class="num mono" title={`With the move ${name(m.rider)} scores more in ${pctText(w.better)} of the same draws, less in ${pctText(w.worse)}, ${signed(w.dOwn, 2)} points on average; the team ${signed(w.dPoints, 2)}, its win chance ${signed(w.dWin * 100, 0)} points`}>
+                        <span class={tone(w.dOwn, 0.2)}>{signed(w.dOwn)}</span>
                       </td>
                     </tr>
                   );
@@ -148,8 +152,8 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
             {!rows.length && <p class="hint">No attacks found before the first rider reached the line.</p>}
           </div>
           <p class="hint jd-foot">
-            <b>Win chance</b> and <b>team pts</b>: what happened, the race as it stood just before the move against {AFTER_S} s after it (what others did meanwhile counts too).
-            {' '}<b>Worth</b>: the model's view, the same moment ridden with the move and without it, on the same draws: whether it was a good idea, however it went.
+            Green and red: good or bad for the rider who made the move. <b>Team win</b>: their team's chance to win, and <b>pts</b>: the rider's own expected points, the race as it stood just before the move against {AFTER_S} s after it (what others did meanwhile counts too).
+            {' '}<b>Worth</b>: the rider's points in the model's view, the same moment ridden with the move and without it, on the same draws: whether it was a good idea, however it went. Hover a number for the team's.
             {' '}Riders as they stood before the race, racing as the field typically does. A model: in a one-sided race the win chance sits near 0 or 100 %; the points still move.
           </p>
         </>
