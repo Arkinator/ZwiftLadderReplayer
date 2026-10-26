@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { computeFrame, raceDuration } from '../src/kernel/model/frame';
 import type { RaceData } from '../src/kernel/model/types';
 import { cleanName, parseReplay, ReplayParseError, teamTag } from '../src/kernel/ladder/replay';
+import { unpackShare } from '../src/kernel/share/gist';
 
 // Saved replay pages hold other riders' personal data, so they stay out of git; skip without them.
 function fixture(name: string): RaceData | null {
@@ -102,6 +103,26 @@ describe.skipIf(!raceOld)('replayOld1.html (older page format, 1 lap, a DQ)', ()
 
   it('reads rider data from zResult.eventResults when originalPositions is a list', () => {
     expect(race.riders.every((r) => r.weightKg !== null && r.weightKg > 0)).toBe(true);
+  });
+});
+
+const shortUrl = new URL('../replay-gist-191504.zra', import.meta.url);
+const raceShort = existsSync(shortUrl) ? parseReplay((await unpackShare(readFileSync(shortUrl, 'utf8'))).replay) : null;
+
+describe.skipIf(!raceShort)('replay-gist-191504.zra (stated 20 km, the line ~40 m before: finishers stop short of 20 km)', () => {
+  const race = raceShort!;
+
+  it('puts the line where Zwift timed it: every finisher crosses it, gaps as Zwift gives them', () => {
+    expect(race.course.total).toBeLessThan(race.distance - 20);
+    const fin = race.riders.filter((r) => r.finishTime !== null);
+    for (const r of fin) expect(r.stream!.d[r.stream!.d.length - 1]).toBeGreaterThanOrEqual(race.course.total - 1);
+    for (const r of fin) expect(Math.abs(r.lineTime! - fin[0].lineTime! - (r.finishTime! - fin[0].finishTime!))).toBeLessThan(1.5);
+  });
+
+  it('shows finishers on the line, not wherever they stopped', () => {
+    const f = computeFrame(race, raceDuration(race));
+    const end = [race.course.x[race.course.x.length - 1], race.course.y[race.course.y.length - 1]];
+    for (const r of f.rows.filter((x) => x.state === 'finished')) expect(Math.hypot(r.x - end[0], r.y - end[1])).toBeLessThan(8);
   });
 });
 

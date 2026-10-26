@@ -47,14 +47,14 @@ export interface ReferenceTrack {
  * Crit starts on the line and finishes ~600 m past it). The route still supplies the lap line,
  * banner positions and the clean polyline drawn on the map.
  */
-export function buildCourse(route: RawRoute, laps: number, project: Projection, ref: ReferenceTrack, length?: number): Course {
+export function buildCourse(route: RawRoute, laps: number, project: Projection, ref: ReferenceTrack, length?: number, exact = false): Course {
   const lapPts = trimLap(route.lap, project);
   const lapXY = lapPts.map((p) => project(p[0], p[1]));
   // The finish line: the stated race length, or the last banner just before it. The replay data
   // runs on past the line to the official finish time, and riders sit up right at that banner
-  // (analysis.md), so it's the arch they race to.
+  // (analysis.md), so it's the arch they race to. `exact`: the length is the line, found from the riders.
   let course = assemble(route, laps, project, ref, lapXY, lapPts, length);
-  const arch = bannerPasses(route, course, project, lapXY)
+  const arch = exact ? undefined : bannerPasses(route, course, project, lapXY)
     .filter((b) => b.d < course.total - 1 && b.d >= course.total - FINISH_BANNER_M)
     .sort((p, q) => q.d - p.d)[0];
   if (arch) course = assemble(route, laps, project, ref, lapXY, lapPts, arch.d);

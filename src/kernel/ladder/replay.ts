@@ -94,8 +94,7 @@ export function parseReplay(html: string): RaceData {
   const project = makeProjection(center[0], center[1]);
   const ref = referenceTrack(rawRiders, scored, project);
   if (!ref) throw new ReplayParseError('This replay has no rider data to build the course from.');
-  const course = buildCourse(route, laps, project, ref, zResult.distanceInMeters);
-  course.origin = [center[0], center[1]];
+  let course = buildCourse(route, laps, project, ref, zResult.distanceInMeters);
 
   const namesOf = (ids: number[]) => ids.map((id) => scored.find((sp) => sp.zwiftId === id)?.ZPName ?? '');
   const teams: Record<Side, Team> = open
@@ -144,9 +143,21 @@ export function parseReplay(html: string): RaceData {
       energy: null,
       stream: raw ? toStream(raw, course, project) : null,
     });
-    const r = riders[riders.length - 1];
-    r.lineTime = finishTime !== null && r.stream ? lineCrossing(r.stream, course.total) ?? finishTime : finishTime;
   }
+  // The stated length can be past the line (20 km for a 19.96 km route): finishers who stop
+  // pedalling at the real line then never reach it. Cut the course where Zwift's finish times say.
+  const line = finishLine(riders, course.total);
+  if (line < course.total) {
+    course = buildCourse(route, laps, project, ref, line, true);
+    for (const r of riders) {
+      const raw = rawRiders[String(r.id)];
+      if (raw) r.stream = toStream(raw, course, project);
+    }
+  }
+  course.origin = [center[0], center[1]];
+  // A finisher whose data never reaches the line crossed it the race's clock offset before their finish time.
+  const offset = clockOffset(riders, course.total);
+  for (const r of riders) r.lineTime = r.finishTime !== null && r.stream ? lineCrossing(r.stream, course.total) ?? r.finishTime - offset : r.finishTime;
   // Places count per category in an open race: A's, then B's, and so on.
   const catIdx = (r: Rider) => (open && r.category ? open.labels.indexOf(r.category) : 0);
   riders.sort((a, b) => catIdx(a) - catIdx(b) || (a.finishPos ?? Infinity) - (b.finishPos ?? Infinity));
@@ -168,6 +179,52 @@ export function parseReplay(html: string): RaceData {
 
 /** A rider is on the line once their matched position is this close to it, m. */
 const LINE_EPS_M = 1;
+
+/** A finisher stopping this far short of the stated line says the line is somewhere before it, m. */
+const SHORT_M = 10;
+/** How far before the stated line the real one is looked for, m. */
+const LINE_SEARCH_M = 200;
+
+/** Finishers with data: their stream, Zwift's finish time. */
+const timed = (riders: Rider[]) => riders.filter((r): r is Rider & { stream: Stream; finishTime: number } => r.stream !== null && r.finishTime !== null && !r.dq);
+
+/** Zwift's finish time less the crossing of `line`, per finisher who reaches it (sorted), and how many don't. */
+function offsets(riders: Rider[], line: number): { o: number[]; short: number } {
+  const o: number[] = [];
+  let short = 0;
+  for (const r of timed(riders)) {
+    const c = lineCrossing(r.stream, line);
+    if (c === null) short++; else o.push(r.finishTime - c);
+  }
+  return { o: o.sort((a, b) => a - b), short };
+}
+
+/** The race's clock offset: Zwift's finish times run this much behind the data's line crossings, s. */
+function clockOffset(riders: Rider[], line: number): number {
+  const { o } = offsets(riders, line);
+  return o.length ? o[o.length >> 1] : 0;
+}
+
+/**
+ * Where the finish line is, m. The stated length, unless finishers stop short of it: then the line
+ * where every finisher's crossing is the same offset from Zwift's finish time (one clock), searched
+ * to LINE_SEARCH_M before. Each finisher who never reaches a candidate costs 30 s / finishers.
+ */
+function finishLine(riders: Rider[], total: number): number {
+  const fin = timed(riders);
+  if (!fin.some((r) => r.stream.d[r.stream.d.length - 1] < total - SHORT_M)) return total;
+  const cost = (line: number) => {
+    const { o, short } = offsets(riders, line);
+    const med = o[o.length >> 1] ?? 0;
+    return o.reduce((s, x) => s + Math.abs(x - med), 0) / Math.max(1, o.length) + (30 * short) / fin.length;
+  };
+  let best = total, bestCost = cost(total);
+  for (let line = Math.floor(total) - 1; line >= total - LINE_SEARCH_M; line--) {
+    const c = cost(line);
+    if (c < bestCost) { best = line; bestCost = c; }
+  }
+  return best;
+}
 
 /** When the rider's course position reaches the finish line, s; null if it never does. */
 function lineCrossing(s: Stream, total: number): number | null {
