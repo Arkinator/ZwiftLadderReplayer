@@ -1,0 +1,319 @@
+import { useState } from 'preact/hooks';
+import type { Side } from '../../kernel/model/types';
+import type { Behaviour, Reaction } from '../../kernel/plan/behaviour';
+import type { Move, Order } from '../../kernel/plan/plan';
+import { PACE } from '../../kernel/plan/racing';
+import type { SimRider } from '../../kernel/plan/rider';
+import type { RaceCourse } from '../../kernel/scout/course';
+import { pickName } from './Course';
+import { bunchPace, climbAt, inOrder, km, MOVE_TAG, moveText, newMove, short, type Pick, type UiMove, type UiPlan } from './planText';
+
+// The plan builder: the plan's name and team, its moves in race order, the selected move's editor,
+// moves to add at the place picked on the course, and what is assumed of the rivals.
+
+type Attack = Extract<UiMove, { type: 'attack' }>;
+type Orders = Extract<UiMove, { type: 'orders' }>;
+type Sprint = Extract<UiMove, { type: 'sprint' }>;
+
+export const TYPES: UiMove['type'][] = ['attack', 'orders', 'sprint', 'test'];
+const TYPE_LABEL: Record<UiMove['type'], string> = { attack: 'Attack', orders: 'Team orders', sprint: 'Sprint plan', test: 'Hard test' };
+
+export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c, flat, pick, sel, onSel, nextId, reaction, onReaction, spread, onSpread, name }: {
+  plan: UiPlan;
+  onPlan(p: UiPlan): void;
+  /** The user's team: the plan is theirs. Null: either team's, picked here. */
+  sideFixed: Side | null;
+  teams: Record<Side, string>;
+  riders: SimRider[];
+  bs: Behaviour[];
+  course: RaceCourse;
+  flat: boolean;
+  pick: Pick;
+  sel: number | null;
+  onSel(id: number | null): void;
+  nextId(): number;
+  reaction: Reaction;
+  onReaction(r: Reaction): void;
+  spread: number;
+  onSpread(v: number): void;
+  name(id: number): string;
+}) {
+  const L = c.distanceKm * 1000;
+  const [oppOpen, setOppOpen] = useState(false);
+  const moves = inOrder(plan.moves, L);
+  const cur = moves.find((m) => m.id === sel) ?? null;
+  const ours = riders.filter((r) => r.side === plan.side), theirs = riders.filter((r) => r.side !== plan.side);
+  const rivals: Side = plan.side === 'home' ? 'away' : 'home';
+  const testable = !flat && (pick.climb !== null || pick.toM - pick.fromM >= 200);
+
+  const put = (m: UiMove) => onPlan({ ...plan, moves: plan.moves.map((x) => (x.id === m.id ? m : x)) });
+  const add = (type: UiMove['type'], at = pick) => {
+    const m = newMove(type, nextId(), at, plan.side, riders, bs, c);
+    // One sprint plan: a second replaces the first.
+    onPlan({ ...plan, moves: [...plan.moves.filter((x) => !(type === 'sprint' && x.type === 'sprint')), m] });
+    onSel(m.id);
+  };
+  const remove = (id: number) => {
+    const rest = plan.moves.filter((x) => x.id !== id);
+    onPlan({ ...plan, moves: rest });
+    onSel(rest.length ? inOrder(rest, L)[0].id : null);
+  };
+  const lastClimb = c.climbs.length ? c.climbs.length - 1 : null;
+
+  return (
+    <section class="pl-card pl-builder" aria-label="Plan builder" data-tab="plan">
+      <div class="pl-field">
+        <label class="lbl" for="pl-name">Plan name</label>
+        <input id="pl-name" class="pl-pname" value={plan.name} maxLength={40} onInput={(e) => onPlan({ ...plan, name: (e.currentTarget as HTMLInputElement).value })} />
+      </div>
+      {!sideFixed && (
+        <div class="pl-field">
+          <span class="lbl">Plan for</span>
+          <div class="pl-seg" role="group" aria-label="The plan's team">
+            {(['home', 'away'] as Side[]).map((s) => (
+              <button key={s} aria-pressed={plan.side === s} onClick={() => { if (s !== plan.side) { onPlan({ ...plan, side: s, moves: [] }); onSel(null); } }}>
+                <i class={`pl-team ${s}`} />{teams[s]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div class="pl-field">
+        <span class="lbl">Moves · in race order</span>
+        {!moves.length && (
+          <>
+            <p class="pl-note" style={{ margin: 0 }}>No moves yet: everyone races as they have raced and sprints at the end. Start with one of these, or pick a place on the course.</p>
+            <div class="pl-sugg">
+              {lastClimb !== null && !flat && <button class="btn" onClick={() => add('test', { fromM: c.climbs[lastClimb].fromKm * 1000, toM: c.climbs[lastClimb].toKm * 1000, climb: lastClimb })}>Hard test · climb {lastClimb + 1} flat out</button>}
+              {lastClimb !== null && !flat && <button class="btn" onClick={() => add('attack', { fromM: c.climbs[lastClimb].fromKm * 1000, toM: c.climbs[lastClimb].toKm * 1000, climb: lastClimb })}>Attack on climb {lastClimb + 1}</button>}
+              <button class="btn" onClick={() => add('sprint')}>Plan the sprint</button>
+            </div>
+          </>
+        )}
+        <ol class="pl-moves">
+          {moves.map((m, j) => {
+            const t = moveText(m, name, c);
+            return (
+              <li key={m.id}>
+                <button class={`pl-mv ${m.type}`} aria-pressed={m.id === sel} onClick={() => onSel(m.id)}>
+                  <span class="pl-mnum">{j + 1}</span>
+                  <span class="pl-mtag">{MOVE_TAG[m.type]}</span>
+                  <span class="pl-mtxt">{t.title}<small>{t.sub}</small></span>
+                  <span class="mono pl-mat">{t.at}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+
+      {cur && (
+        <div class="pl-editor" aria-label={`Edit move ${moves.indexOf(cur) + 1}`}>
+          <div class="pl-frow" style={{ justifyContent: 'space-between' }}>
+            <span class="lbl" style={{ color: 'var(--pl-tx)' }}>Move {moves.indexOf(cur) + 1}</span>
+            <button class="btn sm" onClick={() => remove(cur.id)}>Remove</button>
+          </div>
+          <div class="pl-seg" role="group" aria-label="Move type">
+            {TYPES.map((t) => (
+              <button key={t} aria-pressed={cur.type === t} disabled={t === 'test' && !testable && cur.type !== 'test'}
+                onClick={() => { if (t !== cur.type) put(newMove(t, cur.id, pick, plan.side, riders, bs, c)); }}>{TYPE_LABEL[t]}</button>
+            ))}
+          </div>
+          {cur.type === 'attack' && <AttackEditor m={cur} put={put} ours={ours} c={c} pick={pick} name={name} />}
+          {cur.type === 'orders' && <OrdersEditor m={cur} put={put} ours={ours} theirs={theirs} c={c} name={name} />}
+          {cur.type === 'sprint' && <SprintEditor m={cur} put={put} ours={ours} bs={bs} name={name} />}
+          {cur.type === 'test' && (
+            <>
+              <p class="pl-note" style={{ margin: 0 }}>Everyone starts {km(cur.fromM)}–{km(cur.toM)} km fresh and rides it flat out: who is in front at the top, and still there after. It is a test of the riders, not part of the plan's runs.</p>
+              {testable && (pick.fromM !== cur.fromM || pick.toM !== cur.toM) && <button class="btn sm" onClick={() => put(newMove('test', cur.id, pick, plan.side, riders, bs, c))}>Test {pickName(pick)} instead</button>}
+            </>
+          )}
+        </div>
+      )}
+
+      <div class="pl-field">
+        <span class="lbl">Add a move at {pickName(pick)}</span>
+        <div class="pl-frow">
+          {TYPES.map((t) => <button key={t} class="btn sm" disabled={t === 'test' && !testable} onClick={() => add(t)}>+ {TYPE_LABEL[t]}</button>)}
+        </div>
+      </div>
+
+      <div>
+        <button class="pl-disc" aria-expanded={oppOpen} onClick={() => setOppOpen(!oppOpen)}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style={{ transform: oppOpen ? 'rotate(90deg)' : 'none' }}><path d="M9 6l6 6-6 6" /></svg>
+          Opponent assumptions <span class="mono pl-disc-sum">{reaction} · ± {Math.round(spread * 100)}%</span>
+        </button>
+        {oppOpen && (
+          <div class="pl-field" style={{ paddingTop: '6px' }}>
+            <span class="lbl">How readily {teams[rivals]} react</span>
+            <div class="pl-seg" role="group" aria-label="Rivals' reaction">
+              {(['passive', 'realistic', 'aggressive'] as Reaction[]).map((k) => (
+                <button key={k} aria-pressed={k === reaction} onClick={() => onReaction(k)}
+                  title={k === 'passive' ? 'Half as ready to follow attacks and chase as they have been' : k === 'aggressive' ? 'Half as ready again to follow attacks and chase' : 'As they have raced'}>{k[0].toUpperCase() + k.slice(1)}</button>
+              ))}
+            </div>
+            <div class="pl-frow" style={{ justifyContent: 'space-between', marginTop: '8px' }}><label class="lbl" for="pl-spread">Form on the day</label><span class="mono pl-hi">± {Math.round(spread * 100)}%</span></div>
+            <input id="pl-spread" type="range" min={0} max={6} step={1} value={Math.round(spread * 100)} onInput={(e) => onSpread(Number((e.currentTarget as HTMLInputElement).value) / 100)} />
+            <span class="pl-note">Each run, every rider's power a little up or down, this much either way (one standard deviation).</span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Chips({ ids, on, toggle, name }: { ids: number[]; on: number[]; toggle(id: number): void; name(id: number): string }) {
+  return (
+    <div class="pl-frow">
+      {ids.map((id) => <button key={id} class="pl-chip" aria-pressed={on.includes(id)} onClick={() => toggle(id)}>{name(id)}</button>)}
+    </div>
+  );
+}
+
+function AttackEditor({ m, put, ours, c, pick, name }: { m: Attack; put(m: UiMove): void; ours: SimRider[]; c: RaceCourse; pick: Pick; name(id: number): string }) {
+  const L = c.distanceKm * 1000;
+  const first = ours.find((r) => r.id === m.riders[0]) ?? null;
+  const wkg = 'wkg' in m.intensity;
+  const v = 'wkg' in m.intensity ? m.intensity.wkg : m.intensity.cp;
+  const cpKg = first ? first.cp / first.weightKg : 4;
+  const asWkg = wkg ? v : v * cpKg, asCp = wkg ? v / cpKg : v;
+  // The climb the attack is on, for the bunch's pace there.
+  const ci = climbAt(c, m.fromM + 50) >= 0 ? climbAt(c, m.fromM + 50) : 'm' in m.until ? climbAt(c, m.until.m - 50) : -1;
+  const pace = ci >= 0 ? bunchPace(c.climbs[ci].grade) : PACE;
+  const top = ci >= 0 ? c.climbs[ci].toKm * 1000 : null;
+  const set = (patch: Partial<Attack>) => put({ ...m, ...patch } as UiMove);
+  const atPick = () => set({ fromM: pick.fromM, until: pick.climb !== null ? { m: pick.toM } : m.until });
+  const shapePath = m.shape === 'steady' ? 'M0 28 L6 8 L90 8 L96 28' : 'M0 28 L6 18 L60 11 L90 3 L96 28';
+
+  return (
+    <>
+      <div class="pl-field">
+        <span class="lbl">Rider(s)</span>
+        <Chips ids={ours.map((r) => r.id)} on={m.riders} name={name} toggle={(id) => set({ riders: m.riders.includes(id) ? m.riders.filter((x) => x !== id) : [...m.riders, id] })} />
+        {!m.riders.length && <span class="pl-note pl-warn">Pick at least one rider: until then the plan leaves this attack out.</span>}
+      </div>
+      <div class="pl-field">
+        <label class="lbl" for="pl-from">Starts at km</label>
+        <div class="pl-frow">
+          <input id="pl-from" class="pl-num" type="number" step={0.1} min={0} max={c.distanceKm} value={km(m.fromM)}
+            onChange={(e) => set({ fromM: Math.max(0, Math.min(L - 100, Number((e.currentTarget as HTMLInputElement).value) * 1000)) })} />
+          {pick.fromM !== m.fromM && <button class="btn sm" onClick={atPick}>At {pickName(pick)}</button>}
+          <span class="pl-note">{ci >= 0 ? `climb ${ci + 1}${Math.abs(m.fromM - c.climbs[ci].fromKm * 1000) < 60 ? ', at the foot' : ''}` : ''}</span>
+        </div>
+      </div>
+      <div class="pl-field">
+        <div class="pl-frow" style={{ justifyContent: 'space-between' }}>
+          <label class="lbl" for="pl-int">Intensity</label>
+          <div class="pl-seg" role="group" aria-label="Intensity unit">
+            <button aria-pressed={wkg} onClick={() => { if (!wkg) set({ intensity: { wkg: Math.round(asWkg * 10) / 10 } }); }}>W/kg</button>
+            <button aria-pressed={!wkg} onClick={() => { if (wkg) set({ intensity: { cp: Math.round(asCp * 20) / 20 } }); }}>% of CP</button>
+          </div>
+        </div>
+        <div class="pl-frow" style={{ alignItems: 'baseline' }}>
+          <span class="pl-big">{wkg ? `${v.toFixed(1)} W/kg` : `${Math.round(v * 100)}%`}</span>
+          <span class="pl-note">{first ? (wkg ? `${Math.round(asCp * 100)}% of ${short(first.name)}'s CP · ${Math.round(asWkg * first.weightKg)} W` : `of CP · ${short(first.name)} ${asWkg.toFixed(1)} W/kg · ${Math.round(asWkg * first.weightKg)} W`) : ''}</span>
+        </div>
+        <input id="pl-int" type="range" min={wkg ? 3 : 1} max={wkg ? 10 : 2.6} step={wkg ? 0.1 : 0.05} value={v}
+          onInput={(e) => { const x = Number((e.currentTarget as HTMLInputElement).value); set({ intensity: wkg ? { wkg: x } : { cp: x } }); }} />
+        <div class={`pl-pace${asCp <= pace + 0.05 ? ' low' : ''}`}>
+          <span>The bunch {ci >= 0 ? `up climb ${ci + 1}` : 'on the flat'}</span>
+          <b class="mono">{Math.round(pace * 100)}% of CP{first ? ` · ${(pace * cpKg).toFixed(1)} W/kg` : ''}</b>
+          <small>{asCp <= pace + 0.05 ? 'Barely above the bunch\'s own pace: it will not get clear.' : ci >= 0 ? 'Fresh, as they ride climbs while their W′ lasts: the attack has to be well above it.' : 'Their racing pace on the flat.'}</small>
+        </div>
+      </div>
+      <div class="pl-field">
+        <span class="lbl">Shape</span>
+        <div class="pl-frow">
+          <div class="pl-seg" role="group" aria-label="Effort shape">
+            <button aria-pressed={m.shape === 'steady'} onClick={() => set({ shape: 'steady' })}>Steady</button>
+            <button aria-pressed={m.shape === 'ramp'} onClick={() => set({ shape: 'ramp' })}>Ramp up</button>
+          </div>
+          <svg width="96" height="32" viewBox="0 0 96 32" role="img" aria-label={m.shape === 'steady' ? 'Steady effort' : 'Effort ramping up to the end'}>
+            <line x1="0" y1="20" x2="96" y2="20" class="pl-shape-base" stroke-dasharray="3 3" />
+            <path d={shapePath} fill="none" class="pl-shape" stroke-width="2.2" stroke-linejoin="round" />
+          </svg>
+        </div>
+      </div>
+      <div class="pl-field">
+        <span class="lbl">For how long</span>
+        <div class="pl-frow">
+          <div class="pl-seg" role="group" aria-label="Duration">
+            <button aria-pressed={'m' in m.until} onClick={() => { if (!('m' in m.until)) set({ until: { m: top && top > m.fromM ? top : Math.min(L, m.fromM + 1000) } }); }}>{top && top > m.fromM ? 'To the top' : 'To a km'}</button>
+            <button aria-pressed={'s' in m.until} onClick={() => { if (!('s' in m.until)) set({ until: { s: 60 } }); }}>Seconds</button>
+          </div>
+          {'m' in m.until
+            ? <><label class="pl-sr" for="pl-to">To km</label><input id="pl-to" class="pl-num" type="number" step={0.1} min={km(m.fromM)} max={c.distanceKm} value={km(m.until.m)} onChange={(e) => set({ until: { m: Math.max(m.fromM + 100, Math.min(L, Number((e.currentTarget as HTMLInputElement).value) * 1000)) } })} /></>
+            : <><label class="pl-sr" for="pl-secs">Seconds</label><input id="pl-secs" class="pl-num" type="number" step={5} min={10} max={900} value={m.until.s} onChange={(e) => set({ until: { s: Math.max(10, Math.min(900, Number((e.currentTarget as HTMLInputElement).value))) } })} /></>}
+        </div>
+        <span class="pl-note">{'m' in m.until ? `${((m.until.m - m.fromM) / 1000).toFixed(1)} km${climbAt(c, m.until.m - 50) >= 0 && Math.abs(m.until.m - c.climbs[climbAt(c, m.until.m - 50)].toKm * 1000) < 60 ? ', to the top' : ''}; then they race on.` : 'Then they sit up and race on.'}</span>
+      </div>
+    </>
+  );
+}
+
+const orderValue = (o: Order) => (o.kind === 'protect' || o.kind === 'chase' ? `${o.kind}:${o.rider}` : o.kind);
+const orderFrom = (v: string): Order => {
+  const [k, id] = v.split(':');
+  return k === 'protect' || k === 'chase' ? { kind: k, rider: Number(id) } : { kind: k as 'cover' | 'sitIn' | 'free' };
+};
+
+function OrdersEditor({ m, put, ours, theirs, c, name }: { m: Orders; put(m: UiMove): void; ours: SimRider[]; theirs: SimRider[]; c: RaceCourse; name(id: number): string }) {
+  const L = c.distanceKm * 1000;
+  const orderOf = (id: number) => m.orders.find((o) => o.rider === id)?.order ?? { kind: 'free' as const };
+  const setOrder = (id: number, o: Order) => put({ ...m, orders: [...m.orders.filter((x) => x.rider !== id), { rider: id, order: o }] });
+  return (
+    <>
+      <div class="pl-field">
+        <label class="lbl" for="pl-ofrom">From km</label>
+        <div class="pl-frow">
+          <input id="pl-ofrom" class="pl-num" type="number" step={0.1} min={0} max={c.distanceKm} value={km(m.fromM)}
+            onChange={(e) => put({ ...m, fromM: Math.max(0, Math.min(L - 100, Number((e.currentTarget as HTMLInputElement).value) * 1000)) })} />
+          <span class="pl-note">{m.fromM > 0 ? 'before it, everyone races as they do' : 'the whole race'}</span>
+        </div>
+      </div>
+      <div>
+        {ours.map((r) => (
+          <div key={r.id} class="pl-ordrow">
+            <label for={`pl-ord-${r.id}`}>{name(r.id)}</label>
+            <select id={`pl-ord-${r.id}`} class="pl-select" value={orderValue(orderOf(r.id))} onChange={(e) => setOrder(r.id, orderFrom((e.currentTarget as HTMLSelectElement).value))}>
+              <option value="free">Free role</option>
+              {ours.filter((x) => x.id !== r.id).map((x) => <option key={x.id} value={`protect:${x.id}`}>Protect {short(name(x.id))}</option>)}
+              <option value="cover">Cover moves</option>
+              {theirs.map((x) => <option key={x.id} value={`chase:${x.id}`}>Chase {short(name(x.id))}</option>)}
+              <option value="sitIn">Sit in for the sprint</option>
+            </select>
+          </div>
+        ))}
+      </div>
+      <span class="pl-note">Protect: stay with them, wait if they are dropped, shelter them. Cover: go with every rival attack. Chase: go with that rival's attacks and ride them down when they are up the road. Sit in: save it for the sprint.</span>
+    </>
+  );
+}
+
+function SprintEditor({ m, put, ours, bs, name }: { m: Sprint; put(m: UiMove): void; ours: SimRider[]; bs: Behaviour[]; name(id: number): string }) {
+  const usual = (id: number) => bs.find((b) => b.id === id)?.sprintM;
+  const set = (patch: Partial<Move & { type: 'sprint' }>) => put({ ...m, ...patch } as UiMove);
+  const u = usual(m.sprinter);
+  return (
+    <>
+      <div class="pl-ordrow" style={{ borderTop: 0 }}>
+        <label for="pl-sprinter">Sprints</label>
+        <select id="pl-sprinter" class="pl-select" value={String(m.sprinter)} onChange={(e) => { const id = Number((e.currentTarget as HTMLSelectElement).value); set({ sprinter: id, leadOut: m.leadOut.filter((x) => x !== id) }); }}>
+          {ours.map((r) => <option key={r.id} value={String(r.id)}>{name(r.id)} · {(r.p15 / r.weightKg).toFixed(1)} W/kg 15 s</option>)}
+        </select>
+      </div>
+      <div class="pl-field">
+        <span class="lbl">Lead-out</span>
+        <Chips ids={ours.filter((r) => r.id !== m.sprinter).map((r) => r.id)} on={m.leadOut} name={name}
+          toggle={(id) => set({ leadOut: m.leadOut.includes(id) ? m.leadOut.filter((x) => x !== id) : [...m.leadOut, id] })} />
+        <span class="pl-note">{m.leadOut.length ? 'Flat out for the last 400 m before the launch, the sprinter on their wheel.' : 'No lead-out: the sprinter finds a wheel.'}</span>
+      </div>
+      <div class="pl-field">
+        <div class="pl-frow" style={{ justifyContent: 'space-between' }}><label class="lbl" for="pl-launch">Launch</label><span class="mono pl-hi">{m.launchM} m to go</span></div>
+        <input id="pl-launch" type="range" min={150} max={600} step={25} value={m.launchM} onInput={(e) => set({ launchM: Number((e.currentTarget as HTMLInputElement).value) })} />
+        {u !== undefined && <span class="pl-note">{short(name(m.sprinter))} usually goes from about {Math.round(u / 25) * 25} m.</span>}
+      </div>
+    </>
+  );
+}

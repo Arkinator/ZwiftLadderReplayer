@@ -134,3 +134,14 @@ The sim runs in a Web Worker (`features/plan/sim.worker.ts`, imported `?worker&i
 - Baseline runs are kept per context (the last 4 key points/run counts): editing a plan only rides the plan's half. A new context (riders, reaction level) drops them.
 
 Speed in Chrome (laptop, Issendorf fixture, 10 riders, 14.4 km, Schleck attacking the last climb), through the worker: 1,000 paired runs 3.1 s the first time, 1.7 s for every edit after with the baseline kept. Under the ~3 s aim for an edit; no WebAssembly.
+
+## The Plan tab (TASK-7)
+
+Design A (Main.dc.html, PlanMobile.dc.html), in `src/features/plan/`: `Planner.tsx` (the shell: plans, runs, theme, phone tabs), `Course.tsx` (profile control, move lane, group and gap timelines, hover readout), `Builder.tsx` (moves and their editors, opponent assumptions), `Results.tsx` (headline, groups after the move with a Sankey to the line, why it fails, rivals), `Riders.tsx`, and `planText.ts` (the editor's plan model and the words, tested in `test/plan-ui.test.ts`).
+
+- Every edit re-runs the plan after 250 ms: 1,000 paired runs in the worker, with progress; the last result stays, dimmed. The race with no plan is a plan with no moves, which the engine now takes straight from the baseline runs, so it costs nothing once they are worked out.
+- The hard test is a move type of the editor only: run on the page for its stretch, shown above the results, not part of the plan's runs.
+- The attack editor shows the bunch's pace up the attack's climb (`paceOnGrade`, fresh), and warns when the attack is barely above it.
+- Rivals race as their scouted races say (behaviour.ts), scaled by the reaction level; they have no plan of their own (no orders, lead-outs or protection). Riders of the plan's team without orders race the same way.
+- States: no moves (the baseline headline), running (dimmed, progress bar), Guessed / No data flags and banner, no profile (the course taken as flat at the fixture's or the route's distance; climbs can't be picked or tested). Light and dark (the planner's own tokens, remembered in this browser); at 700 px and under, Result / Groups / Riders / Plan tabs, no sideways scroll at 390 px.
+- Not yet: saving, sharing and comparing plans (TASK-9); plans live while the planner is open.

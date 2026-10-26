@@ -370,6 +370,8 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   const compare = !isTeam && sections.length === 2;
   // The planner races the scouted riders who are racing, with their bests.
   const racingKey = sections.flatMap((x) => x.ids).join(',');
+  // The race's length for the planner: the profile's, else the fixture's distance, else the route's (lead-in and laps); the course then taken as flat.
+  const planKm = course?.distanceKm ?? (lineup.distanceM ? lineup.distanceM / 1000 : routeInfo ? routeInfo.leadInKm + routeInfo.distanceKm * (lineup.laps ?? 1) : 0);
   const racing = useMemo(() => sections.flatMap((x) => x.ids).map((id) => lineup.riders.find((r) => r.id === id)!).filter((r) => r && !r.notRacing), [racingKey, lineup]);
   const pairs = compare && merged;
   const headToHead = compare && !narrow && !pairs;
@@ -525,7 +527,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
 
   return (
     <>
-    {planning && course && !hidden && <Planner course={course} riders={racing} profiles={profiles} digests={digests} mine={mine} before={past} teams={{ home: lineup.teams.home.name, away: lineup.teams.away.name }} onBack={() => setPlanning(false)} />}
+    {planning && planKm && !hidden && <Planner course={course} distanceKm={planKm} riders={racing} profiles={profiles} digests={digests} mine={mine} before={past} teams={{ home: lineup.teams.home.name, away: lineup.teams.away.name }} onBack={() => setPlanning(false)} />}
     <div class="scout" hidden={hidden || planning}>
       <div class="backdrop" />
       <header class="scout-top" aria-label="Fixture">
@@ -576,8 +578,8 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
           </button>
         )}
         {compare && (
-          <button class="btn" onClick={() => setPlanning(true)} disabled={running || !course || racing.length < 2}
-            title={course ? 'Race planner: test a climb ridden flat out, many times over' : 'The planner needs the route profile: open the fixture from the ladder, with the bookmarklet'}>Plan</button>
+          <button class="btn" onClick={() => setPlanning(true)} disabled={running || !planKm || racing.length < 2}
+            title={course ? 'Race planner: plan attacks, team orders and the sprint, each ridden many times against the race with no plan' : planKm ? 'Race planner: no route profile, so the course is taken as flat (open the fixture from the ladder, with the bookmarklet, for the climbs)' : 'The planner needs the race distance or the route profile: open the fixture from the ladder, with the bookmarklet'}>Plan</button>
         )}
         <button class="btn" onClick={exportReport} disabled={running || !sections.length} title="The scouting report as text for an AI chat (Markdown)">Export</button>
         <FileButton onFile={onFile} label="Load" />

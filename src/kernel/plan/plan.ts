@@ -255,11 +255,13 @@ export function* planSteps(course: SimCourse, riders: SimRider[], bs: Behaviour[
   const reuse = cached && cached.keyM === keyM && cached.spread === spread && cached.seed === seed && cached.runs.length === runs;
   const master = masterOf(riders, seed);
   const base: Run[] = reuse ? cached.runs : [], mine: Run[] = [];
+  // No moves: the plan is the baseline, run for run; no need to ride it twice.
+  const none = !plan.moves.length;
   for (let k = 0; k < runs; k++) {
     // The same draws, in the same order, as baseRuns.
     const d = drawRun(course, riders, bs, spread, master);
     if (!reuse) base.push(raceRun(course, d, bs, null, keyM));
-    mine.push(raceRun(course, d, bs, rp, keyM));
+    mine.push(none ? base[k] : raceRun(course, d, bs, rp, keyM));
     if ((k + 1) % every === 0 && k + 1 < runs) yield k + 1;
   }
 

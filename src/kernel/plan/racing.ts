@@ -98,6 +98,9 @@ export interface Run {
   rec: RunRecord;
 }
 
+/** The bunch's pace on a grade, share of CP, fresh (a full W′): what an attack there has to beat. */
+export const paceOnGrade = (grade: number) => PACE * Math.min(GRADE_MAX, Math.max(GRADE_MIN, 1 + GRADE_K * grade));
+
 /** How hard a rider rides on a grade, against their pace on the flat: harder up, easier down, the extra above CP as far as W′ lasts. */
 const onGrade = (r: SimRider, wbal: number, grade: number) => {
   const flat = r.cp * PACE, f = Math.min(GRADE_MAX, Math.max(GRADE_MIN, 1 + GRADE_K * grade));
