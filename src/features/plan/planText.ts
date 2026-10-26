@@ -60,11 +60,17 @@ export function focusOf(moves: UiMove[]): number | null {
 /** The plan as the sim takes it: in race order, without the hard test or an attack with no riders. */
 export function toPlan(p: UiPlan, lineM: number): Plan {
   const moves = inOrder(p.moves, lineM).filter((m) => m.type !== 'test' && !(m.type === 'attack' && !m.riders.length));
+  // A rider with a job of their own (orders, the sprint, its lead-out) does it rather than follow an attack.
+  const roled = new Set<number>();
+  for (const m of moves) {
+    if (m.type === 'orders') for (const o of m.orders) if (o.order.kind !== 'free') roled.add(o.rider);
+    if (m.type === 'sprint') for (const r of [m.sprinter, ...m.leadOut]) roled.add(r);
+  }
   return {
     side: p.side,
     focus: focusOf(moves),
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    moves: moves.map(({ id, ...m }) => m as Move),
+    moves: moves.map(({ id, ...m }) => (m.type === 'attack' && m.followers ? { ...m, followers: m.followers.filter((r) => !roled.has(r) && !m.riders.includes(r)) } : m) as Move),
   };
 }
 
@@ -123,8 +129,7 @@ export function moveText(m: UiMove, name: (id: number) => string, c: RaceCourse)
     case 'attack': {
       const who = m.riders.length ? m.riders.map((id) => short(name(id))).join(' + ') : 'No rider yet';
       const until = 'm' in m.until ? (climbAt(c, m.until.m) >= 0 ? 'to the top' : `to km ${km(m.until.m)}`) : `${m.until.s} s`;
-      const on = (m.followers ?? []).filter((id) => !m.riders.includes(id)).map((id) => short(name(id)));
-      return { title: `${who} attack${m.riders.length > 1 ? '' : 's'}${on.length ? `, ${on.join(' + ')} on the wheel` : ''}`, sub: `${intensityText(m.intensity)} · ${m.shape === 'ramp' ? 'ramping' : 'steady'} · ${until}`, at: `km ${km(m.fromM)}` };
+      return { title: `${who} attack${m.riders.length > 1 ? '' : 's'}`, sub: `${intensityText(m.intensity)} · ${m.shape === 'ramp' ? 'ramping' : 'steady'} · ${until}`, at: `km ${km(m.fromM)}` };
     }
     case 'orders': {
       const set = m.orders.filter((o) => o.order.kind !== 'free');
@@ -224,9 +229,11 @@ export function newMove(type: UiMove['type'], id: number, at: Pick, side: Side, 
       // A good deal above the bunch's own pace up the climb; on the flat, a hard minute.
       const cp = Math.round(((climb ? bunchPace(climb.grade) : 1) + 0.3) * 20) / 20;
       const who = best(riders, side, 'climb');
+      // The rest of the team is told (on the team's voice chat) and goes with it on the wheel: leaving someone out is the exception.
       return {
         id, type, riders: who === null ? [] : [who], fromM: at.fromM, intensity: { cp }, shape: 'steady',
         until: climb && !at.finish ? { m: climb.toKm * 1000 } : { s: 60 },
+        followers: riders.filter((r) => r.side === side && r.id !== who).map((r) => r.id),
       };
     }
     case 'orders':

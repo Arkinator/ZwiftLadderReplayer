@@ -156,7 +156,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
     const ci = climbAt(course, m);
     const at: Pick = ci >= 0 ? { fromM: m, toM: course.climbs[ci].toKm * 1000, climb: ci } : { fromM: m, toM: Math.min(L, m + 500), climb: null };
     let mv = newMove(type, ids.current++, at, plan.side, sim.riders, bs, course);
-    if (mv.type === 'attack' && rider !== undefined) mv = { ...mv, riders: [rider] };
+    if (mv.type === 'attack' && rider !== undefined) mv = { ...mv, riders: [rider], followers: sim.riders.filter((x) => x.side === plan.side && x.id !== rider).map((x) => x.id) };
     else if (mv.type === 'sprint') mv = { ...mv, launchM: Math.min(1000, Math.max(100, Math.round((L - m) / 25) * 25)) };
     else if (mv.type === 'orders') mv = { ...mv, fromM: m };
     // One sprint plan: a second replaces the first.

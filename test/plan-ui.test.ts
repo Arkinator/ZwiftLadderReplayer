@@ -39,7 +39,11 @@ describe('plan tab: the plan as the sim takes it', () => {
   it('new moves: an attack well above the bunch up the climb, to its top; the sprint from where the sprinter goes', () => {
     const at = { fromM: 6000, toM: 7000, climb: 0 };
     const a = newMove('attack', 1, at, 'home', riders, bs, course);
-    expect(a).toMatchObject({ type: 'attack', riders: [1], fromM: 6000, until: { m: 7000 } });
+    expect(a).toMatchObject({ type: 'attack', riders: [1], fromM: 6000, until: { m: 7000 }, followers: [2] });
+    // The rest of the team is told and on the wheel, unless they have a job of their own in the plan.
+    const p: UiPlan = { key: 'A', name: 'A', side: 'home', moves: [a] };
+    expect(toPlan(p, 10000).moves[0]).toMatchObject({ followers: [2] });
+    expect(toPlan({ ...p, moves: [a, { id: 9, type: 'sprint', sprinter: 2, leadOut: [], launchM: 300 }] }, 10000).moves[0]).toMatchObject({ followers: [] });
     // The bunch up a 5 % climb: about 1.45 × CP fresh.
     expect(bunchPace(5)).toBeCloseTo(0.97 * 1.5, 5);
     expect(a.type === 'attack' && 'cp' in a.intensity && a.intensity.cp).toBeGreaterThan(bunchPace(5) + 0.2);

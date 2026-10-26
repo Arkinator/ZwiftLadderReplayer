@@ -191,17 +191,11 @@ function AttackEditor({ m, put, ours, c, pick, name }: { m: Attack; put(m: UiMov
       <div class="pl-field">
         <span class="lbl">Attacking</span>
         <Chips ids={ours.map((r) => r.id)} on={m.riders} name={name}
-          toggle={(id) => set({ riders: m.riders.includes(id) ? m.riders.filter((x) => x !== id) : [...m.riders, id], followers: (m.followers ?? []).filter((x) => x !== id) })} />
+          toggle={(id) => set(m.riders.includes(id)
+            ? { riders: m.riders.filter((x) => x !== id), followers: [...(m.followers ?? []), id] }
+            : { riders: [...m.riders, id], followers: (m.followers ?? []).filter((x) => x !== id) })} />
         {!m.riders.length && <span class="pl-note pl-warn">Pick at least one rider: until then the plan leaves this attack out.</span>}
       </div>
-      {ours.length > m.riders.length && (
-        <div class="pl-field">
-          <span class="lbl">In on it · on the wheel</span>
-          <Chips ids={ours.filter((r) => !m.riders.includes(r.id)).map((r) => r.id)} on={m.followers ?? []} name={name}
-            toggle={(id) => { const f = m.followers ?? []; set({ followers: f.includes(id) ? f.filter((x) => x !== id) : [...f, id] }); }} />
-          <span class="pl-note">Told before it goes (the team's voice chat): they're on the wheel when it does. Anyone caught out, rivals and teammates not told, has to jump across first: about {JUMP_S} s at the attacker's W/kg, out of their W′.</span>
-        </div>
-      )}
       <div class="pl-field">
         <label class="lbl" for="pl-from">Starts at km</label>
         <div class="pl-frow">
@@ -257,6 +251,17 @@ function AttackEditor({ m, put, ours, c, pick, name }: { m: Attack; put(m: UiMov
         </div>
         <span class="pl-note">{'m' in m.until ? `${((m.until.m - m.fromM) / 1000).toFixed(1)} km${climbAt(c, m.until.m - 50) >= 0 && Math.abs(m.until.m - c.climbs[climbAt(c, m.until.m - 50)].toKm * 1000) < 60 ? ', to the top' : ''}; then they race on.` : 'Then they sit up and race on.'}</span>
       </div>
+      {ours.length > m.riders.length && (() => {
+        const rest = ours.filter((r) => !m.riders.includes(r.id)), told = rest.filter((r) => (m.followers ?? []).includes(r.id));
+        return (
+          <details class="pl-team-x">
+            <summary class="pl-note">Team: {told.length === rest.length ? 'everyone told' : told.length ? `${told.length} of ${rest.length} told` : 'no one told'}</summary>
+            <Chips ids={rest.map((r) => r.id)} on={m.followers ?? []} name={name}
+              toggle={(id) => { const f = m.followers ?? []; set({ followers: f.includes(id) ? f.filter((x) => x !== id) : [...f, id] }); }} />
+            <span class="pl-note">Told before it goes, they're on the wheel when it does; untick to leave someone out. Riders with orders or a sprint job do that instead. Anyone caught out has to jump across first: about {JUMP_S} s at the attacker's W/kg, out of their W′.</span>
+          </details>
+        );
+      })()}
     </>
   );
 }
