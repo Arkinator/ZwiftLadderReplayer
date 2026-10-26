@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { valueAt } from '../src/kernel/ladder/profile';
 import { baseline } from '../src/kernel/plan/baseline';
+import { behaviours } from '../src/kernel/plan/behaviour';
 import { simCourse, stretches } from '../src/kernel/plan/course';
 import { CDA_75, simRider, type SimRider } from '../src/kernel/plan/rider';
 import { withBests } from '../src/kernel/scout/bests';
@@ -55,8 +56,8 @@ const RACES = ['e92c29', '417494', '5aba12', 'c21333', 'ff2d64', 'bde943', '6129
   .map((f) => new URL(`../${f}`, import.meta.url)).filter((u) => existsSync(u));
 
 describe.skipIf(!RACES.length)('plan: baseline against races ridden', () => {
-  it('favours the team that won, and orders the riders about as well as vELO', async () => {
-    const rhos: { base: number; elo: number }[] = [], wins: boolean[] = [], err = { base: 0, elo: 0 };
+  it('favours the team that won, and orders the riders about as well as vELO; racing as riders race, no worse', async () => {
+    const rhos: { base: number; elo: number; racing: number }[] = [], wins: boolean[] = [], winsRacing: boolean[] = [], err = { base: 0, elo: 0, racing: 0 };
     for (const file of RACES) {
       const shared = await unpackShare(readFileSync(file, 'utf8'));
       const race = parseReplay(shared.replay);
@@ -64,6 +65,8 @@ describe.skipIf(!RACES.length)('plan: baseline against races ridden', () => {
       const profile = (id: number) => shared.profiles.find((p) => p.id === id);
       const riders = lineup.riders.map((r) => simRider(withBests(r, profile(r.id), Date.now(), day), profile(r.id), day));
       const b = baseline(simCourse(lineup.course!), riders);
+      // Racing: everyone with the field's typical behaviour (the shared races carry no earlier races to scout).
+      const br = baseline(simCourse(lineup.course!), riders, undefined, undefined, 1, behaviours(riders, []));
       const f = forecast(riders.map((r) => {
         const p = profile(r.id), v = p ? valueAt(p.velo1, `${day}T00:00:00Z`) : null;
         return { id: r.id, side: r.side === 'home' ? 0 : 1, rating: v || null };
@@ -77,19 +80,28 @@ describe.skipIf(!RACES.length)('plan: baseline against races ridden', () => {
         const order = [...real].sort((x, y) => place(x.id) - place(y.id)).map((r) => r.id), n = real.length;
         return 1 - (6 * real.reduce((s, r, i) => s + (i - order.indexOf(r.id)) ** 2, 0)) / (n * (n * n - 1));
       };
-      const r = { base: rho((id) => b.riders.find((x) => x.id === id)!.place), elo: rho((id) => f.riders.find((x) => x.id === id)!.place) };
+      const r = {
+        base: rho((id) => b.riders.find((x) => x.id === id)!.place), elo: rho((id) => f.riders.find((x) => x.id === id)!.place),
+        racing: rho((id) => br.riders.find((x) => x.id === id)!.place),
+      };
       rhos.push(r);
       err.base += Math.abs(b.points.home - pts.home) / RACES.length;
       err.elo += Math.abs(f.a - pts.home) / RACES.length;
-      if (process.env.PLAN_FIT) console.log(`${lineup.route}: real ${pts.home}–${pts.away}; baseline ${b.points.home.toFixed(1)}–${b.points.away.toFixed(1)} (ρ ${r.base.toFixed(2)}); vELO ${f.a.toFixed(1)}–${f.b.toFixed(1)} (ρ ${r.elo.toFixed(2)})`);
+      err.racing += Math.abs(br.points.home - pts.home) / RACES.length;
+      if (process.env.PLAN_FIT) console.log(`${lineup.route}: real ${pts.home}–${pts.away}; baseline ${b.points.home.toFixed(1)}–${b.points.away.toFixed(1)} (ρ ${r.base.toFixed(2)}); racing ${br.points.home.toFixed(1)}–${br.points.away.toFixed(1)} (ρ ${r.racing.toFixed(2)}); vELO ${f.a.toFixed(1)}–${f.b.toFixed(1)} (ρ ${r.elo.toFixed(2)})`);
       if (process.env.PLAN_FIT) console.log(`   ${lineup.riders.length} riders, ${lineup.course!.distanceKm.toFixed(1)} km, ${lineup.course!.climbM} m up; from ${riders.map((x) => x.from[0]).join("")}; win ${b.win.toFixed(2)}`);
       wins.push(Math.sign(b.points.home - b.points.away) === Math.sign(pts.home - pts.away));
+      winsRacing.push(Math.sign(br.points.home - br.points.away) === Math.sign(pts.home - pts.away));
     }
-    const mean = (k: 'base' | 'elo') => rhos.reduce((s, r) => s + r[k], 0) / rhos.length;
-    if (process.env.PLAN_FIT) console.log(`winner ${wins.filter(Boolean).length}/${wins.length}; rank ρ ${mean('base').toFixed(2)} (vELO ${mean('elo').toFixed(2)}); score off by ${err.base.toFixed(1)} (vELO ${err.elo.toFixed(1)})`);
+    const mean = (k: 'base' | 'elo' | 'racing') => rhos.reduce((s, r) => s + r[k], 0) / rhos.length;
+    if (process.env.PLAN_FIT) console.log(`winner ${wins.filter(Boolean).length}/${wins.length}; rank ρ ${mean('base').toFixed(2)} (vELO ${mean('elo').toFixed(2)}); score off by ${err.base.toFixed(1)} (vELO ${err.elo.toFixed(1)}); racing: winner ${winsRacing.filter(Boolean).length}, ρ ${mean('racing').toFixed(2)}, off by ${err.racing.toFixed(1)}`);
     // All eight: the winning team in 7 (vELO 4), the score off by 3.1 points (vELO 4.6), rank ρ 0.37 (vELO 0.43).
     expect(wins.filter(Boolean).length / wins.length).toBeGreaterThanOrEqual(0.6);
     expect(err.base).toBeLessThan(err.elo + 1);
     expect(mean('base')).toBeGreaterThan(mean('elo') - 0.2);
-  });
+    // Racing with the field's typical behaviour: the winning team in 7, off by 3.1, ρ 0.41.
+    expect(winsRacing.filter(Boolean).length).toBeGreaterThanOrEqual(wins.filter(Boolean).length - 1);
+    expect(err.racing).toBeLessThan(err.base + 0.5);
+    expect(mean('racing')).toBeGreaterThan(mean('base') - 0.03);
+  }, 60_000);
 });

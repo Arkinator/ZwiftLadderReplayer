@@ -88,3 +88,19 @@ The first climb ridden flat out with everyone together at the foot (lap 1, 10 ri
   - The baseline has the winning team in 7 of 8 (vELO 4) and the score off by 3.1 points on average (vELO 4.6). Its only miss is a 1-point result.
   - vELO orders the riders a little better (mean ρ 0.44 against 0.37): it knows how each rider races; the baseline only their power.
   - The two together are the obvious next step: power for the team score, the rider's racing (TASK-4) for the order.
+
+### How riders race (TASK-4)
+
+`src/kernel/plan/behaviour.ts`: each rider's racing from their scouted races' digests: attacks per km, where (thirds, last 10 %) and on what (climbs), how long and how hard (share of CP); the share of opponents' attacks from their group they go with, and latency; readiness to close gaps (closes per race against the field's); sprint launch distance. Every number is shrunk towards the field's typical value by a few races' worth, so one race doesn't make a rider; under 10 races: GUESSED. The rivals' reaction (passive / realistic / aggressive) scales their follow and chase readiness by 0.5 / 1 / 1.5.
+
+Field's typical racing, 77 riders in the 8 shared races: 1.55 attacks a race (0.074 per km), 34 s at 136 % of FTP, 44 % on climbs, 45 % still clear after 60 s; opponents' attacks followed 36 % (latency 7 s); 0.66 gaps closed a race; sprints launched 290 m out (quartiles 261–384).
+
+The baseline with behaviour (`baseline(..., behaviour)`): each attack launched where the rider's plan for the run puts it (Poisson count, placed by their where and climb shares), with ≥ 50 % W′ and clear of their sprint; the others in the group go with it on their follow rate (teammates never, nor anyone under 25 % W′) or hold no more than their own pace on the attacker's wheel. A rider with only teammates up the road sits in (85 % of their pace, not setting the group's); with only opponents up the road they ride up to 15 % harder (× their readiness). Racing, a group rides climbs together too: only a move, or W′ running out, splits it.
+
+What the 8 races showed (`test/plan-baseline.test.ts`, everyone at the field's typical racing; the shared races carry no earlier races to scout, so riders' own numbers can't be checked without hindsight):
+
+- Racing as riders race: the winning team in 7 of 8 (unchanged), the score off by 3.1 (unchanged), rank ρ 0.41 (from 0.37; vELO 0.44).
+- With each rider's racing taken from the race itself (hindsight, an upper bound): ρ 0.40, no better than typical. Behaviour moves the order little; power decides most of it.
+- Two rules had to change on the way: riders letting an attack go held back only on the attacker's wheel, not in their own group after (else the group behind fell apart every second and never chased); and sitting in only with only teammates up the road (with both teams up the road, everyone behind sat in and no one chased).
+- Still off: the front group at the line. The real second Innsbruckring ended in a sprint of 9 and Triple Twist of 4; the model has 1–2. Those riders averaged ~88 % of their CP, well under the 97 % pace: the model rides too hard for a race that stays together. Capping a group's pace at what everyone in it can hold changed nothing.
+- To check riders' own racing without hindsight: scouting reports of the shared races (Scout the teams from the replay scouts the riders' races before it), shared as gists.

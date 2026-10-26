@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { baseline } from '../src/kernel/plan/baseline';
+import { behaviourOf, behaviours, GUESS_RACES, TYPICAL, typicalBehaviour, withReaction, type Behaviour } from '../src/kernel/plan/behaviour';
+import { stretches } from '../src/kernel/plan/course';
+import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
+import { normalizeDigest, type AttackMark, type RaceDigest } from '../src/kernel/scout/digest';
+
+const attack = (frac: number, gradePct = 0): AttackMark => ({ t: 0, frac, gradePct, durS: 60, avgWkg: null, pctRef: 150, stuck: true, followers: 0 });
+
+/** A 20 km race of rider `id`: two attacks late on a climb, every opponent's attack followed, the sprint from 500 m, 3 gaps closed. */
+const race = (id: number, k: number): RaceDigest => normalizeDigest({
+  eventId: k, rider: id, distanceM: 20000,
+  attacks: [attack(0.7, 5), attack(0.95, 4)],
+  oppAttacksSeen: 3, oppAttacksFollowed: 3,
+  closes: [0, 1, 2].map((t) => ({ t, frac: 0.5, towed: 0 })),
+  sprint: { t: 0, toLineM: 500, peakW: 900, peakWkg: 12, place: 1, groupSize: 3, forWin: true, windM: 500 },
+});
+
+const rider = (id: number, side: 'home' | 'away'): SimRider => ({
+  id, name: `R${id}`, side, weightKg: 75, cp: 3.6 * 75, wPrime: 15000, p5: 900, p15: 700, cda: CDA_75, from: 'bests', noData: false,
+});
+
+describe('plan: how riders race', () => {
+  it('gives a rider never scouted the field’s typical racing, guessed', () => {
+    const b = behaviourOf(7, []);
+    expect(b).toMatchObject({ races: 0, guessed: true });
+    for (const key of ['follow', 'sprintM', 'attackPerKm', 'attackS', 'attackPower', 'latencyS'] as const) expect(b[key]).toBeCloseTo(TYPICAL[key], 6);
+    expect(b.chase).toBeCloseTo(1, 6);
+    expect(b.attackWhere.reduce((s, x) => s + x, 0)).toBeCloseTo(1, 5);
+  });
+
+  it('moves from the typical to their own numbers as their races add up', () => {
+    const few = behaviourOf(1, [race(1, 1), race(1, 2)]);
+    const many = behaviourOf(1, Array.from({ length: 12 }, (_, k) => race(1, k)));
+    expect(few.guessed).toBe(true);
+    expect(many.guessed).toBe(false);
+    expect(GUESS_RACES).toBe(10);
+    // Own: 0.1 attacks per km, all opponents' attacks followed, the sprint from 500 m.
+    for (const [key, own] of [['attackPerKm', 0.1], ['follow', 1], ['sprintM', 500], ['attackClimb', 1]] as const) {
+      expect(Math.abs(many[key] - own)).toBeLessThan(Math.abs(few[key] - own));
+      expect(Math.abs(few[key] - own)).toBeLessThan(Math.abs(TYPICAL[key] - own));
+    }
+    expect(many.chase).toBeGreaterThan(3);
+    expect(many.attackWhere[3]).toBeGreaterThan(TYPICAL.attackWhere[3]);
+    // Other riders' races don't count.
+    expect(behaviourOf(2, [race(1, 1)])).toEqual(typicalBehaviour(2));
+  });
+
+  it('scales the rivals’ readiness to follow and chase by the reaction level', () => {
+    const b = behaviourOf(1, []);
+    expect(withReaction(b, 'passive').follow).toBeCloseTo(b.follow / 2, 5);
+    expect(withReaction(b, 'aggressive').chase).toBeCloseTo(1.5, 5);
+    expect(withReaction({ ...b, follow: 0.9 }, 'aggressive').follow).toBeLessThan(1);
+    const [home, away] = behaviours([{ id: 1, side: 'home' }, { id: 2, side: 'away' }], [], 'passive', 'away');
+    expect(home.follow).toBeCloseTo(TYPICAL.follow, 5);
+    expect(away.follow).toBeCloseTo(TYPICAL.follow / 2, 5);
+  });
+
+  it('lets an attack late in a flat race stay away when no one goes with it or chases, and not when they do', () => {
+    // Four equals; R0 attacks hard in the last third; the others only differ in their readiness.
+    const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'away'), rider(3, 'away')];
+    const attacker: Behaviour = { ...typicalBehaviour(0), attackPerKm: 0.5, attackWhere: [0, 0, 1, 0], attackS: 60, attackPower: 1.5 };
+    const others = (follow: number, chase: number) => [1, 2, 3].map((id) => ({ ...typicalBehaviour(id), attackPerKm: 0, follow, chase }));
+    const course = stretches([[12000, 0]]);
+    const wins = (follow: number, chase: number) => baseline(course, riders, 60, 0.03, 1, [attacker, ...others(follow, chase)]).riders[0].places[0];
+    const passive = wins(0, 0), keen = wins(0.95, 2);
+    expect(passive).toBeGreaterThan(keen + 0.2);
+    // Without behaviour no one attacks: the sprint decides, each wins about a quarter.
+    expect(baseline(course, riders, 60).riders[0].places[0]).toBeLessThan(passive);
+  });
+
+  it('keeps a group closer on a climb when no one attacks', () => {
+    // Without behaviour everyone climbs at their own pace and the strongest rides clear; racing, the group rides it together until it can't.
+    const riders = [rider(0, 'home'), { ...rider(1, 'away'), cp: 4 * 75 }, rider(2, 'home'), rider(3, 'away')];
+    const course = stretches([[3000, 0], [2000, 0.04], [3000, 0]]);
+    const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
+    const racing = baseline(course, riders, 40, 0.01, 1, quiet), ownPace = baseline(course, riders, 40, 0.01);
+    for (const id of [0, 2, 3]) expect(racing.riders[id].gapS).toBeLessThan(ownPace.riders[id].gapS / 2);
+  });
+});

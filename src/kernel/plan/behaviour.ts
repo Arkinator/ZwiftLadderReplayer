@@ -1,0 +1,106 @@
+import type { Side } from '../model/types';
+import type { RaceDigest } from '../scout/digest';
+
+// How a rider races, from their past races' digests: how often and where they attack, how hard and
+// for how long, how often they go with an opponent's attack, how readily they close a gap, and
+// where they launch their sprint. Each number leans on the field's typical value until the rider
+// has raced enough to show their own (shrunk towards TYPICAL by a few races' worth); riders with
+// fewer than GUESS_RACES races are marked guessed.
+
+export interface Behaviour {
+  id: number;
+  /** Races their numbers rest on, and whether that is too few to trust (GUESS_RACES). */
+  races: number;
+  guessed: boolean;
+  /** Attacks per km raced. */
+  attackPerKm: number;
+  /** Where they attack: shares in the first, second and last third (before the last 10 %), and the last 10 %. */
+  attackWhere: [number, number, number, number];
+  /** Share of their attacks on a climb (2 % or steeper). */
+  attackClimb: number;
+  /** An attack: how long, s, and how hard, share of their CP. */
+  attackS: number;
+  attackPower: number;
+  /** Share of opponents' attacks from their group they go with, and how quickly, s. */
+  follow: number;
+  latencyS: number;
+  /** Readiness to close a gap to riders of the other team ahead, against the field's typical (1). */
+  chase: number;
+  /** Where they launch their sprint, m before the line. */
+  sprintM: number;
+}
+
+/** Below this many races a rider's behaviour is mostly the field's: GUESSED. */
+export const GUESS_RACES = 10;
+
+/**
+ * The field's typical behaviour: 77 riders in 8 ladder races (the shared races in
+ * test/plan-baseline.test.ts, Innsbruckring to Triple Twist).
+ */
+export const TYPICAL = {
+  attackPerKm: 0.074,
+  attackWhere: [0.32, 0.38, 0.22, 0.08] as [number, number, number, number],
+  attackClimb: 0.44,
+  attackS: 34,
+  attackPower: 1.36,
+  follow: 0.36,
+  latencyS: 7,
+  closesPerRace: 0.66,
+  sprintM: 290,
+};
+
+/** How many races', attacks', chances' or sprints' worth of the typical value a rider's own numbers are mixed with. */
+const PRIOR = { races: 3, attacks: 3, chances: 6, sprints: 2 };
+
+/** A rival team's reaction to moves: their follow and chase readiness scaled by this. */
+export type Reaction = 'passive' | 'realistic' | 'aggressive';
+export const REACTION: Record<Reaction, number> = { passive: 0.5, realistic: 1, aggressive: 1.5 };
+
+const shrink = (sum: number, n: number, typical: number, k: number) => (sum + typical * k) / (n + k);
+const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : NaN; };
+
+/** A rider's behaviour from their digests (any riders' digests may be passed; only theirs count). */
+export function behaviourOf(id: number, digests: RaceDigest[]): Behaviour {
+  const races = digests.filter((d) => d.rider === id && !d.dq);
+  const n = races.length, km = races.reduce((s, d) => s + d.distanceM / 1000, 0);
+  const atk = races.flatMap((d) => d.attacks);
+  const where = [0, 0, 0, 0];
+  for (const a of atk) where[a.frac >= 0.9 ? 3 : Math.min(2, Math.floor(a.frac * 3))]++;
+  const seen = races.reduce((s, d) => s + d.oppAttacksSeen, 0), went = races.reduce((s, d) => s + d.oppAttacksFollowed, 0);
+  const sprints = races.flatMap((d) => (d.sprint?.toLineM != null ? [d.sprint.toLineM] : []));
+  const closes = races.reduce((s, d) => s + d.closes.length, 0);
+  const lat = median(races.flatMap((d) => d.follows.map((f) => f.latencyS)));
+  const atkS = median(atk.map((a) => a.durS)), atkP = median(atk.map((a) => a.pctRef / 100));
+  return {
+    id,
+    races: n,
+    guessed: n < GUESS_RACES,
+    // Per km over their races, with PRIOR.races races of 20 km at the typical rate.
+    attackPerKm: shrink(atk.length, km, TYPICAL.attackPerKm, PRIOR.races * 20),
+    attackWhere: TYPICAL.attackWhere.map((t, k) => shrink(where[k], atk.length, t, PRIOR.attacks)) as Behaviour['attackWhere'],
+    attackClimb: shrink(atk.filter((a) => a.gradePct >= 2).length, atk.length, TYPICAL.attackClimb, PRIOR.attacks),
+    attackS: atk.length ? shrink(atkS * atk.length, atk.length, TYPICAL.attackS, PRIOR.attacks) : TYPICAL.attackS,
+    attackPower: atk.length && Number.isFinite(atkP) ? shrink(atkP * atk.length, atk.length, TYPICAL.attackPower, PRIOR.attacks) : TYPICAL.attackPower,
+    follow: shrink(went, seen, TYPICAL.follow, PRIOR.chances),
+    latencyS: Number.isFinite(lat) ? shrink(lat * n, n, TYPICAL.latencyS, PRIOR.races) : TYPICAL.latencyS,
+    chase: shrink(closes, n, TYPICAL.closesPerRace, PRIOR.races) / TYPICAL.closesPerRace,
+    sprintM: shrink(sprints.reduce((s, x) => s + x, 0), sprints.length, TYPICAL.sprintM, PRIOR.sprints),
+  };
+}
+
+/** The behaviour of a rider with no races: the field's. */
+export const typicalBehaviour = (id: number): Behaviour => behaviourOf(id, []);
+
+/** The behaviour scaled for a team's reaction level: follow and chase readiness. */
+export function withReaction(b: Behaviour, level: Reaction): Behaviour {
+  const k = REACTION[level];
+  return { ...b, follow: Math.min(0.95, b.follow * k), chase: b.chase * k };
+}
+
+/** Each rider's behaviour, rivals' scaled by the reaction level (`rivals`: their side; null = both teams). */
+export function behaviours(riders: { id: number; side: Side }[], digests: RaceDigest[], level: Reaction = 'realistic', rivals: Side | null = null): Behaviour[] {
+  return riders.map((r) => {
+    const b = behaviourOf(r.id, digests);
+    return rivals === null || r.side === rivals ? withReaction(b, level) : b;
+  });
+}

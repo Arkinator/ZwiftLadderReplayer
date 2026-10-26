@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { LineupRider } from '../../kernel/model/lineup';
 import type { RiderProfile, Side } from '../../kernel/model/types';
 import { valueAt } from '../../kernel/ladder/profile';
-import { baseline, SPRINT_M, type Baseline } from '../../kernel/plan/baseline';
+import { baseline, BASELINE_RUNS, type Baseline } from '../../kernel/plan/baseline';
+import { behaviours, GUESS_RACES, type Behaviour, type Reaction } from '../../kernel/plan/behaviour';
+import type { RaceDigest } from '../../kernel/scout/digest';
 import { simCourse } from '../../kernel/plan/course';
 import { forecast, type Forecast } from '../../kernel/scout/forecast';
 import { AFTER_M, FORM_SPREAD, GROUP_GAP_S, hardTest, type HardTest, type Sizes } from '../../kernel/plan/hardtest';
@@ -12,9 +14,10 @@ import { Logo } from '../../ui/kit/Chrome';
 import { tipHandlers } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 
-// The race planner, opened from a fixture's scouting. The baseline race: everyone rides the whole
-// course at their race pace and sprints at the end, a few hundred times with their form on the day a
-// little up or down; places and points, next to the vELO forecast. And the hard test: pick a climb
+// The race planner, opened from a fixture's scouting. The baseline race: everyone races the whole
+// course as they have raced before (their scouted races: attacks, following, chasing, the sprint),
+// a few hundred times with their form on the day a little up or down; places and points, next to
+// the vELO forecast; the rivals' reaction to moves can be set. And the hard test: pick a climb
 // on the profile; everyone starts it fresh and rides it flat out: who is in the front group at the
 // top, and still there after?
 
@@ -25,11 +28,15 @@ const km = (m: number) => (m / 1000).toFixed(1);
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const watts = (w: number, kg: number) => `${Math.round(w)} W · ${(w / kg).toFixed(1)}/kg`;
 
-export function Planner({ course, riders, profiles, before, teams, onBack }: {
+export function Planner({ course, riders, profiles, digests, mine, before, teams, onBack }: {
   course: RaceCourse;
   /** The racing riders, with their power bests; their profiles, for those without. */
   riders: LineupRider[];
   profiles: Map<number, RiderProfile>;
+  /** The scouted races: how the riders race. */
+  digests: RaceDigest[];
+  /** The user's team, whose rivals' reaction is set; null: both teams'. */
+  mine: Side | null;
   /** A race already ridden: the riders as they were before it (ISO date). */
   before?: string;
   teams: Record<Side, string>;
@@ -41,6 +48,9 @@ export function Planner({ course, riders, profiles, before, teams, onBack }: {
   const [result, setResult] = useState<HardTest | null>(null);
   const [running, setRunning] = useState(false);
   const [base, setBase] = useState<Baseline | null>(null);
+  const [reaction, setReaction] = useState<Reaction>('realistic');
+  const rivals: Side | null = mine ? (mine === 'home' ? 'away' : 'home') : null;
+  const bs = useMemo(() => behaviours(sim.riders, digests, reaction, rivals), [sim, digests, reaction, rivals]);
   const elo = useMemo(() => {
     const at = before ? `${before}T00:00:00Z` : new Date().toISOString();
     return forecast(riders.map((r) => {
@@ -52,9 +62,9 @@ export function Planner({ course, riders, profiles, before, teams, onBack }: {
   useEffect(() => {
     setBase(null);
     // After the first paint: the whole race a few hundred times takes about half a second.
-    const t = window.setTimeout(() => setBase(baseline(sim.course, sim.riders)), 60);
+    const t = window.setTimeout(() => setBase(baseline(sim.course, sim.riders, BASELINE_RUNS, FORM_SPREAD, 1, bs)), 60);
     return () => window.clearTimeout(t);
-  }, [sim]);
+  }, [sim, bs]);
 
   useEffect(() => {
     if (pick === null) return;
@@ -92,11 +102,18 @@ export function Planner({ course, riders, profiles, before, teams, onBack }: {
         <section class={`panel plan-panel${base ? '' : ' plan-running'}`} aria-label="Baseline race" aria-busy={!base}>
           <div class="plan-tag"><i />Baseline · the race with no plan{!base && <span class="plan-run">Running…</span>}</div>
           <p class="plan-q">
-            Everyone rides the whole race at their own pace, a bit harder up the climbs and easier down, on a wheel where they can hold it; groups ride together off the climbs.
-            Each launches their sprint {SPRINT_M - 100}–{SPRINT_M + 100} m from the line. Run {base?.runs ?? 300} times with each rider's form a little up or down.
-            <span class="plan-hint"> Hover or tap a rider for their places.</span>
+            Everyone races as they have raced: at their own pace, a bit harder up the climbs and easier down, in a group that rides together; each attacks as often and where they do, and goes with an opponent's attack as often as they do.
+            With only teammates up the road a rider sits in; with only opponents, they chase. Each launches their sprint where they usually do. Run {base?.runs ?? BASELINE_RUNS} times with each rider's form a little up or down.
+            <span class="plan-hint"> Hover or tap a rider for their places and how they race.</span>
           </p>
-          {base && <BaselineResult b={base} elo={elo} teams={teams} />}
+          <div class="plan-climbs" role="group" aria-label={rivals ? `How ${teams[rivals]} react to moves` : 'How the riders react to moves'}>
+            <span class="plan-lbl">{rivals ? `${teams[rivals]} react` : 'Both teams react'}</span>
+            {(['passive', 'realistic', 'aggressive'] as Reaction[]).map((k) => (
+              <button key={k} class={`btn sm${k === reaction ? ' on' : ''}`} aria-pressed={k === reaction} onClick={() => setReaction(k)}
+                title={k === 'passive' ? 'Half as ready to follow attacks and chase as they have been' : k === 'aggressive' ? 'Half as ready again to follow attacks and chase' : 'As they have raced'}>{k}</button>
+            ))}
+          </div>
+          {base && <BaselineResult b={base} elo={elo} teams={teams} bs={bs} />}
         </section>
 
         <section class="panel plan-panel" aria-label="The course: pick a climb">
@@ -129,7 +146,7 @@ export function Planner({ course, riders, profiles, before, teams, onBack }: {
 
         <p class="hint plan-foot">
           {result ? `${result.runs} runs, form on the day ±${Math.round(FORM_SPREAD * 100)}%. ` : ''}
-          {base ? `Baseline: ${base.runs} runs. ` : ''}In the hard test everyone starts the climb fresh and holds the wheel as long as their reserve (W′) lasts; then they race on at their threshold.
+          {base ? `Baseline: ${base.runs} runs. ` : ''}{guessedNote(sim.riders, bs)}In the hard test everyone starts the climb fresh and holds the wheel as long as their reserve (W′) lasts; then they race on at their threshold.
           CP and W′ come from each rider's 90-day power bests{before ? ' before the race' : ''}, held to their 1-minute best.
           {zwift.length > 0 && <> No bests for {zwift.map((r) => r.name).join(', ')}: Zwift's estimates on their profile (zFTP, zMAP) stand in.</>}
           {noData.length > 0 && <> No power data for {noData.map((r) => r.name).join(', ')}: typical numbers for their category stand in.</>}
@@ -194,8 +211,27 @@ function HardTestResult({ r, teams, riders }: { r: HardTest; teams: Record<Side,
   );
 }
 
-function BaselineResult({ b, elo, teams }: { b: Baseline; elo: Forecast | null; teams: Record<Side, string> }) {
+/** The footnote on riders whose behaviour is mostly the field's. */
+function guessedNote(riders: SimRider[], bs: Behaviour[]): string {
+  const g = riders.filter((_, i) => bs[i].guessed);
+  if (!g.length) return '';
+  return g.length === riders.length
+    ? `How they race: fewer than ${GUESS_RACES} scouted races for anyone, so mostly the field's typical racing (guessed). `
+    : `Fewer than ${GUESS_RACES} scouted races for ${g.map((r) => r.name).join(', ')}: how they race is mostly the field's typical racing (guessed). `;
+}
+
+/** How a rider races, for their tip. */
+function raceRows(x: Behaviour): [string, string][] {
+  return [
+    ['Attacks', `${(x.attackPerKm * 20).toFixed(1)} per 20 km · ${pct(x.attackClimb)} on climbs`],
+    ['Goes with attacks', `${pct(x.follow)} of opponents'`],
+    ['Sprint from', `${Math.round(x.sprintM)} m`],
+  ];
+}
+
+function BaselineResult({ b, elo, teams, bs }: { b: Baseline; elo: Forecast | null; teams: Record<Side, string>; bs: Behaviour[] }) {
   const rows = [...b.riders].sort((x, y) => x.place - y.place);
+  const bOf = new Map(bs.map((x) => [x.id, x]));
   const eloOf = new Map(elo?.riders.map((r) => [r.id, r]) ?? []);
   const fav = Math.abs(b.points.home - b.points.away) < 0.5 ? null : b.points.home > b.points.away ? 'home' : 'away';
   const score = (h: number, a: number) => <><b class="mono" style={{ color: TEAM_COLOR.home }}>{h.toFixed(1)}</b> {teams.home} · <b class="mono" style={{ color: TEAM_COLOR.away }}>{a.toFixed(1)}</b> {teams.away}</>;
@@ -211,7 +247,7 @@ function BaselineResult({ b, elo, teams }: { b: Baseline; elo: Forecast | null; 
           <span role="columnheader" class="r" title="Expected points (11 − place)">Pts</span>
         </div>
         {rows.map((x) => {
-          const e = eloOf.get(x.id);
+          const e = eloOf.get(x.id), h = bOf.get(x.id);
           const likely = x.places.map((v, i) => ({ v, i })).filter((p) => p.v >= 0.05).sort((p, q) => q.v - p.v).slice(0, 4);
           const tip = tipHandlers({
             title: x.name,
@@ -219,16 +255,18 @@ function BaselineResult({ b, elo, teams }: { b: Baseline; elo: Forecast | null; 
             text: `Average place ${x.place.toFixed(1)}, ${x.points.toFixed(1)} points.`
               + (x.front > 0.05 ? ` With the winner at the line in ${pct(x.front)} of runs.` : '')
               + (e ? ` vELO has them at ${e.place.toFixed(1)}${e.guessed ? ' (no rating: their team\'s average)' : ''}.` : '')
-              + (x.from === 'zwift' ? ' No power bests: Zwift\'s estimates (zFTP, zMAP) stand in.' : x.from === 'typical' ? ' No power data: typical numbers for their category.' : ''),
+              + (x.from === 'zwift' ? ' No power bests: Zwift\'s estimates (zFTP, zMAP) stand in.' : x.from === 'typical' ? ' No power data: typical numbers for their category.' : '')
+              + (h ? (h.races ? ` How they race, from ${h.races} scouted race${h.races > 1 ? 's' : ''}${h.guessed ? ', leaning on the field\'s typical racing (guessed)' : ''}.` : ' Not scouted: how they race is the field\'s typical racing (guessed).') : ''),
             rows: [
               ...likely.map((p): [string, string] => [`P${p.i + 1}`, pct(p.v)]),
+              ...(h ? raceRows(h) : []),
               ['Time · behind', `${clock(x.timeS)} · ${x.gapS >= 1 ? `+${Math.round(x.gapS)} s` : 'winner'}`],
               ['W′ left at the sprint', pct(x.wbalSprint)],
             ],
           });
           return (
             <div key={x.id} class={`plan-row${x.noData ? ' nodata' : ''}`} role="row" tabIndex={0} {...tip}>
-              <span role="cell" class="plan-name" style={{ color: TEAM_COLOR[x.side] }}>{x.name}{x.from === 'typical' ? <span class="plan-flag">No data</span> : x.from === 'zwift' && <span class="plan-flag est" title="No power bests: Zwift's estimates (zFTP, zMAP)">Zwift est.</span>}</span>
+              <span role="cell" class="plan-name" style={{ color: TEAM_COLOR[x.side] }}>{x.name}{x.from === 'typical' ? <span class="plan-flag">No data</span> : x.from === 'zwift' && <span class="plan-flag est" title="No power bests: Zwift's estimates (zFTP, zMAP)">Zwift est.</span>}{h?.guessed && <span class="plan-flag guess" title={`${h.races} scouted race${h.races === 1 ? '' : 's'} (under ${GUESS_RACES}): how they race is mostly the field's typical racing`}>Guessed</span>}</span>
               <span role="cell" class="mono r hi">{x.place.toFixed(1)}</span>
               <span role="cell" class="mono r">{pct(x.places[0])}</span>
               <span role="cell" class="mono r">{x.gapS >= 1 ? `+${Math.round(x.gapS)} s` : '–'}</span>
