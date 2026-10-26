@@ -1,0 +1,24 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-10-26T06:38:21Z"},
+  "title": "Wattson Race Planner",
+  "launch": {"view": "canvas", "page": "dashboard"},
+  "pages": [
+    {"id": "dashboard", "name": "A · Dense dashboard"},
+    {"id": "guided", "name": "B · Guided steps"},
+    {"id": "inscout", "name": "C · Inside scouting"},
+    {"id": "compare", "name": "Plan comparison"},
+    {"id": "states", "name": "States & details"}
+  ],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 2150, "expand": "fill", "is_interactive": true, "title": "A · Planner tab — dense dashboard", "page": "dashboard"},
+    "PlanMobile.dc.html": {"x": 1520, "y": 0, "w": 390, "h": 844, "is_interactive": true, "title": "A · Planner — phone", "page": "dashboard"},
+    "Guided.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1080, "expand": "fill", "is_interactive": true, "title": "B · Guided, step by step", "page": "guided"},
+    "InScout.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 980, "expand": "fill", "title": "C · Panel inside the scouting page + headline card states", "page": "inscout"},
+    "Compare.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1240, "expand": "fill", "is_interactive": true, "title": "Plan comparison — A vs B vs baseline", "page": "compare"},
+    "States.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1560, "expand": "fill", "title": "States, hover details, not enough data", "page": "states"}
+  },
+  "order": ["Main.dc.html", "PlanMobile.dc.html", "Guided.dc.html", "InScout.dc.html", "Compare.dc.html", "States.dc.html"],
+  "notes": {},
+  "designSystems": []
+}

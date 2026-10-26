@@ -1,0 +1,49 @@
+---
+id: doc-1
+title: Race Planner overview
+type: specification
+created_date: '2026-10-26 07:07'
+---
+
+
+# Race Planner
+
+The captain proposes a tactic for a scouted fixture (a hard test on a climb, an attack, team orders, a sprint plan) and sees how it is likely to play out: ~1,000 simulated races, each paired with a baseline race (no plan: steady riding, then the sprint) on the same random form draw. All answers are statistical and compared against the baseline.
+
+## References
+
+- Design (Claude Design canvas "Wattson Race Planner"): https://claude.ai/artifact/JACAKikaDTdx5KGitMhx9r
+  - Local copy: `backlog/docs/race-planner/design/`
+    - `Main.dc.html`: A, the dense dashboard (the Plan tab), 1440 wide
+    - `PlanMobile.dc.html`: A at 390 wide
+    - `Guided.dc.html`: B, the guided wizard
+    - `InScout.dc.html`: C, the headline card next to the VS card, TEST buttons on climbs
+    - `Compare.dc.html`: plans side by side
+    - `States.dc.html`: no plan, running, hard-test result, hover, GUESSED / NO DATA, no profile
+- Brief sent to Claude Design: `backlog/docs/race-planner/brief.md`
+
+## Code it builds on
+
+- Course: `src/kernel/scout/course.ts` (`RaceCourse`: km/alt profile at 240 points, laps, climbs, steepest 200 m); `interp`, `findClimbs` in `src/kernel/model/course.ts`
+- Power: `fitCriticalPower`, `wPrimeBalance` in `src/kernel/model/wbal.ts` (fit durations 120/300/600/1200 s; W′ clamped 6–30 kJ; race bests make CP a lower bound, see `estimateEnergy`)
+- Riders: `LineupRider` in `src/kernel/model/lineup.ts` (`bests.d30/d90/all`, keyed by seconds, W/kg and W; `roster.weightKg`, `racesPlayed`); `withBests` in `src/kernel/scout/bests.ts`
+- Behaviour: `RaceDigest` in `src/kernel/scout/digest.ts` (attacks, follows + latency, closes, sprint `toLineM`, oppAttacksSeen/Followed, dropped, sheltered %)
+- Baseline to agree with: `forecast()` in `src/kernel/scout/forecast.ts` (vELO, 11 − place, seeded mulberry32)
+- UI host: `src/features/scout/ScoutView.tsx` (VS card), `RouteInfo.tsx`; sharing: `src/kernel/share/gist.ts`
+
+## Model
+
+- Pure TypeScript in `src/kernel/plan/`, no DOM, runnable in a Web Worker. WebAssembly only if measured too slow.
+- 1 Hz steps. Power → speed from gravity, rolling resistance and aero; riders in a group share the front and get a draft saving.
+- Calibrated against ladder replays (`test/plan-replay.test.ts`, power vs speed every flat second): solo CdA 0.265 m² at 75 kg; a wheel saves ~12% of drag (far less than the textbook 30%: riders surge and shuffle).
+- W′ balance per rider (Skiba, as in `wPrimeBalance`); a rider at 0 W′ is capped at CP.
+- Groups as entities: split when a rider can't hold the group's pace, merge when one rides up to within 5 m of the next (or passes it).
+- Seeded random; day-form noise per run; plan and baseline share the draw.
+- Riders' AI from their digests (follow rate, latency, sprint launch); rival reaction passive / realistic / aggressive.
+- Sprint resolved from 5–15 s power, W′ left, and noise; points 11 − place.
+
+## Validation against replays
+
+Every model step is checked against real races, not just unit tests. Saved replay pages (`replay1.html`, `replay3.html`, kept out of git) drive `test/plan-replay.test.ts`. More replays wanted, especially:
+- bigger fields and climbing routes (climb grades from replay altitude are noisy);
+- races with clear splits on a climb (for the hard test, TASK-2).

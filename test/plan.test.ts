@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import type { LineupRider } from '../src/kernel/model/lineup';
+import { simCourse, stretches } from '../src/kernel/plan/course';
+import { aeroShare, rideTo, speedAt, startRace, type Policy } from '../src/kernel/plan/engine';
+import { CDA_75, onTheDay, simRider, type SimRider } from '../src/kernel/plan/rider';
+import { mulberry32 } from '../src/kernel/plan/random';
+
+const rider = (id: number, kg: number, cpWkg: number, wPrime = 18000): SimRider => ({
+  id, name: `R${id}`, side: id % 2 ? 'away' : 'home', weightKg: kg, cp: cpWkg * kg, wPrime,
+  p5: cpWkg * kg * 3.5, p15: cpWkg * kg * 2.8, cda: CDA_75 * (kg / 75) ** 0.425, noData: false,
+});
+
+/** Everyone at a share of their CP at the front, holding the wheel with all they have. */
+const steady = (share: number): Policy => (race, i) => ({ power: race.riders[i].cp * share, hold: Infinity });
+/** Flat out: as hard as the rider can for the rest of a `secs` effort. */
+const flatOut = (secs: number): Policy => (race, i) => {
+  const r = race.riders[i];
+  return { power: r.cp + race.wbal[i] / Math.max(10, secs - race.t), hold: Infinity };
+};
+
+const lineupRider = (bests: Partial<LineupRider['bests']['d90']>, extra: Partial<LineupRider> = {}): LineupRider => ({
+  id: 1, name: 'A', side: 'home', notRacing: false, racesPlayed: 12,
+  bests: { d30: { wkg: {}, w: {} }, d90: { wkg: {}, w: {}, ...bests }, all: { wkg: {}, w: {} } }, ...extra,
+});
+
+describe('plan: riders', () => {
+  it('fits CP and W′ from the 90-day bests, with the weight from W over W/kg', () => {
+    const r = simRider(lineupRider({
+      w: { 5: 1000, 15: 800, 120: 400, 300: 330, 600: 300, 1200: 285 },
+      wkg: { 5: 12.5, 15: 10, 120: 5, 300: 4.125, 600: 3.75, 1200: 3.5625 },
+    }));
+    expect(r.weightKg).toBeCloseTo(80, 5);
+    expect(r.cp).toBeGreaterThan(260);
+    expect(r.cp).toBeLessThan(290);
+    expect(r.wPrime).toBeGreaterThan(10000);
+    expect(r).toMatchObject({ p5: 1000, p15: 800, noData: false });
+  });
+
+  it('gives a rider without bests their category’s typical numbers', () => {
+    const r = simRider(lineupRider({}, { roster: { category: 'C', weightKg: 70 } as LineupRider['roster'] }));
+    expect(r).toMatchObject({ noData: true, weightKg: 70 });
+    expect(r.cp / 70).toBeCloseTo(2.9, 5);
+  });
+
+  it('varies form on the day around the rider’s numbers', () => {
+    const base = Array.from({ length: 400 }, (_, i) => rider(i, 75, 4));
+    const day = onTheDay(base, mulberry32(1), 0.03).map((r) => r.cp / 300);
+    const mean = day.reduce((a, b) => a + b, 0) / day.length;
+    expect(mean).toBeCloseTo(1, 1);
+    expect(Math.max(...day)).toBeGreaterThan(1.05);
+  });
+});
+
+describe('plan: course', () => {
+  it('takes the grade from the profile', () => {
+    const c = simCourse({ km: [0, 1, 2], alt: [0, 0, 50], distanceKm: 2 });
+    expect(c.lengthM).toBe(2000);
+    expect(c.grade[10]).toBeCloseTo(0, 5);
+    expect(c.grade[60]).toBeCloseTo(0.05, 5);
+  });
+});
+
+describe('plan: engine', () => {
+  it('rides at a Zwift-like speed: 250 W solo on the flat about 39 km/h', () => {
+    const v = speedAt(rider(1, 75, 4), 250, 0) * 3.6;
+    expect(v).toBeGreaterThan(38);
+    expect(v).toBeLessThan(41);
+  });
+
+  it('keeps equal riders together', () => {
+    const race = rideTo(startRace(stretches([[5000, 0], [2000, 0.06], [5000, 0]]), [1, 2, 3, 4].map((id) => rider(id, 75, 3.5))), steady(0.9));
+    expect(race.groups).toHaveLength(0);
+    const times = [...race.finish];
+    expect(Math.max(...times) - Math.min(...times)).toBeLessThan(0.01);
+  });
+
+  it('lets the stronger rider go on a climb ridden flat out', () => {
+    const race = startRace(stretches([[3000, 0.07]]), [rider(1, 70, 4.5), rider(2, 70, 3.5)], 0, 5);
+    rideTo(race, flatOut(600));
+    expect(race.finish[0]).toBeLessThan(race.finish[1] - 20);
+  });
+
+  it('is faster in a group than alone at the same power', () => {
+    expect(aeroShare(1)).toBe(1);
+    expect(aeroShare(2)).toBeLessThan(1);
+    expect(aeroShare(8)).toBeLessThan(aeroShare(2));
+    const ride = (n: number) => rideTo(startRace(stretches([[10000, 0]]), Array.from({ length: n }, (_, i) => rider(i, 75, 3.5))), steady(0.8)).finish[0];
+    expect(ride(4)).toBeLessThan(ride(1) - 15);
+  });
+
+  it('drops a rider who can’t hold the pace, and the gap grows', () => {
+    const race = startRace(stretches([[4000, 0.06], [3000, 0]]), [rider(1, 70, 4.6), rider(2, 70, 4.4), rider(3, 70, 3.2)], 0, 6);
+    rideTo(race, flatOut(500), 3500);
+    expect(race.groups.length).toBeGreaterThanOrEqual(2);
+    expect(race.groups.at(-1)!.members).toContain(2);
+    expect(race.groups[0].pos - race.groups.at(-1)!.pos).toBeGreaterThan(100);
+  });
+
+  it('merges a group that rides up to the one ahead', () => {
+    const race = startRace(stretches([[8000, 0]]), [rider(1, 75, 3), rider(2, 75, 4.5), rider(3, 75, 4.5)]);
+    race.groups = [{ pos: 200, v: 9, members: [0] }, { pos: 0, v: 10, members: [1, 2] }];
+    // The leader rides easy; the two behind chase hard and catch them.
+    rideTo(race, (r, i) => ({ power: r.riders[i].cp * (i === 0 ? 0.7 : 0.95), hold: Infinity }), 3000);
+    expect(race.groups).toHaveLength(1);
+    expect(race.groups[0].members.sort()).toEqual([0, 1, 2]);
+  });
+
+  it('is the same run for the same seed', () => {
+    const run = (seed: number) => {
+      const riders = onTheDay([1, 2, 3, 4, 5, 6].map((id) => rider(id, 72, 3.8)), mulberry32(seed), 0.04);
+      return [...rideTo(startRace(stretches([[2000, 0], [1500, 0.08], [2000, 0]]), riders), flatOut(400)).finish];
+    };
+    expect(run(7)).toEqual(run(7));
+    expect(run(7)).not.toEqual(run(8));
+  });
+});

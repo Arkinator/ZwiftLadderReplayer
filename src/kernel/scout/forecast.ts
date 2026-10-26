@@ -3,6 +3,8 @@
 // race is simulated as an Elo order: a rider beats another with 1 / (1 + 10^(−Δ/400)), Δ their
 // rating gap (a rating plus Gumbel noise gives exactly that, and a whole finish order at once).
 
+import { mulberry32 } from '../plan/random';
+
 export interface ForecastRider {
   id: number;
   side: 0 | 1;
@@ -26,16 +28,6 @@ const SCALE = 400;
 const RUNS = 4000;
 
 export const pointsFor = (place: number) => Math.max(0, 11 - place);
-
-/** A small seeded random, so the forecast is the same on every render. */
-function mulberry32(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** The forecast, or null when a team has no rider or no rating at all. */
 export function forecast(riders: ForecastRider[]): Forecast | null {
