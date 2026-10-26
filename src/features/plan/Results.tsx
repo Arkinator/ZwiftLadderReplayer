@@ -47,10 +47,10 @@ export function Headline({ r, hasMoves, name, planName, teams, elo, mainFail }: 
         <div class="pl-kpi"><span class="kl">Win chance · {teams[side]}</span><span class="kv"><b>{pct(r.baseWin)}</b></span><span class="kd flat" /></div>
         <div class="pl-kpi"><span class="kl">Team points</span><span class="kv"><b>{r.basePoints.toFixed(1)}</b></span><span class="kd flat">vs {b.points[them].toFixed(1)}</span></div>
         {ours && <div class="pl-kpi"><span class="kl">Best placed: {short(ours.name)}</span><span class="kv"><b>{ours.points.toFixed(1)}</b> pts</span><span class="kd flat">P{ours.place.toFixed(1)}</span></div>}
-        <div class="pl-wdl"><Wdl label="Base" win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} /></div>
+        <div class="pl-wdl"><span class="pl-wdl-h">Share of runs {teams[side]} win · draw · {teams[them]} win</span><Wdl label="No plan" win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} /></div>
         <p class="pl-hfoot">
           {elo && <>vELO, from ratings alone: <b class="pl-c-home">{elo.a.toFixed(1)}</b> {teams.home} · <b class="pl-c-away">{elo.b.toFixed(1)}</b> {teams.away}{fav ? '' : ' (the sim: too close to call)'}. </>}
-          The winner in <b>{Math.floor(b.timeS / 60)}:{String(Math.round(b.timeS % 60)).padStart(2, '0')}</b>; {b.frontSize > 1 ? <>the sprint for the win between <b>{b.frontSize}</b> riders</> : 'they mostly arrive alone'} (median). Pick a place on the course, then add a move.
+          The winner in <b>{Math.floor(b.timeS / 60)}:{String(Math.round(b.timeS % 60)).padStart(2, '0')}</b>; {b.frontSize > 1 ? <>the sprint for the win between <b>{b.frontSize}</b> riders</> : 'they mostly arrive alone'} (median). Right-click the profile (long-press on a phone) to add a move there.
         </p>
       </section>
     );
@@ -69,8 +69,9 @@ export function Headline({ r, hasMoves, name, planName, teams, elo, mainFail }: 
       <div class="pl-kpi"><span class="kl">Team points</span><span class="kv">{r.basePoints.toFixed(1)} → <b>{r.points.toFixed(1)}</b></span><span class={`kd ${trend(dPts)}`} title={`Paired: ${signed(r.dPoints, 2)} ± ${r.dPointsSe.toFixed(2)} a run`}>{arrow(dPts, 0.05)}{signed(dPts)}</span></div>
       {r.focus && <div class="pl-kpi"><span class="kl">Focus: {short(name(r.focus.id))}</span><span class="kv">{r.focus.basePoints.toFixed(1)} → <b>{r.focus.points.toFixed(1)}</b></span><span class={`kd ${trend(r.focus.points - r.focus.basePoints)}`}>{arrow(r.focus.points - r.focus.basePoints, 0.05)}{signed(r.focus.points - r.focus.basePoints)}</span></div>}
       <div class="pl-wdl">
+        <span class="pl-wdl-h">Share of runs {teams[side]} win · draw · {teams[them]} win</span>
         <Wdl label="Plan" win={r.win} draw={r.draw} loss={r.loss} side={side} />
-        <Wdl label="Base" win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} />
+        <Wdl label="No plan" win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} />
       </div>
       <p class="pl-hfoot">
         {r.keyM !== null && <>The move sticks in <b>{pct(r.sticks)}</b> of runs.{mainFail ? <> Main risk: {mainFail}.</> : null} </>}

@@ -34,6 +34,8 @@ export type Move =
     shape: 'steady' | 'ramp';
     /** For how long: to a point (m from the start, e.g. the top of the climb), or seconds. */
     until: { m: number } | { s: number };
+    /** Teammates in on it (told beforehand): they go with it on the wheel, with no jump to make. */
+    followers?: number[];
   }
   | { type: 'orders'; fromM: number; orders: { rider: number; order: Order }[] }
   | { type: 'sprint'; sprinter: number; leadOut: number[]; launchM: number };
@@ -99,6 +101,8 @@ export interface PlanRider {
 export interface Timeline {
   atM: number[];
   groups: [number, number, number, number][];
+  /** Riders in the front group, on average: the plan's team, and the other. */
+  front: [number, number][];
   gap: { med: number; lo: number; hi: number }[];
 }
 
@@ -162,6 +166,7 @@ export function compile(plan: Plan, riders: SimRider[], lineM: number): RunPlan 
       const ids = m.riders.map(at);
       out.attacks.push({
         riders: ids,
+        with: (m.followers ?? []).map(at).filter((i) => !ids.includes(i)),
         fromM: m.fromM,
         power: ids.map((i) => ('wkg' in m.intensity ? m.intensity.wkg * riders[i].weightKg : m.intensity.cp * riders[i].cp)),
         ramp: m.shape === 'ramp',
@@ -181,22 +186,24 @@ export function compile(plan: Plan, riders: SimRider[], lineM: number): RunPlan 
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : NaN; };
 const quantile = (xs: number[], q: number) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : NaN; };
 
-function timeline(runs: Run[], lineM: number): Timeline {
-  const atM: number[] = [], groups: Timeline['groups'] = [], gap: Timeline['gap'] = [];
+function timeline(runs: Run[], lineM: number, riders: SimRider[], side: Side): Timeline {
+  const atM: number[] = [], groups: Timeline['groups'] = [], gap: Timeline['gap'] = [], front: Timeline['front'] = [];
   for (let c = 0; c < CHECKPOINTS; c++) {
-    const g: [number, number, number, number] = [0, 0, 0, 0], gaps: number[] = [];
+    const g: [number, number, number, number] = [0, 0, 0, 0], gaps: number[] = [], f: [number, number] = [0, 0];
     for (const r of runs) {
       const cl = clusters(r.rec.cross[c]);
       if (!cl.length) continue;
       g[Math.min(3, cl.length - 1)]++;
+      for (const i of cl[0]) f[riders[i].side === side ? 0 : 1]++;
       const times = r.rec.cross[c];
       gaps.push(cl.length > 1 ? times[cl[1][0]] - times[cl[0][cl[0].length - 1]] : 0);
     }
     atM.push(((c + 1) / CHECKPOINTS) * lineM);
     groups.push(g.map((x) => x / runs.length) as [number, number, number, number]);
+    front.push([f[0] / runs.length, f[1] / runs.length]);
     gap.push({ med: median(gaps), lo: quantile(gaps, 0.25), hi: quantile(gaps, 0.75) });
   }
-  return { atM, groups, gap };
+  return { atM, groups, gap, front };
 }
 
 /** Where a plan's groups are read: the end of its first attack; null without one. */
@@ -396,7 +403,7 @@ export function planResult(course: SimCourse, riders: SimRider[], plan: Plan, ba
     better: better / runs, worse: worse / runs, dPoints, dPointsSe,
     verdict: verdictOf(dWin, dPoints, dPointsSe),
     keyM, outcomes, sticks: keyM === null ? 0 : sticks / runs, fails, reactions, riders: ridersOut,
-    timeline: timeline(mine, course.lengthM), baseTimeline: timeline(base, course.lengthM),
+    timeline: timeline(mine, course.lengthM, riders, side), baseTimeline: timeline(base, course.lengthM, riders, side),
   };
   return out;
 }

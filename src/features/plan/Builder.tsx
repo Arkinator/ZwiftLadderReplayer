@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import type { Side } from '../../kernel/model/types';
 import type { Behaviour, Reaction } from '../../kernel/plan/behaviour';
 import type { Move, Order } from '../../kernel/plan/plan';
-import { PACE } from '../../kernel/plan/racing';
+import { JUMP_S, PACE } from '../../kernel/plan/racing';
 import type { SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
 import { pickName } from './Course';
@@ -189,10 +189,19 @@ function AttackEditor({ m, put, ours, c, pick, name }: { m: Attack; put(m: UiMov
   return (
     <>
       <div class="pl-field">
-        <span class="lbl">Rider(s)</span>
-        <Chips ids={ours.map((r) => r.id)} on={m.riders} name={name} toggle={(id) => set({ riders: m.riders.includes(id) ? m.riders.filter((x) => x !== id) : [...m.riders, id] })} />
+        <span class="lbl">Attacking</span>
+        <Chips ids={ours.map((r) => r.id)} on={m.riders} name={name}
+          toggle={(id) => set({ riders: m.riders.includes(id) ? m.riders.filter((x) => x !== id) : [...m.riders, id], followers: (m.followers ?? []).filter((x) => x !== id) })} />
         {!m.riders.length && <span class="pl-note pl-warn">Pick at least one rider: until then the plan leaves this attack out.</span>}
       </div>
+      {ours.length > m.riders.length && (
+        <div class="pl-field">
+          <span class="lbl">In on it · on the wheel</span>
+          <Chips ids={ours.filter((r) => !m.riders.includes(r.id)).map((r) => r.id)} on={m.followers ?? []} name={name}
+            toggle={(id) => { const f = m.followers ?? []; set({ followers: f.includes(id) ? f.filter((x) => x !== id) : [...f, id] }); }} />
+          <span class="pl-note">Told before it goes (the team's voice chat): they're on the wheel when it does. Anyone caught out, rivals and teammates not told, has to jump across first: about {JUMP_S} s at the attacker's W/kg, out of their W′.</span>
+        </div>
+      )}
       <div class="pl-field">
         <label class="lbl" for="pl-from">Starts at km</label>
         <div class="pl-frow">

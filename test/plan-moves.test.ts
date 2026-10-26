@@ -71,8 +71,8 @@ describe('plan: moves', () => {
     // The attacker pays for it.
     const a = lone.riders.find((x) => x.id === 1)!;
     expect(a.wKey!).toBeLessThan(a.baseWKey!);
-    // Rivals who go with every attack: mostly no split at all.
-    const covered = runPlan(course, riders, quiet(riders, 0.95), attack(1.9), 60);
+    // Rivals who go with every attack: mostly no split at all, unless it's so hard that the jump to the wheel (JUMP_S) cracks them.
+    const covered = runPlan(course, riders, quiet(riders, 0.95), attack(1.6), 60);
     expect(covered.outcomes[0].kind).toBe('together');
     expect(covered.fails[0].reason).toBe('together');
     expect(covered.reactions.find((x) => x.id === 2)!.followed).toBeGreaterThan(0.5);
@@ -114,5 +114,21 @@ describe('plan: moves', () => {
 
   it('refuses a rider who is not in the race', () => {
     expect(() => runPlan(course, riders, quiet(riders), { side: 'home', moves: [{ type: 'sprint', sprinter: 99, leadOut: [], launchM: 250 }] }, 2)).toThrow(/99/);
+  });
+});
+
+describe('plan: teammates in on an attack', () => {
+  it('go with it on the wheel, with no jump to make: in front with the attacker more often, and fresher than rivals who react', () => {
+    // Everyone goes with every attack (follow 1): home's 3 too, if in on it; rivals always, paying the jump.
+    const bs = quiet(riders, 1);
+    const alone = runPlan(course, riders, bs, attack(1.7), 200);
+    const told: Plan = { ...attack(1.7), moves: [{ ...(attack(1.7).moves[0] as Extract<Plan['moves'][number], { type: 'attack' }>), followers: [3] }] };
+    const r = runPlan(course, riders, bs, told, 200);
+    const w = (x: typeof r, id: number) => x.riders.find((y) => y.id === id)!.wKey!;
+    // Teammate 3 lets an attack it isn't told of go; told, it's in the front group.
+    const inFront = (x: typeof r) => x.outcomes.filter((o) => o.front.includes(3) || o.kind === 'together').reduce((s, o) => s + o.share, 0);
+    expect(inFront(r)).toBeGreaterThan(inFront(alone));
+    // Over the top, the teammate on the wheel has more W′ left than the equal-CP rivals who jumped across.
+    expect(w(r, 3)).toBeGreaterThan(Math.max(w(r, 2), w(r, 4)) - 0.02);
   });
 });

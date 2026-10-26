@@ -16,7 +16,7 @@ import { Builder } from './Builder';
 import { climbPick, CoursePanel, finishPick, type Mode } from './Course';
 import { Fails, Groups, Headline, Rivals } from './Results';
 import { Riders } from './Riders';
-import { chasersOf, clock, failText, km, ordersOf, other, pct, signed, toPlan, trend, type Pick, type UiPlan } from './planText';
+import { chasersOf, climbAt, clock, failText, km, newMove, ordersOf, other, pct, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
 import { SimClient } from './simClient';
 
 // The race planner, opened from a fixture's scouting. A plan is a few moves for one team (attacks,
@@ -151,6 +151,21 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
     return () => window.removeEventListener('keydown', onKey);
   }, [onBack]);
 
+  /** A move at a point of the course, from the profile's menu: an attack there by `rider`, to the top if it's on a climb. */
+  const addAt = (type: UiMove['type'], m: number, rider?: number) => {
+    const ci = climbAt(course, m);
+    const at: Pick = ci >= 0 ? { fromM: m, toM: course.climbs[ci].toKm * 1000, climb: ci } : { fromM: m, toM: Math.min(L, m + 500), climb: null };
+    let mv = newMove(type, ids.current++, at, plan.side, sim.riders, bs, course);
+    if (mv.type === 'attack' && rider !== undefined) mv = { ...mv, riders: [rider] };
+    else if (mv.type === 'sprint') mv = { ...mv, launchM: Math.min(1000, Math.max(100, Math.round((L - m) / 25) * 25)) };
+    else if (mv.type === 'orders') mv = { ...mv, fromM: m };
+    // One sprint plan: a second replaces the first.
+    setPlan({ ...plan, moves: [...plan.moves.filter((x) => !(type === 'sprint' && x.type === 'sprint')), mv] });
+    setSel(mv.id);
+    setPick(at);
+    setTab('plan');
+  };
+
   const addPlan = () => {
     const key = [...PLAN_KEYS].find((k) => !plans.some((p) => p.key === k));
     if (!key) return;
@@ -205,7 +220,8 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
         </section>
 
         <CoursePanel course={course} flat={flat} pick={pick} onPick={setPick} mode={mode} onMode={setMode} moves={[...plan.moves].sort((a, b) => (a.type === 'sprint' ? L - a.launchM : a.fromM) - (b.type === 'sprint' ? L - b.launchM : b.fromM))}
-          sel={sel} onSel={(id) => { setSel(id); setTab('plan'); }} result={r} hasMoves={hasMoves} running={running} name={name} />
+          sel={sel} onSel={(id) => { setSel(id); setTab('plan'); }} result={r} hasMoves={hasMoves} running={running} name={name}
+          ours={sim.riders.filter((x) => x.side === plan.side)} side={plan.side} teams={teams} onAdd={addAt} />
 
         <nav class="pl-tabs" aria-label="Planner sections">
           {([['result', 'Result'], ['groups', 'Groups'], ['riders', 'Riders'], ['plan', 'Plan']] as const).map(([k, l]) => (

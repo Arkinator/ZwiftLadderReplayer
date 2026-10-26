@@ -42,6 +42,13 @@ const ATTACK_WBAL = 0.5, FOLLOW_WBAL = 0.25;
 const ATTACK_CLEAR_M = 300;
 /** Sitting in behind a teammate: this share of their pace. Chasing: this much harder, times their readiness. */
 const SIT_IN = 0.85, CHASE = 0.15;
+/**
+ * Going with an attack that comes as a surprise: the gap it opens before the rider reacts has to be
+ * closed, about JUMP_S seconds at the attacker's watts per kilo (their own CP's worth free), paid
+ * from W′ there and then. Teammates told beforehand (the plan's followers, on the team's voice chat)
+ * are on the wheel when it goes and pay nothing extra. An assumption, not fitted to replays.
+ */
+export const JUMP_S = 8;
 /** Ordered to chase a rival: this much harder than their pace. Waiting for a rider they protect: this share of it. */
 const CHASE_ORDER = 0.3, WAIT = 0.6;
 /** A lead-out starts this far before the sprinter's launch. */
@@ -61,7 +68,8 @@ export type Order =
 /** A plan as one run rides it: rider indices, metres. */
 export interface RunPlan {
   side: Side;
-  attacks: { riders: number[]; fromM: number; power: number[]; ramp: boolean; untilM: number | null; durS: number | null }[];
+  /** `with`: teammates in on it, who go with it on the wheel from the start. */
+  attacks: { riders: number[]; with: number[]; fromM: number; power: number[]; ramp: boolean; untilM: number | null; durS: number | null }[];
   orders: ({ order: Order; fromM: number } | null)[];
   sprint: { sprinter: number; leadOut: number[]; launchM: number } | null;
 }
@@ -155,8 +163,9 @@ interface State {
   planT0: Float64Array;
   planFrom: Float64Array;
   planDone: Uint8Array;
-  /** Rider → their plan attack (−1: none). */
+  /** Rider → their plan attack (−1: none), and the plan attack they're in on as a follower (−1: none). */
   inAttack: Int32Array;
+  inOn: Int32Array;
   /** Riders with a role in the plan don't attack on their own. */
   roled: Uint8Array;
   /** Riders some teammate is ordered to protect. */
@@ -188,11 +197,15 @@ function goesWith(race: Race, s: State, i: number, j: number, pos: number): bool
 }
 
 /** Everyone in the attacker's group but the attackers decides: go with it, or let it go. */
-function react(race: Race, s: State, attackers: number[], g: Group, record: boolean) {
+function react(race: Race, s: State, attackers: number[], g: Group, record: boolean, wkg: number, planned = -1) {
   for (const j of g.members) {
-    if (attackers.includes(j)) continue;
-    if (goesWith(race, s, attackers[0], j, g.pos)) { if (record) s.rec.followers.add(j); }
-    else s.letGo[j] = attackers[0];
+    if (attackers.includes(j) || (planned >= 0 && s.inOn[j] === planned)) continue;
+    if (goesWith(race, s, attackers[0], j, g.pos)) {
+      if (record) s.rec.followers.add(j);
+      // Caught out: the jump to the wheel.
+      const q = race.riders[j];
+      race.wbal[j] = Math.max(0, race.wbal[j] - JUMP_S * Math.max(0, wkg * q.weightKg - q.cp));
+    } else s.letGo[j] = attackers[0];
   }
 }
 
@@ -205,7 +218,7 @@ function naturalAttack(race: Race, i: number, g: Group, lineM: number, sprintAt:
   const b = s.bs[i];
   s.until[i] = race.t + b.attackS;
   s.power[i] = b.attackPower * r.cp;
-  react(race, s, [i], g, false);
+  react(race, s, [i], g, false, s.power[i] / r.weightKg);
 }
 
 /** The plan's attack for rider i, if it is under way: its power this second; null otherwise. */
@@ -217,7 +230,7 @@ function planAttack(race: Race, i: number, g: Group, s: State): number | null {
     if (g.pos < p.fromM) return null;
     s.planT0[a] = race.t;
     s.planFrom[a] = g.pos;
-    react(race, s, p.riders, g, a === 0);
+    react(race, s, p.riders, g, a === 0, p.power[0] / race.riders[p.riders[0]].weightKg, a);
     if (a === 0) s.rec.startGroup = [...g.members];
     for (const k of p.riders) s.until[k] = Infinity;
   }
@@ -233,6 +246,14 @@ function planAttack(race: Race, i: number, g: Group, s: State): number | null {
   // A ramp: from 85 % to 115 % of the target over the effort, the same on average.
   const prog = p.untilM !== null ? (g.pos - s.planFrom[a]) / Math.max(1, p.untilM - s.planFrom[a]) : t / Math.max(1, p.durS ?? 1);
   return p.power[k] * (p.ramp ? 0.85 + 0.3 * Math.min(1, Math.max(0, prog)) : 1);
+}
+
+/** Whether rider i is with the plan attack they're in on: under way, and an attacker in their group. */
+function following(i: number, g: Group, s: State): boolean {
+  const a = s.inOn[i];
+  if (s.planDone[a] || Number.isNaN(s.planT0[a])) return false;
+  for (const k of s.plan!.attacks[a].riders) if (g.members.includes(k)) return true;
+  return false;
 }
 
 /** This second's scratch for a group. */
@@ -302,6 +323,8 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord): Policy
     if (s) {
       const pa = plan ? planAttack(race, i, g, s) : null;
       if (pa !== null) return { power: pa, hold: Infinity };
+      // In on a teammate's attack: on the wheel, at their own pace, as long as their legs hold it.
+      if (plan && s.inOn[i] >= 0 && following(i, g, s)) return { power: paceIn(race, i, g, gradeAt(race.course, g.pos), s).p, hold: Infinity };
       naturalAttack(race, i, g, lineM, at, s, d);
       if (race.t < s.until[i]) return { power: s.power[i], hold: Infinity };
       // A lead-out: from LEAD_M before the launch, as hard as they can for what's left of it, with the sprinter in the group.
@@ -350,16 +373,19 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     wSprint: new Float64Array(n).fill(NaN), startGroup: [], followers: new Set(), emptyAtM: NaN,
     chaseS: new Float64Array(n), sitS: new Float64Array(n),
   };
-  const roled = new Uint8Array(n), inAttack = new Int32Array(n).fill(-1), prot = new Uint8Array(n);
+  const roled = new Uint8Array(n), inAttack = new Int32Array(n).fill(-1), inOn = new Int32Array(n).fill(-1), prot = new Uint8Array(n);
   if (plan) {
-    plan.attacks.forEach((a, k) => a.riders.forEach((i) => { if (inAttack[i] < 0) inAttack[i] = k; roled[i] = 1; }));
+    plan.attacks.forEach((a, k) => {
+      a.riders.forEach((i) => { if (inAttack[i] < 0) inAttack[i] = k; roled[i] = 1; });
+      a.with.forEach((i) => { if (inOn[i] < 0 && !a.riders.includes(i)) inOn[i] = k; roled[i] = 1; });
+    });
     plan.orders.forEach((o, i) => { if (o && o.order.kind !== 'free') roled[i] = 1; if (o?.order.kind === 'protect') prot[o.order.rider] = 1; });
     if (plan.sprint) for (const i of [plan.sprint.sprinter, ...plan.sprint.leadOut]) roled[i] = 1;
   }
   const s: State | null = bs || plan ? {
     bs, plan, next: new Int32Array(n), until: new Float64Array(n), power: new Float64Array(n), letGo: new Int32Array(n).fill(-1),
     planT0: new Float64Array(plan?.attacks.length ?? 0).fill(NaN), planFrom: new Float64Array(plan?.attacks.length ?? 0), planDone: new Uint8Array(plan?.attacks.length ?? 0),
-    inAttack, roled, protected: prot, rnd: mulberry32(d.seed ^ 0x9e3779b9), rec, counted: new Float64Array(n).fill(-1),
+    inAttack, inOn, roled, protected: prot, rnd: mulberry32(d.seed ^ 0x9e3779b9), rec, counted: new Float64Array(n).fill(-1),
     paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n),
   } : null;
   const pol = policy(course.lengthM, d, s, rec);

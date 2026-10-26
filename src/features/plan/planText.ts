@@ -123,7 +123,8 @@ export function moveText(m: UiMove, name: (id: number) => string, c: RaceCourse)
     case 'attack': {
       const who = m.riders.length ? m.riders.map((id) => short(name(id))).join(' + ') : 'No rider yet';
       const until = 'm' in m.until ? (climbAt(c, m.until.m) >= 0 ? 'to the top' : `to km ${km(m.until.m)}`) : `${m.until.s} s`;
-      return { title: `${who} attack${m.riders.length > 1 ? '' : 's'}`, sub: `${intensityText(m.intensity)} · ${m.shape === 'ramp' ? 'ramping' : 'steady'} · ${until}`, at: `km ${km(m.fromM)}` };
+      const on = (m.followers ?? []).filter((id) => !m.riders.includes(id)).map((id) => short(name(id)));
+      return { title: `${who} attack${m.riders.length > 1 ? '' : 's'}${on.length ? `, ${on.join(' + ')} on the wheel` : ''}`, sub: `${intensityText(m.intensity)} · ${m.shape === 'ramp' ? 'ramping' : 'steady'} · ${until}`, at: `km ${km(m.fromM)}` };
     }
     case 'orders': {
       const set = m.orders.filter((o) => o.order.kind !== 'free');
@@ -149,6 +150,7 @@ export function ordersOf(p: UiPlan, name: (id: number) => string): Map<number, [
       for (const id of m.leadOut) out.set(id, ['Lead-out', `for ${short(name(m.sprinter))}`]);
     }
   }
+  for (const m of p.moves) if (m.type === 'attack') for (const id of m.followers ?? []) if (!out.has(id)) out.set(id, ['On the wheel', `of ${m.riders.map((x) => short(name(x))).join(' + ')}, km ${km(m.fromM)}`]);
   for (const m of p.moves) if (m.type === 'attack') for (const id of m.riders) out.set(id, ['Attack', `km ${km(m.fromM)} · ${intensityText(m.intensity)}`]);
   return out;
 }

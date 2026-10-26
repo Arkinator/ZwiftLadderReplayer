@@ -1,11 +1,17 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Side } from '../../kernel/model/types';
 import type { PlanResult, Timeline } from '../../kernel/plan/plan';
+import type { SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
-import { altAt, clock, gradeAtKm, km, MOVE_TAG, pct, short, startM, where, type Pick, type UiMove } from './planText';
+import { altAt, climbAt, clock, gradeAtKm, km, MOVE_TAG, short, startM, where, type Pick, type UiMove } from './planText';
 
 // The course panel: the profile as the planner's control (click a climb, drag a km range, or pick the
-// finish), the plan's moves on it, and under it the race as the runs rode it: how many groups, and
-// the gap from the front group to the next, plan against baseline.
+// finish; right-click, or a long press, for a menu that adds a move right there), the plan's moves
+// on it, and under it the race as the runs rode it: who is in the front group, and the gap from
+// it to the next, plan against baseline.
+
+/** A long press on a touch screen opens the menu, ms. */
+const PRESS_MS = 500;
 
 const W = 1000, PH = 160, LH = 64;
 
@@ -52,7 +58,7 @@ const nearest = (t: Timeline, m: number) => {
   return best;
 };
 
-export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves, sel, onSel, result, hasMoves, running, name }: {
+export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves, sel, onSel, result, hasMoves, running, name, ours, side, teams, onAdd }: {
   course: RaceCourse;
   /** No altitude profile: the course is taken as flat. */
   flat: boolean;
@@ -67,6 +73,12 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   hasMoves: boolean;
   running: boolean;
   name(id: number): string;
+  /** The plan's riders, for the menu's attack. */
+  ours: SimRider[];
+  side: Side;
+  teams: Record<Side, string>;
+  /** Adds a move at a point of the course, m (an attack by `rider`). */
+  onAdd(type: UiMove['type'], m: number, rider?: number): void;
 }) {
   const L = c.distanceKm * 1000;
   const lo = Math.min(...c.alt), hi = Math.max(...c.alt), span = Math.max(hi - lo, 40);
@@ -79,6 +91,20 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   const [hover, setHover] = useState<number | null>(null);
   const drag = useRef<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<number | null>(null);
+  const press = useRef<{ t: number; x: number; y: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (menu === null) return;
+    const away = (e: PointerEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setMenu(null); } };
+    document.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', esc, true);
+    menuRef.current?.querySelector('button')?.focus();
+    return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', esc, true); };
+  }, [menu]);
+  const openMenu = (m: number) => { setMenu(Math.round(m / 50) * 50); setHover(null); drag.current = null; };
+  const unpress = () => { if (press.current) { window.clearTimeout(press.current.t); press.current = null; } };
 
   const mAt = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
@@ -86,6 +112,8 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   };
   const down = (e: PointerEvent) => {
     const m = mAt(e);
+    if (e.pointerType === 'touch') press.current = { t: window.setTimeout(() => { press.current = null; openMenu(m); }, PRESS_MS), x: e.clientX, y: e.clientY };
+    if (e.button === 2) return;
     if (mode === 'range') {
       drag.current = m;
       (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -99,10 +127,13 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   };
   const move = (e: PointerEvent) => {
     const m = mAt(e);
+    if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 10) unpress();
+    if (menu !== null) return;
     setHover(m);
     if (drag.current !== null) onPick({ fromM: Math.min(drag.current, m), toM: Math.max(drag.current, m), climb: null });
   };
   const up = () => {
+    unpress();
     if (drag.current === null) return;
     drag.current = null;
     // A click without a drag: half a km from there.
@@ -111,13 +142,13 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
 
   // The race as the runs rode it: the plan's (the baseline's with no moves), and the baseline's under it.
   const tl = result ? points(result.timeline) : null, base = result ? points(result.baseTimeline) : null;
-  const gy = (v: number) => (2 + v * 60).toFixed(1);
-  const bands = tl ? [0, 1, 2, 3].map((b) => {
-    const top = tl.map((p) => `${x(p.m).toFixed(1)},${gy(p.g.slice(0, b).reduce((s, v) => s + v, 0))}`);
-    const bot = tl.map((p) => `${x(p.m).toFixed(1)},${gy(p.g.slice(0, b + 1).reduce((s, v) => s + v, 0))}`).reverse();
-    return `M${top.join('L')}L${bot.join('L')}Z`;
-  }) : [];
-  const baseOne = base && hasMoves ? `M${base.map((p) => `${x(p.m).toFixed(1)},${gy(p.g[0])}`).join('L')}` : '';
+  // In the front group: the plan's riders above the line, the rivals' below, on average; the baseline dashed.
+  const nUs = ours.length, nThem = Math.max(1, (result?.riders.length ?? nUs) - nUs), nMax = Math.max(nUs, nThem, 1);
+  const mid = LH / 2, fy = (v: number, up: boolean) => (mid + (up ? -1 : 1) * (v / nMax) * (mid - 3)).toFixed(1);
+  const frontOf = (t: Timeline) => [{ m: 0, f: [nUs, nThem] }, ...t.atM.map((m, i) => ({ m, f: t.front[i] }))];
+  const fr = result ? frontOf(result.timeline) : null, fb = result ? frontOf(result.baseTimeline) : null;
+  const area = (pts: { m: number; f: number[] }[], k: 0 | 1) => `M0,${mid}L${pts.map((p) => `${x(p.m).toFixed(1)},${fy(p.f[k], k === 0)}`).join('L')}L${W},${mid}Z`;
+  const edge = (pts: { m: number; f: number[] }[], k: 0 | 1) => `M${pts.map((p) => `${x(p.m).toFixed(1)},${fy(p.f[k], k === 0)}`).join('L')}`;
   const gapMax = tl && base ? Math.max(10, ...tl.map((p) => p.hi), ...base.map((p) => p.med)) : 10;
   const gapY = (s: number) => (LH - 2 - (s / gapMax) * (LH - 8)).toFixed(1);
   const gapBand = tl ? `M${tl.map((p) => `${x(p.m).toFixed(1)},${gapY(p.hi)}`).join('L')}L${[...tl].reverse().map((p) => `${x(p.m).toFixed(1)},${gapY(p.lo)}`).join('L')}Z` : '';
@@ -135,15 +166,13 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   if (hover !== null) {
     const k = hover / 1000, t = result?.timeline, bt = result?.baseTimeline;
     const i = t ? nearest(t, hover) : -1;
-    const g = t ? t.groups[i].map((v, n) => ({ v, n })).sort((a, b) => b.v - a.v) : [];
-    const nm = (n: number) => (n === 3 ? '4+' : String(n + 1));
     tip = (
       <div class="pl-tip" style={{ left: `${Math.min(70, Math.max(0, (hover / L) * 100 + 1.5))}%` }}>
         <span class="lbl">km {k.toFixed(1)} · {where(c, hover)}</span>
         {!flat && <div class="pl-tr">Altitude · gradient<b>{Math.round(altAt(c, k))} m · {gradeAtKm(c, k) >= 0 ? '+' : '−'}{Math.abs(gradeAtKm(c, k)).toFixed(1)}%</b></div>}
-        {t && <div class="pl-tr">Groups, most often<b>{nm(g[0].n)} ({pct(g[0].v)}){g[1].v >= 0.05 ? ` · ${nm(g[1].n)} (${pct(g[1].v)})` : ''}</b></div>}
-        {t && <div class="pl-tr">Front → next, median<b>{clock(t.gap[i].med || 0)}</b></div>}
-        {bt && hasMoves && <div class="pl-tr">Baseline here<b>1 group {pct(bt.groups[i][0])}</b></div>}
+        {t && <div class="pl-tr">In the front group, on average<b>{t.front[i][0].toFixed(1)} of {nUs} yours · {t.front[i][1].toFixed(1)} of {nThem} theirs</b></div>}
+        {bt && hasMoves && <div class="pl-tr">With no plan<b>{bt.front[i][0].toFixed(1)} yours · {bt.front[i][1].toFixed(1)} theirs</b></div>}
+        {t && <div class="pl-tr">Gap behind it, median<b>{clock(t.gap[i].med || 0)}</b></div>}
       </div>
     );
   }
@@ -166,7 +195,9 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
       <div class="pl-lane">
         <div class="pl-lanel"><span class="lbl">Altitude</span><small>{flat ? 'no profile' : `${Math.round(hi)} m top · ${c.climbM} m up`}</small></div>
         <div class={`pl-prof${mode === 'range' ? ' range' : ''}`} ref={box}
-          onPointerDown={flat && mode !== 'range' ? undefined : down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => { setHover(null); }}>
+          onPointerDown={flat && mode !== 'range' ? (e) => { if (e.pointerType === 'touch') press.current = { t: window.setTimeout(() => { press.current = null; openMenu(mAt(e)); }, PRESS_MS), x: e.clientX, y: e.clientY }; } : down}
+          onPointerMove={move} onPointerUp={up} onPointerCancel={unpress} onPointerLeave={() => { setHover(null); unpress(); }}
+          onContextMenu={(e) => { e.preventDefault(); unpress(); openMenu(mAt(e as unknown as PointerEvent)); }}>
           <svg viewBox={`0 0 ${W} ${PH}`} preserveAspectRatio="none" aria-hidden="true">
             {ticks.map((k) => <line key={k} x1={x(k * 1000)} x2={x(k * 1000)} y1={0} y2={PH} class="pl-grid" vector-effect="non-scaling-stroke" />)}
             {c.climbs.map((cl) => <rect key={cl.fromKm} x={x(cl.fromKm * 1000)} y={0} width={Math.max(2, x(cl.toKm * 1000) - x(cl.fromKm * 1000))} height={PH} class="pl-kom" />)}
@@ -186,8 +217,28 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
               </button>
             );
           })}
-          {hover !== null && <div class="pl-cursor" style={{ left: pc(hover) }} />}
-          {tip}
+          {hover !== null && menu === null && <div class="pl-cursor" style={{ left: pc(hover) }} />}
+          {menu === null && tip}
+          {menu !== null && (() => {
+            const ci = climbAt(c, menu), toGo = L - menu;
+            return (
+              <div ref={menuRef} class={`pl-menu${menu / L > 0.6 ? ' left' : ''}`} style={{ left: pc(menu) }} role="menu" aria-label={`Add a move at km ${km(menu)}`}
+                onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+                <div class="pl-menu-h mono">km {km(menu)} · {where(c, menu)}</div>
+                <div class="lbl">Attack here{ci >= 0 ? `, to the top of climb ${ci + 1}` : ', for a minute'}</div>
+                {ours.map((r) => (
+                  <button key={r.id} role="menuitem" class={`pl-menu-i pl-c-${side}`} onClick={() => { setMenu(null); onAdd('attack', menu, r.id); }}>
+                    {name(r.id)}<span class="mono">{(r.cp / r.weightKg).toFixed(1)} W/kg CP</span>
+                  </button>
+                ))}
+                <div class="pl-menu-sep" />
+                {toGo <= 1000 && toGo >= 100 && <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('sprint', menu); }}>Sprint from here<span class="mono">{Math.round(toGo / 25) * 25} m to go</span></button>}
+                <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('orders', menu); }}>Team orders from here</button>
+                {!flat && <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('test', menu); }}>Hard test{ci >= 0 ? ` of climb ${ci + 1}` : ' from here'}</button>}
+                <span class="pl-note">{teams[side]}</span>
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -235,18 +286,23 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
       </div>
 
       <div class={`pl-lane${running ? ' pl-dim' : ''}`}>
-        <div class="pl-lanel"><span class="lbl">Groups</span><small>share of runs with 1 · 2 · 3 · 4+ groups</small></div>
+        <div class="pl-lanel"><span class="lbl">Front group</span><small>riders in it, on average: yours above, theirs below</small></div>
         <div class="pl-glane">
-          {tl && (
+          {fr && fb && (
             <svg viewBox={`0 0 ${W} ${LH}`} preserveAspectRatio="none" aria-hidden="true">
-              {bands.map((d, b) => <path key={b} d={d} class={`pl-g${b + 1}`} />)}
-              {baseOne && <path d={baseOne} class="pl-gbase" vector-effect="non-scaling-stroke" />}
+              <path d={area(fr, 0)} class={`pl-fa ${side}`} />
+              <path d={area(fr, 1)} class={`pl-fa ${side === 'home' ? 'away' : 'home'}`} />
+              <line x1={0} x2={W} y1={mid} y2={mid} class="pl-grid" vector-effect="non-scaling-stroke" />
+              {hasMoves && <path d={edge(fb, 0)} class="pl-gbase" vector-effect="non-scaling-stroke" />}
+              {hasMoves && <path d={edge(fb, 1)} class="pl-gbase" vector-effect="non-scaling-stroke" />}
             </svg>
           )}
+          {fr && <span class="pl-fn mono up">{nUs}</span>}
+          {fr && <span class="pl-fn mono dn">{nThem}</span>}
         </div>
       </div>
       <div class={`pl-lane${running ? ' pl-dim' : ''}`}>
-        <div class="pl-lanel"><span class="lbl">Gap</span><small>front → next group, s · median, middle half</small></div>
+        <div class="pl-lanel"><span class="lbl">Gap</span><small>front group to the next, s: median, shaded the middle half of runs</small></div>
         <div class="pl-glane">
           {tl && (
             <svg viewBox={`0 0 ${W} ${LH}`} preserveAspectRatio="none" aria-hidden="true">
@@ -260,13 +316,11 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
         </div>
       </div>
       <div class="pl-legend">
-        <span><i class="pl-sw pl-g1" />1 group</span>
-        <span><i class="pl-sw pl-g2" />2</span>
-        <span><i class="pl-sw pl-g3" />3</span>
-        <span><i class="pl-sw pl-g4" />4+</span>
-        {hasMoves && <span><i class="pl-dash" />baseline (no plan)</span>}
-        <span><i class="pl-sw pl-acc" />gap, median · shaded: middle half of runs</span>
-        <span class="pl-hide-sm" style={{ marginLeft: 'auto' }}>Hover the profile for any km</span>
+        <span><i class={`pl-sw pl-fa ${side}`} />{teams[side]} in the front group</span>
+        <span><i class={`pl-sw pl-fa ${side === 'home' ? 'away' : 'home'}`} />{teams[side === 'home' ? 'away' : 'home']}</span>
+        {hasMoves && <span><i class="pl-dash" />with no plan</span>}
+        <span><i class="pl-sw pl-acc" />gap behind the front group</span>
+        <span class="pl-hide-sm" style={{ marginLeft: 'auto' }}>Hover the profile for any km · right-click it to add a move there</span>
       </div>
     </section>
   );
