@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { LineupRider } from '../../kernel/model/lineup';
 import type { Side } from '../../kernel/model/types';
 import { simCourse } from '../../kernel/plan/course';
-import { AFTER_M, FORM_SPREAD, hardTest, type HardTest, type Sizes } from '../../kernel/plan/hardtest';
-import { simRider } from '../../kernel/plan/rider';
+import { AFTER_M, FORM_SPREAD, GROUP_GAP_S, hardTest, type HardTest, type Sizes } from '../../kernel/plan/hardtest';
+import { simRider, type SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
 import { Logo } from '../../ui/kit/Chrome';
+import { tipHandlers } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 
 // The race planner, opened from a fixture's scouting: for now the hard test. Pick a climb on the
@@ -16,6 +17,8 @@ const W = 1000, H = 150, PAD_T = 14, PAD_B = 22;
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const km = (m: number) => (m / 1000).toFixed(1);
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const watts = (w: number, kg: number) => `${Math.round(w)} W · ${(w / kg).toFixed(1)}/kg`;
 
 export function Planner({ course, riders, teams, onBack }: {
   course: RaceCourse;
@@ -82,8 +85,12 @@ export function Planner({ course, riders, teams, onBack }: {
         {c && (
           <section class={`panel plan-panel${running ? ' plan-running' : ''}`} aria-label="Hard test result" aria-busy={running}>
             <div class="plan-tag"><i />Hard test · climb {pick! + 1} flat out{running && <span class="plan-run">Running…</span>}</div>
-            <p class="plan-q">Who is in the front group at the top, km {c.toKm.toFixed(1)}, and still there {km(AFTER_M)} km on?</p>
-            {result && <HardTestResult r={result} teams={teams} />}
+            <p class="plan-q">
+              Everyone reaches the foot together and fresh, then rides as hard as they can to the top (km {c.toKm.toFixed(1)}), on a wheel where they can hold it.
+              Run {result?.runs ?? 500} times with each rider's form a little up or down. The front group is whoever crosses the top less than {GROUP_GAP_S} s apart from the first rider.
+              <span class="plan-hint"> Hover or tap a rider for the steady watts it takes them to hold the front group, and their best pacing alone (emptying W′ at the top).</span>
+            </p>
+            {result && <HardTestResult r={result} teams={teams} riders={sim.riders} />}
           </section>
         )}
 
@@ -99,31 +106,55 @@ export function Planner({ course, riders, teams, onBack }: {
   );
 }
 
-function HardTestResult({ r, teams }: { r: HardTest; teams: Record<Side, string> }) {
-  const rows = [...r.riders].sort((a, b) => b.top - a.top || b.after - a.after || b.wbalTop - a.wbalTop);
+function HardTestResult({ r, teams, riders }: { r: HardTest; teams: Record<Side, string>; riders: SimRider[] }) {
+  const rows = [...r.riders].sort((a, b) => b.top - a.top || b.after - a.after || a.climbS - b.climbS);
+  const byId = new Map(riders.map((x) => [x.id, x]));
+  const on = `${km(AFTER_M)} km on`;
+  const team = (v: Record<Side, number>, d = 1) => <><b class="mono" style={{ color: TEAM_COLOR.home }}>{v.home.toFixed(d)}</b> {teams.home} · <b class="mono" style={{ color: TEAM_COLOR.away }}>{v.away.toFixed(d)}</b> {teams.away}</>;
   return (
     <>
       <div class="plan-rows" role="table" aria-label="Riders in the front group">
         <div class="plan-row plan-head" role="row">
           <span role="columnheader">Rider</span>
-          <span role="columnheader">Front group at the top</span>
-          <span role="columnheader" class="r">Top</span>
-          <span role="columnheader" class="r">+{km(AFTER_M)} km</span>
-          <span role="columnheader" class="r" title="Their reserve left at the top, median">W′ left</span>
+          <span role="columnheader" class="r" title="Share of runs in the front group at the top">Front, top</span>
+          <span role="columnheader" class="r" title={`Share of runs still in the front group ${on}`}>Front, +{km(AFTER_M)} km</span>
+          <span role="columnheader" class="r" title="Median time from the foot to the top">Climb</span>
+          <span role="columnheader" class="r" title="Median time behind the front group at the top">Behind</span>
+          <span role="columnheader" class="r" title={`Expected points if the race finished ${on} (11 − place)`}>Pts</span>
         </div>
-        {rows.map((x) => (
-          <div key={x.id} class={`plan-row${x.noData ? ' nodata' : ''}`} role="row">
-            <span role="cell" class="plan-name" style={{ color: TEAM_COLOR[x.side] }}>{x.name}{x.noData && <span class="plan-flag">No data</span>}</span>
-            <span role="cell" class="plan-bar" aria-hidden="true"><i style={{ width: pct(x.top), background: TEAM_COLOR[x.side] }} /><b style={{ left: pct(x.after) }} title={`${pct(x.after)} still in front ${km(AFTER_M)} km on`} /></span>
-            <span role="cell" class="mono r hi">{pct(x.top)}</span>
-            <span role="cell" class="mono r">{pct(x.after)}</span>
-            <span role="cell" class="mono r">{pct(x.wbalTop)}</span>
-          </div>
-        ))}
+        {rows.map((x) => {
+          const sr = byId.get(x.id)!, kg = sr.weightKg;
+          const tip = tipHandlers({
+            title: x.name,
+            color: TEAM_COLOR[x.side],
+            text: `In the front group at the top in ${pct(x.top)} of runs, ${on} in ${pct(x.after)}.`
+              + (x.wbalTop > 0.1 ? ` ${pct(x.wbalTop)} of W′ (their reserve above threshold) left at the top: ${x.top > 0.5 ? 'sitting in the draft costs less than leading' : 'a climb this short ends before they can spend it all'}.` : '')
+              + (x.noData ? ' No power bests: typical numbers for their category.' : ''),
+            rows: [
+              [`Hold the front · ${clock(r.frontS)}`, watts(x.needW, kg)],
+              ...(x.frontW !== null ? [['Paid in it', watts(x.frontW, kg)] as [string, string]] : []),
+              [`Best alone · ${clock(x.soloS)}`, watts(x.soloW, kg)],
+              ['CP · W′', `${Math.round(sr.cp)} W · ${(sr.wPrime / 1000).toFixed(0)} kJ`],
+              ['W′ left at top', pct(x.wbalTop)],
+              [`Pts, line +${km(AFTER_M)} km`, x.points.toFixed(1)],
+            ],
+          });
+          return (
+            <div key={x.id} class={`plan-row${x.noData ? ' nodata' : ''}`} role="row" tabIndex={0} {...tip}>
+              <span role="cell" class="plan-name" style={{ color: TEAM_COLOR[x.side] }}>{x.name}{x.noData && <span class="plan-flag">No data</span>}</span>
+              <span role="cell" class="mono r hi">{pct(x.top)}</span>
+              <span role="cell" class="mono r">{pct(x.after)}</span>
+              <span role="cell" class="mono r">{clock(x.climbS)}</span>
+              <span role="cell" class="mono r">{x.gapS > 0 ? `+${Math.round(x.gapS)} s` : '–'}</span>
+              <span role="cell" class="mono r">{x.points.toFixed(1)}</span>
+            </div>
+          );
+        })}
       </div>
       <div class="plan-sum">
-        <div>Front group at the top: {sizesText(r.sizes.top)}.{r.together > 0.05 && <> Everyone together in {pct(r.together)}.</>}{r.gapTop !== null && <> Gap behind it, median <b class="mono">{Math.round(r.gapTop)} s</b>.</>}</div>
-        <div>On average <b class="mono" style={{ color: TEAM_COLOR.home }}>{r.perTeam.top.home.toFixed(1)}</b> of {teams.home} vs <b class="mono" style={{ color: TEAM_COLOR.away }}>{r.perTeam.top.away.toFixed(1)}</b> of {teams.away} in it; {km(AFTER_M)} km on, <b class="mono" style={{ color: TEAM_COLOR.home }}>{r.perTeam.after.home.toFixed(1)}</b> vs <b class="mono" style={{ color: TEAM_COLOR.away }}>{r.perTeam.after.away.toFixed(1)}</b>.</div>
+        <div>Front group at the top: {sizesText(r.sizes.top)}; up in <b class="mono">{clock(r.frontS)}</b>.{r.together > 0.05 && <> Everyone together in {pct(r.together)}.</>}{r.gapTop !== null && <> Gap behind it, median <b class="mono">{Math.round(r.gapTop)} s</b>.</>}</div>
+        <div>Riders per team in the front group, on average: {team(r.perTeam.top)} at the top; {team(r.perTeam.after)} {on}.</div>
+        <div>Points if the race finished {on}: {team(r.points)}. The whole race comes with the baseline.</div>
       </div>
     </>
   );

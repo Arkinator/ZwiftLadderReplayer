@@ -10,7 +10,7 @@ import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
 // within 30 m ahead) that fits their drag; on a wheel (someone within 4 m), the draft. Saved replay
 // pages hold other riders' personal data, so they stay out of git; skip without them.
 
-const REPLAYS = ['replay1.html', 'replay3.html', 'replay-gist-43b8f5.html', 'replay-gist-749499.html', 'replay-gist-d075e6.html', 'replay-gist-d8e2fa.html'];
+const REPLAYS = ['replay1.html', 'replay3.html', 'replay-gist-43b8f5.html', 'replay-gist-749499.html', 'replay-gist-d075e6.html', 'replay-gist-d8e2fa.html', 'replay-gist-e92c29.html'];
 
 function fixture(name: string): RaceData | null {
   const url = new URL(`../${name}`, import.meta.url);

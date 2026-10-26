@@ -137,6 +137,26 @@ describe('plan: hard test', () => {
     expect(h.riders.find((r) => r.id === 3)!.wbalTop).toBeLessThan(0.1);
   });
 
+  it('gives climb times, the watts to hold the front, solo pacing and points', () => {
+    const riders = [rider(0, 65, 4.6), rider(1, 70, 4.5), rider(2, 75, 3.6), rider(3, 80, 3.3)];
+    const h = hardTest(course, riders, 3000, 5000, 100);
+    const by = Object.fromEntries(h.riders.map((r) => [r.id, r]));
+    // 2 km at 6 % at 5–6 W/kg (CP and W′ spent): four to seven minutes.
+    expect(h.frontS).toBeGreaterThan(240);
+    expect(h.frontS).toBeLessThan(450);
+    expect(by[3].climbS).toBeGreaterThan(h.frontS);
+    expect(by[3].gapS).toBeGreaterThan(GROUP_GAP_S);
+    // Dropped riders would need more than they can ride steady; the climbers what they paid.
+    expect(by[3].needW).toBeGreaterThan(by[3].soloW);
+    expect(by[0].frontW!).toBeGreaterThan(riders[0].cp);
+    expect(by[3].frontW).toBeNull();
+    // Pacing alone empties W′ at the top: CP + W′ / time.
+    expect(by[2].soloW).toBeCloseTo(riders[2].cp + riders[2].wPrime / by[2].soloS, 0);
+    // 4 riders: 10 + 9 + 8 + 7 points a run.
+    expect(h.points.home + h.points.away).toBeCloseTo(34, 5);
+    expect(by[0].points).toBeGreaterThan(by[3].points);
+  });
+
   it('keeps equal riders together over the top', () => {
     const h = hardTest(course, [0, 1, 2, 3].map((id) => rider(id, 72, 3.8)), 3000, 5000, 50, 0);
     expect(h.together).toBe(1);

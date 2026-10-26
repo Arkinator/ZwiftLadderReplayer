@@ -1,6 +1,7 @@
 import type { Side } from '../model/types';
 import type { SimCourse } from './course';
 import { aeroShare, speedAt, startRace, step, type Policy, type Race } from './engine';
+import { pointsFor } from '../scout/forecast';
 import { mulberry32 } from './random';
 import { onTheDay, type SimRider } from './rider';
 
@@ -19,6 +20,18 @@ export interface HardTestRider {
   after: number;
   /** Median W′ left at the top, share of their W′. */
   wbalTop: number;
+  /** Median time from the foot to the top, s, and behind the front group there (0 when in it). */
+  climbS: number;
+  gapS: number;
+  /** Median average power up the climb in the runs they made the front group, W; null if they never did. */
+  frontW: number | null;
+  /** Steady power that rides the climb in the front group's median time, in its draft, W. */
+  needW: number;
+  /** Their own best pacing alone: the steady power that empties W′ at the top (5 s best at most), and the time it takes. */
+  soloW: number;
+  soloS: number;
+  /** Expected points if the race finished AFTER_M after the top. */
+  points: number;
 }
 
 /** Shares of runs with a front group of 1, 2–3, 4–6 and 7+ riders. */
@@ -38,6 +51,10 @@ export interface HardTest {
   together: number;
   /** Median gap from the front group to the next rider at the top, s; null if they mostly stay together. */
   gapTop: number | null;
+  /** Median time of the front group from the foot to the top, s. */
+  frontS: number;
+  /** Expected points per team if the race finished AFTER_M after the top. */
+  points: Record<Side, number>;
 }
 
 export const AFTER_M = 2000;
@@ -55,6 +72,38 @@ function slice(c: SimCourse, fromM: number, toM: number): SimCourse {
 }
 
 /** Flat out to the top, then at CP; hold the wheel with all that's left. */
+/** Time to ride from the foot to `toM` at a steady power, s: the rider alone, or with copies of themselves for a group's draft. */
+function climbTime(c: SimCourse, r: SimRider, power: number, toM: number, v0: number, size = 1): number {
+  // Unlimited, so the time shows what a power would take even beyond what the rider has.
+  const free = { ...r, wPrime: 1e12, p5: 1e9 };
+  const race = startRace(c, Array.from({ length: size }, () => free), 0, v0);
+  while (race.groups.length && race.groups[0].pos < toM && race.t < 3600) step(race, () => ({ power, hold: Infinity }));
+  const g = race.groups[0];
+  return !g ? race.finish[0] : race.t - 1 + (toM - (g.from ?? 0)) / Math.max(1e-6, g.pos - (g.from ?? 0));
+}
+
+/** The steady power that rides the climb in `secs` in a group of `size`, W. */
+function powerFor(c: SimCourse, r: SimRider, secs: number, toM: number, v0: number, size: number): number {
+  let lo = 0, hi = 3000;
+  for (let k = 0; k < 25; k++) { const m = (lo + hi) / 2; if (climbTime(c, r, m, toM, v0, size) > secs) lo = m; else hi = m; }
+  return hi;
+}
+
+/** The rider's best steady pacing alone: CP + W′ over the time it takes, at most their 5 s best. */
+function soloPacing(c: SimCourse, r: SimRider, toM: number, v0: number): { w: number; s: number } {
+  const t = (p: number) => climbTime(c, r, p, toM, v0);
+  let lo = r.cp, hi = r.p5;
+  if (t(hi) * (hi - r.cp) <= r.wPrime) return { w: hi, s: t(hi) };
+  for (let k = 0; k < 25; k++) { const m = (lo + hi) / 2; if (t(m) * (m - r.cp) > r.wPrime) hi = m; else lo = m; }
+  return { w: lo, s: t(lo) };
+}
+
+/** The speed everyone reaches the foot at: the middle rider's CP, in the group. */
+const footSpeed = (c: SimCourse, riders: SimRider[]) => {
+  const mid = [...riders].sort((a, b) => a.cp - b.cp)[riders.length >> 1];
+  return speedAt(mid, mid.cp, c.grade[0], aeroShare(riders.length));
+};
+
 const policy = (topM: number): Policy => (race, i, g) => {
   const r = race.riders[i];
   if (g.pos >= topM) return { power: r.cp, hold: Infinity };
@@ -72,9 +121,9 @@ function frontGroup(times: Float64Array): { members: number[]; gap: number | nul
 
 /** One hard test: crossing times at the top, at the end, and W′ at the top. */
 function ride(course: SimCourse, topM: number, riders: SimRider[]) {
-  const n = riders.length, cpMid = [...riders].sort((a, b) => a.cp - b.cp)[n >> 1];
-  const race: Race = startRace(course, riders, 0, speedAt(cpMid, cpMid.cp, course.grade[0], aeroShare(n)));
-  const top = new Float64Array(n).fill(NaN), wbalTop = new Float64Array(n);
+  const n = riders.length;
+  const race: Race = startRace(course, riders, 0, footSpeed(course, riders));
+  const top = new Float64Array(n).fill(NaN), wbalTop = new Float64Array(n), work = new Float64Array(n);
   const pol = policy(topM);
   const crossTop = () => {
     for (const g of race.groups) {
@@ -85,7 +134,9 @@ function ride(course: SimCourse, topM: number, riders: SimRider[]) {
   while (race.groups.length && race.t < 3 * 3600) {
     // Groups about to finish leave the race in this step: the top is at the line, or they cross both.
     const before = race.groups.map((g) => ({ g, members: [...g.members], pos: g.pos }));
+    const climbing = [...top.keys()].filter((i) => Number.isNaN(top[i]));
     step(race, pol);
+    for (const i of climbing) work[i] += race.power[i];
     crossTop();
     for (const b of before) {
       if (race.groups.includes(b.g)) continue;
@@ -95,7 +146,7 @@ function ride(course: SimCourse, topM: number, riders: SimRider[]) {
       }
     }
   }
-  return { top, end: race.finish, wbalTop };
+  return { top, end: race.finish, wbalTop, work };
 }
 
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : NaN; };
@@ -107,7 +158,9 @@ export function hardTest(course: SimCourse, riders: SimRider[], fromM: number, t
   const inTop = new Float64Array(n), inAfter = new Float64Array(n), wb: number[][] = riders.map(() => []);
   const sizes = { top: [0, 0, 0, 0] as Sizes, after: [0, 0, 0, 0] as Sizes };
   const perTeam = { top: { home: 0, away: 0 }, after: { home: 0, away: 0 } };
-  const gaps: number[] = [];
+  const gaps: number[] = [], frontS: number[] = [], frontN: number[] = [];
+  const climbS: number[][] = riders.map(() => []), gapS: number[][] = riders.map(() => []), frontW: number[][] = riders.map(() => []);
+  const pts = new Float64Array(n), teamPts = { home: 0, away: 0 };
   let together = 0;
   for (let k = 0; k < runs; k++) {
     const day = onTheDay(riders, rnd, spread);
@@ -119,19 +172,37 @@ export function hardTest(course: SimCourse, riders: SimRider[], fromM: number, t
       if (key === 'top') {
         if (f.members.length === n) together++;
         else if (f.gap !== null) gaps.push(f.gap);
+        const first = run.top[f.members[0]];
+        frontS.push(first);
+        frontN.push(f.members.length);
+        for (const i of f.members) frontW[i].push(run.work[i] / run.top[i]);
+        riders.forEach((_, i) => { climbS[i].push(run.top[i]); gapS[i].push(f.members.includes(i) ? 0 : run.top[i] - first); });
       }
     }
     riders.forEach((_, i) => wb[i].push(run.wbalTop[i]));
+    // Points as if the line were AFTER_M after the top: 11 − place.
+    [...run.end.keys()].filter((i) => !Number.isNaN(run.end[i])).sort((a, b) => run.end[a] - run.end[b])
+      .forEach((i, place) => { const p = pointsFor(place + 1); pts[i] += p; teamPts[riders[i].side] += p; });
   }
+  const medFrontS = median(frontS), frontSize = Math.max(1, Math.round(median(frontN))), v0 = footSpeed(part, riders);
   const share = (s: Sizes) => s.map((x) => x / runs) as Sizes;
   const per = (t: Record<Side, number>) => ({ home: t.home / runs, away: t.away / runs });
   return {
     runs, fromM, toM, afterM,
-    riders: riders.map((r, i) => ({ id: r.id, name: r.name, side: r.side, noData: r.noData, top: inTop[i] / runs, after: inAfter[i] / runs, wbalTop: median(wb[i]) })),
+    riders: riders.map((r, i) => {
+      const solo = soloPacing(part, r, topM, v0);
+      return {
+        id: r.id, name: r.name, side: r.side, noData: r.noData, top: inTop[i] / runs, after: inAfter[i] / runs, wbalTop: median(wb[i]),
+        climbS: median(climbS[i]), gapS: median(gapS[i]), frontW: frontW[i].length ? median(frontW[i]) : null,
+        needW: powerFor(part, r, medFrontS, topM, v0, frontSize), soloW: solo.w, soloS: solo.s, points: pts[i] / runs,
+      };
+    }),
     sizes: { top: share(sizes.top), after: share(sizes.after) },
     perTeam: { top: per(perTeam.top), after: per(perTeam.after) },
     together: together / runs,
     gapTop: gaps.length > runs / 2 ? median(gaps) : null,
+    frontS: medFrontS,
+    points: { home: teamPts.home / runs, away: teamPts.away / runs },
   };
 }
 
