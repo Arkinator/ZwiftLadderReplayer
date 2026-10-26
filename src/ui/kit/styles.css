@@ -638,6 +638,7 @@ a:hover { color: #FF8A4A; }
 .cend { position: absolute; right: -4px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; transform: translate(100%,-50%); font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; white-space: nowrap; padding-left: 6px; box-sizing: border-box; }
 .cval { position: absolute; z-index: 3; padding: 3px 7px; border: 1.5px solid; border-radius: 3px; background: rgba(5,8,15,.92); color: #fff; font-size: 11px; white-space: nowrap; pointer-events: none; }
 .cval .dim { color: var(--muted); }
+.coff { position: absolute; right: 6px; font-size: 9px; color: rgba(230,238,248,.55); pointer-events: none; }
 .cprof { position: absolute; left: 6px; bottom: 4px; font-size: 9px; color: rgba(230,238,248,.45); pointer-events: none; }
 .ghostnote { margin-top: 8px; width: 100%; justify-content: flex-start; height: 30px; border-style: dashed; }
 .ghostnote span { text-transform: none; letter-spacing: 0; font-family: 'JetBrains Mono', monospace; }

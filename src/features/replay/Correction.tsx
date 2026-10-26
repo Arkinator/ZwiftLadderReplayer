@@ -37,6 +37,10 @@ const BLOCK_S = 15;
 const GAP_LEAD_S = 30;
 type GapZoom = 'window' | 'next' | 'line' | 'race';
 const GAP_ZOOMS: [GapZoom, string][] = [['window', 'Window'], ['next', '+5 km'], ['line', 'To the line'], ['race', 'Whole race']];
+type GapFit = 'near' | 'all';
+const GAP_FITS: [GapFit, string][] = [['near', 'Near me'], ['all', 'Everyone']];
+/** "Near me": the height fits other riders where they are this close to the rider, s. */
+const NEAR_S = 30;
 /** "+5 km": that far past the window, m. */
 const NEXT_M = 5000;
 /** The course profile behind the gap graph: points across, and the share of the height it may take. */
@@ -121,6 +125,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   // The bar last changed (place in the window): its new value is shown above it.
   const [touched, setTouched] = useState(-1);
   const [gapZoom, setGapZoom] = useState<GapZoom>('line');
+  const [gapFit, setGapFit] = useState<GapFit>('near');
   const gapScale = useRef<{ key: string; lo: number; hi: number } | null>(null);
   // Where the window is; the changes don't depend on it.
   const [start, setStart] = useState(opening);
@@ -252,15 +257,19 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   const gRaced = gap.idx.map((k, j) => m.tRaced[k] - gap.tW[j]);
   const gCorr = gap.idx.map((k, j) => ride.t[k] - gap.tW[j]);
   const inView = (j: number) => m.xs[gap.idx[j]] >= xA && m.xs[gap.idx[j]] <= xB;
-  // The height fits every rider's line where it is in view, not just this rider's.
-  const ref = [gRaced, gCorr, ...gap.othersG.filter((o) => !o.r.dq).map((o) => o.g)]
-    .flatMap((arr) => arr.filter((g, j) => Number.isFinite(g) && inView(j)));
-  const gmin = Math.min(0, ...ref), gmax = Math.max(gmin + 10, ...ref);
+  // The height fits this rider's lines and the others' where they are in view: every rider's
+  // ("Everyone", the winner always in), or only where they ride within NEAR_S of this rider ("Near me").
+  const near = gapFit === 'near';
+  const own = [gRaced, gCorr].flatMap((arr) => arr.filter((g, j) => Number.isFinite(g) && inView(j)));
+  const others = gap.othersG.filter((o) => !o.r.dq).flatMap((o) => o.g.filter((g, j) => Number.isFinite(g) && inView(j)
+    && (!near || Math.min(Math.abs(g - gCorr[j]), Math.abs(g - gRaced[j])) <= NEAR_S)));
+  const ref = [...own, ...others];
+  const gmin = Math.min(...(near ? [] : [0]), ...ref), gmax = Math.max(gmin + 10, ...ref);
   const pad = Math.max(gapZoom === 'window' ? 2 : 5, (gmax - gmin) * 0.35);
   // The scale holds still while a bar is dragged, and afterwards only grows (for this rider, window
   // and zoom), so the graph doesn't jump about while a correction is worked out.
   let lo = gmin - pad * 0.5, hi = gmax + pad;
-  const scaleKey = `${riderId}|${start}|${gapZoom}`;
+  const scaleKey = `${riderId}|${start}|${gapZoom}|${gapFit}`;
   const was = gapScale.current;
   if (was && was.key === scaleKey) {
     if (dragK >= 0) { lo = was.lo; hi = was.hi; }
@@ -294,6 +303,9 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   ends.sort((p, q) => p.g - q.g);
   let lastTop = -100;
   for (const e of ends) { let tp = (GY(e.g) / GH) * 100; if (tp - lastTop < 8) tp = lastTop + 8; lastTop = tp; e.top = Math.min(100, tp); }
+  // Near me: the riders off the scale where the view ends, ahead and behind.
+  const off = near ? gap.othersG.filter((o) => !o.r.dq && Number.isFinite(o.g[at])) : [];
+  const offAhead = off.filter((o) => o.g[at] < lo).length, offBehind = off.filter((o) => o.g[at] > hi).length;
   const gxlabels = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ left: f * 100, text: f === 1 && atLine ? 'finish' : `km ${((xA + f * (xB - xA)) / 1000).toFixed(1)}`, color: f === 1 ? RACED : MUTED }));
   const wx0 = X(m.racedAt(start)), wx1 = X(m.racedAt(end));
   // The bar being dragged, or the last one changed: where the corrected ride is while riding it.
@@ -565,6 +577,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
           <span class="lbl">Time gap to the race winner</span>
           <span class="mono" style={{ fontSize: '11px', color: MUTED }}>other riders as raced · they don’t react to the correction</span>
           <Choice label="Zoom" value={gapZoom} options={GAP_ZOOMS} onPick={setGapZoom} />
+          <Choice label="Height" value={gapFit} options={GAP_FITS} onPick={setGapFit} />
           <span class="legend" style={{ marginLeft: 'auto' }}>
             <span><i style={{ background: ACCENT }} />{r.name} corrected</span>
             <span><i style={{ background: 'transparent', borderTop: `2px dashed ${RACED}`, height: 0 }} />{r.name} raced</span>
@@ -588,6 +601,8 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
           </svg>
           {ggrid.map((g) => <span key={g} class="cyl" style={{ top: `${(GY(g) / GH) * 100}%` }}>{g === 0 ? 'winner' : `${g > 0 ? '+' : '−'}${Math.abs(g)} s`}</span>)}
           <span class="cprof mono">{Math.round(profile.elo)}–{Math.round(profile.ehi)} m{profile.climbs.length ? ` · climb ${profile.climbs.map((cl) => `${cl.grade.toFixed(1)} %`).join(', ')}` : ''}</span>
+          {offAhead > 0 && <span class="coff mono" style={{ top: '4px' }}>↑ {offAhead} {offAhead === 1 ? 'rider' : 'riders'} further ahead</span>}
+          {offBehind > 0 && <span class="coff mono" style={{ bottom: '18px' }}>↓ {offBehind} {offBehind === 1 ? 'rider' : 'riders'} further back</span>}
           {ends.map((e) => <span key={e.text} class="cend" style={{ top: `${e.top}%`, color: e.color }}>{e.text}</span>)}
           {gxlabels.map((x) => <span key={x.text} class="cxl" style={{ left: `${x.left}%`, color: x.color }}>{x.text}</span>)}
         </div>
