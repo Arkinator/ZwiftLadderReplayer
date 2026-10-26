@@ -31,8 +31,16 @@ const FIT_DURATIONS = [60, 120, 300, 600, 1200];
 const MAP_S = 300;
 const W_PRIME_MIN = 6000, W_PRIME_MAX = 30000;
 const DEFAULT_KG = 75;
-/** Solo CdA at 75 kg, scaling with weight^0.425 like frontal area: fitted to riders alone in ladder replays (test/plan-replay.test.ts). */
+/**
+ * Solo CdA at 75 kg and 177 cm, scaling like body surface area (Du Bois: weight^0.425 × height^0.725),
+ * as Zwift does: fitted to riders alone in ladder replays (test/plan-replay.test.ts). Height takes
+ * the spread between riders from ±8 % to ±5 %; short, light riders have markedly less drag.
+ */
 export const CDA_75 = 0.265;
+const KG_REF = 75, CM_REF = 177;
+
+/** A rider's solo CdA, m² (height unknown: the reference height). */
+export const cdaOf = (kg: number, cm?: number | null) => CDA_75 * (kg / KG_REF) ** 0.425 * ((cm || CM_REF) / CM_REF) ** 0.725;
 /**
  * Typical numbers per category, W/kg: CP, W′ in J/kg, 5 s and 15 s. Unknown category: B. W′ as
  * C and D riders' bests give it once held to their 1-minute best (80–155 J/kg, Innsbruckring
@@ -64,7 +72,7 @@ function weightOf(r: LineupRider, p?: RiderProfile, before?: string): number | n
 /** The rider for the simulation, from their bests; else from their profile (as it stood `before` a race already ridden). */
 export function simRider(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
   const kg = weightOf(r, p, before) ?? DEFAULT_KG;
-  const base = { id: r.id, name: r.name, side: r.side, weightKg: kg, cda: CDA_75 * (kg / DEFAULT_KG) ** 0.425 };
+  const base = { id: r.id, name: r.name, side: r.side, weightKg: kg, cda: cdaOf(kg, p?.heightCm) };
   const b = has(r.bests.d90) ? r.bests.d90 : r.bests.all;
   const points = FIT_DURATIONS.map((t) => ({ t, p: wattsAt(b, t, kg) })).filter((q) => q.p > 0);
   const fit = fitCriticalPower(points);

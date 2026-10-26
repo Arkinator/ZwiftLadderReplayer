@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import type { RaceData } from '../src/kernel/model/types';
 import { DRAFT, resistance } from '../src/kernel/plan/engine';
-import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
+import { cdaOf, type SimRider } from '../src/kernel/plan/rider';
 
 // The simulation's physics against real ladder races: every second a rider rode on the flat, the
 // power the model needs for their speed and acceleration, against what they put out. Alone (no one
@@ -24,7 +24,7 @@ function seconds(race: RaceData) {
   const streams = race.riders.filter((r) => r.stream && r.weightKg);
   const out = { alone: [] as Second[], wheel: [] as Second[] };
   for (const r of streams) {
-    const s = r.stream!, kg = r.weightKg!, sim = { weightKg: kg, cda: CDA_75 * (kg / 75) ** 0.425 } as SimRider;
+    const s = r.stream!, kg = r.weightKg!, sim = { weightKg: kg, cda: cdaOf(kg, r.heightCm) } as SimRider;
     for (let i = 10; i < s.t.length - 10; i++) {
       if (r.lineTime && s.t[i] > r.lineTime) break;
       const v = s.speed[i], p = s.power[i], dd = s.d[i + 5] - s.d[i - 5];

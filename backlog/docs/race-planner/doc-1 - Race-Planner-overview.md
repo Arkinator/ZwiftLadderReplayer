@@ -55,3 +55,21 @@ The first climb ridden flat out with everyone together at the foot (lap 1, 10 ri
 - The 2-parameter CP fit overstated W′ for a ~70 s climb: riders went 20 s too fast. W′ is now held to the 1-minute best.
 - Riders without bests got B's typical numbers (fixtures carry no category); now Zwift's zFTP/zMAP before the race, then the profile's category. zMAP-derived W′ is capped at the category's typical W′, lowered to 130–180 J/kg from C/D riders' bests.
 - Result: the two riders who crested first are in front; climb times within 9 s on average. Misses: two riders with only one earlier race climbed 20 s faster than their bests say.
+
+### Baseline race, raced (TASK-3)
+
+`test/plan-baseline.test.ts`: Innsbruckring (gist e92c29), 2 laps, 10 riders as they stood before the race.
+
+| | Home – away | Rank ρ with the result |
+|---|---|---|
+| Real | 23 – 32 | |
+| Baseline | 24.3 – 30.7 (away wins 96 %) | 0.27 |
+| vELO forecast | 23.7 – 31.3 | 0.53 |
+
+- The baseline has the right two riders on top and the score within 1.5 points; vELO orders the rest better. The two furthest off rode well under their numbers: Close at 86 % of his CP, Budenaers 9 % under his Zwift estimate. The light riders (Lamers, Innerd) are placed too low.
+- What the replays showed on the way:
+  - Drag scales with height as well as weight (body surface area, as Zwift does it): short, light riders have ~8 % less drag than weight alone gives. Now in `cdaOf`.
+  - Riders put out ~1.5× their flat power on climbs over 2 % (5 replays); the baseline paces by grade.
+  - The per-second physics holds on climbs too (power against the model within ±8 % by grade band, no bias by weight).
+  - With each rider's in-race power, the baseline orders 5 replays at ρ 0.73 but spreads the field 2–3× too wide: real riders ride in groups far more (60–90 % of the race on a wheel for those behind). In-race power undercounts riders who sat in, so this check flatters no one.
+- Next: more races with shared profiles (the `.zra` from Share) to judge the ranking beyond one race.

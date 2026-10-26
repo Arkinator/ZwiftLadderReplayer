@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { LineupRider } from '../../kernel/model/lineup';
 import type { RiderProfile, Side } from '../../kernel/model/types';
+import { valueAt } from '../../kernel/ladder/profile';
+import { baseline, SPRINT_M, type Baseline } from '../../kernel/plan/baseline';
 import { simCourse } from '../../kernel/plan/course';
+import { forecast, type Forecast } from '../../kernel/scout/forecast';
 import { AFTER_M, FORM_SPREAD, GROUP_GAP_S, hardTest, type HardTest, type Sizes } from '../../kernel/plan/hardtest';
 import { simRider, type SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
@@ -9,9 +12,11 @@ import { Logo } from '../../ui/kit/Chrome';
 import { tipHandlers } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 
-// The race planner, opened from a fixture's scouting: for now the hard test. Pick a climb on the
-// profile; everyone starts it fresh and rides it flat out, a few hundred times with their form on
-// the day a little up or down: who is in the front group at the top, and still there after?
+// The race planner, opened from a fixture's scouting. The baseline race: everyone rides the whole
+// course at their race pace and sprints at the end, a few hundred times with their form on the day a
+// little up or down; places and points, next to the vELO forecast. And the hard test: pick a climb
+// on the profile; everyone starts it fresh and rides it flat out: who is in the front group at the
+// top, and still there after?
 
 const W = 1000, H = 150, PAD_T = 14, PAD_B = 22;
 
@@ -35,6 +40,21 @@ export function Planner({ course, riders, profiles, before, teams, onBack }: {
   const [pick, setPick] = useState<number | null>(() => (climbs.length ? climbs.reduce((b, c, i) => (c.gain > climbs[b].gain ? i : b), 0) : null));
   const [result, setResult] = useState<HardTest | null>(null);
   const [running, setRunning] = useState(false);
+  const [base, setBase] = useState<Baseline | null>(null);
+  const elo = useMemo(() => {
+    const at = before ? `${before}T00:00:00Z` : new Date().toISOString();
+    return forecast(riders.map((r) => {
+      const p = profiles.get(r.id), v = p ? valueAt(p.velo1, at) : null;
+      return { id: r.id, side: r.side === 'home' ? 0 : 1, rating: v || null };
+    }));
+  }, [riders, profiles, before]);
+
+  useEffect(() => {
+    setBase(null);
+    // After the first paint: the whole race a few hundred times takes about half a second.
+    const t = window.setTimeout(() => setBase(baseline(sim.course, sim.riders)), 60);
+    return () => window.clearTimeout(t);
+  }, [sim]);
 
   useEffect(() => {
     if (pick === null) return;
@@ -69,6 +89,16 @@ export function Planner({ course, riders, profiles, before, teams, onBack }: {
         <button class="btn" onClick={onBack} title="Back to the scouting (Esc)">Scouting</button>
       </header>
       <main class="scout-main">
+        <section class={`panel plan-panel${base ? '' : ' plan-running'}`} aria-label="Baseline race" aria-busy={!base}>
+          <div class="plan-tag"><i />Baseline · the race with no plan{!base && <span class="plan-run">Running…</span>}</div>
+          <p class="plan-q">
+            Everyone rides the whole race at their own pace, a bit harder up the climbs and easier down, on a wheel where they can hold it; groups ride together off the climbs.
+            Each launches their sprint {SPRINT_M - 100}–{SPRINT_M + 100} m from the line. Run {base?.runs ?? 300} times with each rider's form a little up or down.
+            <span class="plan-hint"> Hover or tap a rider for their places.</span>
+          </p>
+          {base && <BaselineResult b={base} elo={elo} teams={teams} />}
+        </section>
+
         <section class="panel plan-panel" aria-label="The course: pick a climb">
           <div class="plan-tag"><i />Hard test · pick a climb</div>
           <PlanProfile course={course} pick={pick} onPick={setPick} />
@@ -99,7 +129,7 @@ export function Planner({ course, riders, profiles, before, teams, onBack }: {
 
         <p class="hint plan-foot">
           {result ? `${result.runs} runs, form on the day ±${Math.round(FORM_SPREAD * 100)}%. ` : ''}
-          Everyone starts the climb fresh and holds the wheel as long as their reserve (W′) lasts; then they race on at their threshold.
+          {base ? `Baseline: ${base.runs} runs. ` : ''}In the hard test everyone starts the climb fresh and holds the wheel as long as their reserve (W′) lasts; then they race on at their threshold.
           CP and W′ come from each rider's 90-day power bests{before ? ' before the race' : ''}, held to their 1-minute best.
           {zwift.length > 0 && <> No bests for {zwift.map((r) => r.name).join(', ')}: Zwift's estimates on their profile (zFTP, zMAP) stand in.</>}
           {noData.length > 0 && <> No power data for {noData.map((r) => r.name).join(', ')}: typical numbers for their category stand in.</>}
@@ -158,7 +188,60 @@ function HardTestResult({ r, teams, riders }: { r: HardTest; teams: Record<Side,
       <div class="plan-sum">
         <div>Front group at the top: {sizesText(r.sizes.top)}; up in <b class="mono">{clock(r.frontS)}</b>.{r.together > 0.05 && <> Everyone together in {pct(r.together)}.</>}{r.gapTop !== null && <> Gap behind it, median <b class="mono">{Math.round(r.gapTop)} s</b>.</>}</div>
         <div>Riders per team in the front group, on average: {team(r.perTeam.top)} at the top; {team(r.perTeam.after)} {on}.</div>
-        <div>Points if the race finished {on}: {team(r.points)}. The whole race comes with the baseline.</div>
+        <div>Points if the race finished {on}: {team(r.points)}. The whole race: the baseline above.</div>
+      </div>
+    </>
+  );
+}
+
+function BaselineResult({ b, elo, teams }: { b: Baseline; elo: Forecast | null; teams: Record<Side, string> }) {
+  const rows = [...b.riders].sort((x, y) => x.place - y.place);
+  const eloOf = new Map(elo?.riders.map((r) => [r.id, r]) ?? []);
+  const fav = Math.abs(b.points.home - b.points.away) < 0.5 ? null : b.points.home > b.points.away ? 'home' : 'away';
+  const score = (h: number, a: number) => <><b class="mono" style={{ color: TEAM_COLOR.home }}>{h.toFixed(1)}</b> {teams.home} · <b class="mono" style={{ color: TEAM_COLOR.away }}>{a.toFixed(1)}</b> {teams.away}</>;
+  return (
+    <>
+      <div class="plan-rows" role="table" aria-label="Baseline race: riders by expected place">
+        <div class="plan-row plan-head" role="row">
+          <span role="columnheader">Rider</span>
+          <span role="columnheader" class="r" title="Average place">Place</span>
+          <span role="columnheader" class="r" title="Share of runs they win">Wins</span>
+          <span role="columnheader" class="r" title="Median time behind the winner">Behind</span>
+          <span role="columnheader" class="r" title="Expected place from vELO, for comparison">vELO</span>
+          <span role="columnheader" class="r" title="Expected points (11 − place)">Pts</span>
+        </div>
+        {rows.map((x) => {
+          const e = eloOf.get(x.id);
+          const likely = x.places.map((v, i) => ({ v, i })).filter((p) => p.v >= 0.05).sort((p, q) => q.v - p.v).slice(0, 4);
+          const tip = tipHandlers({
+            title: x.name,
+            color: TEAM_COLOR[x.side],
+            text: `Average place ${x.place.toFixed(1)}, ${x.points.toFixed(1)} points.`
+              + (x.front > 0.05 ? ` With the winner at the line in ${pct(x.front)} of runs.` : '')
+              + (e ? ` vELO has them at ${e.place.toFixed(1)}${e.guessed ? ' (no rating: their team\'s average)' : ''}.` : '')
+              + (x.from === 'zwift' ? ' No power bests: Zwift\'s estimates (zFTP, zMAP) stand in.' : x.from === 'typical' ? ' No power data: typical numbers for their category.' : ''),
+            rows: [
+              ...likely.map((p): [string, string] => [`P${p.i + 1}`, pct(p.v)]),
+              ['Time · behind', `${clock(x.timeS)} · ${x.gapS >= 1 ? `+${Math.round(x.gapS)} s` : 'winner'}`],
+              ['W′ left at the sprint', pct(x.wbalSprint)],
+            ],
+          });
+          return (
+            <div key={x.id} class={`plan-row${x.noData ? ' nodata' : ''}`} role="row" tabIndex={0} {...tip}>
+              <span role="cell" class="plan-name" style={{ color: TEAM_COLOR[x.side] }}>{x.name}{x.from === 'typical' ? <span class="plan-flag">No data</span> : x.from === 'zwift' && <span class="plan-flag est" title="No power bests: Zwift's estimates (zFTP, zMAP)">Zwift est.</span>}</span>
+              <span role="cell" class="mono r hi">{x.place.toFixed(1)}</span>
+              <span role="cell" class="mono r">{pct(x.places[0])}</span>
+              <span role="cell" class="mono r">{x.gapS >= 1 ? `+${Math.round(x.gapS)} s` : '–'}</span>
+              <span role="cell" class="mono r">{e ? `${e.place.toFixed(1)}${e.guessed ? '~' : ''}` : '–'}</span>
+              <span role="cell" class="mono r">{x.points.toFixed(1)}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div class="plan-sum">
+        <div>Expected score: {score(b.points.home, b.points.away)}. {fav ? <>{teams[fav]} win{' '}<b class="mono">{pct(fav === 'home' ? b.win : b.loss)}</b> of runs</> : 'Too close to call'}{b.draw >= 0.01 && <>, a draw {pct(b.draw)}</>}.</div>
+        {elo && <div>vELO forecast, from ratings alone: {score(elo.a, elo.b)}. Where the two differ, it is the riders' power against how they have raced.</div>}
+        <div>Winner in <b class="mono">{clock(b.timeS)}</b>; {b.frontSize > 1 ? <>the sprint for the win between <b class="mono">{b.frontSize}</b> riders</> : 'they mostly arrive alone'} (median).</div>
       </div>
     </>
   );
