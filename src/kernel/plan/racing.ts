@@ -364,9 +364,27 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord): Policy
   return { power: d.sprint[i].power, hold: 0 };
 };
 
-/** Rides one run of the draw: the baseline (no plan), or with a plan; `keyM` is recorded if given. */
-export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan: RunPlan | null = null, keyM: number | null = null): Run {
+/**
+ * A race under way, to ride on from (live.ts takes it from a replay): the second, the groups (front
+ * first), every rider's W′ left as a share of their own, and the finish times of those already over
+ * the line (NaN: still racing, or out of it: in no group).
+ */
+export interface Start {
+  t: number;
+  groups: { pos: number; v: number; members: number[] }[];
+  wbal: Float64Array;
+  finish: Float64Array;
+}
+
+/** Rides one run of the draw: the baseline (no plan), or with a plan; `keyM` is recorded if given. From `from`, if given: the race under way. */
+export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan: RunPlan | null = null, keyM: number | null = null, from: Start | null = null): Run {
   const n = d.day.length, race = startRace(course, d.day);
+  if (from) {
+    race.t = from.t;
+    race.groups = from.groups.map((g) => ({ pos: g.pos, v: g.v, members: [...g.members] }));
+    for (let i = 0; i < n; i++) race.wbal[i] = from.wbal[i] * d.day[i].wPrime;
+    race.finish.set(from.finish);
+  }
   const rec: RunRecord = {
     cross: Array.from({ length: CHECKPOINTS }, () => new Float64Array(n).fill(NaN)),
     keyT: keyM === null ? null : new Float64Array(n).fill(NaN), keyW: keyM === null ? null : new Float64Array(n).fill(NaN),
@@ -391,6 +409,14 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
   const pol = policy(course.lengthM, d, s, rec);
   const cpM = (c: number) => ((c + 1) / CHECKPOINTS) * course.lengthM;
   const pos = new Float64Array(n), prev = new Float64Array(n);
+  if (from) {
+    // Riding on: where everyone is, and none of the attacks they would have made before here.
+    for (let i = 0; i < n; i++) if (!Number.isNaN(from.finish[i])) pos[i] = course.lengthM;
+    for (const g of race.groups) for (const i of g.members) {
+      pos[i] = g.pos;
+      if (s) while (s.next[i] < d.attacks[i].length && d.attacks[i][s.next[i]] <= g.pos) s.next[i]++;
+    }
+  }
   const crossAt = (i: number, t0: number, a: number, b: number, t1: number) => {
     // Checkpoints in (a, b]: interpolated in time between t0 (at a) and t1 (at b).
     for (let c = Math.max(0, Math.ceil((a / course.lengthM) * CHECKPOINTS - 1)); c < CHECKPOINTS; c++) {

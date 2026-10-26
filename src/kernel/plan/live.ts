@@ -1,0 +1,210 @@
+import type { Analysis } from '../analysis';
+import type { RaceData, Side } from '../model/types';
+import { wPrimeBalance } from '../model/wbal';
+import type { Behaviour } from './behaviour';
+import { simCourse, type SimCourse } from './course';
+import { withBests } from '../scout/bests';
+import { lineupOfRace } from '../scout/fromRace';
+import { masterOf, result } from './baseline';
+import { drawRun, GROUP_GAP_S, raceRun, type RunPlan, type Start } from './racing';
+import { simRider, type SimRider } from './rider';
+
+// A race already ridden, judged as it went: at any second of the replay, the race as it stood
+// (where everyone was, in which groups, with how much W′ left from their power so far) is ridden on
+// to the line many times, for each team's chance to win from there. Through the race that is a
+// win-chance curve; around an attack it says what the move did: the chance just before it against
+// just after, and against the same moment had the rider not gone (paired draws).
+
+/** Riders closer than this in time are in one group, as the planner reads groups. */
+const GROUP_S = GROUP_GAP_S;
+/** Speed smoothed over this many seconds before the moment. */
+const SPEED_S = 5;
+/** Where an attack is judged after its end: the dust settled, before the next move. */
+export const AFTER_S = 30;
+
+/** The race for the sim: its course from the replay, every rider as they stood before it (their profile's races, else Zwift's estimates). Null: no course. */
+export function simOfRace(race: RaceData): { course: SimCourse; riders: SimRider[]; day: string } | null {
+  const lineup = lineupOfRace(race), day = lineup.date ?? race.date.slice(0, 10);
+  if (!lineup.course) return null;
+  const profile = (id: number) => race.riders.find((r) => r.id === id)?.profile ?? undefined;
+  return { course: simCourse(lineup.course), riders: lineup.riders.map((r) => simRider(withBests(r, profile(r.id), Date.now(), day), profile(r.id), day)), day };
+}
+
+/** Index of the last sample at or before t (−1: none). */
+function at(ts: Float64Array, t: number): number {
+  let lo = 0, hi = ts.length - 1;
+  if (hi < 0 || ts[0] > t) return -1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (ts[mid] <= t) lo = mid; else hi = mid - 1;
+  }
+  return lo;
+}
+
+/**
+ * The race as it stood at second t, for the sim's riders (same order). Course distance is scaled to
+ * the sim course's length. A rider over the line keeps their line time; one whose data stops
+ * before t (out of the race) is in no group and scores nothing.
+ */
+export function startAt(race: RaceData, riders: SimRider[], lengthM: number, t: number): Start {
+  const n = riders.length, scale = lengthM / (race.course.total || lengthM);
+  const wbal = new Float64Array(n).fill(1), finish = new Float64Array(n).fill(NaN);
+  const live: { i: number; pos: number; v: number }[] = [];
+  riders.forEach((sr, i) => {
+    const r = race.riders.find((x) => x.id === sr.id), s = r?.stream;
+    if (!r || !s || !s.t.length) return;
+    if (r.lineTime !== null && r.lineTime <= t) { finish[i] = r.lineTime; return; }
+    const k = at(s.t, t);
+    if (k < 0) { live.push({ i, pos: 0, v: 0 }); return; }
+    // Data that stops well before t (and no line time): out of the race.
+    if (s.t[s.t.length - 1] < t - 10) return;
+    let v = 0, m = 0;
+    for (let j = Math.max(0, k - SPEED_S + 1); j <= k; j++, m++) v += s.speed[j];
+    live.push({ i, pos: s.d[k] * scale, v: m ? v / m : 0 });
+    wbal[i] = Math.max(0, wPrimeBalance(s, sr.cp, sr.wPrime, t)[k] / sr.wPrime);
+  });
+  live.sort((a, b) => b.pos - a.pos);
+  const groups: Start['groups'] = [];
+  let cur: typeof live = [];
+  const close = () => {
+    if (!cur.length) return;
+    groups.push({ pos: cur.reduce((s, x) => s + x.pos, 0) / cur.length, v: Math.max(1, cur.reduce((s, x) => s + x.v, 0) / cur.length), members: cur.map((x) => x.i) });
+    cur = [];
+  };
+  for (const x of live) {
+    const last = cur[cur.length - 1];
+    if (last && last.pos - x.pos > GROUP_S * Math.max(5, (last.v + x.v) / 2)) close();
+    cur.push(x);
+  }
+  close();
+  return { t, groups, wbal, finish };
+}
+
+/** One thing to ride on from: a start (index into the starts sent) and a plan forced on it, or none. */
+export interface LiveJob { start: number; plan: RunPlan | null }
+
+/**
+ * Units u0 to u1 of the jobs, `runs` runs each (unit u: job ⌊u / runs⌋, run u mod runs), each run's
+ * team points [home, away]. Run k is draw k for every job, whoever rides it: jobs from the same
+ * moment pair up run for run.
+ */
+export function liveRange(course: SimCourse, riders: SimRider[], bs: Behaviour[], starts: Start[], jobs: LiveJob[], runs: number, spread: number, seed: number, u0: number, u1: number): Float64Array {
+  const out = new Float64Array(2 * (u1 - u0));
+  for (let u = u0; u < u1;) {
+    const j = Math.floor(u / runs), k0 = u % runs, k1 = Math.min(runs, k0 + (u1 - u));
+    const master = masterOf(riders, seed);
+    for (let k = 0; k < k0; k++) master();
+    const job = jobs[j], from = starts[job.start];
+    for (let k = k0; k < k1; k++, u++) {
+      const d = drawRun(course, riders, bs, spread, master);
+      const run = raceRun(course, d, bs, job.plan, null, from);
+      const { team } = result(riders, run.finish);
+      out[2 * (u - u0)] = team.home;
+      out[2 * (u - u0) + 1] = team.away;
+    }
+  }
+  return out;
+}
+
+export interface Chance { win: number; draw: number; loss: number; points: number; them: number }
+
+/** A job's runs from `side`'s point of view: the share won, drawn, lost, and the mean points. */
+export function chanceOf(pts: Float64Array, job: number, runs: number, side: Side): Chance {
+  const c = { win: 0, draw: 0, loss: 0, points: 0, them: 0 };
+  for (let k = 0; k < runs; k++) {
+    const h = pts[2 * (job * runs + k)], a = pts[2 * (job * runs + k) + 1];
+    const us = side === 'home' ? h : a, th = side === 'home' ? a : h;
+    if (us > th) c.win++; else if (us < th) c.loss++; else c.draw++;
+    c.points += us; c.them += th;
+  }
+  return { win: c.win / runs, draw: c.draw / runs, loss: c.loss / runs, points: c.points / runs, them: c.them / runs };
+}
+
+/** Paired: the share of runs job a scores more for `side` than job b on the same draw, and the mean difference. */
+export function pairedOf(pts: Float64Array, a: number, b: number, runs: number, side: Side): { better: number; worse: number; dPoints: number; dWin: number } {
+  let better = 0, worse = 0, d = 0, dw = 0;
+  const o = side === 'home' ? 0 : 1;
+  for (let k = 0; k < runs; k++) {
+    const ia = 2 * (a * runs + k), ib = 2 * (b * runs + k);
+    const x = pts[ia + o] - pts[ia + 1 - o], y = pts[ib + o] - pts[ib + 1 - o];
+    if (pts[ia + o] > pts[ib + o]) better++; else if (pts[ia + o] < pts[ib + o]) worse++;
+    d += pts[ia + o] - pts[ib + o];
+    dw += (x > 0 ? 1 : x === 0 ? 0.5 : 0) - (y > 0 ? 1 : y === 0 ? 0.5 : 0);
+  }
+  return { better: better / runs, worse: worse / runs, dPoints: d / runs, dWin: dw / runs };
+}
+
+/** An attack of the race, as the analysis read it: who, when, how hard. */
+export interface Move {
+  id: string;
+  rider: number;
+  side: Side;
+  kind: 'attack' | 'counter';
+  t0: number;
+  t1: number;
+  /** Where it went, m (sim course), and its mean power, W. */
+  atM: number;
+  power: number;
+}
+
+/** The race's attacks and counters, in order, that the sim can judge: by riders in it, before the first is over the line. */
+export function movesOf(race: RaceData, a: Analysis, riders: SimRider[], lengthM: number): Move[] {
+  const idx = new Map(riders.map((r, i) => [r.id, i]));
+  const scale = lengthM / (race.course.total || lengthM);
+  const firstLine = Math.min(...race.riders.map((r) => r.lineTime ?? Infinity));
+  const events = new Map(a.events.map((e) => [e.id, e]));
+  return a.interpretations
+    .filter((x) => (x.type === 'attack' || x.type === 'counter') && idx.has(x.rider) && x.t1 + AFTER_S < firstLine)
+    .flatMap((x) => {
+      const e = events.get(x.events[0]), r = race.riders.find((y) => y.id === x.rider);
+      const s = r?.stream;
+      if (!e || !r || !s) return [];
+      const k = at(s.t, x.t0);
+      return [{ id: x.id, rider: x.rider, side: r.side, kind: x.type as 'attack' | 'counter', t0: x.t0, t1: x.t1, atM: k < 0 ? 0 : s.d[k] * scale, power: e.power.avg }];
+    })
+    .sort((p, q) => p.t0 - q.t0);
+}
+
+/** The attack as a plan forced on the race from just before it: the rider goes at its power for its length, no one told. */
+export function moveAsPlan(m: Move, riders: SimRider[], from: Start): RunPlan {
+  const i = riders.findIndex((r) => r.id === m.rider);
+  const g = from.groups.find((x) => x.members.includes(i));
+  return {
+    side: m.side,
+    attacks: [{ riders: [i], with: [], fromM: g ? g.pos : m.atM, power: [m.power], ramp: false, untilM: null, durS: Math.max(5, m.t1 - m.t0 + 1) }],
+    orders: riders.map(() => null),
+    sprint: null,
+  };
+}
+
+/** The moments to ride on from: the curve's (evenly to the first rider over the line), then each move's before and after. */
+export interface LivePlan {
+  starts: Start[];
+  jobs: LiveJob[];
+  /** Curve: second and job index. */
+  curve: { t: number; job: number }[];
+  /** Per move: the jobs just before it (no plan), just after it, and from just before with the move forced. */
+  moves: { move: Move; before: number; after: number; forced: number }[];
+}
+
+export function livePlan(race: RaceData, a: Analysis, riders: SimRider[], lengthM: number, points = 40): LivePlan {
+  const starts: Start[] = [], jobs: LiveJob[] = [];
+  const end = Math.min(...race.riders.map((r) => r.lineTime ?? Infinity));
+  const add = (t: number, plan: ((s: Start) => RunPlan) | null = null) => {
+    const s = startAt(race, riders, lengthM, t);
+    starts.push(s);
+    jobs.push({ start: starts.length - 1, plan: plan ? plan(s) : null });
+    return jobs.length - 1;
+  };
+  const curve = Number.isFinite(end) ? Array.from({ length: points }, (_, p) => {
+    const t = Math.round((p / points) * end);
+    return { t, job: add(t) };
+  }) : [];
+  const moves = movesOf(race, a, riders, lengthM).map((m) => {
+    const before = add(Math.max(0, m.t0 - 1));
+    const after = add(m.t1 + AFTER_S);
+    jobs.push({ start: jobs[before].start, plan: moveAsPlan(m, riders, starts[jobs[before].start]) });
+    return { move: m, before, after, forced: jobs.length - 1 };
+  });
+  return { starts, jobs, curve, moves };
+}

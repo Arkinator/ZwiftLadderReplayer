@@ -2,6 +2,8 @@ import type { Behaviour } from '../../kernel/plan/behaviour';
 import type { Baseline } from '../../kernel/plan/baseline';
 import type { SimCourse } from '../../kernel/plan/course';
 import type { Plan, PlanResult } from '../../kernel/plan/plan';
+import type { LiveJob } from '../../kernel/plan/live';
+import type { Start } from '../../kernel/plan/racing';
 import type { SimRider } from '../../kernel/plan/rider';
 import { helpersFor, serve, type Link, type SimReply, type SimRequest } from '../../kernel/plan/runner';
 import SimWorker from './sim.worker?worker&inline';
@@ -105,6 +107,11 @@ export class SimClient {
     return this.ask({ type: 'plan', id: 0, ctx: this.ctx, plan, runs, spread, seed }, onProgress);
   }
 
+  /** A race ridden, judged as it went: every job's runs, each run's team points [home, away] (live.ts). */
+  live(starts: Start[], jobs: LiveJob[], runs: number, spread: number, seed = 1, onProgress?: Pending['onProgress']): Promise<Done<Float64Array> | null> {
+    return this.ask({ type: 'live', id: 0, ctx: this.ctx, starts, jobs, runs, spread, seed }, onProgress);
+  }
+
   /** Stops the request running, if any; its promise resolves to null. */
   cancel() {
     for (const [id, p] of this.pending) {
@@ -119,7 +126,7 @@ export class SimClient {
     this.port.terminate();
   }
 
-  private ask<T>(q: Extract<SimRequest, { type: 'baseline' | 'plan' }>, onProgress?: Pending['onProgress']): Promise<Done<T> | null> {
+  private ask<T>(q: Extract<SimRequest, { type: 'baseline' | 'plan' | 'live' }>, onProgress?: Pending['onProgress']): Promise<Done<T> | null> {
     this.cancel();
     const id = ++this.id;
     return new Promise<Done<T> | null>((resolve, reject) => {
@@ -131,10 +138,11 @@ export class SimClient {
   private reply(r: SimReply) {
     const p = this.pending.get(r.id);
     if (!p) return;
-    if (r.type === 'rode') return;
+    if (r.type === 'rode' || r.type === 'lived') return;
     if (r.type === 'progress') { p.onProgress?.(r.done, r.runs); return; }
     this.pending.delete(r.id);
     if (r.type === 'error') p.reject(new Error(r.message));
+    else if (r.type === 'live') p.resolve({ result: r.pts as never, ms: r.ms, reused: false });
     else p.resolve({ result: r.result as never, ms: r.ms, reused: r.reused });
   }
 }

@@ -1,0 +1,65 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { analyzeRace } from '../src/kernel/analysis';
+import { parseReplay } from '../src/kernel/ladder/replay';
+import { behaviours } from '../src/kernel/plan/behaviour';
+import { simCourse } from '../src/kernel/plan/course';
+import { chanceOf, liveRange, livePlan, pairedOf, startAt } from '../src/kernel/plan/live';
+import { FORM_SPREAD } from '../src/kernel/plan/hardtest';
+import { simRider } from '../src/kernel/plan/rider';
+import { withBests } from '../src/kernel/scout/bests';
+import { lineupOfRace } from '../src/kernel/scout/fromRace';
+import { unpackShare } from '../src/kernel/share/gist';
+
+// Races already ridden, judged as they went (shared races kept out of git; skipped without them).
+const RACES = ['e92c29', '417494', '5aba12', 'c21333', 'ff2d64', 'bde943', '61298a', '7b219e'].map((g) => `replay-gist-${g}.zra`)
+  .map((f) => new URL(`../${f}`, import.meta.url)).filter((u) => existsSync(u));
+
+async function load(file: URL) {
+  const shared = await unpackShare(readFileSync(file, 'utf8'));
+  const race = parseReplay(shared.replay);
+  const lineup = lineupOfRace(race), day = lineup.date!;
+  const profile = (id: number) => shared.profiles.find((p) => p.id === id);
+  const riders = lineup.riders.map((r) => simRider(withBests(r, profile(r.id), Date.now(), day), profile(r.id), day));
+  const course = simCourse(lineup.course!);
+  return { race, riders, course, bs: behaviours(riders, []), analysis: analyzeRace(race) };
+}
+
+describe.skipIf(!RACES.length)('plan: a race ridden, judged as it went', () => {
+  it('reads the race as it stood: groups front first, W′ spent, riders over the line', async () => {
+    const { race, riders, course } = await load(RACES[0]);
+    const mid = startAt(race, riders, course.lengthM, 600);
+    expect(mid.groups.length).toBeGreaterThan(0);
+    for (let g = 1; g < mid.groups.length; g++) expect(mid.groups[g].pos).toBeLessThan(mid.groups[g - 1].pos);
+    expect(mid.groups.flatMap((g) => g.members).length).toBeLessThanOrEqual(riders.length);
+    const end = Math.max(...race.riders.map((r) => r.lineTime ?? 0));
+    const over = startAt(race, riders, course.lengthM, end + 1);
+    expect(over.groups.length).toBe(0);
+  });
+
+  it('rides on from every moment: the curve, and each move before, after and forced', async () => {
+    // All eight with PLAN_FIT (a minute or so, printed); two otherwise.
+    for (const file of process.env.PLAN_FIT ? RACES : RACES.slice(0, 2)) {
+      const { race, riders, course, bs, analysis } = await load(file);
+      const lp = livePlan(race, analysis, riders, course.lengthM, process.env.PLAN_FIT ? 10 : 4);
+      const runs = process.env.PLAN_FIT ? 100 : 20;
+      const pts = liveRange(course, riders, bs, lp.starts, lp.jobs, runs, FORM_SPREAD, 1, 0, lp.jobs.length * runs);
+      const real = race.riders.filter((r) => r.finishPos && !r.dq).sort((x, y) => x.finishPos! - y.finishPos!);
+      const score = { home: 0, away: 0 };
+      real.forEach((r, i) => { score[r.side] += Math.max(0, 10 - i); });
+      const curve = lp.curve.map((c) => chanceOf(pts, c.job, runs, 'home').win);
+      if (process.env.PLAN_FIT) {
+        console.log(`${race.routeName}: real ${score.home}–${score.away}; home win ${curve.map((w) => Math.round(w * 100)).join(' ')}`);
+        for (const m of lp.moves) {
+          const b = chanceOf(pts, m.before, runs, m.move.side), a = chanceOf(pts, m.after, runs, m.move.side), p = pairedOf(pts, m.forced, m.before, runs, m.move.side);
+          const name = race.riders.find((r) => r.id === m.move.rider)!.name;
+          console.log(`  ${Math.floor(m.move.t0 / 60)}:${String(m.move.t0 % 60).padStart(2, '0')} ${name} (${m.move.side}) ${m.move.kind} ${m.move.t1 - m.move.t0 + 1}s ${Math.round(m.move.power)}W: ${Math.round(b.win * 100)}% → ${Math.round(a.win * 100)}%, pts ${b.points.toFixed(1)} → ${a.points.toFixed(1)}; forced ${(p.dWin * 100).toFixed(0)}, ${p.dPoints.toFixed(2)} pts`);
+        }
+      }
+      expect(curve.every((w) => w >= 0 && w <= 1)).toBe(true);
+      expect(lp.jobs.length).toBe(lp.curve.length + 3 * lp.moves.length);
+      // A move forced from a moment rides the same draws as that moment without it.
+      for (const m of lp.moves) expect(lp.jobs[m.forced].start).toBe(lp.jobs[m.before].start);
+    }
+  }, 300_000);
+});

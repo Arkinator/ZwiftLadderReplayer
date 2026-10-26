@@ -133,6 +133,8 @@ interface Props {
   sprintOpen: boolean;
   analysisOpen: boolean;
   hasAnalysis: boolean;
+  /** Moves judged: null where it can't be (an open race, no teams). */
+  judgeOpen: boolean | null;
   onPlay(): void;
   onSpeed(v: number): void;
   onMode(m: Mode): void;
@@ -143,6 +145,7 @@ interface Props {
   onStep(dir: -1 | 1): void;
   onSprint(): void;
   onAnalysis(): void;
+  onJudge(): void;
   onToggle(): void;
   onToggleLanes(): void;
 }
@@ -193,6 +196,13 @@ export function Timeline(p: Props) {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
                 Analysis
               </button>
+              {p.judgeOpen !== null && (
+                <button class={'btn' + (p.judgeOpen ? ' on' : '')} onClick={p.onJudge} aria-pressed={p.judgeOpen}
+                  title="Every attack judged: the win chance just before it and after it, and what it was worth (the race as it stood ridden on to the line many times)">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6" /></svg>
+                  Moves
+                </button>
+              )}
               <div class="seg" role="group" aria-label="Step through actions">
                 <button onClick={() => p.onStep(-1)} aria-label="Jump to previous action" title="Previous action"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
                 <span class="segl">Action</span>

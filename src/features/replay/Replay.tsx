@@ -7,6 +7,7 @@ import { computeFrame, raceDuration, topPoints, type Frame, type GroupKind, type
 import type { Course, RaceData } from '../../kernel/model/types';
 import { ACTION_STYLE, buildActions, liveAction, type Action } from './actions';
 import { AnalysisPanel } from './Analysis';
+import { JudgePanel } from './Judge';
 import { CorrectionWindow } from './Correction';
 import { Corrections } from './corrections';
 import { raceName, type RaceSource, type Start } from './load';
@@ -147,7 +148,7 @@ interface State {
   tracked: number; // rider id
   selAct: string | null;
   open: Record<PanelKey, boolean>;
-  overlay: 'none' | 'sprint' | 'analysis' | 'tally' | 'share' | 'notes' | 'correct';
+  overlay: 'none' | 'sprint' | 'analysis' | 'judge' | 'tally' | 'share' | 'notes' | 'correct';
   /** The gist the race is shared in: where its notes are. */
   gist: GistRef | null;
   /** Its notes; null while loading or when not shared. */
@@ -773,6 +774,18 @@ export class Replay extends Component<Props, State> {
           />
         )}
 
+        {analysis && st.overlay === 'judge' && (
+          <JudgePanel
+            race={race}
+            analysis={analysis}
+            t={st.t}
+            left={sideL}
+            right={sideR}
+            onPick={(at, rider) => { this.seek(at - 5); this.setState({ tracked: rider, mode: this.followMode(), overlay: 'none' }); }}
+            onClose={() => this.setState({ overlay: 'none' })}
+          />
+        )}
+
         {analysis && st.overlay === 'analysis' && (
           <AnalysisPanel
             analysis={analysis}
@@ -935,6 +948,8 @@ export class Replay extends Component<Props, State> {
           sprintOpen={st.overlay === 'sprint'}
           analysisOpen={st.overlay === 'analysis'}
           hasAnalysis={!!analysis}
+          judgeOpen={race.categories ? null : st.overlay === 'judge'}
+          onJudge={() => this.setState({ overlay: st.overlay === 'judge' ? 'none' : 'judge', playing: false })}
           onPlay={() => this.togglePlay()}
           onSpeed={(v) => this.setState({ speed: v })}
           onMode={(m) => this.setState({ mode: m, bias: 1 })}
@@ -1065,6 +1080,7 @@ export class Replay extends Component<Props, State> {
             {analysis && menuItem('Results', () => { this.tallyShown = true; this.setState({ overlay: 'tally' }); }, 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3')}
             {this.zpWanted() && menuItem('ZwiftPower: W′', () => this.zwiftPower(), 'M13 2 4 14h7l-1 8 9-12h-7z')}
             {analysis && menuItem('Analysis', () => this.setState({ overlay: 'analysis' }), 'M4 20V10M10 20V4M16 20v-7M22 20H2')}
+            {analysis && !race.categories && menuItem('Judge the moves', () => this.setState({ overlay: 'judge', playing: false }), 'M3 17l6-6 4 4 8-8M15 7h6v6')}
             {typeof this.props.onScout === 'function' && menuItem('Scout the teams', this.props.onScout, 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5')}
             {this.props.source && menuItem('Share', () => this.setState({ overlay: 'share', playing: false }), 'M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0z')}
             {st.gist && menuItem('Notes', () => this.setState({ overlay: 'notes', playing: false }), 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')}

@@ -5,6 +5,8 @@ import { stretches } from '../src/kernel/plan/course';
 import { runPlan, type Plan } from '../src/kernel/plan/plan';
 import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
 import { inThread, SimClient } from '../src/features/plan/simClient';
+import { liveRange, type LiveJob } from '../src/kernel/plan/live';
+import type { Start } from '../src/kernel/plan/racing';
 
 const rider = (id: number, side: 'home' | 'away', cp = 3.6): SimRider => ({
   id, name: `R${id}`, side, weightKg: 75, cp: cp * 75, wPrime: 15000, p5: 900, p15: 700, cda: CDA_75, from: 'bests', noData: false,
@@ -81,4 +83,24 @@ describe('plan: the sim off the page', () => {
     await expect(sim.plan({ side: 'home', moves: [{ type: 'sprint', sprinter: 99, leadOut: [], launchM: 250 }] }, 20, 0.04)).rejects.toThrow(/99/);
     sim.dispose();
   });
+
+  it('rides a race on from where it stood, shared out or not, run for run; a forced attack pairs with the same draws', async () => {
+    // Km 5: rider 1 alone 40 m up the road with half their W′ left, the rest together.
+    const at: Start = { t: 500, groups: [{ pos: 5040, v: 11, members: [0] }, { pos: 5000, v: 11, members: [1, 2, 3] }], wbal: Float64Array.from([0.5, 1, 1, 1]), finish: new Float64Array(4).fill(NaN) };
+    const jobs: LiveJob[] = [
+      { start: 0, plan: null },
+      { start: 0, plan: { side: 'home', attacks: [{ riders: [2], with: [], fromM: 5000, power: [1.8 * riders[2].cp], ramp: false, untilM: null, durS: 30 }], orders: riders.map(() => null), sprint: null } },
+    ];
+    const want = liveRange(course, riders, bs, [at], jobs, 30, 0.04, 1, 0, 60);
+    for (const helpers of [0, 3]) {
+      const sim = new SimClient(() => inThread(helpers));
+      sim.race(course, riders, bs);
+      const got = await sim.live([at], jobs, 30, 0.04);
+      expect(Array.from(got!.result)).toEqual(Array.from(want));
+      sim.dispose();
+    }
+    // Every run is a whole race from there: 10 + 9 + 8 + 7 points.
+    for (let u = 0; u < 60; u++) expect(want[2 * u] + want[2 * u + 1]).toBe(34);
+  });
 });
+

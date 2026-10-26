@@ -1578,3 +1578,31 @@ a.btn { text-decoration: none; }
   .sp-tests-m .sp-test { position: static; transform: none; }
   .sp-axl { display: none; }
 }
+
+/* Replay: every attack judged (the win chance through the race, and what each move did). */
+.judge .up { color: #B8F23A; } .judge .down { color: #FF6B86; } .judge .flat { color: var(--muted); }
+.jd-status { font-size: 11px; color: var(--muted); }
+.jd-prog { height: 4px; margin-top: 10px; background: #14223A; border-radius: 2px; overflow: hidden; }
+.jd-prog i { display: block; height: 4px; background: var(--accent); transition: width .2s; }
+.jd-curve { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+.jd-axis-l { display: flex; flex-direction: column; justify-content: space-between; height: 120px; font-size: 10px; color: var(--muted); text-align: right; max-width: 140px; }
+.jd-axis-l span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jd-plot { position: relative; min-width: 0; }
+.jd-plot svg { display: block; cursor: crosshair; }
+.jd-marks { position: relative; height: 12px; margin-top: 2px; }
+.jd-mark { position: absolute; top: 2px; width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; transform: translateX(-50%); cursor: pointer; opacity: .75; }
+.jd-mark.on, .jd-mark:hover { opacity: 1; box-shadow: 0 0 0 2px #fff; }
+.jd-read { margin-top: 4px; font-size: 11px; color: var(--ink-3); min-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jd-table { margin-top: 10px; }
+.jd-table b { color: #fff; }
+.jd-sub { font-size: 11px; color: var(--muted); }
+.jd-foot { margin: 8px 0 0; font-size: 12px; }
+.jd-s { display: none; }
+@media (max-width: 700px) {
+  .jd-curve { grid-template-columns: minmax(0, 1fr); }
+  .jd-axis-l { display: none; }
+  .jd-table th:nth-child(3), .jd-table td:nth-child(3) { display: none; }
+  .jd-table th, .jd-table td { padding-left: 4px; padding-right: 4px; }
+  .jd-table td .an-who { white-space: normal; }
+  .jd-b { display: none; } .jd-s { display: inline; }
+}
