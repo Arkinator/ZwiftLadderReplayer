@@ -1,9 +1,10 @@
 ---
 id: TASK-5
 title: 'Planner: plans, moves and paired runs'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-10-26 07:07'
+updated_date: '2026-10-26 14:06'
 labels:
   - race-planner
 milestone: m-0
@@ -25,7 +26,13 @@ Plan = list of moves: Attack (riders, start km or before climb, W/kg or % thresh
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 All three move types simulated
-- [ ] #2 Aggregates for every panel in Main.dc.html
-- [ ] #3 Verdict WORTH IT / NO PLAN rule defined and tested
+- [x] #1 All three move types simulated
+- [x] #2 Aggregates for every panel in Main.dc.html
+- [x] #3 Verdict WORTH IT / NO PLAN rule defined and tested
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+racing.ts: one race (baseline or plan) with recorder (crossing times at 100 checkpoints, key point times and W′, W′ at the sprint, followers, where W′ ran out, chase/sit seconds); plan and baseline share each run's draw (own seed per run). plan.ts: Move (attack / orders / sprint), compile, runPlan (paired), baseRuns (reuse baseline while editing), PlanResult aggregates for every panel in Main.dc.html (headline, groups after the move, sticks, why it fails, rivals' reactions, rider rows with places/points/W′/paid, group timeline plan and baseline), verdictOf (worth / marginal / dont). Tests: test/plan-moves.test.ts. Speed: 1000 plan runs 2.7 s with baseline cached, 4.8 s paired.
+<!-- SECTION:NOTES:END -->

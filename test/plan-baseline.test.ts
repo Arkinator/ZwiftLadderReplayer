@@ -95,11 +95,11 @@ describe.skipIf(!RACES.length)('plan: baseline against races ridden', () => {
     }
     const mean = (k: 'base' | 'elo' | 'racing') => rhos.reduce((s, r) => s + r[k], 0) / rhos.length;
     if (process.env.PLAN_FIT) console.log(`winner ${wins.filter(Boolean).length}/${wins.length}; rank ρ ${mean('base').toFixed(2)} (vELO ${mean('elo').toFixed(2)}); score off by ${err.base.toFixed(1)} (vELO ${err.elo.toFixed(1)}); racing: winner ${winsRacing.filter(Boolean).length}, ρ ${mean('racing').toFixed(2)}, off by ${err.racing.toFixed(1)}`);
-    // All eight: the winning team in 7 (vELO 4), the score off by 3.1 points (vELO 4.6), rank ρ 0.37 (vELO 0.43).
+    // All eight: the winning team in 6 (vELO 4; the second Innsbruckring a coin toss, 27.4–27.6), the score off by 3.3 points (vELO 4.6), rank ρ 0.37 (vELO 0.44).
     expect(wins.filter(Boolean).length / wins.length).toBeGreaterThanOrEqual(0.6);
     expect(err.base).toBeLessThan(err.elo + 1);
     expect(mean('base')).toBeGreaterThan(mean('elo') - 0.2);
-    // Racing with the field's typical behaviour: the winning team in 7, off by 3.1, ρ 0.41.
+    // Racing with the field's typical behaviour: the winning team in 7, off by 3.3, ρ 0.37 (0.37–0.41 depending on the draws).
     expect(winsRacing.filter(Boolean).length).toBeGreaterThanOrEqual(wins.filter(Boolean).length - 1);
     expect(err.racing).toBeLessThan(err.base + 0.5);
     expect(mean('racing')).toBeGreaterThan(mean('base') - 0.03);

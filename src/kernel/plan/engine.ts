@@ -25,6 +25,8 @@ export interface Group {
   members: number[];
   /** Where it was a second ago. */
   from?: number;
+  /** For policies: what they worked out for the group this second (t: the second). */
+  memo?: { t: number; pace: number; ahead: number };
 }
 
 export type Policy = (race: Race, rider: number, group: Group) => Intent;

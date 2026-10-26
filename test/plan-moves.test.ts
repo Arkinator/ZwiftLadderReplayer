@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { typicalBehaviour, type Behaviour } from '../src/kernel/plan/behaviour';
+import { stretches } from '../src/kernel/plan/course';
+import { baseRuns, keyOf, runPlan, verdictOf, type Plan } from '../src/kernel/plan/plan';
+import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
+
+const rider = (id: number, side: 'home' | 'away', cp = 3.6, p15 = 9.3): SimRider => ({
+  id, name: `R${id}`, side, weightKg: 75, cp: cp * 75, wPrime: 15000, p5: p15 * 1.25 * 75, p15: p15 * 75, cda: CDA_75, from: 'bests', noData: false,
+});
+/** Riders who never attack on their own, and go with an attack this often. */
+const quiet = (riders: SimRider[], follow = 0.36): Behaviour[] => riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0, follow }));
+
+// 6 km flat, 700 m at 4 %, 2 km to the line. Home's 1 is the climber; away's 2 and 4 the sprinters.
+const course = stretches([[6000, 0], [700, 0.04], [2000, 0]]);
+const riders = [rider(1, 'home', 3.85, 8), rider(2, 'away', 3.7, 11), rider(3, 'home', 3.6, 9), rider(4, 'away', 3.7, 11)];
+// Racing pace up a 4 % climb is already ~1.4× CP while W′ lasts: an attack has to be well above it.
+const attack = (power: number, topM = 6700): Plan => ({
+  side: 'home', focus: 1,
+  moves: [{ type: 'attack', riders: [1], fromM: 6000, intensity: { cp: power }, shape: 'steady', until: { m: topM } }],
+});
+
+describe('plan: verdict', () => {
+  it('is worth it for a clear gain, don\'t for a loss, marginal in between', () => {
+    expect(verdictOf(0.08, 1.2, 0.3)).toBe('worth');
+    // A win already sure: points alone, a point or more.
+    expect(verdictOf(0, 1.5, 0.2)).toBe('worth');
+    // A gain within the noise: no.
+    expect(verdictOf(0.08, 0.4, 0.3)).toBe('marginal');
+    expect(verdictOf(0.02, 0.5, 0.1)).toBe('marginal');
+    expect(verdictOf(-0.03, 0.5, 0.1)).toBe('dont');
+    expect(verdictOf(0, -0.5, 0.1)).toBe('dont');
+  });
+});
+
+describe('plan: paired runs', () => {
+  it('rides a plan with no moves exactly as the baseline, run for run', () => {
+    const r = runPlan(course, riders, quiet(riders), { side: 'home', moves: [] }, 40);
+    expect(r.points).toBe(r.basePoints);
+    expect(r.better).toBe(0);
+    expect(r.worse).toBe(0);
+    expect(r.verdict).toBe('marginal');
+    expect(r.keyM).toBeNull();
+    for (const x of r.riders) expect(x.places).toEqual(x.basePlaces);
+    // The timeline: every checkpoint's shares add up, the last at the line.
+    expect(r.timeline.atM.at(-1)).toBeCloseTo(course.lengthM, 5);
+    for (const g of r.timeline.groups) expect(g.reduce((s, x) => s + x, 0)).toBeCloseTo(1, 5);
+    expect(r.base.runs).toBe(40);
+  });
+
+  it('gives the same result with the baseline runs worked out beforehand', () => {
+    const plan = attack(1.9), bs = quiet(riders);
+    const cached = baseRuns(course, riders, bs, keyOf(plan, riders, course.lengthM), 30);
+    const a = runPlan(course, riders, bs, plan, 30), b = runPlan(course, riders, bs, plan, 30, undefined, undefined, cached);
+    expect(b.points).toBe(a.points);
+    expect(b.basePoints).toBe(a.basePoints);
+    expect(b.riders).toEqual(a.riders);
+  });
+});
+
+describe('plan: moves', () => {
+  it('attack: the climber goes clear on the climb and gains when no one goes with it; caught after when it fails', () => {
+    const lone = runPlan(course, riders, quiet(riders, 0), attack(1.9), 60);
+    expect(lone.keyM).toBe(6700);
+    expect(lone.outcomes[0]).toMatchObject({ kind: 'split', front: [1] });
+    expect(lone.outcomes[0].share).toBeGreaterThan(0.9);
+    expect(lone.sticks).toBeGreaterThan(0.2);
+    expect(lone.focus!.points).toBeGreaterThan(lone.focus!.basePoints + 1);
+    expect(lone.points).toBeGreaterThan(lone.basePoints);
+    expect(lone.fails[0].reason).toBe('caught');
+    expect(lone.fails[0].atM).toBeGreaterThan(6700);
+    // The attacker pays for it.
+    const a = lone.riders.find((x) => x.id === 1)!;
+    expect(a.wKey!).toBeLessThan(a.baseWKey!);
+    // Rivals who go with every attack: mostly no split at all.
+    const covered = runPlan(course, riders, quiet(riders, 0.95), attack(1.9), 60);
+    expect(covered.outcomes[0].kind).toBe('together');
+    expect(covered.fails[0].reason).toBe('together');
+    expect(covered.reactions.find((x) => x.id === 2)!.followed).toBeGreaterThan(0.5);
+    expect(covered.reactions.every((x) => riders.find((r) => r.id === x.id)!.side === 'away')).toBe(true);
+  });
+
+  it('attack: too hard for a long climb, and it fails for want of W′', () => {
+    const long = stretches([[6000, 0], [2000, 0.05], [1500, 0]]);
+    const r = runPlan(long, riders, quiet(riders, 0), attack(2.2, 8000), 40);
+    expect(r.fails.map((f) => f.reason)).toContain('empty');
+    const empty = r.fails.find((f) => f.reason === 'empty')!;
+    expect(empty.atM).toBeGreaterThan(6000);
+    expect(empty.atM).toBeLessThan(8000);
+  });
+
+  it('team orders: covering a rival who attacks a lot gains; sitting in saves W′; chasing costs it', () => {
+    const flat = stretches([[10000, 0]]);
+    // Away's 2 attacks often and hard; no one goes with it unless ordered.
+    const bs = quiet(riders, 0).map((b) => (b.id === 2 ? { ...b, attackPerKm: 0.3, attackS: 60, attackPower: 1.4 } : b));
+    const cover = runPlan(flat, riders, bs, { side: 'home', moves: [{ type: 'orders', fromM: 0, orders: [{ rider: 1, order: { kind: 'cover' } }, { rider: 3, order: { kind: 'cover' } }] }] }, 60);
+    expect(cover.points).toBeGreaterThan(cover.basePoints + 0.5);
+    const chase = runPlan(flat, riders, bs, { side: 'home', moves: [{ type: 'orders', fromM: 0, orders: [{ rider: 1, order: { kind: 'chase', rider: 2 } }] }] }, 60);
+    const chaser = chase.riders.find((x) => x.id === 1)!;
+    expect(chaser.wSprint).toBeLessThan(chaser.baseWSprint);
+    expect(chase.reactions.length).toBe(2);
+    const sit = runPlan(course, riders, quiet(riders), { side: 'home', moves: [{ type: 'orders', fromM: 0, orders: [{ rider: 3, order: { kind: 'sitIn' } }] }] }, 60);
+    const sitter = sit.riders.find((x) => x.id === 3)!;
+    expect(sitter.wSprint).toBeGreaterThan(sitter.baseWSprint + 0.05);
+  });
+
+  it('sprint: launched far too early, the sprinter fades; the lead-out pays', () => {
+    const flat = stretches([[8000, 0]]);
+    const early: Plan = { side: 'away', focus: 2, moves: [{ type: 'sprint', sprinter: 2, leadOut: [4], launchM: 1200 }] };
+    const r = runPlan(flat, riders, quiet(riders), early, 60);
+    expect(r.focus!.points).toBeLessThan(r.focus!.basePoints);
+    const lead = r.riders.find((x) => x.id === 4)!;
+    expect(lead.wSprint).toBeLessThan(lead.baseWSprint);
+  });
+
+  it('refuses a rider who is not in the race', () => {
+    expect(() => runPlan(course, riders, quiet(riders), { side: 'home', moves: [{ type: 'sprint', sprinter: 99, leadOut: [], launchM: 250 }] }, 2)).toThrow(/99/);
+  });
+});

@@ -1,0 +1,349 @@
+import type { Side } from '../model/types';
+import type { SimCourse } from './course';
+import type { Behaviour } from './behaviour';
+import { masterOf, result, summarize, type Baseline } from './baseline';
+import { FORM_SPREAD } from './hardtest';
+import { CHECKPOINTS, clusters, drawRun, GROUP_GAP_S, raceRun, type Order, type Run, type RunPlan } from './racing';
+import type { SimRider } from './rider';
+
+// A plan: a short list of moves for one team. Each run of the race is ridden twice on the same draw
+// (form on the day, sprint luck, where everyone would attack): once with no plan (the baseline),
+// once with the plan; everything the plan panels show is the difference between the two.
+//
+// Moves:
+// - Attack: riders of the team go at a km (or the foot of a climb), at a W/kg or a share of their
+//   CP, steady or ramping up, for some seconds or to a point (the top). Rivals go with it or let it
+//   go as they usually do (behaviour.ts, scaled by the reaction level); teammates let it go.
+// - Team orders, per rider from a km: protect a teammate (stay with them, wait if they're dropped,
+//   shelter them), cover moves (go with every rival attack), chase a rival (go with their attacks,
+//   chase them down when they're up the road), sit in for the sprint, or a free role (as they race).
+// - Sprint: the sprinter launches at a set distance; the lead-out riders ride flat out for the last
+//   LEAD_M before it, with the sprinter on their wheel.
+
+export type { Order } from './racing';
+
+export type Move =
+  | {
+    type: 'attack';
+    /** Rider ids, all of the plan's team. */
+    riders: number[];
+    /** Where it starts, m from the start. */
+    fromM: number;
+    /** How hard: W/kg, or a share of each rider's CP (1 = CP). */
+    intensity: { wkg: number } | { cp: number };
+    shape: 'steady' | 'ramp';
+    /** For how long: to a point (m from the start, e.g. the top of the climb), or seconds. */
+    until: { m: number } | { s: number };
+  }
+  | { type: 'orders'; fromM: number; orders: { rider: number; order: Order }[] }
+  | { type: 'sprint'; sprinter: number; leadOut: number[]; launchM: number };
+
+export interface Plan {
+  side: Side;
+  moves: Move[];
+  /** The rider the plan is for, if any: their points are the headline's third number. */
+  focus?: number | null;
+}
+
+/** Groups at the key point: who is in the front group (ids), how often, and what came of it. */
+export interface Outcome {
+  /** Of the group the attack was launched from: 'split', the attacker in front with some of it, rivals left behind; 'together', every rival of it still in front with the attacker; 'dropped', the attacker not in its front. */
+  kind: 'split' | 'together' | 'dropped';
+  front: number[];
+  share: number;
+  /** Median gap from the front group to the next, s (0 when together). */
+  gapS: number;
+  /** Share of these runs where the move stays away: the rivals it left behind cross the line behind the attacker. */
+  away: number;
+}
+
+export interface Fail {
+  reason: 'together' | 'empty' | 'dropped' | 'caught';
+  /** Share of the failed runs. */
+  share: number;
+  /** Where, m: median and middle half. */
+  atM: number;
+  fromM: number;
+  toM: number;
+}
+
+export interface Reaction {
+  id: number;
+  /** Shares of runs: went with the plan's attack, chased (30 s or more with only opponents up the road), sat in (60 s or more). */
+  followed: number;
+  chased: number;
+  satIn: number;
+  /** The same in the baseline (no plan): chasing and sitting in happen there too. */
+  baseChased: number;
+  baseSatIn: number;
+}
+
+export interface PlanRider {
+  id: number;
+  side: Side;
+  /** Share of runs in each place 1–10, then outside the top 10 or not finishing: plan and baseline. */
+  places: number[];
+  basePlaces: number[];
+  points: number;
+  basePoints: number;
+  /** Median W′ left at the key point and at the sprint, share: plan and baseline. */
+  wKey: number | null;
+  baseWKey: number | null;
+  wSprint: number;
+  baseWSprint: number;
+  /** Paid for the plan: 12 % points less W′ at the sprint, or 25 % less at the key point, than in the baseline. */
+  paid: boolean;
+}
+
+/** Through the race, at each checkpoint: shares of runs with 1, 2, 3 and 4+ groups; the gap front → next, s (median, middle half). */
+export interface Timeline {
+  atM: number[];
+  groups: [number, number, number, number][];
+  gap: { med: number; lo: number; hi: number }[];
+}
+
+export type Verdict = 'worth' | 'marginal' | 'dont';
+
+export interface PlanResult {
+  runs: number;
+  side: Side;
+  base: Baseline;
+  /** The plan's team: expected points, and the chance to win, draw, lose; plan and baseline. */
+  points: number;
+  basePoints: number;
+  win: number; draw: number; loss: number;
+  baseWin: number; baseDraw: number; baseLoss: number;
+  /** The focus rider's expected points, plan and baseline. */
+  focus: { id: number; points: number; basePoints: number } | null;
+  /** Paired runs: share where the plan's team scores more than in the same run with no plan, less, and the mean difference with its standard error. */
+  better: number;
+  worse: number;
+  dPoints: number;
+  dPointsSe: number;
+  verdict: Verdict;
+  /** Where the groups are read: the end of the first attack (m), else null (no attack: the finish). */
+  keyM: number | null;
+  /** Most frequent groupings there, most first (at most 5; the rest summed into the last). */
+  outcomes: Outcome[];
+  /** Share of runs the move sticks: a split at the key point that stays away to the line. */
+  sticks: number;
+  fails: Fail[];
+  reactions: Reaction[];
+  riders: PlanRider[];
+  timeline: Timeline;
+  baseTimeline: Timeline;
+}
+
+export const PLAN_RUNS = 500;
+/**
+ * Verdict: worth it with the win chance up WORTH_WIN, or the team's points up WORTH_POINTS (a win
+ * already sure can't get surer), and the paired points difference clearly above 0 (SURE_SE standard
+ * errors); don't with the win chance down DONT_WIN or the points clearly below; else marginal (no
+ * plan does about as well).
+ */
+export const WORTH_WIN = 0.05, WORTH_POINTS = 1, DONT_WIN = -0.02, SURE_SE = 2;
+/** The speed a duration-limited attack is taken to cover, to place its key point, m/s. */
+const ATTACK_V = 11;
+
+/** The verdict from the win chances and the paired points difference. */
+export function verdictOf(dWin: number, dPoints: number, se: number): Verdict {
+  if (dWin <= DONT_WIN || dPoints < -SURE_SE * se) return 'dont';
+  if ((dWin >= WORTH_WIN || dPoints >= WORTH_POINTS) && dPoints > SURE_SE * se) return 'worth';
+  return 'marginal';
+}
+
+/** The plan as a run rides it: rider indices, watts. */
+export function compile(plan: Plan, riders: SimRider[], lineM: number): RunPlan {
+  const idx = new Map(riders.map((r, i) => [r.id, i]));
+  const at = (id: number) => { const i = idx.get(id); if (i === undefined) throw new Error(`rider ${id} is not in the race`); return i; };
+  const out: RunPlan = { side: plan.side, attacks: [], orders: riders.map(() => null), sprint: null };
+  for (const m of plan.moves) {
+    if (m.type === 'attack') {
+      const ids = m.riders.map(at);
+      out.attacks.push({
+        riders: ids,
+        fromM: m.fromM,
+        power: ids.map((i) => ('wkg' in m.intensity ? m.intensity.wkg * riders[i].weightKg : m.intensity.cp * riders[i].cp)),
+        ramp: m.shape === 'ramp',
+        untilM: 'm' in m.until ? Math.min(lineM, m.until.m) : null,
+        durS: 's' in m.until ? m.until.s : null,
+      });
+    } else if (m.type === 'orders') {
+      for (const o of m.orders) {
+        const order = o.order.kind === 'protect' || o.order.kind === 'chase' ? { ...o.order, rider: at(o.order.rider) } : o.order;
+        out.orders[at(o.rider)] = { order, fromM: m.fromM };
+      }
+    } else out.sprint = { sprinter: at(m.sprinter), leadOut: m.leadOut.map(at), launchM: m.launchM };
+  }
+  return out;
+}
+
+const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : NaN; };
+const quantile = (xs: number[], q: number) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : NaN; };
+
+function timeline(runs: Run[], lineM: number): Timeline {
+  const atM: number[] = [], groups: Timeline['groups'] = [], gap: Timeline['gap'] = [];
+  for (let c = 0; c < CHECKPOINTS; c++) {
+    const g: [number, number, number, number] = [0, 0, 0, 0], gaps: number[] = [];
+    for (const r of runs) {
+      const cl = clusters(r.rec.cross[c]);
+      if (!cl.length) continue;
+      g[Math.min(3, cl.length - 1)]++;
+      const times = r.rec.cross[c];
+      gaps.push(cl.length > 1 ? times[cl[1][0]] - times[cl[0][cl[0].length - 1]] : 0);
+    }
+    atM.push(((c + 1) / CHECKPOINTS) * lineM);
+    groups.push(g.map((x) => x / runs.length) as [number, number, number, number]);
+    gap.push({ med: median(gaps), lo: quantile(gaps, 0.25), hi: quantile(gaps, 0.75) });
+  }
+  return { atM, groups, gap };
+}
+
+/** Where a plan's groups are read: the end of its first attack; null without one. */
+export function keyOf(plan: Plan, riders: SimRider[], lineM: number): number | null {
+  const first = compile(plan, riders, lineM).attacks[0];
+  return first ? Math.min(lineM, first.untilM ?? first.fromM + (first.durS ?? 0) * ATTACK_V) : null;
+}
+
+/** The baseline runs a plan with this key point pairs with: worked out once, reused while only the plan changes. */
+export interface BaseRuns {
+  keyM: number | null;
+  spread: number;
+  seed: number;
+  runs: Run[];
+}
+
+export function baseRuns(course: SimCourse, riders: SimRider[], bs: Behaviour[], keyM: number | null, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1): BaseRuns {
+  const master = masterOf(riders, seed);
+  return { keyM, spread, seed, runs: Array.from({ length: runs }, () => raceRun(course, drawRun(course, riders, bs, spread, master), bs, null, keyM)) };
+}
+
+/**
+ * The plan against the baseline over `runs` paired runs. `bs`: every rider's behaviour (rivals'
+ * already at their reaction level). `cached`: baseline runs from baseRuns for the same course,
+ * riders and behaviour, used if they match the plan's key point, draws and number of runs.
+ */
+export function runPlan(course: SimCourse, riders: SimRider[], bs: Behaviour[], plan: Plan, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1, cached?: BaseRuns): PlanResult {
+  const n = riders.length, rp = compile(plan, riders, course.lengthM), side = plan.side;
+  const first = rp.attacks[0];
+  const keyM = keyOf(plan, riders, course.lengthM);
+  const reuse = cached && cached.keyM === keyM && cached.spread === spread && cached.seed === seed && cached.runs.length === runs;
+  const master = masterOf(riders, seed);
+  const base: Run[] = reuse ? cached.runs : [], mine: Run[] = [];
+  for (let k = 0; k < runs; k++) {
+    // The same draws, in the same order, as baseRuns.
+    const d = drawRun(course, riders, bs, spread, master);
+    if (!reuse) base.push(raceRun(course, d, bs, null, keyM));
+    mine.push(raceRun(course, d, bs, rp, keyM));
+  }
+
+  // Team points and results, paired.
+  let pts = 0, bpts = 0, win = 0, draw = 0, bwin = 0, bdraw = 0, better = 0, worse = 0, sd = 0, sd2 = 0;
+  const placeN = riders.map(() => new Float64Array(11)), bplaceN = riders.map(() => new Float64Array(11));
+  const rpts = new Float64Array(n), brpts = new Float64Array(n);
+  const tally = (run: Run, places: Float64Array[], rp_: Float64Array) => {
+    const r = result(riders, run.finish), other: Side = side === 'home' ? 'away' : 'home';
+    r.order.forEach((i, at) => { places[i][Number.isNaN(run.finish[i]) ? 10 : Math.min(10, at)]++; rp_[i] += r.pts[i]; });
+    return { us: r.team[side], them: r.team[other] };
+  };
+  for (let k = 0; k < runs; k++) {
+    const p = tally(mine[k], placeN, rpts), b = tally(base[k], bplaceN, brpts);
+    pts += p.us; bpts += b.us;
+    if (p.us > p.them) win++; else if (p.us === p.them) draw++;
+    if (b.us > b.them) bwin++; else if (b.us === b.them) bdraw++;
+    if (p.us > b.us) better++; else if (p.us < b.us) worse++;
+    sd += p.us - b.us; sd2 += (p.us - b.us) ** 2;
+  }
+  const dPoints = sd / runs, dPointsSe = Math.sqrt(Math.max(0, sd2 / runs - dPoints ** 2) / Math.max(1, runs - 1));
+
+  // Groups at the key point, against the group the attack was launched from, and what came of them.
+  const outcomes: Outcome[] = [], fails: Fail[] = [];
+  let sticks = 0;
+  if (keyM !== null && first) {
+    const by = new Map<string, { kind: Outcome['kind']; front: number[]; n: number; gaps: number[]; away: number }>();
+    const failAt: Record<Fail['reason'], number[]> = { together: [], empty: [], dropped: [], caught: [] };
+    const lead = first.riders[0];
+    for (const run of mine) {
+      const t = run.rec.keyT!, start = run.rec.startGroup;
+      // Never launched (the attacker never got there): counted as dropped.
+      const cl = start.length ? clusters(Float64Array.from(t, (x, i) => (start.includes(i) ? x : NaN))) : [];
+      const front = cl[0] ?? [];
+      // Rivals from the group it was launched from who aren't in the front group: none, and the move shook no one off.
+      const behind = start.filter((i) => !front.includes(i) && riders[i].side !== side);
+      const kind: Outcome['kind'] = !front.includes(lead) ? 'dropped' : !behind.length ? 'together' : 'split';
+      const key = kind === 'split' ? [...front].sort((a, b) => a - b).join(',') : kind;
+      const o = by.get(key) ?? { kind, front: kind === 'split' ? front.map((i) => riders[i].id) : [], n: 0, gaps: [], away: 0 };
+      o.n++;
+      o.gaps.push(cl.length > 1 ? t[cl[1][0]] - t[front[front.length - 1]] : 0);
+      // Stays away: those rivals cross the line at least GROUP_GAP_S behind the attacker.
+      const away = kind === 'split' && behind.every((i) => !(run.finish[i] < run.finish[lead] + GROUP_GAP_S));
+      if (away) { o.away++; sticks++; }
+      by.set(key, o);
+      if (!away) {
+        if (kind === 'together') failAt.together.push(keyM);
+        else if (kind === 'dropped') (Number.isNaN(run.rec.emptyAtM) ? failAt.dropped : failAt.empty).push(Number.isNaN(run.rec.emptyAtM) ? keyM : run.rec.emptyAtM);
+        else {
+          // Caught: the first checkpoint after the key point where a rival from behind is with the attacker, or ahead.
+          let atM = course.lengthM;
+          for (let c = 0; c < CHECKPOINTS; c++) {
+            const m = ((c + 1) / CHECKPOINTS) * course.lengthM, x = run.rec.cross[c];
+            if (m <= keyM || Number.isNaN(x[lead])) continue;
+            if (behind.some((i) => x[i] < x[lead] + GROUP_GAP_S)) { atM = m; break; }
+          }
+          failAt.caught.push(atM);
+        }
+      }
+    }
+    const all = [...by.values()].sort((a, b) => b.n - a.n);
+    const top = all.slice(0, 4), rest = all.slice(4);
+    for (const o of top) outcomes.push({ kind: o.kind, front: o.front, share: o.n / runs, gapS: median(o.gaps), away: o.n ? o.away / o.n : 0 });
+    if (rest.length) {
+      const n_ = rest.reduce((s, o) => s + o.n, 0);
+      outcomes.push({ kind: 'split', front: [], share: n_ / runs, gapS: median(rest.flatMap((o) => o.gaps)), away: rest.reduce((s, o) => s + o.away, 0) / n_ });
+    }
+    const failed = runs - sticks;
+    for (const reason of ['caught', 'together', 'empty', 'dropped'] as const) {
+      const xs = failAt[reason];
+      if (xs.length) fails.push({ reason, share: xs.length / Math.max(1, failed), atM: median(xs), fromM: quantile(xs, 0.25), toM: quantile(xs, 0.75) });
+    }
+    fails.sort((a, b) => b.share - a.share);
+  }
+
+  // Rivals' reactions.
+  const reactions: Reaction[] = riders.flatMap((r, i) => r.side === side ? [] : [{
+    id: r.id,
+    followed: mine.filter((x) => x.rec.followers.has(i)).length / runs,
+    chased: mine.filter((x) => x.rec.chaseS[i] >= 30).length / runs,
+    satIn: mine.filter((x) => x.rec.sitS[i] >= 60).length / runs,
+    baseChased: base.filter((x) => x.rec.chaseS[i] >= 30).length / runs,
+    baseSatIn: base.filter((x) => x.rec.sitS[i] >= 60).length / runs,
+  }]).sort((a, b) => b.followed + b.chased - b.baseChased - (a.followed + a.chased - a.baseChased));
+
+  const share = (c: Float64Array) => [...c].map((x) => x / runs);
+  const med = (rs: Run[], f: (run: Run) => number) => median(rs.map(f));
+  const ridersOut: PlanRider[] = riders.map((r, i) => {
+    const wKey = keyM === null ? null : med(mine, (x) => x.rec.keyW![i]), baseWKey = keyM === null ? null : med(base, (x) => x.rec.keyW![i]);
+    const wSprint = med(mine, (x) => x.rec.wSprint[i]), baseWSprint = med(base, (x) => x.rec.wSprint[i]);
+    return {
+      id: r.id, side: r.side, places: share(placeN[i]), basePlaces: share(bplaceN[i]),
+      points: rpts[i] / runs, basePoints: brpts[i] / runs,
+      wKey, baseWKey, wSprint, baseWSprint,
+      paid: baseWSprint - wSprint >= 0.12 || (wKey !== null && baseWKey !== null && baseWKey - wKey >= 0.25),
+    };
+  });
+  const focusI = plan.focus == null ? -1 : riders.findIndex((r) => r.id === plan.focus);
+  const dWin = (win - bwin) / runs;
+  return {
+    runs, side, base: summarize(riders, base),
+    points: pts / runs, basePoints: bpts / runs,
+    win: win / runs, draw: draw / runs, loss: 1 - (win + draw) / runs,
+    baseWin: bwin / runs, baseDraw: bdraw / runs, baseLoss: 1 - (bwin + bdraw) / runs,
+    focus: focusI < 0 ? null : { id: plan.focus!, points: rpts[focusI] / runs, basePoints: brpts[focusI] / runs },
+    better: better / runs, worse: worse / runs, dPoints, dPointsSe,
+    verdict: verdictOf(dWin, dPoints, dPointsSe),
+    keyM, outcomes, sticks: keyM === null ? 0 : sticks / runs, fails, reactions, riders: ridersOut,
+    timeline: timeline(mine, course.lengthM), baseTimeline: timeline(base, course.lengthM),
+  };
+}
+
+export { GROUP_GAP_S };

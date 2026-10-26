@@ -1,0 +1,400 @@
+import type { Side } from '../model/types';
+import type { SimCourse } from './course';
+import { gradeAt } from './course';
+import { startRace, step, type Group, type Policy, type Race } from './engine';
+import { gaussian, mulberry32, type Random } from './random';
+import { onTheDay, type SimRider } from './rider';
+import type { Behaviour } from './behaviour';
+
+// One race over the whole course, as the baseline and the plans ride it. Everyone rides at their race
+// pace (PACE of CP), harder up the climbs and easier down, and holds the wheel ahead as long as their
+// W′ lasts; then each launches their sprint somewhere in the last few hundred metres, at their 15 s
+// power with some luck on the day, as far as the W′ they have left takes them.
+//
+// With the riders' behaviour (behaviour.ts) they race as they have raced: each attacks where and as
+// often as they do, rides it as hard and as long, and the others in their group go with it or let
+// it go (teammates always let it go, and no one follows on an empty W′). A rider with only
+// teammates up the road sits in; one with only opponents up the road rides harder to close the gap,
+// as readily as they close gaps. Sprints start where each rider starts theirs.
+//
+// A plan (plan.ts) changes what some riders do: an attack, team orders, a sprint with a lead-out.
+// Plan and baseline share each run's draw (form on the day, sprint luck, where everyone would
+// attack), so the difference between them is the plan's.
+
+/** Share of CP everyone rides at the front: what riders averaged against their CP in ladder races (Innsbruckring, 30 minutes). */
+export const PACE = 0.97;
+/** Sprints are launched this far from the line, give or take SPRINT_SPREAD_M. */
+export const SPRINT_M = 250;
+const SPRINT_SPREAD_M = 100;
+/** A rider's sprint on the day: their 15 s power, give or take this. */
+const SPRINT_LUCK = 0.05;
+/** Riders crossing a point less than this after the one before them are in the same group. */
+export const GROUP_GAP_S = 2;
+/**
+ * Riders ride climbs harder and descents easier than the flat: power × (1 + GRADE_K × grade),
+ * within these bounds. Ladder riders put out about 1.5 times their flat power on the climbs
+ * (5 replays, grades over 2 %).
+ */
+const GRADE_K = 10, GRADE_MIN = 0.5, GRADE_MAX = 1.8;
+/** An attack is only launched with this share of W′ left, and followed with this much. */
+const ATTACK_WBAL = 0.5, FOLLOW_WBAL = 0.25;
+/** No attacks this close to a rider's sprint, m. */
+const ATTACK_CLEAR_M = 300;
+/** Sitting in behind a teammate: this share of their pace. Chasing: this much harder, times their readiness. */
+const SIT_IN = 0.85, CHASE = 0.15;
+/** Ordered to chase a rival: this much harder than their pace. Waiting for a rider they protect: this share of it. */
+const CHASE_ORDER = 0.3, WAIT = 0.6;
+/** A lead-out starts this far before the sprinter's launch. */
+export const LEAD_M = 400;
+const BIN_M = 100;
+/** Points along the course where crossing times are recorded. */
+export const CHECKPOINTS = 100;
+
+/** A team order, from where it applies. */
+export type Order =
+  | { kind: 'protect'; rider: number }
+  | { kind: 'cover' }
+  | { kind: 'chase'; rider: number }
+  | { kind: 'sitIn' }
+  | { kind: 'free' };
+
+/** A plan as one run rides it: rider indices, metres. */
+export interface RunPlan {
+  side: Side;
+  attacks: { riders: number[]; fromM: number; power: number[]; ramp: boolean; untilM: number | null; durS: number | null }[];
+  orders: ({ order: Order; fromM: number } | null)[];
+  sprint: { sprinter: number; leadOut: number[]; launchM: number } | null;
+}
+
+/** One run's draw, shared by a plan and its baseline. */
+export interface Draw {
+  day: SimRider[];
+  sprint: { at: number; power: number }[];
+  /** Where each rider would attack, m from the start. */
+  attacks: number[][];
+  seed: number;
+}
+
+/** What a run recorded, for the plan's panels. */
+export interface RunRecord {
+  /** Crossing time of every rider at each checkpoint (CHECKPOINTS of them, evenly to the line), s; NaN: never got there. */
+  cross: Float64Array[];
+  /** At the key point (null: none): crossing times and W′ (share) there. */
+  keyT: Float64Array | null;
+  keyW: Float64Array | null;
+  /** W′ left at the rider's sprint launch (or the line), share. */
+  wSprint: Float64Array;
+  /** The plan's first attack: the group it was launched from and who went with it (rider indices), where an attacker ran out of W′ during it (m; NaN: never). */
+  startGroup: number[];
+  followers: Set<number>;
+  emptyAtM: number;
+  /** Seconds each rider spent chasing (only opponents up the road), and sitting in. */
+  chaseS: Float64Array;
+  sitS: Float64Array;
+}
+
+export interface Run {
+  finish: Float64Array;
+  rec: RunRecord;
+}
+
+/** How hard a rider rides on a grade, against their pace on the flat: harder up, easier down, the extra above CP as far as W′ lasts. */
+const onGrade = (r: SimRider, wbal: number, grade: number) => {
+  const flat = r.cp * PACE, f = Math.min(GRADE_MAX, Math.max(GRADE_MIN, 1 + GRADE_K * grade));
+  return f > 1 ? flat + (f - 1) * flat * (wbal / r.wPrime) : flat * f;
+};
+
+/** Where a rider attacks in one run, m from the start: as many as their rate gives (Poisson), placed by where and on what they attack. */
+function attackPlan(course: SimCourse, b: Behaviour, rnd: Random): number[] {
+  const bins = Math.max(1, Math.floor(course.lengthM / BIN_M)), w = new Float64Array(bins);
+  let climbs = 0;
+  for (let k = 0; k < bins; k++) if (gradeAt(course, (k + 0.5) * BIN_M) >= 0.02) climbs++;
+  const onClimb = climbs ? b.attackClimb / climbs : 0, offClimb = climbs < bins ? (climbs ? 1 - b.attackClimb : 1) / (bins - climbs) : 0;
+  let total = 0;
+  for (let k = 0; k < bins; k++) {
+    const frac = (k + 0.5) / bins, part = frac >= 0.9 ? 3 : Math.min(2, Math.floor(frac * 3));
+    // Each part's share spread over its length (the thirds before the last 10 % are 0.3, 0.3, 0.3).
+    w[k] = (b.attackWhere[part] / (part === 3 ? 0.1 : 0.3)) * (gradeAt(course, (k + 0.5) * BIN_M) >= 0.02 ? onClimb : offClimb);
+    total += w[k];
+  }
+  // Poisson count by inversion.
+  const mean = b.attackPerKm * (course.lengthM / 1000);
+  let n = 0;
+  for (let p = Math.exp(-mean), c = p, u = rnd(); u > c && n < 20; ) { n++; p *= mean / n; c += p; }
+  const out: number[] = [];
+  for (let a = 0; a < n && total > 0; a++) {
+    let u = rnd() * total, k = 0;
+    while (k < bins - 1 && u > w[k]) u -= w[k++];
+    out.push((k + rnd()) * BIN_M);
+  }
+  return out.sort((x, y) => x - y);
+}
+
+/** Run k's draw from the master random: form on the day, sprints, where everyone would attack. */
+export function drawRun(course: SimCourse, riders: SimRider[], bs: Behaviour[] | null, spread: number, master: Random): Draw {
+  const seed = Math.floor(master() * 2 ** 32), rnd = mulberry32(seed);
+  const day = onTheDay(riders, rnd, spread);
+  const sprint = day.map((r, i) => ({ at: (bs?.[i].sprintM ?? SPRINT_M) + SPRINT_SPREAD_M * (2 * rnd() - 1), power: r.p15 * Math.max(0.7, 1 + SPRINT_LUCK * gaussian(rnd)) }));
+  return { day, sprint, attacks: bs ? bs.map((b) => attackPlan(course, b, rnd)) : riders.map(() => []), seed };
+}
+
+/** One run's state beyond the engine's: attacks under way, who lets whom go, the plan's progress. */
+interface State {
+  bs: Behaviour[] | null;
+  plan: RunPlan | null;
+  next: Int32Array;
+  /** Attacking until (s) and at what power, W (natural attacks). */
+  until: Float64Array;
+  power: Float64Array;
+  /** The attacker each rider lets go (−1: none): while in the attacker's group and the attack lasts, they hold no more than their own pace. */
+  letGo: Int32Array;
+  /** The plan's attacks: started at (s; NaN: not yet), ended (true: over). */
+  planT0: Float64Array;
+  planFrom: Float64Array;
+  planDone: Uint8Array;
+  /** Rider → their plan attack (−1: none). */
+  inAttack: Int32Array;
+  /** Riders with a role in the plan don't attack on their own. */
+  roled: Uint8Array;
+  rnd: Random;
+  rec: RunRecord;
+  /** Last step each rider's chase/sit was counted. */
+  counted: Float64Array;
+  /** This second's paces, per rider in the group they were worked out for; and who is up the road of a group. */
+  paceT: Float64Array;
+  paceG: (Group | null)[];
+  pace: { p: number; sits: boolean; chases: boolean }[];
+}
+
+const orderOf = (s: State, i: number, pos: number): Order | null => {
+  const o = s.plan?.orders[i];
+  return o && pos >= o.fromM ? o.order : null;
+};
+
+/** Whether rider j goes with an attack by rider i (of the other team, or a teammate's in the plan). */
+function goesWith(race: Race, s: State, i: number, j: number, pos: number): boolean {
+  const r = race.riders[i], q = race.riders[j];
+  if (race.wbal[j] < FOLLOW_WBAL * q.wPrime) return false;
+  const o = orderOf(s, j, pos);
+  if (o?.kind === 'sitIn' || o?.kind === 'protect') return false;
+  if (q.side === r.side) return false;
+  if (o?.kind === 'cover' || (o?.kind === 'chase' && o.rider === i)) return true;
+  return s.rnd() < (s.bs ? s.bs[j].follow : 0);
+}
+
+/** Everyone in the attacker's group but the attackers decides: go with it, or let it go. */
+function react(race: Race, s: State, attackers: number[], g: Group, record: boolean) {
+  for (const j of g.members) {
+    if (attackers.includes(j)) continue;
+    if (goesWith(race, s, attackers[0], j, g.pos)) { if (record) s.rec.followers.add(j); }
+    else s.letGo[j] = attackers[0];
+  }
+}
+
+/** Launches rider i's next attack of their own if they've reached it with the legs for it. */
+function naturalAttack(race: Race, i: number, g: Group, lineM: number, sprintAt: number, s: State, d: Draw) {
+  const at = d.attacks[i], r = race.riders[i];
+  if (s.next[i] >= at.length || g.pos < at[s.next[i]]) return;
+  while (s.next[i] < at.length && at[s.next[i]] <= g.pos) s.next[i]++;
+  if (!s.bs || s.roled[i] || g.members.length < 2 || race.t < s.until[i] || race.wbal[i] < ATTACK_WBAL * r.wPrime || lineM - g.pos < sprintAt + ATTACK_CLEAR_M) return;
+  const b = s.bs[i];
+  s.until[i] = race.t + b.attackS;
+  s.power[i] = b.attackPower * r.cp;
+  react(race, s, [i], g, false);
+}
+
+/** The plan's attack for rider i, if it is under way: its power this second; null otherwise. */
+function planAttack(race: Race, i: number, g: Group, s: State): number | null {
+  const a = s.inAttack[i];
+  if (a < 0 || s.planDone[a]) return null;
+  const p = s.plan!.attacks[a];
+  if (Number.isNaN(s.planT0[a])) {
+    if (g.pos < p.fromM) return null;
+    s.planT0[a] = race.t;
+    s.planFrom[a] = g.pos;
+    react(race, s, p.riders, g, a === 0);
+    if (a === 0) s.rec.startGroup = [...g.members];
+    for (const k of p.riders) s.until[k] = Infinity;
+  }
+  const t = race.t - s.planT0[a];
+  const done = p.untilM !== null ? g.pos >= p.untilM : t >= (p.durS ?? 0);
+  if (done) {
+    s.planDone[a] = 1;
+    for (const k of p.riders) s.until[k] = race.t;
+    return null;
+  }
+  if (a === 0 && Number.isNaN(s.rec.emptyAtM) && race.wbal[i] < 0.02 * race.riders[i].wPrime) s.rec.emptyAtM = g.pos;
+  const k = p.riders.indexOf(i);
+  // A ramp: from 85 % to 115 % of the target over the effort, the same on average.
+  const prog = p.untilM !== null ? (g.pos - s.planFrom[a]) / Math.max(1, p.untilM - s.planFrom[a]) : t / Math.max(1, p.durS ?? 1);
+  return p.power[k] * (p.ramp ? 0.85 + 0.3 * Math.min(1, Math.max(0, prog)) : 1);
+}
+
+/** This second's scratch for a group. */
+const memo = (race: Race, g: Group) => {
+  const m = g.memo ?? (g.memo = { t: -1, pace: NaN, ahead: -1 });
+  if (m.t !== race.t) { m.t = race.t; m.pace = NaN; m.ahead = -1; }
+  return m;
+};
+
+/** The riders up the road from a group: any teammates of `side`, any opponents (worked out once a second per group). */
+function ahead(race: Race, g: Group, side: Side): { mate: boolean; opp: boolean } {
+  const m = memo(race, g);
+  if (m.ahead < 0) {
+    // Bit 1: home riders up the road, bit 2: away riders.
+    m.ahead = 0;
+    for (const h of race.groups) {
+      if (h === g) break;
+      for (const j of h.members) m.ahead |= race.riders[j].side === 'home' ? 1 : 2;
+    }
+  }
+  const home = (m.ahead & 1) > 0, away = (m.ahead & 2) > 0;
+  return side === 'home' ? { mate: home, opp: away } : { mate: away, opp: home };
+}
+
+/** The group a rider is in, and its place (0 = front). */
+const groupOf = (race: Race, i: number) => race.groups.findIndex((h) => h.members.includes(i));
+
+/** A rider's pace in their group, and whether they sit in (not setting its pace), by their behaviour and orders. */
+function paceIn(race: Race, i: number, g: Group, grade: number, s: State | null): { p: number; sits: boolean; chases: boolean } {
+  if (!s?.bs) return { p: onGrade(race.riders[i], race.wbal[i], grade), sits: false, chases: false };
+  // The same this second for every member asking, until the rider rides in another group.
+  if (s.paceT[i] === race.t && s.paceG[i] === g) return s.pace[i];
+  const q = paceOf(race, i, g, grade, s);
+  s.paceT[i] = race.t; s.paceG[i] = g; s.pace[i] = q;
+  return q;
+}
+
+function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: number; sits: boolean; chases: boolean } {
+  const r = race.riders[i], p = onGrade(r, race.wbal[i], grade);
+  if (!s.bs) return { p, sits: false, chases: false };
+  const o = orderOf(s, i, g.pos);
+  if (o?.kind === 'sitIn') return { p: p * SIT_IN, sits: true, chases: false };
+  // A rider sits in with a teammate protecting them in the group.
+  if (s.plan) for (const j of g.members) { const oj = orderOf(s, j, g.pos); if (oj?.kind === 'protect' && oj.rider === i) return { p: p * SIT_IN, sits: true, chases: false }; }
+  if (o?.kind === 'chase') {
+    const at = groupOf(race, o.rider), mine = race.groups.indexOf(g);
+    if (at >= 0 && at < mine) return { p: p * (1 + CHASE_ORDER), sits: false, chases: true };
+  }
+  if (o?.kind === 'protect') {
+    const at = groupOf(race, o.rider), mine = race.groups.indexOf(g);
+    if (at > mine) return { p: p * WAIT, sits: false, chases: false };
+  }
+  const { mate, opp } = ahead(race, g, r.side);
+  if (mate && !opp) return { p: p * SIT_IN, sits: true, chases: false };
+  if (opp && !mate) return { p: p * (1 + CHASE * s.bs[i].chase), sits: false, chases: true };
+  return { p, sits: false, chases: false };
+}
+
+/** Race pace (and moves, with behaviour or a plan), then the sprint: each for themselves from their launch, no wheel held. */
+const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord): Policy => (race, i, g) => {
+  const r = race.riders[i];
+  const plan = s?.plan, sp = plan?.sprint;
+  const at = sp && sp.sprinter === i ? sp.launchM : d.sprint[i].at;
+  if (lineM - g.pos > at) {
+    const grade = gradeAt(race.course, g.pos);
+    if (s) {
+      const pa = plan ? planAttack(race, i, g, s) : null;
+      if (pa !== null) return { power: pa, hold: Infinity };
+      naturalAttack(race, i, g, lineM, at, s, d);
+      if (race.t < s.until[i]) return { power: s.power[i], hold: Infinity };
+      // A lead-out: from LEAD_M before the launch, as hard as they can for what's left of it, with the sprinter in the group.
+      if (sp && sp.leadOut.includes(i) && g.members.includes(sp.sprinter)) {
+        const toLaunch = lineM - g.pos - sp.launchM;
+        if (toLaunch <= LEAD_M) return { power: r.cp + race.wbal[i] / Math.max(10, toLaunch / Math.max(1, g.v)), hold: Infinity };
+      }
+    }
+    const own = paceIn(race, i, g, grade, s);
+    if (s && s.counted[i] !== race.t) {
+      s.counted[i] = race.t;
+      if (own.chases) s.rec.chaseS[i]++;
+      if (own.sits) s.rec.sitS[i]++;
+    }
+    let power = own.p;
+    if (g.members.length > 1 && (grade < 0.02 || s?.bs)) {
+      // Off the climbs a group rides together (racing, on them too: only a move splits it): at the average pace of those riding (not sitting in), each paying for the same speed (power over CdA).
+      const m = memo(race, g);
+      if (Number.isNaN(m.pace)) {
+        let x = 0, k = 0, xs = 0;
+        for (const j of g.members) {
+          const q = j === i ? own : paceIn(race, j, g, grade, s), y = q.p / race.riders[j].cda;
+          xs += y;
+          if (!q.sits) { x += y; k++; }
+        }
+        m.pace = k ? x / k : xs / g.members.length;
+      }
+      power = m.pace * r.cda;
+    }
+    // Letting a move go: no more than their own pace to keep the attacker's wheel. Waiting for a rider they protect: not at all.
+    const a = s ? s.letGo[i] : -1, letting = a >= 0 && race.t < s!.until[a] && g.members.includes(a);
+    const o = s ? orderOf(s, i, g.pos) : null;
+    const waiting = o?.kind === 'protect' && groupOf(race, o.rider) > race.groups.indexOf(g);
+    return { power, hold: waiting ? 0 : letting ? power : Infinity };
+  }
+  if (Number.isNaN(rec.wSprint[i])) rec.wSprint[i] = race.wbal[i] / r.wPrime;
+  return { power: d.sprint[i].power, hold: 0 };
+};
+
+/** Rides one run of the draw: the baseline (no plan), or with a plan; `keyM` is recorded if given. */
+export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan: RunPlan | null = null, keyM: number | null = null): Run {
+  const n = d.day.length, race = startRace(course, d.day);
+  const rec: RunRecord = {
+    cross: Array.from({ length: CHECKPOINTS }, () => new Float64Array(n).fill(NaN)),
+    keyT: keyM === null ? null : new Float64Array(n).fill(NaN), keyW: keyM === null ? null : new Float64Array(n).fill(NaN),
+    wSprint: new Float64Array(n).fill(NaN), startGroup: [], followers: new Set(), emptyAtM: NaN,
+    chaseS: new Float64Array(n), sitS: new Float64Array(n),
+  };
+  const roled = new Uint8Array(n), inAttack = new Int32Array(n).fill(-1);
+  if (plan) {
+    plan.attacks.forEach((a, k) => a.riders.forEach((i) => { if (inAttack[i] < 0) inAttack[i] = k; roled[i] = 1; }));
+    plan.orders.forEach((o, i) => { if (o && o.order.kind !== 'free') roled[i] = 1; });
+    if (plan.sprint) for (const i of [plan.sprint.sprinter, ...plan.sprint.leadOut]) roled[i] = 1;
+  }
+  const s: State | null = bs || plan ? {
+    bs, plan, next: new Int32Array(n), until: new Float64Array(n), power: new Float64Array(n), letGo: new Int32Array(n).fill(-1),
+    planT0: new Float64Array(plan?.attacks.length ?? 0).fill(NaN), planFrom: new Float64Array(plan?.attacks.length ?? 0), planDone: new Uint8Array(plan?.attacks.length ?? 0),
+    inAttack, roled, rnd: mulberry32(d.seed ^ 0x9e3779b9), rec, counted: new Float64Array(n).fill(-1),
+    paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n),
+  } : null;
+  const pol = policy(course.lengthM, d, s, rec);
+  const cpM = (c: number) => ((c + 1) / CHECKPOINTS) * course.lengthM;
+  const pos = new Float64Array(n), prev = new Float64Array(n);
+  const crossAt = (i: number, t0: number, a: number, b: number, t1: number) => {
+    // Checkpoints in (a, b]: interpolated in time between t0 (at a) and t1 (at b).
+    for (let c = Math.max(0, Math.ceil((a / course.lengthM) * CHECKPOINTS - 1)); c < CHECKPOINTS; c++) {
+      const m = cpM(c);
+      if (m <= a) continue;
+      if (m > b) break;
+      rec.cross[c][i] = t0 + ((m - a) / Math.max(1e-6, b - a)) * (t1 - t0);
+    }
+    if (keyM !== null && a < keyM && keyM <= b) {
+      rec.keyT![i] = t0 + ((keyM - a) / Math.max(1e-6, b - a)) * (t1 - t0);
+      rec.keyW![i] = race.wbal[i] / race.riders[i].wPrime;
+    }
+  };
+  while (race.groups.length && race.t < 6 * 3600) {
+    const t0 = race.t;
+    prev.set(pos);
+    step(race, pol);
+    for (const g of race.groups) for (const i of g.members) pos[i] = g.pos;
+    for (let i = 0; i < n; i++) {
+      if (!Number.isNaN(race.finish[i]) && prev[i] < course.lengthM) {
+        crossAt(i, t0, prev[i], course.lengthM, race.finish[i]);
+        pos[i] = course.lengthM;
+      } else if (pos[i] > prev[i]) crossAt(i, t0, prev[i], pos[i], race.t);
+    }
+  }
+  for (let i = 0; i < n; i++) if (Number.isNaN(rec.wSprint[i])) rec.wSprint[i] = race.wbal[i] / race.riders[i].wPrime;
+  return { finish: race.finish, rec };
+}
+
+/** Riders by crossing time at a point, split where the gap is GROUP_GAP_S or more: front group first. */
+export function clusters(times: Float64Array): number[][] {
+  const order = [...times.keys()].filter((i) => !Number.isNaN(times[i])).sort((a, b) => times[a] - times[b]);
+  const out: number[][] = [];
+  for (let k = 0; k < order.length; k++) {
+    if (k === 0 || times[order[k]] - times[order[k - 1]] >= GROUP_GAP_S) out.push([]);
+    out[out.length - 1].push(order[k]);
+  }
+  return out;
+}
