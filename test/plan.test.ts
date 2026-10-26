@@ -4,6 +4,7 @@ import { simCourse, stretches } from '../src/kernel/plan/course';
 import { aeroShare, rideTo, speedAt, startRace, type Policy } from '../src/kernel/plan/engine';
 import { CDA_75, onTheDay, simRider, type SimRider } from '../src/kernel/plan/rider';
 import { mulberry32 } from '../src/kernel/plan/random';
+import { GROUP_GAP_S, hardTest } from '../src/kernel/plan/hardtest';
 
 const rider = (id: number, kg: number, cpWkg: number, wPrime = 18000): SimRider => ({
   id, name: `R${id}`, side: id % 2 ? 'away' : 'home', weightKg: kg, cp: cpWkg * kg, wPrime,
@@ -112,5 +113,41 @@ describe('plan: engine', () => {
     };
     expect(run(7)).toEqual(run(7));
     expect(run(7)).not.toEqual(run(8));
+  });
+});
+
+describe('plan: hard test', () => {
+  // 3 km flat, a 2 km climb at 6 %, 3 km flat.
+  const course = stretches([[3000, 0], [2000, 0.06], [3000, 0]]);
+
+  it('puts the strongest climbers in front at the top, and counts the teams', () => {
+    const riders = [rider(0, 65, 4.6), rider(1, 70, 4.5), rider(2, 75, 3.6), rider(3, 80, 3.3), rider(4, 72, 3.4), rider(5, 68, 3.5)];
+    const h = hardTest(course, riders, 3000, 5000, 100);
+    expect(h.afterM).toBe(7000);
+    const top = Object.fromEntries(h.riders.map((r) => [r.id, r.top]));
+    // The two climbers are close: whoever is weaker on the day empties W′ in the wheel and loses a few seconds.
+    expect(top[0]).toBeGreaterThan(0.6);
+    expect(top[0] + top[1]).toBeGreaterThan(1);
+    for (const id of [2, 3, 4, 5]) expect(top[id]).toBe(0);
+    expect(h.sizes.top.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5);
+    expect(h.sizes.top[0] + h.sizes.top[1]).toBe(1);
+    expect(h.perTeam.top.home).toBeCloseTo(top[0], 5);
+    expect(h.gapTop).toBeGreaterThan(GROUP_GAP_S);
+    // Whoever was dropped spent all their W′ trying to hold on.
+    expect(h.riders.find((r) => r.id === 3)!.wbalTop).toBeLessThan(0.1);
+  });
+
+  it('keeps equal riders together over the top', () => {
+    const h = hardTest(course, [0, 1, 2, 3].map((id) => rider(id, 72, 3.8)), 3000, 5000, 50, 0);
+    expect(h.together).toBe(1);
+    expect(h.sizes.top[2]).toBe(1);
+  });
+
+  it('measures "after" at the line on a summit finish', () => {
+    const h = hardTest(stretches([[1000, 0], [1500, 0.08]]), [rider(0, 65, 4.5), rider(1, 75, 3.2)], 1000, 2500, 20);
+    expect(h.afterM).toBe(2500);
+    expect(h.riders[0].top).toBe(1);
+    expect(h.riders[1].top).toBe(0);
+    expect(h.riders[1].after).toBe(0);
   });
 });

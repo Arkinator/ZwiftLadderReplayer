@@ -24,7 +24,7 @@ export interface SimRider {
   noData: boolean;
 }
 
-const FIT_DURATIONS = [120, 300, 600, 1200];
+const FIT_DURATIONS = [60, 120, 300, 600, 1200];
 const DEFAULT_KG = 75;
 /** Solo CdA at 75 kg, scaling with weight^0.425 like frontal area: fitted to riders alone in ladder replays (test/plan-replay.test.ts). */
 export const CDA_75 = 0.265;

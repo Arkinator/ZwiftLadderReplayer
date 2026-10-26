@@ -1165,3 +1165,39 @@ a.btn { text-decoration: none; }
 .route-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .route-links .btn { text-decoration: none; }
 .route-links .btn.primary { width: auto; height: 28px; margin: 0; font-size: 10px; }
+
+/* The race planner (features/plan): the profile as the control, the hard test's result. */
+.plan .plan-panel { position: relative; padding: 14px 16px; }
+.plan-tag { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+.plan-tag i { width: 6px; height: 6px; background: var(--accent); }
+.plan-run { margin-left: auto; color: var(--accent); }
+.plan-q { margin: 0 0 10px; font-size: 14px; color: #fff; }
+.plan-running .plan-rows, .plan-running .plan-sum { opacity: .45; transition: opacity .2s; }
+.plan-prof svg { display: block; height: 150px; user-select: none; touch-action: manipulation; }
+.plan-axis { position: relative; height: 16px; font-size: 10px; color: var(--muted); }
+.plan-axis span { position: absolute; top: 2px; transform: translateX(-50%); }
+.plan-prof { position: relative; }
+.plan-cls { position: absolute; left: 0; right: 0; top: 0; height: 14px; pointer-events: none; font-size: 10px; font-weight: 700; }
+.plan-cls span { position: absolute; transform: translateX(-50%); color: rgba(252,103,25,.75); }
+.plan-cls span.on { color: var(--accent); }
+.plan-climbs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.plan-climbs .btn { text-transform: none; letter-spacing: .02em; font-family: 'JetBrains Mono', monospace; }
+.plan-rows { display: grid; grid-template-columns: minmax(110px, 1.1fr) minmax(80px, 2fr) 48px 64px 56px; column-gap: 12px; }
+.plan-row { display: contents; }
+.plan-row > span { padding: 5px 0; border-top: 1px solid rgba(110,160,210,.08); font-size: 13px; align-self: stretch; display: flex; align-items: center; }
+.plan-row > .r { justify-content: flex-end; }
+.plan-head > span { border-top: 0; font-family: 'Chakra Petch', sans-serif; font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.plan-name { font-weight: 600; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.plan-row .hi { color: #fff; font-weight: 700; }
+.plan-row.nodata .plan-bar i { opacity: .45; }
+.plan-flag { font-family: 'Chakra Petch', sans-serif; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; padding: 0 4px; border: 1px dashed #FF6B86; color: #FF6B86; border-radius: 2px; }
+.plan-bar { position: relative; }
+.plan-bar::before { content: ""; position: absolute; left: 0; right: 0; height: 8px; background: rgba(110,160,210,.1); border-radius: 1px; }
+.plan-bar i { position: relative; height: 8px; border-radius: 1px; }
+.plan-bar b { position: absolute; width: 2px; height: 14px; margin-left: -1px; background: #fff; opacity: .7; }
+.plan-sum { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(110,160,210,.15); font-size: 13px; line-height: 1.55; color: var(--ink-3); }
+.plan-foot { margin: 0; font-size: 12px; }
+@media (max-width: 640px) {
+  .plan-rows { grid-template-columns: minmax(0, 1fr) 44px 60px; column-gap: 8px; }
+  .plan-row > :nth-child(2), .plan-row > :nth-child(5) { display: none; }
+}

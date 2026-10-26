@@ -27,6 +27,7 @@ import { pairingMarkdown, scoutMarkdown } from '../../kernel/scout/export';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { ExportDialog } from './ExportDialog';
+import { Planner } from '../plan/Planner';
 import { Modal } from '../../ui/kit/Dialog';
 import { fetchNotes, fetchScout, findScoutShare, linkScoutShare, myScoutShare, savedLogin, shareLink, shareScout, type GistRef, type Note, type SharedScout } from '../../kernel/share/gist';
 import { NotesPanel, ShareWindow } from '../replay/Share';
@@ -237,6 +238,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   const [updated, setUpdated] = useState('');
   // The fixture's route: zwift-data's facts about it, and the race's own profile from the ladder's route data (kept in a shared report).
   const [routeInfo, setRouteInfo] = useState<RouteMeta | null>(null);
+  const [planning, setPlanning] = useState(false);
   const [course, setCourse] = useState<RaceCourse | null>(snap?.lineup.course ?? null);
   useEffect(() => {
     const { route, world, routeId, distanceM, laps } = lineup0;
@@ -326,7 +328,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
 
   // Escape closes the setup dialog once there is something behind it.
   useEffect(() => {
-    if (hidden) return;
+    if (hidden || planning) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (overlay !== 'none') setOverlay('none');
@@ -335,7 +337,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [hidden, dialog, exported, scouted.length, turnouts, overlay]);
+  }, [hidden, planning, dialog, exported, scouted.length, turnouts, overlay]);
 
   const scouts = useMemo(() => new Map(scouted.map((id) => [id, aggregate(id, digests)])), [scouted, digests]);
   // One radar scale for the page: at each duration the best of any rider shown, per unit.
@@ -364,6 +366,9 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   });
   // Both teams scouted: compared side by side on every screen; the cards in pairs only where two fit.
   const compare = !isTeam && sections.length === 2;
+  // The planner races the scouted riders who are racing, with their bests.
+  const racingKey = sections.flatMap((x) => x.ids).join(',');
+  const racing = useMemo(() => sections.flatMap((x) => x.ids).map((id) => lineup.riders.find((r) => r.id === id)!).filter((r) => r && !r.notRacing), [racingKey, lineup]);
   const pairs = compare && merged;
   const headToHead = compare && !narrow && !pairs;
   // In the head to head: the rider in the same row on the other side, and both teams' scouted riders.
@@ -517,7 +522,9 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   const watch = (eventId: number, rider: number, t: number) => onWatch({ eventId, rider, t, profiles: [...profiles.values()] });
 
   return (
-    <div class="scout" hidden={hidden}>
+    <>
+    {planning && course && !hidden && <Planner course={course} riders={racing} teams={{ home: lineup.teams.home.name, away: lineup.teams.away.name }} onBack={() => setPlanning(false)} />}
+    <div class="scout" hidden={hidden || planning}>
       <div class="backdrop" />
       <header class="scout-top" aria-label="Fixture">
         <Logo />
@@ -565,6 +572,10 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
             {gNotes?.length ? <span class="mono">{gNotes.length}</span> : null}
           </button>
+        )}
+        {compare && (
+          <button class="btn" onClick={() => setPlanning(true)} disabled={running || !course || racing.length < 2}
+            title={course ? 'Race planner: test a climb ridden flat out, many times over' : 'The planner needs the route profile: open the fixture from the ladder, with the bookmarklet'}>Plan</button>
         )}
         <button class="btn" onClick={exportReport} disabled={running || !sections.length} title="The scouting report as text for an AI chat (Markdown)">Export</button>
         <FileButton onFile={onFile} label="Load" />
@@ -688,6 +699,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
         />
       )}
     </div>
+    </>
   );
 }
 

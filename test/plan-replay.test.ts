@@ -10,7 +10,7 @@ import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
 // within 30 m ahead) that fits their drag; on a wheel (someone within 4 m), the draft. Saved replay
 // pages hold other riders' personal data, so they stay out of git; skip without them.
 
-const REPLAYS = ['replay1.html', 'replay3.html'];
+const REPLAYS = ['replay1.html', 'replay3.html', 'replay-gist-43b8f5.html', 'replay-gist-749499.html', 'replay-gist-d075e6.html', 'replay-gist-d8e2fa.html'];
 
 function fixture(name: string): RaceData | null {
   const url = new URL(`../${name}`, import.meta.url);
@@ -63,6 +63,7 @@ for (const name of REPLAYS) {
   describe.skipIf(!race)(`plan physics against ${name}`, () => {
     const s = race ? seconds(race) : { alone: [], wheel: [] };
     const alone = dragFactor(s.alone), wheel = dragFactor(s.wheel);
+    if (process.env.PLAN_FIT) console.log(`${name}: ${s.alone.length} s alone, drag ×${alone.toFixed(2)}; ${s.wheel.length} s on a wheel, draft ${((1 - wheel / alone) * 100).toFixed(0)}%`);
 
     it('has the drag of a rider alone', () => {
       expect(s.alone.length).toBeGreaterThan(500);
