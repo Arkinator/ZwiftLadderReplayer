@@ -6,10 +6,11 @@ import { zwiftHistory } from '../../kernel/zwift/history';
 import { mountPage, type PageUi } from '../../shell/Page';
 import { serveTabs } from '../../shell/relay';
 import { preload, PRELOAD_RACES, racesOf, replayPaths } from '../../kernel/pages/preload';
-import { localPages } from '../../shell/start';
 import { loadReplay, raceTitle, type Shown, type Start } from './load';
 import { Replay } from './Replay';
 import { connectZwiftPower, zwiftPowerProfiles } from './zwiftpower';
+import { lineupOfRace } from '../../kernel/scout/fromRace';
+import { handOver, localPages } from '../../shell/start';
 
 // replay.html: one race, from its replay page.
 
@@ -93,6 +94,14 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
     })();
   };
 
+  /** Scouting the two teams as they were before this race, in a new tab that fetches through this one. */
+  const scout = () => {
+    const { race } = shown;
+    void handOver('fixture', { html: '', source: `replay ${race.eventId}`, lineup: lineupOfRace(race) }, true).then((ok) => {
+      if (!ok) ui.toast('This browser could not open the scouting: allow pop-ups for this page, or open the fixture from the ladder');
+    });
+  };
+
   return (
     <Replay
       ref={view}
@@ -103,6 +112,7 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
       start={shown.start}
       source={shown.source}
       onZwiftPower={shown.race.categories && !reading ? zwiftPower : undefined}
+      onScout={shown.race.categories ? undefined : first.pages ? scout : 'Scouting fetches the riders\' profiles from the ladder: open this replay on ladder.cycleracing.club with the bookmarklet, then Scout'}
     />
   );
 }

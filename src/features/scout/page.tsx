@@ -44,6 +44,11 @@ export function mountScouting(kind: 'fixture' | 'team') {
         await ui.step(read.fetching, null);
         html = (await input.pages.get(input.path, read.ttl)).html;
       } else if (input.from === 'parcel') {
+        const given = input.parcel.lineup;
+        if (given) {
+          log(`scouting ${input.parcel.source}: ${given.riders.length} riders`);
+          return { lineup: given, pages: input.pages, shared: null };
+        }
         html = input.parcel.html;
       } else if (input.from === 'zwift') {
         if (kind !== 'fixture') throw new Error('a zwift.com event is scouted on the fixture page');

@@ -1,4 +1,5 @@
 import { findClimbs, interp } from '../model/course';
+import type { Course } from '../model/types';
 
 // A fixture's race as the ladder's fixture page draws it: the route's lead-in, then whole laps
 // while they fit in the race distance, then the part of a lap that is left (a race may end
@@ -79,7 +80,22 @@ export function raceCourse(json: string, distanceM: number | null, laps: number 
   const D = new Float64Array(d.length), E = new Float64Array(e.length);
   let n = 0;
   for (let i = 0; i < d.length; i++) if (!n || d[i] > D[n - 1]) { D[n] = d[i]; E[n] = e[i]; n++; }
-  const dd = D.subarray(0, n), ee = E.subarray(0, n), end = dd[n - 1];
+  return summary(D.subarray(0, n), E.subarray(0, n), leadInM, lapM, whole);
+}
+
+/** A replay's course (a finisher's track) the same way: the route card and the planner work on either. */
+export function courseOfRace(c: Course, lapM: number | null): RaceCourse | null {
+  if (c.d.length < 2) return null;
+  const leadInM = c.lapStarts[0] ?? 0;
+  const lap = c.lapStarts.length > 1 ? c.lapStarts[1] - c.lapStarts[0] : lapM ?? c.total - leadInM;
+  // The track measures a lap a little short or long: within 5 % of whole laps, it is whole laps.
+  const laps = (c.total - leadInM) / lap, whole = Math.max(0, Math.floor(laps + 0.05));
+  return summary(c.d, c.ele, leadInM, Math.abs(laps - Math.round(laps)) < 0.05 && whole ? (c.total - leadInM) / whole : lap, whole);
+}
+
+/** The profile, climbing, climbs and steepest stretch from distance and altitude along the race. */
+function summary(dd: Float64Array, ee: Float64Array, leadInM: number, lapM: number, whole: number): RaceCourse {
+  const n = dd.length, end = dd[n - 1];
 
   // Climbing: every rise between the route's points, as Zwift counts it (Scotland Smash: 166 m to Zwift's 167).
   let climbM = 0;

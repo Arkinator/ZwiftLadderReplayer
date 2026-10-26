@@ -2,11 +2,15 @@
 // page that turns out to be a fixture, say. It goes into IndexedDB (sessionStorage as a fallback; replays can be several MB)
 // under a one-time key that travels in the URL, and is taken out again on arrival.
 
+import type { Lineup } from '../kernel/model/lineup';
+
 export interface Parcel {
   /** The page itself: a replay, fixture or team page. */
   html: string;
   /** Where it came from, for the console and zraDebug. */
   source: string;
+  /** A line-up to scout instead of a page: a race from its replay. */
+  lineup?: Lineup;
 }
 
 const DB = 'zra-handoff';

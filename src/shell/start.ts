@@ -186,7 +186,8 @@ export function waitForInput(here: PageKind | null): Promise<Input | null> {
         return null;
       }
       log(`handed over: ${p.source}, ${p.html.length} chars`);
-      return { from: 'parcel', parcel: p, pages: localPages() };
+      // A page handed over from another tab fetches through it, as far as that tab can.
+      return { from: 'parcel', parcel: p, pages: openerPages() };
     });
   }
 

@@ -183,7 +183,9 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   const [progress, setProgress] = useState<ScoutProgress | null>(null);
   const [profiles, setProfiles] = useState<Map<number, RiderProfile>>(() => new Map((snap?.profiles ?? []).map((p) => [p.id, p])));
   // Riders the page gave no recent bests for get them from their profile's ladder races (scout/bests.ts).
-  const lineup = useMemo(() => ({ ...lineup0, riders: lineup0.riders.map((r) => withBests(r, profiles.get(r.id))) }), [lineup0, profiles]);
+  // A race already ridden (scouted from its replay): the bests as they stood before it.
+  const past = lineup0.date && lineup0.date < new Date().toISOString().slice(0, 10) ? lineup0.date : undefined;
+  const lineup = useMemo(() => ({ ...lineup0, riders: lineup0.riders.map((r) => withBests(r, profiles.get(r.id), Date.now(), past)) }), [lineup0, profiles]);
   const [digests, setDigests] = useState<RaceDigest[]>(snap?.digests ?? []);
   const [scouted, setScouted] = useState<number[]>(snap?.scouted ?? []);
   const [notes, setNotes] = useState<string[]>(snap?.notes ?? []);
@@ -239,7 +241,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   // The fixture's route: zwift-data's facts about it, and the race's own profile from the ladder's route data (kept in a shared report).
   const [routeInfo, setRouteInfo] = useState<RouteMeta | null>(null);
   const [planning, setPlanning] = useState(false);
-  const [course, setCourse] = useState<RaceCourse | null>(snap?.lineup.course ?? null);
+  const [course, setCourse] = useState<RaceCourse | null>(snap?.lineup.course ?? lineup0.course ?? null);
   useEffect(() => {
     const { route, world, routeId, distanceM, laps } = lineup0;
     if (lineup0.kind !== 'fixture') return;

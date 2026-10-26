@@ -1200,3 +1200,11 @@ a.btn { text-decoration: none; }
   .plan-row { grid-template-columns: minmax(0, 1fr) 64px 52px 32px; column-gap: 8px; }
   .plan-row > :nth-child(3), .plan-row > :nth-child(4) { display: none; }
 }
+
+/* The replay's title line: the route (its card must not be clipped), then the rest, cut short if need be. */
+.topbar .sub-route { display: flex; overflow: visible; min-width: 0; }
+.sub-rest { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A small action in the replay's title line (features/replay/Replay.tsx). */
+.sub-link { padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-decoration-color: rgba(252,103,25,.4); text-underline-offset: 2px; }
+.sub-link:hover, .sub-link:focus-visible { color: #fff; }
+.sub-link[aria-disabled="true"] { color: var(--muted); cursor: help; text-decoration-style: dotted; }

@@ -16,7 +16,9 @@ import * as fmt from '../../ui/kit/format';
 import { SprintPanel, SprintSheet } from './SprintPanel';
 import { Tally } from './Tally';
 import { colorOf, tagOf, TEAM_COLOR, type ColorOf } from '../../ui/kit/theme';
-import { bundledRoute, worldMap, worldRoads } from '../../kernel/zwift/routeData';
+import { bundledRoute, worldMap, worldRoads, type RouteMeta } from '../../kernel/zwift/routeData';
+import { courseOfRace, type RaceCourse } from '../../kernel/scout/course';
+import { RouteName } from '../scout/RouteInfo';
 import { buildAxis, MODES, SPEEDS, timelineHeight, Timeline, TimelineBody, type Axis, type Mode } from './Timeline';
 
 const ACCENT = TEAM_COLOR.home;
@@ -118,6 +120,8 @@ interface Props {
   backTo?: string;
   /** What the race was read from, for sharing it. */
   source?: RaceSource;
+  /** A ladder race: scout its two line-ups as they stood before it (null: can't from here, and why). */
+  onScout?: (() => void) | string;
 }
 
 type PanelKey = 'card' | 'list' | 'tl' | 'lanes';
@@ -794,7 +798,13 @@ export class Replay extends Component<Props, State> {
               <Logo />
               <div style={{ minWidth: 0 }}>
                 <div class="ttl" title={race.eventName}>{raceName(race)}</div>
-                <div class="mono sub" title={`${race.eventName} · ${fmt.date(race.date)}`}>{race.routeName} · {race.world} · {race.laps} {race.laps === 1 ? 'lap' : 'laps'} · {fmt.km(race.distance)}</div>
+                <div class="mono sub sub-route">
+                  <RouteName name={race.routeName} world={race.world} meta={this.routeMeta()} course={this.routeCourse()} distanceM={race.course.total || race.distance} laps={race.laps || null} powerups={[]} teams={[]} />
+                  <span class="sub-rest" title={`${race.eventName} · ${fmt.date(race.date)}`}>&nbsp;· {race.world} · {race.laps} {race.laps === 1 ? 'lap' : 'laps'} · {fmt.km(race.distance)}
+                    {this.props.onScout && <> · <button type="button" class="sub-link" onClick={typeof this.props.onScout === 'function' ? this.props.onScout : undefined} aria-disabled={typeof this.props.onScout === 'string'}
+                      title={typeof this.props.onScout === 'string' ? this.props.onScout : 'Scout both teams as they were before this race, in a new tab: their riders, power bests and the race planner'}>Scout the teams ↗</button></>}
+                  </span>
+                </div>
               </div>
           </div>
 
@@ -941,6 +951,22 @@ export class Replay extends Component<Props, State> {
     );
   }
   /** An open race with riders still lacking a power profile, and a page that can fetch them. */
+  private route: { race: RaceData; meta: RouteMeta | null; course: RaceCourse | null } | null = null;
+
+  /** The route card's facts: zwift-data's, and the race's own profile from the finishers' track. */
+  private routeInfo() {
+    const { race } = this.props;
+    if (this.route?.race !== race) {
+      const meta = bundledRoute(race.routeName, race.world);
+      this.route = { race, meta, course: courseOfRace(race.course, meta ? meta.distanceKm * 1000 : null) };
+    }
+    return this.route;
+  }
+
+  private routeMeta() { return this.routeInfo().meta; }
+
+  private routeCourse() { return this.routeInfo().course; }
+
   private zpWanted(): boolean {
     const { race, onZwiftPower } = this.props;
     return !!onZwiftPower && !!race.categories && race.riders.some((r) => r.stream && !r.profile);
@@ -1038,6 +1064,7 @@ export class Replay extends Component<Props, State> {
             {analysis && menuItem('Results', () => { this.tallyShown = true; this.setState({ overlay: 'tally' }); }, 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3')}
             {this.zpWanted() && menuItem('ZwiftPower: W′', () => this.zwiftPower(), 'M13 2 4 14h7l-1 8 9-12h-7z')}
             {analysis && menuItem('Analysis', () => this.setState({ overlay: 'analysis' }), 'M4 20V10M10 20V4M16 20v-7M22 20H2')}
+            {typeof this.props.onScout === 'function' && menuItem('Scout the teams', this.props.onScout, 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5')}
             {this.props.source && menuItem('Share', () => this.setState({ overlay: 'share', playing: false }), 'M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0z')}
             {st.gist && menuItem('Notes', () => this.setState({ overlay: 'notes', playing: false }), 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')}
           </nav>
