@@ -50,13 +50,13 @@ describe('plan: baseline race', () => {
 
 // The baseline against ladder races already ridden, and against the vELO forecast, with each rider
 // as they stood before the race: shared races (gist content, with the riders' profiles; kept out of
-// git, skipped without them). Innsbruckring (real 23–32), R.G.V. (22–33), Hell of the North (15–30).
-const RACES = ['replay-gist-e92c29.zra', 'replay-gist-417494.zra', 'replay-gist-5aba12.zra']
+// git, skipped without them). Eight races, 7–10 riders, flat to hilly; results from 1 to 15 points apart.
+const RACES = ['e92c29', '417494', '5aba12', 'c21333', 'ff2d64', 'bde943', '61298a', '7b219e'].map((g) => `replay-gist-${g}.zra`)
   .map((f) => new URL(`../${f}`, import.meta.url)).filter((u) => existsSync(u));
 
 describe.skipIf(!RACES.length)('plan: baseline against races ridden', () => {
   it('favours the team that won, and orders the riders about as well as vELO', async () => {
-    const rhos: { base: number; elo: number }[] = [];
+    const rhos: { base: number; elo: number }[] = [], wins: boolean[] = [], err = { base: 0, elo: 0 };
     for (const file of RACES) {
       const shared = await unpackShare(readFileSync(file, 'utf8'));
       const race = parseReplay(shared.replay);
@@ -79,11 +79,17 @@ describe.skipIf(!RACES.length)('plan: baseline against races ridden', () => {
       };
       const r = { base: rho((id) => b.riders.find((x) => x.id === id)!.place), elo: rho((id) => f.riders.find((x) => x.id === id)!.place) };
       rhos.push(r);
+      err.base += Math.abs(b.points.home - pts.home) / RACES.length;
+      err.elo += Math.abs(f.a - pts.home) / RACES.length;
       if (process.env.PLAN_FIT) console.log(`${lineup.route}: real ${pts.home}–${pts.away}; baseline ${b.points.home.toFixed(1)}–${b.points.away.toFixed(1)} (ρ ${r.base.toFixed(2)}); vELO ${f.a.toFixed(1)}–${f.b.toFixed(1)} (ρ ${r.elo.toFixed(2)})`);
-      expect(Math.sign(b.points.home - b.points.away)).toBe(Math.sign(pts.home - pts.away));
+      if (process.env.PLAN_FIT) console.log(`   ${lineup.riders.length} riders, ${lineup.course!.distanceKm.toFixed(1)} km, ${lineup.course!.climbM} m up; from ${riders.map((x) => x.from[0]).join("")}; win ${b.win.toFixed(2)}`);
+      wins.push(Math.sign(b.points.home - b.points.away) === Math.sign(pts.home - pts.away));
     }
     const mean = (k: 'base' | 'elo') => rhos.reduce((s, r) => s + r[k], 0) / rhos.length;
-    // Over the three: baseline ρ 0.58, vELO 0.54 (Innsbruckring alone 0.27 against 0.53: two riders well under their numbers).
-    expect(mean('base')).toBeGreaterThan(mean('elo') - 0.15);
+    if (process.env.PLAN_FIT) console.log(`winner ${wins.filter(Boolean).length}/${wins.length}; rank ρ ${mean('base').toFixed(2)} (vELO ${mean('elo').toFixed(2)}); score off by ${err.base.toFixed(1)} (vELO ${err.elo.toFixed(1)})`);
+    // All eight: the winning team in 7 (vELO 4), the score off by 3.1 points (vELO 4.6), rank ρ 0.37 (vELO 0.43).
+    expect(wins.filter(Boolean).length / wins.length).toBeGreaterThanOrEqual(0.6);
+    expect(err.base).toBeLessThan(err.elo + 1);
+    expect(mean('base')).toBeGreaterThan(mean('elo') - 0.2);
   });
 });

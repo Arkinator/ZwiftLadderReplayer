@@ -72,12 +72,19 @@ The first climb ridden flat out with everyone together at the foot (lap 1, 10 ri
   - Riders put out ~1.5× their flat power on climbs over 2 % (5 replays); the baseline paces by grade.
   - The per-second physics holds on climbs too (power against the model within ±8 % by grade band, no bias by weight).
   - With each rider's in-race power, the baseline orders 5 replays at ρ 0.73 but spreads the field 2–3× too wide: real riders ride in groups far more (60–90 % of the race on a wheel for those behind). In-race power undercounts riders who sat in, so this check flatters no one.
-- Two more shared races (gists 417494, 5aba12; same test):
+- Eight shared races (same test, riders as they stood before each):
 
 | Race | Real | Baseline (ρ) | vELO (ρ) |
 |---|---|---|---|
 | Innsbruckring | 23 – 32 | 24.3 – 30.7 (0.27) | 23.7 – 31.3 (0.53) |
-| R.G.V., flat, 10 riders | 22 – 33 | 26.9 – 28.1 (0.71) | 30.0 – 25.0 (0.37) |
+| R.G.V., flat | 22 – 33 | 26.9 – 28.1 (0.71) | 30.0 – 25.0 (0.37) |
 | Hell of the North, 7 riders | 15 – 30 | 21.7 – 27.3 (0.77) | 23.8 – 25.2 (0.71) |
+| Mayan San Remo | 33 – 22 | 32.8 – 22.2 (0.43) | 25.4 – 29.6 (0.19) |
+| Hudson Hustle | 21 – 34 | 22.8 – 32.2 (0.60) | 24.5 – 30.5 (0.89) |
+| La Boucle | 38 – 17 | 34.2 – 20.8 (0.45) | 33.9 – 21.1 (0.64) |
+| Innsbruckring (another) | 29 – 26 | 27.7 – 27.3 (−0.43) | 25.6 – 29.4 (−0.24) |
+| Triple Twist | 28 – 27 | 23.0 – 32.0 (0.12) | 27.4 – 27.6 (0.39) |
 
-  The baseline favours the winning team in all three (vELO in two); mean rank ρ 0.58 against vELO's 0.54. Both are too timid about the score margin. Wanted: more races, of different kinds (hilly, bigger fields, close results).
+  - The baseline has the winning team in 7 of 8 (vELO 4) and the score off by 3.1 points on average (vELO 4.6). Its only miss is a 1-point result.
+  - vELO orders the riders a little better (mean ρ 0.44 against 0.37): it knows how each rider races; the baseline only their power.
+  - The two together are the obvious next step: power for the team score, the rider's racing (TASK-4) for the order.
