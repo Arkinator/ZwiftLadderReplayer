@@ -1,5 +1,6 @@
 import { Component } from 'preact';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
+import { framed } from '../../shell/start';
 import type { Analysis, StateRun } from '../../kernel/analysis';
 import { interp, makeProjection, pathBetween, pointAt } from '../../kernel/model/course';
 import { computeFrame, raceDuration, topPoints, type Frame, type GroupKind, type RiderFrame } from '../../kernel/model/frame';
@@ -802,7 +803,7 @@ export class Replay extends Component<Props, State> {
                   <RouteName name={race.routeName} world={race.world} meta={this.routeMeta()} course={this.routeCourse()} distanceM={race.course.total || race.distance} laps={race.laps || null} powerups={[]} teams={[]} />
                   <span class="sub-rest" title={`${race.eventName} · ${fmt.date(race.date)}`}>&nbsp;· {race.world} · {race.laps} {race.laps === 1 ? 'lap' : 'laps'} · {fmt.km(race.distance)}
                     {this.props.onScout && <> · <button type="button" class="sub-link" onClick={typeof this.props.onScout === 'function' ? this.props.onScout : undefined} aria-disabled={typeof this.props.onScout === 'string'}
-                      title={typeof this.props.onScout === 'string' ? this.props.onScout : 'Scout both teams as they were before this race, in a new tab: their riders, power bests and the race planner'}>Scout the teams ↗</button></>}
+                      title={typeof this.props.onScout === 'string' ? this.props.onScout : `Scout both teams as they were before this race, ${framed() ? 'here (Back comes back to the race)' : 'in a new tab'}: their riders, power bests and the race planner`}>Scout the teams{framed() ? '' : ' ↗'}</button></>}
                   </span>
                 </div>
               </div>

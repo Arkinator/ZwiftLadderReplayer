@@ -1,6 +1,6 @@
 import { log } from '../kernel/debug';
 import { kindOf, LADDER_ORIGIN, ROUTES, START_PATH, type PageKind } from '../kernel/ladder/routes';
-import { devFetcher, devZwiftFetcher, TabLink, ZP_SITE, ZWIFT_SITE, type Site } from '../kernel/pages/link';
+import { devFetcher, devZwiftFetcher, LADDER_SITE, TabLink, ZP_SITE, ZWIFT_SITE, type Site } from '../kernel/pages/link';
 import { ZP_ORIGIN, ZP_START } from '../kernel/zwiftpower/routes';
 import { PACE, Pages } from '../kernel/pages/pages';
 import { gistOf, type GistRef } from '../kernel/share/gist';
@@ -101,11 +101,29 @@ export function pageFor(kind: PageKind): string {
   return viewer;
 }
 
-/** Opens the viewer page for `kind`: in this tab, or in a new one so what's on screen stays. */
+/**
+ * True when the viewer is in the bookmarklet's frame over the ladder (or ZwiftPower) page. The
+ * browser keeps a framed site's storage apart from the same site in a tab of its own: a tab opened
+ * from here has none of it (handed-over input, the page cache, the GitHub login).
+ */
+export function framed(): boolean {
+  try {
+    return window.parent !== window;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Opens the viewer page for `kind`: in this tab, or in a new one so what's on screen stays. In the
+ * bookmarklet's frame "a new one" is the frame itself, kept in the history (Back comes back here),
+ * so the page keeps this storage and the ladder tab underneath.
+ */
 function go(kind: PageKind, params: Record<string, string>, newTab = false) {
   // The build in the address: a page cached from an older build is never taken for this one's.
   const url = new URL(`${pageFor(kind)}?${new URLSearchParams(import.meta.env.DEV ? params : { ...params, v: BUILD })}`, location.href).href;
   log(`handing over to ${url}`);
+  if (newTab && framed()) { location.assign(url); return; }
   if (newTab && window.open(url, '_blank')) return;
   location.replace(url);
 }
@@ -130,7 +148,18 @@ function openerPages(): Pages {
   } catch {
     // Opened from another site: no tab to fetch through.
   }
+  // Opened in the bookmarklet's frame (go() above): through the tab it's framed in, which serves whatever page is in its frame.
+  const site = framed() ? frameSite() : null;
+  if (site) return new Pages(new TabLink(window.parent, site), PACE.normal);
   return localPages();
+}
+
+/** The site of the tab this frame is in: from the browser where it says, else the ladder (the bookmarklet's usual tab). */
+function frameSite(): Site | null {
+  const at = (location as Location & { ancestorOrigins?: DOMStringList }).ancestorOrigins?.[0];
+  if (!at || at === LADDER_ORIGIN) return LADDER_SITE;
+  if (at === ZP_ORIGIN) return ZP_SITE;
+  return null;
 }
 
 /** Sends a zwift.com event that hasn't started to scouting: the fixture page, with the same zwift.com tab (or dev answers). */
