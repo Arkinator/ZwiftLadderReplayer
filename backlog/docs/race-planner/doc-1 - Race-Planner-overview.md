@@ -47,3 +47,11 @@ The captain proposes a tactic for a scouted fixture (a hard test on a climb, an 
 Every model step is checked against real races, not just unit tests. Saved replay pages (`replay1.html`, `replay3.html`, kept out of git) drive `test/plan-replay.test.ts`. More replays wanted, especially:
 - bigger fields and climbing routes (climb grades from replay altitude are noisy);
 - races with clear splits on a climb (for the hard test, TASK-2).
+
+### Leg Snapper, raced (Innsbruckring, gist e92c29)
+
+The first climb ridden flat out with everyone together at the foot (lap 1, 10 riders, the front at about their race 1-minute best). With the riders as they stood before it (shared race profiles, `test/plan-climb.test.ts`, needs `replay-gist-e92c29.zra`):
+
+- The 2-parameter CP fit overstated W′ for a ~70 s climb: riders went 20 s too fast. W′ is now held to the 1-minute best.
+- Riders without bests got B's typical numbers (fixtures carry no category); now Zwift's zFTP/zMAP before the race, then the profile's category. zMAP-derived W′ is capped at the category's typical W′, lowered to 130–180 J/kg from C/D riders' bests.
+- Result: the two riders who crested first are in front; climb times within 9 s on average. Misses: two riders with only one earlier race climbed 20 s faster than their bests say.
