@@ -1,9 +1,10 @@
 ---
 id: TASK-8
 title: 'Planner: headline card and TEST buttons in Scout (design C)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-10-26 07:07'
+updated_date: '2026-10-26 19:30'
 labels:
   - race-planner
 milestone: m-0
@@ -26,6 +27,6 @@ ordinal: 8000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Card states as in InScout.dc.html
-- [ ] #2 TEST on a climb opens the Plan tab with that climb and a hard test
+- [x] #1 Card states as in InScout.dc.html
+- [x] #2 TEST on a climb opens the Plan tab with that climb and a hard test
 <!-- AC:END -->

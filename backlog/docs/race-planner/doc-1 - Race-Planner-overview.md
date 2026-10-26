@@ -149,6 +149,21 @@ Design A (Main.dc.html, PlanMobile.dc.html), in `src/features/plan/`: `Planner.t
 - States: no moves (the baseline headline), running (dimmed, progress bar), Guessed / No data flags and banner, no profile (the course taken as flat at the fixture's or the route's distance; climbs can't be picked or tested). Light and dark (the planner's own tokens, remembered in this browser); at 700 px and under, Result / Groups / Riders / Plan tabs, no sideways scroll at 390 px.
 - Not yet: saving, sharing and comparing plans (TASK-9); plans live while the planner is open.
 
+## In Scout: the plan card and TEST on the climbs (TASK-8)
+
+A fixture's scouting has a row above the Team VS card (src/features/scout/PlanRow.tsx), in place of design C's three-column hero (the VS card is full width):
+
+- **The course:** the race's profile with a TEST button over each climb, which opens the planner with a hard test on that climb (the one already in the plan if there is one). The active plan's attacks are pinned on it. On a phone the buttons are a row of chips above it.
+- **The plan card (320 px):** one state at a time:
+  - not yet (the scouting loading, or why it can't plan);
+  - running (a progress bar, the last result dimmed);
+  - no plan (the baseline's win chance, and a TEST on the last climb);
+  - one plan against no plan (verdict, win chance and its change, the bars, team and focus points, how often it beats no plan, the move sticking, the main risk);
+  - two or more plans side by side (win chance, team points, how often the move fails; which wins more often and which is the safer bet);
+  - limited data (no profile: the course flat, plan the sprint).
+
+To have the card from the start, the planner is mounted (hidden) once the scouting is in, rides the baseline in the background, and stays mounted while the scouting shows. Its plans now survive going back to Scout. It reports `PlanCardData` up through `onCard`, and TEST reaches it as `go` (a counter and the climb).
+
 ## Attacks with the initiative, and the profile menu (Oct 2026)
 
 - An attack has teammates **in on it** (`followers`): told beforehand (on the team's voice chat), they are on the wheel when it goes. Two kinds: a **solo attack** (teammates let it go and sit in) and **attack, team follows** (the default; the menu offers both per rider, the editor a Solo / Team follows switch). Team follows: the whole team is told (a new attack lists every teammate; riders with orders or a sprint job do that instead, `toPlan`); leaving someone in the bunch is tucked away in a closed "Following" line at the end of the attack editor. Anyone else who goes with an attack, rivals and teammates not told, natural attacks too, is caught out and pays a **jump** to close the gap: `JUMP_S` (8 s) at the attacker's W/kg, their own CP's worth free, out of W′ when they react (racing.ts `react`). An assumption, not fitted to replays; the eight ridden races are unchanged by it (the winning team in 7, off by 3.3 points, ρ 0.39 from 0.37). It matters most where the followers are near their limit: on the test course, rivals covering a 1.9 × CP attack now crack in most runs (it sticks 87 % of runs, 37 % without the jump); at 1.6 × CP little changes (28 %, 23 %).

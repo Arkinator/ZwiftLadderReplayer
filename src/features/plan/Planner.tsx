@@ -16,7 +16,7 @@ import { Builder } from './Builder';
 import { climbPick, CoursePanel, finishPick, type Mode } from './Course';
 import { Fails, Groups, Headline, Rivals } from './Results';
 import { Riders } from './Riders';
-import { chasersOf, climbAt, clock, failText, km, newMove, ordersOf, other, pct, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
+import { chasersOf, climbAt, clock, failText, km, moveText, newMove, ordersOf, other, pct, short, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
 import { SimClient } from './simClient';
 
 // The race planner, opened from a fixture's scouting. A plan is a few moves for one team (attacks,
@@ -43,7 +43,29 @@ function readTheme(): 'dark' | 'light' {
   try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { return 'dark'; }
 }
 
-export function Planner({ course: course0, distanceKm, riders, profiles, digests, mine, before, teams, onBack }: {
+/** What the scouting page's plan card shows: the plans with moves and their last results, the run under way. */
+export interface PlanCardData {
+  side: Side;
+  flat: boolean;
+  /** The active plan's results; the baseline numbers are the same in every plan's. */
+  r: PlanResult | null;
+  active: string;
+  /** The plans with moves: a title from the first, their last result (null: not run yet). */
+  plans: { key: string; name: string; title: string; r: PlanResult | null }[];
+  progress: { done: number; runs: number } | null;
+  running: boolean;
+  failed: string | null;
+  /** The active plan's focus rider, and its main risk. */
+  focus: string | null;
+  risk: string | null;
+  /** The active plan's attacks, where they go (m), for pins on the profile. */
+  pins: number[];
+}
+
+/** Opening the planner from the scouting page: on a climb (a hard test there), or as it was. */
+export interface PlanGo { n: number; climb: number | null }
+
+export function Planner({ course: course0, distanceKm, riders, profiles, digests, mine, before, teams, onBack, shown: visible = true, go, onCard }: {
   /** The route's profile; null: none, the course is taken as flat at `distanceKm`. */
   course: RaceCourse | null;
   distanceKm: number;
@@ -58,6 +80,10 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   before?: string;
   teams: Record<Side, string>;
   onBack(): void;
+  /** False: kept in the background while the scouting shows, its plans and runs kept. */
+  shown?: boolean;
+  go?: PlanGo | null;
+  onCard?(d: PlanCardData): void;
 }) {
   const flat = !course0;
   const course = useMemo(() => course0 ?? flatCourse(distanceKm), [course0, distanceKm]);
@@ -146,10 +172,11 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   }, [testKey]);
 
   useEffect(() => {
+    if (!visible) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) onBack(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onBack]);
+  }, [onBack, visible]);
 
   /** A move at a point of the course, from the profile's menu: an attack there by `rider`, to the top if it's on a climb. */
   const addAt = (type: UiMove['type'], m: number, rider?: number, team = true) => {
@@ -165,6 +192,21 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
     setPick(at);
     setTab('plan');
   };
+
+  // Opened from the scouting page's TEST on a climb: a hard test there (the one already in the plan, if any), its result in view.
+  useEffect(() => {
+    if (!go) return;
+    window.scrollTo(0, 0);
+    if (go.climb === null || !course.climbs[go.climb]) return;
+    const at = climbPick(course, go.climb);
+    const have = plan.moves.find((m) => m.type === 'test' && m.fromM === at.fromM && m.toM === at.toM);
+    const mv = have ?? newMove('test', ids.current++, at, plan.side, sim.riders, bs, course);
+    if (!have) setPlan({ ...plan, moves: [...plan.moves, mv] });
+    setSel(mv.id);
+    setPick(at);
+    setMode('climb');
+    setTab('result');
+  }, [go?.n]);
 
   const addPlan = () => {
     const key = [...PLAN_KEYS].find((k) => !plans.some((p) => p.key === k));
@@ -185,8 +227,20 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   const mainFail = r && r.keyM !== null && r.fails.length ? (() => { return failText(r.fails[0], r.focus?.id ?? null, name, course, chasersOf(r.reactions)).risk; })() : null;
   const orders = useMemo(() => ordersOf(plan, name), [plan, nameOf]);
 
+  const card = useMemo<PlanCardData>(() => ({
+    side: plan.side, flat, r, active: plan.key, progress, running, failed,
+    plans: plans.filter((p) => toPlan(p, L).moves.length).map((p) => {
+      const first = p.moves.find((m) => m.type !== 'test')!;
+      return { key: p.key, name: p.name || `Plan ${p.key}`, title: moveText(first, name, course).title, r: shown[p.key]?.r ?? null };
+    }),
+    focus: r?.focus ? short(name(r.focus.id)) : null,
+    risk: hasMoves ? mainFail : null,
+    pins: plan.moves.flatMap((m) => (m.type === 'attack' && m.riders.length ? [m.fromM] : [])),
+  }), [plan, plans, shown, progress, running, failed, r, mainFail, flat]);
+  useEffect(() => { onCard?.(card); }, [card]);
+
   return (
-    <div class={`scout plan pl-root${theme === 'light' ? ' pl-light' : ''} pl-tab-${tab}`}>
+    <div class={`scout plan pl-root${theme === 'light' ? ' pl-light' : ''} pl-tab-${tab}`} hidden={!visible}>
       <div class="backdrop" />
       <header class="scout-top" aria-label="Race planner">
         <Logo />

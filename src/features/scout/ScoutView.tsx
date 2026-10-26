@@ -27,7 +27,8 @@ import { pairingMarkdown, scoutMarkdown } from '../../kernel/scout/export';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { ExportDialog } from './ExportDialog';
-import { Planner } from '../plan/Planner';
+import { Planner, type PlanCardData, type PlanGo } from '../plan/Planner';
+import { PlanRow } from './PlanRow';
 import { Modal } from '../../ui/kit/Dialog';
 import { fetchNotes, fetchScout, findScoutShare, linkScoutShare, myScoutShare, savedLogin, shareLink, shareScout, type GistRef, type Note, type SharedScout } from '../../kernel/share/gist';
 import { NotesPanel, ShareWindow } from '../replay/Share';
@@ -373,6 +374,15 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   // The race's length for the planner: the profile's, else the fixture's distance, else the route's (lead-in and laps); the course then taken as flat.
   const planKm = course?.distanceKm ?? (lineup.distanceM ? lineup.distanceM / 1000 : routeInfo ? routeInfo.leadInKm + routeInfo.distanceKm * (lineup.laps ?? 1) : 0);
   const racing = useMemo(() => sections.flatMap((x) => x.ids).map((id) => lineup.riders.find((r) => r.id === id)!).filter((r) => r && !r.notRacing), [racingKey, lineup]);
+  // The planner rides the race with no plan in the background once the scouting is in, for the plan
+  // card; once started it stays, its plans kept, while the scouting shows.
+  const planWhy = !planKm ? 'The planner needs the race distance or the route profile: open the fixture from the ladder, with the bookmarklet.' : racing.length < 2 ? 'The planner needs riders on both teams: pick them in Setup.' : null;
+  const [planGo, setPlanGo] = useState<PlanGo | null>(null);
+  const [planCard, setPlanCard] = useState<PlanCardData | null>(null);
+  const [planOn, setPlanOn] = useState(false);
+  useEffect(() => { if (compare && !planWhy && !running && !dialog && sections.every((x) => x.ids.length)) setPlanOn(true); }, [compare, planWhy, running, dialog, racingKey]);
+  const planTeams = useMemo(() => ({ home: lineup.teams.home.name, away: lineup.teams.away.name }), [lineup.teams.home.name, lineup.teams.away.name]);
+  const openPlan = (climb: number | null) => { setPlanning(true); setPlanGo({ n: (planGo?.n ?? 0) + 1, climb }); };
   const pairs = compare && merged;
   const headToHead = compare && !narrow && !pairs;
   // In the head to head: the rider in the same row on the other side, and both teams' scouted riders.
@@ -527,7 +537,8 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
 
   return (
     <>
-    {planning && planKm && !hidden && <Planner course={course} distanceKm={planKm} riders={racing} profiles={profiles} digests={digests} mine={mine} before={past} teams={{ home: lineup.teams.home.name, away: lineup.teams.away.name }} onBack={() => setPlanning(false)} />}
+    {(planOn || planning) && !planWhy && <Planner course={course} distanceKm={planKm} riders={racing} profiles={profiles} digests={digests} mine={mine} before={past} teams={planTeams}
+      onBack={() => setPlanning(false)} shown={planning && !hidden} go={planGo} onCard={setPlanCard} />}
     <div class="scout" hidden={hidden || planning}>
       <div class="backdrop" />
       <header class="scout-top" aria-label="Fixture">
@@ -578,7 +589,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
           </button>
         )}
         {compare && (
-          <button class="btn" onClick={() => setPlanning(true)} disabled={running || !planKm || racing.length < 2}
+          <button class="btn" onClick={() => openPlan(null)} disabled={running || !planKm || racing.length < 2}
             title={course ? 'Race planner: plan attacks, team orders and the sprint, each ridden many times against the race with no plan' : planKm ? 'Race planner: no route profile, so the course is taken as flat (open the fixture from the ladder, with the bookmarklet, for the climbs)' : 'The planner needs the race distance or the route profile: open the fixture from the ladder, with the bookmarklet'}>Plan</button>
         )}
         <button class="btn" onClick={exportReport} disabled={running || !sections.length} title="The scouting report as text for an AI chat (Markdown)">Export</button>
@@ -602,6 +613,9 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
           <div class="scout-notes" role="note">
             {notes.map((n) => <div key={n}>{n}</div>)}
           </div>
+        )}
+        {compare && (sections.every((x) => x.ids.length) || planCard) && (
+          <PlanRow course={course} distanceKm={planKm || null} data={planOn || planning ? planCard : null} teams={planTeams} colors={TEAM_COLOR} onOpen={openPlan} why={planWhy} />
         )}
         {compare && (
           <>
