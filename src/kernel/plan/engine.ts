@@ -92,16 +92,21 @@ export function startRace(course: SimCourse, riders: SimRider[], at = 0, v = 10)
   };
 }
 
+/** Scratch for step(): what each member of a group will pay to hold the pace. */
+let holdBuf = new Float64Array(64);
+
 /** One second of the race. */
 export function step(race: Race, policy: Policy): void {
   const { riders, course } = race;
-  const moved: Group[] = [], queue = [...race.groups];
-  while (queue.length) {
-    const g = queue.shift()!, n = g.members.length, aero = aeroShare(n), slope = slopeForce(gradeAt(course, g.pos));
+  const moved: Group[] = [], queue = race.groups.slice();
+  // Groups dropped riders form go on the end of the queue, and are stepped this second too (policies see race.groups as it was).
+  for (let q = 0; q < queue.length; q++) {
+    const g = queue[q], n = g.members.length, aero = aeroShare(n), slope = slopeForce(gradeAt(course, g.pos));
     const v = Math.max(V_MIN, g.v);
     // The pace: the fastest any member would make it at their power.
     let setter = -1, v1 = V_MIN;
-    const hold = new Float64Array(n);
+    if (holdBuf.length < n) holdBuf = new Float64Array(2 * n);
+    const hold = holdBuf;
     for (let k = 0; k < n; k++) {
       const i = g.members[k], r = riders[i], cap = capacity(race, i), it = policy(race, i, g);
       const want = Math.min(it.power, cap);
@@ -111,15 +116,16 @@ export function step(race: Race, policy: Policy): void {
       if (vk > v1 || setter < 0) { v1 = vk; setter = k; }
     }
     // What the pace costs each member; who can't pay it drops.
-    const vm = (v + v1) / 2, acc = v1 - v, stay: number[] = [], drop: number[] = [];
+    const vm = (v + v1) / 2, acc = v1 - v, stay: number[] = [];
+    let drop: number[] | null = null;
     for (let k = 0; k < n; k++) {
       const i = g.members[k], r = riders[i];
       const p = Math.max(0, (force(r, vm, slope, aero) + (r.weightKg + BIKE_KG) * acc) * vm);
-      if (k !== setter && p > hold[k] + 1) { drop.push(i); continue; }
+      if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); continue; }
       stay.push(i);
       spend(race, i, p);
     }
-    if (drop.length) queue.push({ pos: g.pos, v: g.v, members: drop });
+    if (drop) queue.push({ pos: g.pos, v: g.v, members: drop });
     const from = g.pos;
     g.from = from;
     g.members = stay;
@@ -143,7 +149,13 @@ function spend(race: Race, i: number, p: number) {
 
 /** Front first, a group that has caught the one ahead joined to it (or been passed by it: its riders jump on, for as long as they can hold it). */
 function merge(groups: Group[]): Group[] {
-  groups.sort((a, b) => b.pos - a.pos);
+  // Insertion sort, front first: the groups are nearly in order already (stable, as sort() is).
+  for (let k = 1; k < groups.length; k++) {
+    const g = groups[k];
+    let j = k - 1;
+    for (; j >= 0 && groups[j].pos < g.pos; j--) groups[j + 1] = groups[j];
+    groups[j + 1] = g;
+  }
   const out: Group[] = [];
   for (const g of groups) {
     const ahead = out[out.length - 1];

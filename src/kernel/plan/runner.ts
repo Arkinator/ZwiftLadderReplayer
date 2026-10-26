@@ -1,29 +1,51 @@
 import type { Behaviour } from './behaviour';
 import type { SimCourse } from './course';
 import { summarize, type Baseline } from './baseline';
-import { baseRunSteps, keyOf, planSteps, type BaseRuns, type Plan, type PlanResult } from './plan';
+import { keyOf, planResult, rideRange, STEP_RUNS, type BaseRuns, type Plan, type PlanResult } from './plan';
+import type { Run } from './racing';
 import type { SimRider } from './rider';
 
 // The sim off the page's thread: what the page and the worker (features/plan/sim.worker.ts) say to
 // each other, and the worker's side of it. The race (course, riders, behaviour) is sent once as a
-// context; baseline and plan requests then name it. Runs go in steps of a few dozen milliseconds,
+// context; baseline and plan requests then name it. Runs go in chunks of a few dozen milliseconds,
 // with a progress message after each; a newer request, or a cancel, stops the one running at its
-// next step. Baseline runs are kept per context, so editing a plan only rides the plan's half.
+// next chunk. Baseline runs are kept per context, so editing a plan only rides the plan's half.
+//
+// With helpers (more workers of the same script, linked by a message channel each), the chunks are
+// shared out: every helper rides a chunk or two at a time, this worker too, and the runs are put
+// back in order before they're summed up. Run k is the same whoever rides it (plan.ts rideRange),
+// so the result doesn't depend on how many helpers there are.
+
+/** What a helper is reached by: a MessagePort, or (in tests and without workers) the same in-thread. */
+export interface Link {
+  postMessage(q: SimRequest): void;
+  onmessage: ((e: { data: SimReply }) => void) | null;
+}
 
 export type SimRequest =
   | { type: 'context'; ctx: number; course: SimCourse; riders: SimRider[]; bs: Behaviour[] }
   | { type: 'baseline'; id: number; ctx: number; runs: number; spread: number; seed: number }
   | { type: 'plan'; id: number; ctx: number; plan: Plan; runs: number; spread: number; seed: number }
-  | { type: 'cancel'; id: number };
+  | { type: 'cancel'; id: number }
+  /** To a helper: runs k0 to k1 of the draws (plan.ts rideRange). */
+  | { type: 'ride'; id: number; ctx: number; plan: Plan | null; keyM: number | null; spread: number; seed: number; k0: number; k1: number; base: boolean }
+  /** The helpers this worker shares runs out to. */
+  | { type: 'helpers'; links: Link[] };
 
 export type SimReply =
   | { type: 'progress'; id: number; done: number; runs: number }
   | { type: 'baseline'; id: number; result: Baseline; ms: number; reused: boolean }
   | { type: 'plan'; id: number; result: PlanResult; ms: number; reused: boolean }
-  | { type: 'error'; id: number; message: string };
+  | { type: 'error'; id: number; message: string }
+  | { type: 'rode'; id: number; k0: number; base: Run[] | null; mine: Run[] | null; error?: string };
 
 /** Baseline runs kept per context: each is a few MB (every rider's time at every checkpoint, every run). */
 export const KEEP_BASES = 4;
+/** Runs per chunk shared out to a helper, and chunks a helper is given ahead (so it isn't left waiting). */
+const HELP_RUNS = 10, AHEAD = 2;
+
+/** Helper workers to start besides the sim's own: the cores but one for the page and one for the sim, at most 7. */
+export const helpersFor = (cores: number) => Math.max(0, Math.min(7, cores - 2));
 
 /** Lets the worker's other messages in: a macrotask, without setTimeout's 4 ms clamp where MessageChannel exists. */
 export function yielder(): () => Promise<void> {
@@ -40,19 +62,74 @@ export function serve(post: (r: SimReply) => void, pause = yielder(), now = () =
   let ctx: Extract<SimRequest, { type: 'context' }> | null = null;
   let bases: { key: string; base: BaseRuns }[] = [];
   let current = -1;
+  let helpers: { link: Link; busy: number }[] = [];
+  /** Chunks out with a helper: `${id}|${k0}` → what to do with the runs. */
+  const out = new Map<string, (r: Extract<SimReply, { type: 'rode' }>) => void>();
+  /** Gives a free helper more of the request running (a helper back from a superseded one too). */
+  let feedActive: ((h: (typeof helpers)[number]) => void) | null = null;
   const keyOfBase = (keyM: number | null, runs: number, spread: number, seed: number) => `${keyM}|${runs}|${spread}|${seed}`;
   const keep = (key: string, base: BaseRuns) => { bases = [{ key, base }, ...bases.filter((b) => b.key !== key)].slice(0, KEEP_BASES); };
   const find = (key: string) => bases.find((b) => b.key === key)?.base;
 
-  /** Steps through `g`, reporting progress; null when superseded or cancelled. */
-  async function step<T>(id: number, runs: number, g: Generator<number, T>): Promise<T | null> {
-    for (;;) {
-      const x = g.next();
-      if (x.done) return x.value;
-      post({ type: 'progress', id, done: x.value, runs });
-      await pause();
-      if (current !== id) return null;
-    }
+  /** Every run of a request, from this worker and its helpers, in order; null when superseded or cancelled. */
+  function rideAll(id: number, c: Extract<SimRequest, { type: 'context' }>, plan: Plan | null, keyM: number | null, runs: number, spread: number, seed: number, withBase: boolean): Promise<{ base: Run[] | null; mine: Run[] | null } | null> {
+    const base: Run[] | null = withBase ? new Array<Run>(runs) : null, mine: Run[] | null = plan?.moves.length ? new Array<Run>(runs) : null;
+    const chunk = helpers.length ? HELP_RUNS : STEP_RUNS;
+    let next = 0, done = 0, settled = false;
+    return new Promise((resolve, reject) => {
+      const end = (v: { base: Run[] | null; mine: Run[] | null } | null, e?: Error) => {
+        if (settled) return;
+        settled = true;
+        if (e) reject(e); else resolve(v);
+      };
+      const take = (): [number, number] | null => {
+        if (next >= runs || current !== id) return null;
+        const k0 = next;
+        next = Math.min(runs, next + chunk);
+        return [k0, next];
+      };
+      const put = (k0: number, k1: number, r: { base: Run[] | null; mine: Run[] | null }) => {
+        if (settled) return;
+        for (let k = k0; k < k1; k++) {
+          if (base) base[k] = r.base![k - k0];
+          if (mine) mine[k] = r.mine![k - k0];
+        }
+        done += k1 - k0;
+        if (current !== id) end(null);
+        else if (done === runs) end({ base, mine });
+        else post({ type: 'progress', id, done, runs });
+      };
+      const feed = (h: (typeof helpers)[number]) => {
+        while (h.busy < AHEAD) {
+          const r = take();
+          if (!r) break;
+          h.busy++;
+          out.set(`${id}|${r[0]}`, (x) => {
+            if (x.error !== undefined) end(null, new Error(x.error));
+            else put(r[0], r[1], x);
+          });
+          h.link.postMessage({ type: 'ride', id, ctx: c.ctx, plan, keyM, spread, seed, k0: r[0], k1: r[1], base: withBase });
+        }
+      };
+      feedActive = feed;
+      helpers.forEach(feed);
+      // This worker rides too, a chunk at a time, letting messages (helpers' runs, a newer request) in between.
+      void (async () => {
+        for (;;) {
+          await pause();
+          if (settled) return;
+          if (current !== id) { end(null); return; }
+          const r = take();
+          if (!r) return;
+          try {
+            put(r[0], r[1], rideRange(c.course, c.riders, c.bs, plan, keyM, spread, seed, r[0], r[1], withBase));
+          } catch (e) {
+            end(null, e instanceof Error ? e : new Error(String(e)));
+            return;
+          }
+        }
+      })();
+    });
   }
 
   async function run(q: Extract<SimRequest, { type: 'baseline' | 'plan' }>) {
@@ -63,25 +140,59 @@ export function serve(post: (r: SimReply) => void, pause = yielder(), now = () =
     try {
       if (q.type === 'baseline') {
         const key = keyOfBase(null, q.runs, q.spread, q.seed), had = find(key);
-        const base = had ?? await step(q.id, q.runs, baseRunSteps(c.course, c.riders, c.bs, null, q.runs, q.spread, q.seed));
-        if (!base || current !== q.id || ctx !== c) return;
+        const rode = had ? null : await rideAll(q.id, c, null, null, q.runs, q.spread, q.seed, true);
+        if ((!had && !rode) || current !== q.id || ctx !== c) return;
+        const base = had ?? { keyM: null, spread: q.spread, seed: q.seed, runs: rode!.base! };
         keep(key, base);
         post({ type: 'baseline', id: q.id, result: summarize(c.riders, base.runs), ms: now() - t0, reused: !!had });
       } else {
-        const key = keyOfBase(keyOf(q.plan, c.riders, c.course.lengthM), q.runs, q.spread, q.seed), had = find(key);
-        const out = await step(q.id, q.runs, planSteps(c.course, c.riders, c.bs, q.plan, q.runs, q.spread, q.seed, had));
-        if (!out || current !== q.id || ctx !== c) return;
-        keep(key, out.base);
-        post({ type: 'plan', id: q.id, result: out.result, ms: now() - t0, reused: !!had });
+        // A plan it can't ride (a rider not in the race) throws here, before any riding.
+        const keyM = keyOf(q.plan, c.riders, c.course.lengthM);
+        const key = keyOfBase(keyM, q.runs, q.spread, q.seed), had = find(key);
+        const rode = await rideAll(q.id, c, q.plan, keyM, q.runs, q.spread, q.seed, !had);
+        if (!rode || current !== q.id || ctx !== c) return;
+        const base = had ?? { keyM, spread: q.spread, seed: q.seed, runs: rode.base! };
+        keep(key, base);
+        // No moves: the plan is the baseline, run for run.
+        post({ type: 'plan', id: q.id, result: planResult(c.course, c.riders, q.plan, base.runs, rode.mine ?? base.runs), ms: now() - t0, reused: !!had });
       }
     } catch (e) {
       if (current === q.id) post({ type: 'error', id: q.id, message: e instanceof Error ? e.message : String(e) });
     }
   }
 
+  /** As a helper: one chunk of runs, straight away. */
+  function ride(q: Extract<SimRequest, { type: 'ride' }>) {
+    const c = ctx;
+    try {
+      if (!c || c.ctx !== q.ctx) throw new Error(`no race ${q.ctx} sent`);
+      post({ type: 'rode', id: q.id, k0: q.k0, ...rideRange(c.course, c.riders, c.bs, q.plan, q.keyM, q.spread, q.seed, q.k0, q.k1, q.base) });
+    } catch (e) {
+      post({ type: 'rode', id: q.id, k0: q.k0, base: null, mine: null, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
   return (q) => {
-    if (q.type === 'context') { ctx = q; bases = []; current = -1; }
-    else if (q.type === 'cancel') { if (current === q.id) current = -1; }
+    if (q.type === 'context') {
+      ctx = q; bases = []; current = -1;
+      for (const h of helpers) h.link.postMessage(q);
+    } else if (q.type === 'helpers') {
+      helpers = q.links.map((link) => {
+        const h = { link, busy: 0 };
+        link.onmessage = (e) => {
+          const r = e.data;
+          if (r.type !== 'rode') return;
+          h.busy--;
+          const k = `${r.id}|${r.k0}`, then = out.get(k);
+          out.delete(k);
+          then?.(r);
+          feedActive?.(h);
+        };
+        if (ctx) link.postMessage(ctx);
+        return h;
+      });
+    } else if (q.type === 'cancel') { if (current === q.id) current = -1; }
+    else if (q.type === 'ride') ride(q);
     else void run(q);
   };
 }

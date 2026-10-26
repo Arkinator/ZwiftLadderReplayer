@@ -159,6 +159,8 @@ interface State {
   inAttack: Int32Array;
   /** Riders with a role in the plan don't attack on their own. */
   roled: Uint8Array;
+  /** Riders some teammate is ordered to protect. */
+  protected: Uint8Array;
   rnd: Random;
   rec: RunRecord;
   /** Last step each rider's chase/sit was counted. */
@@ -249,6 +251,7 @@ function ahead(race: Race, g: Group, side: Side): { mate: boolean; opp: boolean 
     for (const h of race.groups) {
       if (h === g) break;
       for (const j of h.members) m.ahead |= race.riders[j].side === 'home' ? 1 : 2;
+      if (m.ahead === 3) break;
     }
   }
   const home = (m.ahead & 1) > 0, away = (m.ahead & 2) > 0;
@@ -274,7 +277,7 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
   const o = orderOf(s, i, g.pos);
   if (o?.kind === 'sitIn') return { p: p * SIT_IN, sits: true, chases: false };
   // A rider sits in with a teammate protecting them in the group.
-  if (s.plan) for (const j of g.members) { const oj = orderOf(s, j, g.pos); if (oj?.kind === 'protect' && oj.rider === i) return { p: p * SIT_IN, sits: true, chases: false }; }
+  if (s.protected[i]) for (const j of g.members) { const oj = orderOf(s, j, g.pos); if (oj?.kind === 'protect' && oj.rider === i) return { p: p * SIT_IN, sits: true, chases: false }; }
   if (o?.kind === 'chase') {
     const at = groupOf(race, o.rider), mine = race.groups.indexOf(g);
     if (at >= 0 && at < mine) return { p: p * (1 + CHASE_ORDER), sits: false, chases: true };
@@ -347,16 +350,16 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     wSprint: new Float64Array(n).fill(NaN), startGroup: [], followers: new Set(), emptyAtM: NaN,
     chaseS: new Float64Array(n), sitS: new Float64Array(n),
   };
-  const roled = new Uint8Array(n), inAttack = new Int32Array(n).fill(-1);
+  const roled = new Uint8Array(n), inAttack = new Int32Array(n).fill(-1), prot = new Uint8Array(n);
   if (plan) {
     plan.attacks.forEach((a, k) => a.riders.forEach((i) => { if (inAttack[i] < 0) inAttack[i] = k; roled[i] = 1; }));
-    plan.orders.forEach((o, i) => { if (o && o.order.kind !== 'free') roled[i] = 1; });
+    plan.orders.forEach((o, i) => { if (o && o.order.kind !== 'free') roled[i] = 1; if (o?.order.kind === 'protect') prot[o.order.rider] = 1; });
     if (plan.sprint) for (const i of [plan.sprint.sprinter, ...plan.sprint.leadOut]) roled[i] = 1;
   }
   const s: State | null = bs || plan ? {
     bs, plan, next: new Int32Array(n), until: new Float64Array(n), power: new Float64Array(n), letGo: new Int32Array(n).fill(-1),
     planT0: new Float64Array(plan?.attacks.length ?? 0).fill(NaN), planFrom: new Float64Array(plan?.attacks.length ?? 0), planDone: new Uint8Array(plan?.attacks.length ?? 0),
-    inAttack, roled, rnd: mulberry32(d.seed ^ 0x9e3779b9), rec, counted: new Float64Array(n).fill(-1),
+    inAttack, roled, protected: prot, rnd: mulberry32(d.seed ^ 0x9e3779b9), rec, counted: new Float64Array(n).fill(-1),
     paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n),
   } : null;
   const pol = policy(course.lengthM, d, s, rec);
@@ -393,7 +396,15 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
 
 /** Riders by crossing time at a point, split where the gap is GROUP_GAP_S or more: front group first. */
 export function clusters(times: Float64Array): number[][] {
-  const order = [...times.keys()].filter((i) => !Number.isNaN(times[i])).sort((a, b) => times[a] - times[b]);
+  // By time, ties in rider order (insertion sort: a few dozen riders).
+  const order: number[] = [];
+  for (let i = 0; i < times.length; i++) {
+    const t = times[i];
+    if (Number.isNaN(t)) continue;
+    let j = order.length;
+    for (; j > 0 && times[order[j - 1]] > t; j--) order[j] = order[j - 1];
+    order[j] = i;
+  }
   const out: number[][] = [];
   for (let k = 0; k < order.length; k++) {
     if (k === 0 || times[order[k]] - times[order[k - 1]] >= GROUP_GAP_S) out.push([]);

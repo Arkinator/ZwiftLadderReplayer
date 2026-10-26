@@ -3,12 +3,14 @@ import type { Baseline } from '../../kernel/plan/baseline';
 import type { SimCourse } from '../../kernel/plan/course';
 import type { Plan, PlanResult } from '../../kernel/plan/plan';
 import type { SimRider } from '../../kernel/plan/rider';
-import { serve, type SimReply, type SimRequest } from '../../kernel/plan/runner';
+import { helpersFor, serve, type Link, type SimReply, type SimRequest } from '../../kernel/plan/runner';
 import SimWorker from './sim.worker?worker&inline';
 
 // The page's side of the sim worker (kernel/plan/runner.ts). One request runs at a time: a new one
-// cancels the one running, whose promise then resolves to null. Without workers (or if one can't be
-// started) the same code runs on the page's thread, still in steps.
+// cancels the one running, whose promise then resolves to null. Besides the sim's worker, a few
+// helper workers of the same script ride runs for it (one per spare core, runner.ts helpersFor),
+// each linked to it by a message channel of its own: the page only starts them. Without workers (or
+// if one can't be started) the same code runs on the page's thread, still in steps.
 
 export interface Port {
   postMessage(q: SimRequest): void;
@@ -16,24 +18,57 @@ export interface Port {
   terminate(): void;
 }
 
-/** The same sim on this thread, for pages without workers and for tests. */
-export function inThread(): Port {
+/** The same sim on this thread, for pages without workers and for tests; with `helpers` in-thread helpers (for tests of the sharing out). */
+export function inThread(helpers = 0): Port {
   const port: Port = {
     onmessage: null,
     postMessage: (q) => handle(q),
     terminate: () => { port.onmessage = null; },
   };
   const handle = serve((r) => port.onmessage?.({ data: r }));
+  if (helpers) {
+    handle({
+      type: 'helpers',
+      links: Array.from({ length: helpers }, () => {
+        // Replies a macrotask later, as a worker's would come.
+        const link: Link = { onmessage: null, postMessage: (q) => { setTimeout(() => helper(q), 0); } };
+        const helper = serve((r) => link.onmessage?.({ data: r }));
+        return link;
+      }),
+    });
+  }
   return port;
 }
 
 function worker(): Port {
+  let sim: Worker;
   try {
-    if (typeof Worker !== 'undefined') return new SimWorker() as unknown as Port;
+    if (typeof Worker === 'undefined') return inThread();
+    sim = new SimWorker();
   } catch {
     // A page whose rules forbid blob workers: fall through.
+    return inThread();
   }
-  return inThread();
+  const helpers: Worker[] = [];
+  try {
+    for (let k = 0; k < helpersFor(navigator.hardwareConcurrency || 1); k++) helpers.push(new SimWorker());
+  } catch {
+    // Fewer helpers, or none: the sim's worker rides what they'd have ridden.
+  }
+  if (helpers.length) {
+    const ports = helpers.map((h) => {
+      const ch = new MessageChannel();
+      h.postMessage({ type: 'serve' }, [ch.port2]);
+      return ch.port1;
+    });
+    sim.postMessage({ type: 'helpers' }, ports);
+  }
+  return {
+    postMessage: (q) => sim.postMessage(q),
+    get onmessage() { return sim.onmessage as Port['onmessage']; },
+    set onmessage(f) { sim.onmessage = f as Worker['onmessage']; },
+    terminate: () => { sim.terminate(); for (const h of helpers) h.terminate(); },
+  };
 }
 
 export interface Done<T> {
@@ -96,6 +131,7 @@ export class SimClient {
   private reply(r: SimReply) {
     const p = this.pending.get(r.id);
     if (!p) return;
+    if (r.type === 'rode') return;
     if (r.type === 'progress') { p.onProgress?.(r.done, r.runs); return; }
     this.pending.delete(r.id);
     if (r.type === 'error') p.reject(new Error(r.message));

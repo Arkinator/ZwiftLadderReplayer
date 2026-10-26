@@ -56,6 +56,25 @@ describe('plan: the sim off the page', () => {
     sim.dispose();
   });
 
+  it('shared out to helpers, gives the same, run for run; a newer request still stops the one running', async () => {
+    const sim = new SimClient(() => inThread(3));
+    sim.race(course, riders, bs);
+    const seen: number[] = [];
+    const b = await sim.baseline(60, 0.04, 1, (done) => seen.push(done));
+    expect(b!.result).toEqual(baseline(course, riders, 60, 0.04, 1, bs));
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen.every((d) => d < 60)).toBe(true);
+    const first = sim.plan(attack(6000), 200, 0.04);
+    const p = sim.plan(attack(6000), 70, 0.04);
+    expect(await first).toBeNull();
+    expect((await p)!.result).toEqual(runPlan(course, riders, bs, attack(6000), 70, 0.04));
+    const again = await sim.plan(attack(6200), 70, 0.04);
+    expect(again!.reused).toBe(true);
+    expect(again!.result).toEqual(runPlan(course, riders, bs, attack(6200), 70, 0.04));
+    await expect(sim.plan({ side: 'home', moves: [{ type: 'sprint', sprinter: 99, leadOut: [], launchM: 250 }] }, 20, 0.04)).rejects.toThrow(/99/);
+    sim.dispose();
+  });
+
   it('reports a plan it can\'t ride', async () => {
     const sim = new SimClient(inThread);
     sim.race(course, riders, bs);

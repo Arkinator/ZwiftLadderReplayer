@@ -33,7 +33,7 @@ The captain proposes a tactic for a scouted fixture (a hard test on a climb, an 
 
 ## Model
 
-- Pure TypeScript in `src/kernel/plan/`, no DOM, runnable in a Web Worker. WebAssembly only if measured too slow.
+- Pure TypeScript in `src/kernel/plan/`, no DOM, runnable in a Web Worker. WebAssembly only if measured too slow (looked at: not needed, see The worker).
 - 1 Hz steps. Power → speed from gravity, rolling resistance and aero; riders in a group share the front and get a draft saving.
 - Calibrated against ladder replays (`test/plan-replay.test.ts`, power vs speed every flat second): solo CdA 0.265 m² at 75 kg; a wheel saves ~12% of drag (far less than the textbook 30%: riders surge and shuffle).
 - W′ balance per rider (Skiba, as in `wPrimeBalance`); a rider at 0 W′ is capped at CP.
@@ -130,10 +130,13 @@ What it showed on the way (unit scenarios and the Issendorf fixture, Condors v G
 The sim runs in a Web Worker (`features/plan/sim.worker.ts`, imported `?worker&inline`, so it travels inside the single-file page as a blob and works through the bookmarklet); the page talks to it through `SimClient` (`features/plan/simClient.ts`), the worker's side is `serve` in `kernel/plan/runner.ts`. Pages where a worker can't start run the same code on the page's thread, still in steps.
 
 - The race (course, riders, behaviour) goes over once as a context; baseline and plan requests name it.
-- Runs go in steps of 20 (`planSteps`, `baseRunSteps`: generators), a progress message after each (n / runs); a newer request or a cancel stops the one running at its next step, and its promise resolves to null. The planner's baseline shows "Running… n / 300" and the page keeps drawing.
-- Baseline runs are kept per context (the last 4 key points/run counts): editing a plan only rides the plan's half. A new context (riders, reaction level) drops them.
+- Runs go in chunks (`rideRange` in plan.ts: runs k0 to k1 of the draws, baseline and/or plan; `planResult` sums them up), a progress message after each (n / runs); a newer request or a cancel stops the one running at its next chunk, and its promise resolves to null. The page keeps drawing.
+- Helpers: the page starts `helpersFor(cores)` more workers of the same script (cores − 2, at most 7) and links each to the sim's worker by a MessageChannel; the sim's worker shares chunks of 10 runs out to them (two ahead each), rides chunks itself, and puts the runs back in order. Run k is the same whoever rides it (each draw takes one number from the master random, so a helper skips to k0), so the result is the same with any number of helpers (`test/plan-runner.test.ts`). No helpers if they can't start: the sim's worker rides everything.
+- Baseline runs are kept per context, in the sim's worker (the last 4 key points/run counts): editing a plan only rides the plan's half. A new context (riders, reaction level) drops them.
 
-Speed in Chrome (laptop, Issendorf fixture, 10 riders, 14.4 km, Schleck attacking the last climb), through the worker: 1,000 paired runs 3.1 s the first time, 1.7 s for every edit after with the baseline kept. Under the ~3 s aim for an edit; no WebAssembly.
+Speed in Chrome (laptop, 14 cores, Issendorf fixture, 10 riders, 14.4 km, an attack on the last climb), the built page, 1,000 runs: the baseline 0.76 s, the first attack (both halves) 0.62 s, an edit after it 0.37 s; 1.9, 3.2 and 1.75 s on one thread. With 4 cores reported 0.96, 1.16 and 0.62 s; with 2 (no helpers) 1.67, 2.7 and 1.44 s. About a quarter of the one-thread gain is the engine and policy doing less each second (no allocations in the step, insertion sorts for nearly sorted groups and crossing times, no scan for protect orders when there are none); the results are the same to the bit.
+
+WebAssembly, looked at (Oct 2026): the time goes into the policy (who attacks, follows, chases, sits in: branches over small arrays and objects, spread thin over a dozen functions), not arithmetic: about 120 ns per rider per race second, no line over 7 %. Porting `engine.ts` and `racing.ts` (~550 lines) would mean a second copy of the model to keep in step with every change to it, or moving the model and its tests out of TypeScript, and a wasm toolchain in the single-file build; for maybe 2–3× on one thread, where the helpers already give 4–5×. Not now; worth it only if races get much longer or bigger fields make even a sharded run slow.
 
 ## The Plan tab (TASK-7)
 

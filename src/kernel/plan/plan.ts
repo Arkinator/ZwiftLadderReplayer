@@ -219,10 +219,10 @@ export function baseRuns(course: SimCourse, riders: SimRider[], bs: Behaviour[],
 
 /** baseRuns a step at a time: yields the runs done every `every` runs (for the worker's progress and cancel). */
 export function* baseRunSteps(course: SimCourse, riders: SimRider[], bs: Behaviour[], keyM: number | null, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1, every = STEP_RUNS): Generator<number, BaseRuns> {
-  const master = masterOf(riders, seed), out: Run[] = [];
-  for (let k = 0; k < runs; k++) {
-    out.push(raceRun(course, drawRun(course, riders, bs, spread, master), bs, null, keyM));
-    if ((k + 1) % every === 0 && k + 1 < runs) yield k + 1;
+  const out: Run[] = [];
+  for (let k = 0; k < runs; k += every) {
+    out.push(...rideRange(course, riders, bs, null, keyM, spread, seed, k, Math.min(runs, k + every), true).base!);
+    if (k + every < runs) yield k + every;
   }
   return { keyM, spread, seed, runs: out };
 }
@@ -234,6 +234,29 @@ export function drain<T>(g: Generator<number, T>): T {
 
 /** Runs between progress steps: a few dozen milliseconds of work. */
 export const STEP_RUNS = 20;
+
+/**
+ * Runs k0 to k1 (not included) of the race's draws: the baseline's (`withBase`) and the plan's
+ * (none for no plan, or one with no moves: that is the baseline). Run k is the same whoever rides
+ * it and whatever else they ride, so runs can be shared out (runner.ts) and put back in order.
+ */
+export function rideRange(course: SimCourse, riders: SimRider[], bs: Behaviour[], plan: Plan | null, keyM: number | null, spread: number, seed: number, k0: number, k1: number, withBase: boolean): { base: Run[] | null; mine: Run[] | null } {
+  const rp = plan?.moves.length ? compile(plan, riders, course.lengthM) : null;
+  const master = masterOf(riders, seed);
+  // Each draw takes one number from the master random: skip the runs before k0.
+  for (let k = 0; k < k0; k++) master();
+  const base: Run[] | null = withBase ? [] : null, mine: Run[] | null = rp ? [] : null;
+  for (let k = k0; k < k1; k++) {
+    const d = drawRun(course, riders, bs, spread, master);
+    base?.push(raceRun(course, d, bs, null, keyM));
+    mine?.push(raceRun(course, d, bs, rp, keyM));
+  }
+  return { base, mine };
+}
+
+/** Whether cached baseline runs pair with a plan of key point `keyM`. */
+export const pairs = (cached: BaseRuns | undefined, keyM: number | null, runs: number, spread: number, seed: number): cached is BaseRuns =>
+  !!cached && cached.keyM === keyM && cached.spread === spread && cached.seed === seed && cached.runs.length === runs;
 
 /**
  * The plan against the baseline over `runs` paired runs. `bs`: every rider's behaviour (rivals'
@@ -249,21 +272,24 @@ export function runPlan(course: SimCourse, riders: SimRider[], bs: Behaviour[], 
  * the baseline runs it paired with (to cache for the next edit of the plan).
  */
 export function* planSteps(course: SimCourse, riders: SimRider[], bs: Behaviour[], plan: Plan, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1, cached?: BaseRuns, every = STEP_RUNS): Generator<number, { result: PlanResult; base: BaseRuns }> {
-  const n = riders.length, rp = compile(plan, riders, course.lengthM), side = plan.side;
+  compile(plan, riders, course.lengthM);
+  const keyM = keyOf(plan, riders, course.lengthM), reuse = pairs(cached, keyM, runs, spread, seed);
+  const base: Run[] = reuse ? cached.runs : [], mine: Run[] = [];
+  for (let k = 0; k < runs; k += every) {
+    const k1 = Math.min(runs, k + every), r = rideRange(course, riders, bs, plan, keyM, spread, seed, k, k1, !reuse);
+    if (r.base) base.push(...r.base);
+    // No moves: the plan is the baseline, run for run; no need to ride it twice.
+    mine.push(...(r.mine ?? base.slice(k, k1)));
+    if (k1 < runs) yield k1;
+  }
+  return { result: planResult(course, riders, plan, base, mine), base: reuse ? cached : { keyM, spread, seed, runs: base } };
+}
+
+/** The plan against the baseline from their runs, paired by index (as rideRange rides them). */
+export function planResult(course: SimCourse, riders: SimRider[], plan: Plan, base: Run[], mine: Run[]): PlanResult {
+  const n = riders.length, runs = mine.length, rp = compile(plan, riders, course.lengthM), side = plan.side;
   const first = rp.attacks[0];
   const keyM = keyOf(plan, riders, course.lengthM);
-  const reuse = cached && cached.keyM === keyM && cached.spread === spread && cached.seed === seed && cached.runs.length === runs;
-  const master = masterOf(riders, seed);
-  const base: Run[] = reuse ? cached.runs : [], mine: Run[] = [];
-  // No moves: the plan is the baseline, run for run; no need to ride it twice.
-  const none = !plan.moves.length;
-  for (let k = 0; k < runs; k++) {
-    // The same draws, in the same order, as baseRuns.
-    const d = drawRun(course, riders, bs, spread, master);
-    if (!reuse) base.push(raceRun(course, d, bs, null, keyM));
-    mine.push(none ? base[k] : raceRun(course, d, bs, rp, keyM));
-    if ((k + 1) % every === 0 && k + 1 < runs) yield k + 1;
-  }
 
   // Team points and results, paired.
   let pts = 0, bpts = 0, win = 0, draw = 0, bwin = 0, bdraw = 0, better = 0, worse = 0, sd = 0, sd2 = 0;
@@ -372,7 +398,7 @@ export function* planSteps(course: SimCourse, riders: SimRider[], bs: Behaviour[
     keyM, outcomes, sticks: keyM === null ? 0 : sticks / runs, fails, reactions, riders: ridersOut,
     timeline: timeline(mine, course.lengthM), baseTimeline: timeline(base, course.lengthM),
   };
-  return { result: out, base: reuse ? cached : { keyM, spread, seed, runs: base } };
+  return out;
 }
 
 export { GROUP_GAP_S };
