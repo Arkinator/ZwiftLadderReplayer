@@ -43,6 +43,8 @@ interface Props {
   onClearSel(): void;
   /** Opens the power correction for this rider. */
   onCorrect(): void;
+  /** Opens the equipment check for this rider. */
+  onGear(): void;
   /** A saved correction of this rider: "Ghost from 14:30: −12.3 s · P5 → P3". */
   ghost: string | null;
   /** In the phone's bottom sheet: always open, no panel of its own. */
@@ -70,6 +72,10 @@ export function RiderCard(p: Props) {
           <button class="btn" style={{ height: '28px', padding: '0 8px' }} onClick={p.onCorrect} aria-label={`Open power correction for ${r.name}`} title="What if they had ridden harder or easier somewhere?">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18c3-8 5-11 8-6s5 2 8-6" /><circle cx="12" cy="12" r="2" /></svg>
             Correct
+          </button>
+          <button class="btn" style={{ height: '28px', padding: '0 8px' }} onClick={p.onGear} aria-label={`Open equipment check for ${r.name}`} title="What did the bike do in this race? Every other frame and wheelset on the same ride">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="16" r="4" /><circle cx="18" cy="16" r="4" /><path d="M6 16l4-8h6l2 8M10 8l2 8h-6M14 5h3" /></svg>
+            Bike
           </button>
           <button class="btn sq" onClick={p.onPrev} aria-label="Track rider ahead"><Chevron d="M18 15l-6-6-6 6" /></button>
           <button class="btn sq" onClick={p.onNext} aria-label="Track rider behind"><Chevron d="M6 9l6 6 6-6" /></button>

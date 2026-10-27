@@ -169,6 +169,31 @@ export interface CorrectionModel {
 
 type Forward = { t: Float64Array; draft: number };
 
+/** Share of air drag left to a rider at second t and distance d, from the riders around them as they raced. */
+export function draftField(race: RaceData, riderId: number, pos: Positions): (t: number, d: number) => number {
+  const total = race.course.total;
+  const others = race.riders.filter((r) => r.id !== riderId && pos.d.has(r.id)).map((r) => ({ a: pos.d.get(r.id)!, until: pos.until.get(r.id)! }));
+  return (t, d) => {
+    let f = 1;
+    for (const o of others) {
+      if (t > o.until) continue;
+      const od = o.a[Math.min(o.a.length - 1, t)];
+      if (od >= total) continue;
+      const gap = od - d;
+      if (gap > 0.3 && gap <= DRAFT_FADE_M) f = Math.min(f, gap <= DRAFT_FULL_M ? DRAFT_FACTOR : DRAFT_FACTOR + ((1 - DRAFT_FACTOR) * (gap - DRAFT_FULL_M)) / (DRAFT_FADE_M - DRAFT_FULL_M));
+    }
+    return f;
+  };
+}
+
+/** CP and W′: the rider's estimate, else fitted from this race alone. */
+export function riderEnergy(rider: Rider): { cp: number; wPrime: number; energyFrom: 'profile' | 'race' } {
+  if (rider.energy) return { cp: rider.energy.cp, wPrime: rider.energy.wPrime, energyFrom: 'profile' };
+  const best = rider.stream ? meanMaxPower(rider.stream, FIT_DURATIONS) : {};
+  const fit = fitCriticalPower(FIT_DURATIONS.filter((x) => best[x]).map((x) => ({ t: x, p: best[x] })));
+  return { cp: fit?.cp ?? (best[1200] ?? best[600] ?? 200) * 0.95, wPrime: fit?.wPrime ?? 15000, energyFrom: 'race' };
+}
+
 /** Null when the rider can't be corrected: no data, too short a race, or they never reached the line. */
 export function correctionModel(race: RaceData, riderId: number, pos: Positions = positions(race)): CorrectionModel | null {
   const rider = race.riders.find((r) => r.id === riderId);
@@ -185,18 +210,7 @@ export function correctionModel(race: RaceData, riderId: number, pos: Positions 
   const cda = 0.0293 * (cm / 100) ** 0.725 * kg ** 0.425 + 0.0604;
   const halfRhoCda = 0.5 * RHO * cda;
 
-  const others = race.riders.filter((r) => r.id !== riderId && pos.d.has(r.id)).map((r) => ({ a: pos.d.get(r.id)!, until: pos.until.get(r.id)! }));
-  const draftAt = (t: number, d: number) => {
-    let f = 1;
-    for (const o of others) {
-      if (t > o.until) continue;
-      const od = o.a[Math.min(o.a.length - 1, t)];
-      if (od >= total) continue;
-      const gap = od - d;
-      if (gap > 0.3 && gap <= DRAFT_FADE_M) f = Math.min(f, gap <= DRAFT_FULL_M ? DRAFT_FACTOR : DRAFT_FACTOR + ((1 - DRAFT_FACTOR) * (gap - DRAFT_FULL_M)) / (DRAFT_FADE_M - DRAFT_FULL_M));
-    }
-    return f;
-  };
+  const draftAt = draftField(race, riderId, pos);
   const resist = (v: number, d: number, draft: number) => CRR * m * G + halfRhoCda * v * v * draft + m * G * (gradeAt(course, d) / 100);
 
   // The raced track, second by second, strictly rising so each step has a speed.
@@ -217,18 +231,7 @@ export function correctionModel(race: RaceData, riderId: number, pos: Positions 
     pMeas[k] = Math.max(0, interp(s.t, s.power, t + 1));
   }
 
-  // CP and W′: the rider's estimate, else fitted from this race alone.
-  let cp: number, wPrime: number, energyFrom: 'profile' | 'race';
-  if (rider.energy) {
-    ({ cp, wPrime } = rider.energy);
-    energyFrom = 'profile';
-  } else {
-    const best = meanMaxPower(s, FIT_DURATIONS);
-    const fit = fitCriticalPower(FIT_DURATIONS.filter((x) => best[x]).map((x) => ({ t: x, p: best[x] })));
-    cp = fit?.cp ?? (best[1200] ?? best[600] ?? 200) * 0.95;
-    wPrime = fit?.wPrime ?? 15000;
-    energyFrom = 'race';
-  }
+  const { cp, wPrime, energyFrom } = riderEnergy(rider);
   const ftp = rider.ftp ?? cp;
   let peak = 0;
   for (let k = 0; k < steps; k++) peak = Math.max(peak, pMeas[k]);

@@ -9,6 +9,7 @@ import { ACTION_STYLE, buildActions, liveAction, type Action } from './actions';
 import { AnalysisPanel } from './Analysis';
 import { JudgePanel } from './Judge';
 import { CorrectionWindow } from './Correction';
+import { GearWindow } from './Gear';
 import { Corrections } from './corrections';
 import { raceName, type RaceSource, type Start } from './load';
 import { NotesPanel, raceShare, ShareWindow } from './Share';
@@ -148,7 +149,7 @@ interface State {
   tracked: number; // rider id
   selAct: string | null;
   open: Record<PanelKey, boolean>;
-  overlay: 'none' | 'sprint' | 'analysis' | 'judge' | 'tally' | 'share' | 'notes' | 'correct';
+  overlay: 'none' | 'sprint' | 'analysis' | 'judge' | 'tally' | 'share' | 'notes' | 'correct' | 'gear';
   /** The gist the race is shared in: where its notes are. */
   gist: GistRef | null;
   /** Its notes; null while loading or when not shared. */
@@ -236,7 +237,7 @@ export class Replay extends Component<Props, State> {
     const typing = !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !['range', 'checkbox', 'file'].includes((el as HTMLInputElement).type)));
     if (typing) return;
     // Sharing, notes and the power correction work on the stopped replay: only Escape, to close them.
-    if ((this.state.overlay === 'share' || this.state.overlay === 'notes' || this.state.overlay === 'correct') && e.key !== 'Escape') return;
+    if ((this.state.overlay === 'share' || this.state.overlay === 'notes' || this.state.overlay === 'correct' || this.state.overlay === 'gear') && e.key !== 'Escape') return;
     if (e.key === ' ') {
       e.preventDefault(); // also stops the space from clicking a focused button
       // At the end Space does nothing: starting over takes the replay button.
@@ -723,6 +724,7 @@ export class Replay extends Component<Props, State> {
         onToggle={() => this.toggle('card')}
         onClearSel={() => this.setState({ selAct: null })}
         onCorrect={() => this.setState({ overlay: 'correct', playing: false })}
+        onGear={() => this.setState({ overlay: 'gear', playing: false })}
         ghost={ghostNote(this.corrections, trackedP.rider.id)}
         sheet={this.phone}
       />
@@ -754,6 +756,10 @@ export class Replay extends Component<Props, State> {
             onClose={() => this.setState({ overlay: 'none' })}
             onSaved={() => this.setState({ corrSaved: st.corrSaved + 1 })}
           />
+        )}
+
+        {st.overlay === 'gear' && trackedP && (
+          <GearWindow race={race} rider={trackedP.rider.id} onClose={() => this.setState({ overlay: 'none' })} />
         )}
 
         {st.overlay === 'share' && this.props.source && (
