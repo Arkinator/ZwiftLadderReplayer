@@ -1622,3 +1622,17 @@ a.btn { text-decoration: none; }
 .gtable .l { text-align: left; }
 .gtable tr.own td { background: rgba(252,103,25,.12); }
 .gstage { color: #8EA0BA; }
+/* Your shares, in the share window */
+.myshares { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; border-top: 1px solid #1B2A40; padding-top: 8px; }
+.myshares-toggle { align-self: flex-start; text-decoration: none; font-weight: 600; }
+.myshares-filter { flex: none; width: 100%; }
+.myshares-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #24405F transparent; }
+.myshare { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid rgba(27,42,64,.6); }
+.myshare-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
+.myshare-title { color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.myshare-title:hover { color: #fff; text-decoration: underline; }
+.myshare .mono.dim { font-size: 10px; }
+.myshare-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.myshare-acts .btn { height: 28px; padding: 0 9px; font-size: 11px; text-decoration: none; display: inline-flex; align-items: center; }
+.myshare-acts .hint { margin: 0; }
+.btn.danger { border-color: #FF3B5C; color: #FF3B5C; }

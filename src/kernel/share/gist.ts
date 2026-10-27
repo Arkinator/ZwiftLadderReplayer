@@ -470,6 +470,47 @@ async function fetchFile(g: GistRef, l: GitHubLogin | null, file: string, what: 
   }
 }
 
+/* ── The logged-in user's shares ── */
+
+/** One of the user's shares, as GitHub lists it. */
+export interface MyShare {
+  gist: GistRef;
+  title: string;
+  /** What it holds, and so the page it opens on. A scouting report's kind is read from its title ("Scouting A vs B": a fixture). */
+  page: 'replay' | 'fixture' | 'team';
+  created: string;
+  updated: string;
+  /** Its notes (the gist's comments). */
+  notes: number;
+}
+
+interface ListedGist { id: string; owner: { login: string } | null; description: string | null; files: Record<string, unknown>; created_at: string; updated_at: string; comments: number }
+
+/** Every race and scouting report the logged-in user shared, from any browser: newest change first. */
+export async function listShares(l: GitHubLogin): Promise<MyShare[]> {
+  const all = await apiAll<ListedGist>('/gists?per_page=100', l.token);
+  return all
+    .filter((g) => g.files[FILE] || g.files[SCOUT_FILE])
+    .map((g): MyShare => {
+      const title = g.description ?? '';
+      return {
+        gist: { owner: g.owner?.login ?? l.login, id: g.id }, title,
+        page: g.files[FILE] ? 'replay' : / vs /.test(title) ? 'fixture' : 'team',
+        created: g.created_at, updated: g.updated_at, notes: g.comments,
+      };
+    })
+    .sort((a, b) => b.updated.localeCompare(a.updated));
+}
+
+/** Deletes a share's gist on GitHub, notes and all; this browser forgets it, so sharing the same thing again makes a new one. */
+export async function deleteShare(l: GitHubLogin, g: GistRef): Promise<void> {
+  await api(`/gists/${g.id}`, l.token, { method: 'DELETE' });
+  try {
+    const kept = Object.fromEntries(Object.entries(myShares()).filter(([, x]) => x.id !== g.id));
+    localStorage.setItem(MINE_KEY, JSON.stringify(kept));
+  } catch { /* nothing remembered */ }
+}
+
 /* ── Notes: the gist's comments ── */
 
 /**

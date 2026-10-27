@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RaceData } from '../../kernel/model/types';
 import {
-  addNote, deleteNote, gistPage, NEW_TOKEN_URL, login, saveLogin, savedLogin, shareLink, shareRace, slimReplay, SHARE_VERSION,
-  type GistRef, type GitHubLogin, type Note,
+  addNote, deleteNote, deleteShare, gistPage, listShares, NEW_TOKEN_URL, login, saveLogin, savedLogin, shareLink, shareRace, slimReplay, SHARE_VERSION,
+  type GistRef, type GitHubLogin, type MyShare, type Note,
 } from '../../kernel/share/gist';
 import { Modal } from '../../ui/kit/Dialog';
 import * as fmt from '../../ui/kit/format';
@@ -154,8 +154,95 @@ export function ShareWindow({ what: w, onShared, onClose }: { what: ShareWhat; o
         <TokenForm why="Sharing" onLogin={(l) => { setMe(l); void share(l); }} />
       )}
       {err && <p class="hint share-err" role="alert">Could not share: {err}</p>}
+      {me && <MyShares me={me} open={gist ?? from} />}
       {me && <Who l={me} onLogout={() => setMe(null)} />}
     </Modal>
+  );
+}
+
+const PAGE_WORDS: Record<MyShare['page'], string> = { replay: 'race', fixture: 'fixture', team: 'team' };
+/** A filter box from this many shares on. */
+const FILTER_FROM = 6;
+
+/** The logged-in user's shares, from any browser: to find an older one, or delete one that's out of date. */
+function MyShares({ me, open }: { me: GitHubLogin; open: GistRef | null }) {
+  const [shown, setShown] = useState(false);
+  const [list, setList] = useState<MyShare[] | null>(null);
+  const [err, setErr] = useState('');
+  const [filter, setFilter] = useState('');
+  const [asking, setAsking] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const load = async () => {
+    setErr('');
+    try { setList(await listShares(me)); } catch (e) { setErr(errText(e)); }
+  };
+  const toggle = () => { if (!shown && !list) void load(); setShown(!shown); };
+  const remove = async (x: MyShare) => {
+    setBusy(x.gist.id);
+    setErr('');
+    try {
+      await deleteShare(me, x.gist);
+      setList((l) => l?.filter((y) => y.gist.id !== x.gist.id) ?? null);
+    } catch (e) {
+      setErr(`Could not delete: ${errText(e)}`);
+    }
+    setBusy(null);
+    setAsking(null);
+  };
+  const copy = async (x: MyShare) => {
+    try { await navigator.clipboard.writeText(shareLink(x.gist, location.href, x.page)); setCopied(x.gist.id); setTimeout(() => setCopied(null), 1500); } catch { /* the link is there to open */ }
+  };
+
+  const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = (list ?? []).filter((x) => words.every((w) => `${x.title} ${PAGE_WORDS[x.page]}`.toLowerCase().includes(w)));
+
+  return (
+    <div class="myshares">
+      <button class="linkbtn myshares-toggle" onClick={toggle} aria-expanded={shown}>
+        {shown ? '▾' : '▸'} Your shares{list ? ` (${list.length})` : ''}
+      </button>
+      {shown && (
+        <>
+          {list === null && !err && <p class="hint">Loading…</p>}
+          {list?.length === 0 && <p class="hint">Nothing shared yet.</p>}
+          {list && list.length >= FILTER_FROM && (
+            <input class="share-input myshares-filter" type="search" placeholder="Find a share: team, route, date…" value={filter} onInput={(e) => setFilter((e.currentTarget as HTMLInputElement).value)} aria-label="Find a share" />
+          )}
+          {list && list.length > 0 && (
+            <ul class="myshares-list">
+              {rows.map((x) => {
+                const here = open?.id === x.gist.id;
+                return (
+                  <li key={x.gist.id} class="myshare">
+                    <div class="myshare-main">
+                      <a class="myshare-title" href={shareLink(x.gist, location.href, x.page)} target={here ? undefined : '_blank'} rel="noopener">{x.title || '(untitled)'}</a>
+                      <span class="mono dim">{PAGE_WORDS[x.page]} · {x.updated.slice(0, 10) !== x.created.slice(0, 10) ? `updated ${fmt.date(x.updated)}` : fmt.date(x.created)}{x.notes ? ` · ${x.notes} ${x.notes === 1 ? 'note' : 'notes'}` : ''}{here ? ' · open now' : ''}</span>
+                    </div>
+                    {asking === x.gist.id ? (
+                      <span class="myshare-acts">
+                        <span class="hint">Delete for everyone{x.notes ? `, with its ${x.notes} ${x.notes === 1 ? 'note' : 'notes'}` : ''}?</span>
+                        <button class="btn danger" onClick={() => void remove(x)} disabled={busy === x.gist.id}>{busy === x.gist.id ? 'Deleting…' : 'Delete'}</button>
+                        <button class="btn" onClick={() => setAsking(null)}>Keep</button>
+                      </span>
+                    ) : (
+                      <span class="myshare-acts">
+                        <button class="btn" onClick={() => void copy(x)}>{copied === x.gist.id ? 'Copied' : 'Copy link'}</button>
+                        <a class="btn" href={gistPage(x.gist)} target="_blank" rel="noopener" title="The gist on GitHub">Gist</a>
+                        <button class="btn" onClick={() => setAsking(x.gist.id)} aria-label={`Delete ${x.title}`}>Delete</button>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+              {rows.length === 0 && <li class="hint">No share matches.</li>}
+            </ul>
+          )}
+          {err && <p class="hint share-err" role="alert">{err}</p>}
+        </>
+      )}
+    </div>
   );
 }
 

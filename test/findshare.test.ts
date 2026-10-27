@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findScoutShare, packScout, SCOUT_VERSION, type SharedScout } from '../src/kernel/share/gist';
+import { deleteShare, findScoutShare, listShares, packScout, SCOUT_VERSION, type SharedScout } from '../src/kernel/share/gist';
 
 const report = (id: number) => ({ v: SCOUT_VERSION, lineup: { kind: 'fixture', id, teams: { home: { name: 'SZ Måne' }, away: { name: 'Coalition' } }, riders: [] }, profiles: [], digests: [], scouted: [1], settings: { perRider: 5, days: 90 }, mine: 'home', notes: [] }) as unknown as SharedScout;
 
@@ -27,5 +27,28 @@ describe('findScoutShare', () => {
     expect(f?.snap.lineup.id).toBe(42);
     expect(fetched.some((u) => u.includes('c'.repeat(32)) || u.includes('d'.repeat(32)))).toBe(false);
     expect(await findScoutShare({ token: 't', login: 'me' }, 'fixture', 99, ['SZ Måne', 'Coalition'])).toBeNull();
+  });
+});
+
+describe('listShares and deleteShare', () => {
+  it("lists the user's races and scouting reports, newest change first, and deletes one", async () => {
+    const gist = (id: string, description: string, updated_at: string, file: string, comments = 0) => ({ id, description, created_at: '2026-10-01T10:00:00Z', updated_at, comments, owner: { login: 'me' }, files: { [file]: { raw_url: '' } } });
+    const list = [
+      gist('a'.repeat(32), 'Jarvis Seaside Sprint · 26 Oct', '2026-10-26T10:00:00Z', 'race.zra', 3),
+      gist('b'.repeat(32), 'Scouting SZ Måne vs Coalition · 4 Oct', '2026-10-27T10:00:00Z', 'scout.zrs'),
+      gist('c'.repeat(32), 'Scouting Coalition', '2026-10-02T10:00:00Z', 'scout.zrs'),
+      gist('d'.repeat(32), 'Some other gist', '2026-10-28T10:00:00Z', 'notes.md'),
+    ];
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+      return new Response(JSON.stringify(list), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const me = { token: 't', login: 'me' };
+    const got = await listShares(me);
+    expect(got.map((x) => [x.gist.id[0], x.page, x.notes])).toEqual([['b', 'fixture', 0], ['a', 'replay', 3], ['c', 'team', 0]]);
+    await deleteShare(me, got[1].gist);
+    expect(calls.at(-1)).toBe(`DELETE https://api.github.com/gists/${'a'.repeat(32)}`);
   });
 });
