@@ -6,6 +6,7 @@ import { withEnergy } from '../src/kernel/model/wbal';
 import type { RaceData, RiderProfile } from '../src/kernel/model/types';
 import { attachProfiles, parseProfile } from '../src/kernel/ladder/profile';
 import { parseReplay } from '../src/kernel/ladder/replay';
+import { unpackShare } from '../src/kernel/share/gist';
 
 // Saved pages hold other riders' personal data, so they stay out of git; skip without them.
 const root = new URL('../', import.meta.url);
@@ -13,16 +14,18 @@ const profiles: RiderProfile[] = readdirSync(root).filter((f) => /^rider.+\.html
 
 const ids = (a: Analysis) => new Set(a.events.map((e) => e.id));
 
-function race(name: string): RaceData | null {
+/** A saved replay page, or a shared race (.zra). */
+async function race(name: string): Promise<RaceData | null> {
   const url = new URL(name, root);
   if (!existsSync(url)) return null;
-  const p = parseReplay(readFileSync(url, 'utf8'));
+  const text = readFileSync(url, 'utf8');
+  const p = parseReplay(name.endsWith('.zra') ? (await unpackShare(text)).replay : text);
   return { ...p, riders: withEnergy(attachProfiles(p.riders, profiles, p.date), p.date) };
 }
 
-describe('analysis invariants', () => {
+describe('analysis invariants', async () => {
   for (const name of ['replay1.html', 'replay3.html', 'replayOld1.html']) {
-    const r = race(name);
+    const r = await race(name);
     describe.skipIf(!r)(name, () => {
       const a = analyzeRace(r!);
 
@@ -95,10 +98,10 @@ function secs(s: string): number {
   return s.split(':').reduce((acc, p) => acc * 60 + Number(p), 0);
 }
 
-describe.skipIf(!labelFiles.length)('hand labels', () => {
+describe.skipIf(!labelFiles.length)('hand labels', async () => {
   for (const f of labelFiles) {
     const labels = JSON.parse(readFileSync(new URL(f, labelDir), 'utf8')) as Labels;
-    const r = race(labels.replay);
+    const r = await race(labels.replay);
     describe.skipIf(!r)(f, () => {
       const a: Analysis = analyzeRace(r!);
       const stateAt = (rider: number, t: number) => a.states[rider]?.find((x) => x.t0 <= t && t <= x.t1)?.state ?? null;

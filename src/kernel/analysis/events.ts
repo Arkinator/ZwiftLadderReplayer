@@ -48,6 +48,12 @@ export interface RaceEvent {
     /** Best place in a group of two or more from t0 to attack.rankAfterS after t1 (1 = first); null if never in one. */
     bestRank: number | null;
     /**
+     * The second the rider's smoothed power first reached surge.startRatio × reference: the jump.
+     * An effort starts earlier, where the ramp-up began, which on a climb is the same second for
+     * everyone who rides it hard.
+     */
+    onsetT: number;
+    /**
      * Alone the second before: whether the group the rider last rode in is now ahead of them
      * (`dropped`) or behind them (`away`); null when not alone, or never in a group yet.
      */
@@ -161,10 +167,10 @@ function surges(ctx: Ctx, c: RiderChannels, moves: Map<number, [number, number][
         const next = found[k + 1];
         if (next && next[0] === t) {
           let along = true;
-          for (let u = t; u <= Math.min(next[1], move[1]) && along; u++) along = together(u);
+          for (let u = t; u <= Math.min(next[1], move[1]) && along; u++) along = together(u) && gapBetween(m, c, u) > 0;
           if (!along) break;
-          // Their own effort, still with the other rider: part of this move. Losing ground is
-          // measured again from its end.
+          // Their own effort, still with the other rider and behind them: part of this move (going
+          // past them is a move of their own). Losing ground is measured again from its end.
           found.splice(k + 1, 1);
           end = t = next[1];
           g0 = gapBetween(m, c, t);
@@ -208,7 +214,9 @@ function surges(ctx: Ctx, c: RiderChannels, moves: Map<number, [number, number][
     ev.gapRefT = a;
     ev.gaps = config.gapProbesS.map((k) => ({ afterS: k, gapS: round(formerGroupGap(ctx.ch, c, mates, a + k), 1) }));
     ev.responders = responders(ctx, mates, a);
-    ev.position = { bestRank: bestRank(c, a, Math.min(ctx.ch.T, b + config.attack.rankAfterS)), alone: a > 0 && c.racing[a - 1] && c.groupSize[a - 1] <= 1 ? soloSide(ctx.ch, c, a - 1) : null };
+    let onset = a;
+    while (onset < b && !(c.powerSmooth[onset] >= config.surge.startRatio * R)) onset++;
+    ev.position = { bestRank: bestRank(c, a, Math.min(ctx.ch.T, b + config.attack.rankAfterS)), onsetT: onset, alone: a > 0 && c.racing[a - 1] && c.groupSize[a - 1] <= 1 ? soloSide(ctx.ch, c, a - 1) : null };
     out.push(ev);
   }
   return out;

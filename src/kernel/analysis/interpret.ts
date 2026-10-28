@@ -38,7 +38,7 @@ export const RULES = {
 const ANSWERABLE: Reading[] = ['attack', 'counter', 'follow'];
 
 export function interpret(events: RaceEvent[], config: AnalysisConfig): Interpretation[] {
-  const surges = events.filter((e) => e.type === 'surge').sort((a, b) => a.t0 - b.t0 || a.rider - b.rider);
+  const surges = events.filter((e) => e.type === 'surge').sort((a, b) => a.t0 - b.t0 || a.position!.onsetT - b.position!.onsetT || a.rider - b.rider);
   const out: Interpretation[] = [];
   const bySurge = new Map<string, Interpretation>();
   const byId = new Map<string, Interpretation>();
@@ -54,12 +54,14 @@ export function interpret(events: RaceEvent[], config: AnalysisConfig): Interpre
     if (before.size <= 1) {
       reading = alone === 'dropped' ? read('chase', s) : read('attack', s);
     } else {
-      // The earliest group-mate surge this one answers; ties at the same second don't count (nobody
-      // led), and neither does a chain leading back to the rider's own attack.
+      // The earliest group-mate surge this one answers, and not a chain leading back to the rider's
+      // own attack. Of surges starting in the same second (both ramping up where the road rose), the
+      // one that jumped first led; jumping in the same second too, nobody led.
       const mates = new Set(before.riders);
       const led = surges.find((x) => {
         const r = bySurge.get(x.id);
-        return r && ANSWERABLE.includes(r.type) && x.rider !== s.rider && x.t0 < s.t0 && s.t0 - x.t0 <= config.attack.followWindowS && mates.has(x.rider) && root(r).rider !== s.rider;
+        const first = x.t0 < s.t0 || (x.t0 === s.t0 && x.position!.onsetT < s.position!.onsetT);
+        return r && ANSWERABLE.includes(r.type) && x.rider !== s.rider && first && s.t0 - x.t0 <= config.attack.followWindowS && mates.has(x.rider) && root(r).rider !== s.rider;
       });
       if (led) {
         const attack = root(bySurge.get(led.id)!);
