@@ -5,11 +5,11 @@ import type { RaceData, Rider } from '../../kernel/model/types';
 import * as fmt from '../../ui/kit/format';
 
 // Timeline actions: the few things worth stepping through, built from the analysis. Every surge
-// gets its reading (documented interpretations): offensive (attack, counter) or defensive (follow,
-// hold, chase). Sprints (to the line) and solo spells, ahead of the group or dropped from it, are
-// measured directly.
+// gets its reading (documented interpretations): offensive (attack, counter), defensive (follow,
+// hold, chase), or the group going hard together. Sprints (to the line), losing the group, and solo
+// spells, ahead of the group or dropped from it, are measured directly.
 
-export type ActionType = 'attack' | 'counter' | 'follow' | 'hold' | 'chase' | 'sprint' | 'solo' | 'dropped';
+export type ActionType = 'attack' | 'counter' | 'follow' | 'hold' | 'chase' | 'group' | 'sprint' | 'solo' | 'dropped';
 
 export const ACTION_STYLE: Record<ActionType, { label: string; short: string; color: string }> = {
   attack: { label: 'Attack', short: 'ATK', color: '#FF4D6D' },
@@ -18,12 +18,13 @@ export const ACTION_STYLE: Record<ActionType, { label: string; short: string; co
   sprint: { label: 'Sprint', short: 'SPR', color: '#B8F23A' },
   follow: { label: 'Following', short: 'FOL', color: '#C4B5FD' },
   hold: { label: 'Hanging on', short: 'HOLD', color: '#8EA0BA' },
+  group: { label: 'Group effort', short: 'GRP', color: '#7FD1C7' },
   chase: { label: 'Chasing', short: 'CHS', color: '#5B8DEF' },
   dropped: { label: 'Dropped', short: 'DROP', color: '#5A6B85' },
 };
 
 /** When a rider is in several actions at once, the badge and map ring show the first of these. */
-const PRIORITY: ActionType[] = ['sprint', 'attack', 'counter', 'follow', 'chase', 'hold', 'solo', 'dropped'];
+const PRIORITY: ActionType[] = ['sprint', 'attack', 'counter', 'follow', 'chase', 'hold', 'group', 'solo', 'dropped'];
 
 export interface Action {
   id: string;
@@ -78,6 +79,8 @@ export function buildActions(race: RaceData, a: Analysis): Action[] {
       add(r, i.type, i.t0, i.t1, what, gapOutcome(surge, 'on the group'), i.id, reaction);
     } else if (i.type === 'hold') {
       add(r, 'hold', i.t0, i.t1, `Surge${from}, answering no attack: keeping up with the pace`, gapOutcome(surge, 'on the group'), i.id);
+    } else if (i.type === 'group') {
+      add(r, 'group', i.t0, i.t1, `Surge${from}, most of the group going hard with them: nobody got away`, gapOutcome(surge, 'on the group'), i.id);
     } else {
       add(r, 'chase', i.t0, i.t1, 'Surge riding alone behind the group they were dropped from', chaseOutcome(a, i), i.id);
     }
@@ -90,6 +93,20 @@ export function buildActions(race: RaceData, a: Analysis): Action[] {
     add(r, 'sprint', e.t0, e.t1, `To the line from ${toLine} m · best 5 s ${e.power.peak5} W${e.power.peak5PctPb !== null ? ` (${Math.round(e.power.peak5PctPb)} % of best)` : ''}`,
       r.finishPos ? `Crossed the line P${r.finishPos}` : r.dq ? 'Disqualified' : 'Crossed the line', e.id);
   }
+  // Losing the group: from the last second on its wheel to the split, and on through a solo spell
+  // behind it that follows.
+  const lost = new Map<number, Action[]>();
+  for (const e of a.events) {
+    if (e.type !== 'gap_open' || !e.open?.dropped) continue;
+    const front = [...e.open.front.home, ...e.open.front.away].map(name);
+    const ahead = front.length > 2 ? `${front.length} riders` : front.join(' and ');
+    for (const id of [...e.open.back.home, ...e.open.back.away]) {
+      const r = riders.get(id);
+      if (!r) continue;
+      add(r, 'dropped', e.open.lostT, e.t1, `Lost the wheel of ${ahead}: nobody ahead jumped`, `Gap ${gapAt(e, 30)} after 30 s`, `lost:${id}:${e.t1}`);
+      lost.set(id, [...(lost.get(id) ?? []), out[out.length - 1]]);
+    }
+  }
   for (const [idStr, spells] of Object.entries(a.solo)) {
     const r = riders.get(Number(idStr));
     if (!r) continue;
@@ -99,6 +116,12 @@ export function buildActions(race: RaceData, a: Analysis): Action[] {
       const len = fmt.clock(run.t1 - run.t0 + 1);
       const outcome = next ? `Back in a group after ${len}` : r.lineTime !== null ? `Reached the line alone after ${len}` : `Alone until the data ends`;
       const dropped = run.side === 'dropped';
+      const before = dropped ? lost.get(r.id)?.find((x) => x.t0 <= run.t0 && x.t1 >= run.t0 - 1) : undefined;
+      if (before) {
+        before.t1 = Math.max(before.t1, run.t1);
+        before.outcome = outcome;
+        continue;
+      }
       add(r, dropped ? 'dropped' : 'solo', run.t0, run.t1,
         dropped ? `Alone behind the group they rode in, nobody within ${a.config.groupGapS} s` : `Alone ahead of the group they rode in, nobody within ${a.config.groupGapS} s`,
         outcome, `solo:${r.id}:${run.t0}`);
@@ -129,6 +152,11 @@ function gapOutcome(e: RaceEvent, what: string): string {
   const f = (v: number) => (v > 0 ? '+' : '') + v.toFixed(1) + ' s';
   if (g60 !== null && g60 <= 0 && g30 > 0) return `${f(g30)} ${what} after 30 s, back together within a minute`;
   return `${f(g30)} ${what} after 30 s` + (g60 !== null ? ` · ${f(g60)} after 60 s` : '');
+}
+
+function gapAt(e: RaceEvent, afterS: number): string {
+  const g = e.gaps.find((x) => x.afterS === afterS)?.gapS ?? null;
+  return g === null ? '–' : `${g.toFixed(1)} s`;
 }
 
 function best5(r: Rider, t0: number, t1: number): number {

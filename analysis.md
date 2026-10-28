@@ -75,7 +75,7 @@ which one it used (`power.refSource`).
 | --- | --- |
 | `surge` | Power, 5 s centred average, stays ≥ `surge.endRatio` × reference (1.15) for at least `surge.minS` (5 s), with dips up to `surge.mergeS` (5 s) merged. It peaks ≥ `surge.startRatio` × reference (1.5) and ≥ `surge.riseRatio` (1.3) × the average of the `surge.baseWindowS` (30 s) before it, counting only the riding since the rider's last surge (going again after a breather is a rise). A qualifying surge then extends outwards over the riding at or above `surge.extendRatio` × reference (1.0), dips up to `surge.mergeS` allowed, so a ramp-up on a climb is part of the move; surges that now touch merge. Two surges with a lull of up to `surge.bridgeS` (15 s) between them are one effort when the lull averages at least `surge.bridgeRatio` × reference (0.9) and its 5 s power never drops below `surge.bridgeFloorRatio` × reference (0.75): a breath inside one move, not two moves; an easy spin ends it. Then the race situation: after an effort the move goes on, whatever the power does, while the rider stays in one group behind a rider whose own effort (as above, before this step) began at most `attack.followWindowS` (15 s) before theirs and is still going: the move they went with, dropping back from them by at most `surge.moveLoseS` (0.5 s) since the end of the rider's last effort. It lasts at most to the end of that rider's effort, and takes in the rider's later efforts as long as they stay in that rider's group, behind them, through them; an effort that splits the group, or takes the rider past them, starts a new move. Easing on the attacker's wheel, losing the wheel for a moment, coasting downhill or riding steadily behind the attacker in a break: one move. |
 | `sprint` | The effort a rider held to the line. Walking back from their line crossing over the stretch ridden at or above `sprint.holdRatio` × reference (1.0, `sprint.holdSmoothS` = 10 s average, dips up to `sprint.holdMergeS` = 5 s), plus any surge ending within `sprint.toLineS` (15 s) of the line: every surge in there merges into one `sprint`, from the first one's start to the line. An attack held to the line is the sprint. A sprint the rider faded or sat up in (a last surge ending within `sprint.toLineS` of the line, nothing held after it) is a sprint too, ending where the effort ended. Sprints only happen at the finish; a rider who sat up earlier has none. |
-| `gap_open` | Two riders in one group for at least `gap.minTogetherS` (10 s) end up in different groups for at least `gap.persistS` (10 s). The window runs from the smallest gap between them in the `gap.openLookbackS` (60 s) before, to the second the gap passed `groupGapS`. `rider` is the last rider on the front side; `open.behind` is the first on the back side. |
+| `gap_open` | Two riders in one group for at least `gap.minTogetherS` (10 s) end up in different groups for at least `gap.persistS` (10 s). The window runs from the smallest gap between them in the `gap.openLookbackS` (60 s) before, to the second the gap passed `groupGapS`. `rider` is the last rider on the front side; `open.behind` is the first on the back side. `open.dropped`: the back side lost the group, rather than the front riding away: no rider on the front side jumped (a surge's `position.onsetT`) within the window, and the back side is no bigger than the front. `open.lostT`: the last second in the window the back side was within `states.followMaxGapM` (6 m) of the front side. |
 | `gap_close` | A rider at the front of a group, apart from the group ahead for `gap.persistS`, joins it and stays for `gap.persistS`. The window runs from the largest gap in the `gap.closeLookbackS` (180 s) before, to the join. |
 
 ### Fields on every event
@@ -118,7 +118,8 @@ combination of events, listed with the ids it's built from. A surge is read by i
 moved first and where the rider ended up, so a hard effort just to stay on a wheel isn't an attack.
 Every `surge` gets exactly one, except surges from the start gun (no racing second before them), which get none.
 *Offensive* readings take the initiative (`attack`, `counter`); *defensive* ones answer someone
-else's move or pace (`follow`, `hold`, `chase`).
+else's move or pace (`follow`, `hold`, `chase`). A `group` effort is neither: most of the group went hard
+together, as everyone does up a climb, and nobody got away.
 
 **Clear** below means the `former_group` gap 10 or 30 s after the start is at least `attack.clearS`
 (0.5 s): ahead of every rider from the group, the attacker included.
@@ -126,10 +127,12 @@ else's move or pace (`follow`, `hold`, `chase`).
 | Reading | Rule |
 | --- | --- |
 | `chase` | The rider was alone the second before, and the group they last rode in is ahead (`position.alone` = `dropped`) |
+| `attack` (group effort) | A group effort (as `group`) that gets the rider clear by `attack.groupClearS` |
 | `attack` (alone) | The rider was alone the second before, ahead of the group they last rode in (`away`): pressing on or bridging |
 | `follow` | The surge starts within `attack.followWindowS` (15 s) after an `attack`, `counter` or `follow` by a rider who was in the same group the second before, and doesn't get the rider clear. It follows the attack that surge belongs to (follows of follows trace back to it; a counter is its own attack), unless that attack is the rider's own. `latencyS` is measured from the attack. Of surges starting in the same second (an effort starts where the ramp-up began, which on a climb is often the same second for everyone riding it hard), the one with the earlier `position.onsetT` led; with the same onset too, neither answers the other. A surge doesn't answer a `hold` or `chase`. |
 | `counter` | As `follow`, but the rider gets clear |
-| `attack` | Answers nothing, and the rider gets clear, or reaches first place in the group (`position.bestRank` 1) without falling behind it (no negative `former_group` gap at 10 or 30 s) |
+| `group` | Answers nothing, at least `attack.groupShare` (⅔) of the rider's group-mates jump (`position.onsetT`) within `attack.followWindowS` (15 s) of the rider's jump (groups of three or more), and the rider isn't clear of the group by `attack.groupClearS` (1.5 s) 30 or 60 s after the start. Being first in the group doesn't make it an attack: someone is first up every climb |
+| `attack` | Answers nothing and isn't a group effort, and the rider gets clear, or reaches first place in the group (`position.bestRank` 1) without falling behind it (no negative `former_group` gap at 10 or 30 s) |
 | `hold` | Answers nothing, and the rider gets neither clear nor first: keeping up with the pace, e.g. at the back of a group that speeds up |
 
 ## Per-rider summary (`summary.ts`)
@@ -206,12 +209,13 @@ Finishers are split into arrival groups wherever consecutive official finish tim
 | Counter | A `counter` reading |
 | Following | A `follow` reading |
 | Hanging on | A `hold` reading |
+| Group effort | A `group` reading |
 | Chasing | A `chase` reading |
 | Sprint | A `sprint` event (to the line) |
 | Solo ahead | A `solo` state run of at least `states.soloSpellMinS` (30 s), ahead of the group the rider last rode in (`solo[]`, side `away`) |
-| Dropped | The same, behind that group (side `dropped`) |
+| Dropped | The same, behind that group (side `dropped`). Also losing the group: every rider on the back side of a `gap_open` with `open.dropped`, from `open.lostT` to the split, on through a dropped solo spell that follows |
 
-Offensive actions are drawn solid, defensive ones (following, hanging on, chasing, dropped) outlined.
+Offensive actions are drawn solid, defensive ones (following, hanging on, chasing, dropped) and group efforts outlined.
 
 Gap openings and closings are in the analysis panel only.
 

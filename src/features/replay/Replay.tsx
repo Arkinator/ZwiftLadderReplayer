@@ -207,7 +207,7 @@ export class Replay extends Component<Props, State> {
     this.dockTicks = this.actions.map((a) => {
       const s = race.riders.find((r) => r.id === a.rider)!.stream!;
       const d0 = Math.min(race.course.total, interp(s.t, s.d, a.t0)), d1 = Math.min(race.course.total, interp(s.t, s.d, a.t1));
-      return { id: a.id, left: this.axis.xOfD(d0) * 100, width: Math.max(0.6, (this.axis.xOfD(d1) - this.axis.xOfD(d0)) * 100), color: ACTION_STYLE[a.type].color, op: a.type === 'follow' || a.type === 'hold' ? 0.5 : 0.95 };
+      return { id: a.id, left: this.axis.xOfD(d0) * 100, width: Math.max(0.6, (this.axis.xOfD(d1) - this.axis.xOfD(d0)) * 100), color: ACTION_STYLE[a.type].color, op: a.type === 'follow' || a.type === 'hold' || a.type === 'group' ? 0.5 : 0.95 };
     });
     const start = props.start && race.riders.some((r) => r.id === props.start!.rider && r.stream) ? props.start : null;
     const first = (start && race.riders.find((r) => r.id === start.rider)) ?? race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);

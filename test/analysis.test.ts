@@ -88,6 +88,8 @@ interface Labels {
   readings?: { rider: number; type: string; from: string; to?: string; tolS?: number }[];
   noReadings?: { rider: number; from: string; to: string; types: string[] }[];
   solo?: { rider: number; at: string; side: 'dropped' | 'away' }[];
+  /** Losing the group: a gap opening the rider is behind, from the last second on its wheel. */
+  lost?: { rider: number; at: string }[];
 }
 
 const labelDir = new URL('labels/', import.meta.url);
@@ -150,6 +152,14 @@ describe.skipIf(!labelFiles.length)('hand labels', async () => {
         for (const l of labels.noReadings!) {
           const extra = a.interpretations.filter((i) => i.rider === l.rider && l.types.includes(i.type) && i.t0 >= secs(l.from) && i.t0 <= secs(l.to));
           expect(extra.map((i) => i.id), `${l.rider} ${l.from}–${l.to}`).toEqual([]);
+        }
+      });
+
+      it.skipIf(!labels.lost?.length)('sees riders lose the group', () => {
+        for (const l of labels.lost!) {
+          const at = secs(l.at);
+          const hit = a.events.find((e) => e.type === 'gap_open' && e.open!.dropped && [...e.open!.back.home, ...e.open!.back.away].includes(l.rider) && e.open!.lostT <= at && at <= e.t1);
+          expect(hit, `${l.rider} losing the group at ${l.at}`).toBeTruthy();
         }
       });
 

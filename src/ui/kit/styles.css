@@ -139,6 +139,8 @@ a:hover { color: #FF8A4A; }
 .lg-hold { background: rgba(142,160,186,.16); border: 1px solid #8EA0BA; }
 .lg-chase { background: rgba(91,141,239,.16); border: 1px solid #5B8DEF; }
 .lg-dropped { background: rgba(90,107,133,.16); border: 1px dashed #5A6B85; }
+/* The group going hard together: neither, and quieter than both. */
+.lg-group { background: rgba(127,209,199,.08); border: 1px solid rgba(127,209,199,.5); }
 .selwrap { position: relative; display: inline-flex; align-items: center; }
 .sel { -webkit-appearance: none; appearance: none; height: 36px; padding: 0 30px 0 10px; border: 1px solid var(--line); border-radius: 3px; background: rgba(12,19,34,.9); color: var(--ink); font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 12px; letter-spacing: .06em; cursor: pointer; }
 .sel:hover { border-color: var(--accent); }
@@ -173,6 +175,7 @@ a:hover { color: #FF8A4A; }
 .bar.hold { background: rgba(142,160,186,.16); border: 1px solid #8EA0BA; color: #C9D4E3; }
 .bar.chase { background: rgba(91,141,239,.16); border: 1px solid #5B8DEF; color: #C7D8FA; }
 .bar.dropped { background: rgba(90,107,133,.16); border: 1px dashed #5A6B85; color: #9AA8BC; }
+.bar.group { background: rgba(127,209,199,.08); border: 1px solid rgba(127,209,199,.5); color: #A9DCD5; }
 .bar.on { box-shadow: 0 0 0 2px #FFFFFF; z-index: 2; }
 .rtick.ext { color: #5F7FA3; font-style: italic; }
 .lanedot { position: absolute; top: 50%; width: 7px; height: 7px; transform: translate(-50%,-50%) rotate(45deg); border: 1px solid #04070D; z-index: 3; pointer-events: none; }

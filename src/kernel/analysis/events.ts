@@ -70,6 +70,13 @@ export interface RaceEvent {
     behind: number;
     front: TeamSplit;
     back: TeamSplit;
+    /**
+     * The back side lost the group: nobody on the front side jumped (a surge's onsetT) from t0 to
+     * the split, and the back side is no bigger than the front. Else the front rode away.
+     */
+    dropped: boolean;
+    /** The last second the back side was still on the front side's wheel (within states.followMaxGapM). */
+    lostT: number;
   };
 }
 
@@ -85,7 +92,7 @@ export function detectEvents(ctx: Ctx): RaceEvent[] {
   const out: RaceEvent[] = [];
   const moves = new Map(ctx.ch.riders.map((c) => [c.rider.id, efforts(ctx, c)]));
   for (const c of ctx.ch.riders) out.push(...surges(ctx, c, moves));
-  out.push(...gapOpens(ctx), ...gapCloses(ctx));
+  out.push(...gapOpens(ctx, out), ...gapCloses(ctx));
   return out.sort((a, b) => a.t0 - b.t0 || a.rider - b.rider || a.type.localeCompare(b.type));
 }
 
@@ -222,7 +229,7 @@ function surges(ctx: Ctx, c: RiderChannels, moves: Map<number, [number, number][
   return out;
 }
 
-function gapOpens(ctx: Ctx): RaceEvent[] {
+function gapOpens(ctx: Ctx, surges: RaceEvent[]): RaceEvent[] {
   const { ch, config } = ctx;
   const out: RaceEvent[] = [];
   for (let t = config.gap.minTogetherS; t + config.gap.persistS <= ch.T; t++) {
@@ -245,7 +252,10 @@ function gapOpens(ctx: Ctx): RaceEvent[] {
       ev.gapRefT = t;
       ev.gaps = config.gapProbesS.map((k) => ({ afterS: k, gapS: round(gapBetween(a, b, t + k), 1) }));
       ev.responders = responders(ctx, back.filter((id) => id !== a.rider.id), t0);
-      ev.open = { ahead: a.rider.id, behind: b.rider.id, front: bySide(ctx.race, front), back: bySide(ctx.race, back) };
+      const jumped = surges.some((e) => e.position && front.includes(e.rider) && e.position.onsetT >= t0 && e.position.onsetT <= t);
+      let lostT = t0;
+      for (let k = t; k >= t0; k--) if (a.d[k] - b.d[k] <= config.states.followMaxGapM) { lostT = k; break; }
+      ev.open = { ahead: a.rider.id, behind: b.rider.id, front: bySide(ctx.race, front), back: bySide(ctx.race, back), dropped: !jumped && back.length <= front.length, lostT };
       out.push(ev);
     }
   }

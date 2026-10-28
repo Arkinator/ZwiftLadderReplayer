@@ -3,9 +3,11 @@ import type { RaceEvent } from './events';
 
 // Readings of intent, each a documented combination of measured events (analysis.md). A surge is
 // read by its context: who moved first, and where the rider ended up. Offensive readings (attack,
-// counter) take the initiative; defensive ones (follow, hold, chase) answer someone else's.
+// counter) take the initiative; defensive ones (follow, hold, chase) answer someone else's. A group
+// effort is neither: most of the group went hard together (a climb everyone rides hard), and nobody
+// got away.
 
-export type Reading = 'attack' | 'counter' | 'follow' | 'hold' | 'chase';
+export type Reading = 'attack' | 'counter' | 'follow' | 'hold' | 'chase' | 'group';
 
 /** Taking the initiative, and answering it. */
 export const OFFENSIVE: Reading[] = ['attack', 'counter'];
@@ -32,6 +34,7 @@ export const RULES = {
   follow: 'a surge by R starting within attack.followWindowS after an attack, counter or follow by a rider who was in R’s group, unless it traces back to R’s own attack, and that doesn’t leave R clear',
   hold: 'a surge by R inside a group that answers no attack and leaves R neither clear nor first: keeping up with the pace',
   chase: 'a surge by R riding alone behind the group R last rode in: dropped, and chasing',
+  group: 'a surge by R that answers no attack, while at least attack.groupShare of R’s group-mates jump within attack.followWindowS of R’s jump, after which R is not clear of the group by attack.groupClearS 30 or 60 s after the start: the group going hard together',
 } as const;
 
 /** Readings another rider's surge can answer. */
@@ -66,6 +69,10 @@ export function interpret(events: RaceEvent[], config: AnalysisConfig): Interpre
       if (led) {
         const attack = root(bySurge.get(led.id)!);
         reading = { ...read(clear ? 'counter' : 'follow', s), events: [s.id, led.id], of: attack.id, latencyS: s.t0 - attack.t0 };
+      } else if (groupEffort(s, surges, config)) {
+        // Everyone went: only getting away is an attack, being first in the group isn't.
+        const away = s.gaps.some((g) => (g.afterS === 30 || g.afterS === 60) && g.gapS !== null && g.gapS >= config.attack.groupClearS);
+        reading = read(away ? 'attack' : 'group', s);
       } else {
         // First in the group counts only if the rider didn't lose the group while at it.
         const lost = s.gaps.some((g) => (g.afterS === 10 || g.afterS === 30) && g.gapS !== null && g.gapS < 0);
@@ -77,6 +84,15 @@ export function interpret(events: RaceEvent[], config: AnalysisConfig): Interpre
     out.push(reading);
   }
   return out;
+}
+
+/** Most of the rider's group jumped within followWindowS of their jump. */
+function groupEffort(s: RaceEvent, surges: RaceEvent[], config: AnalysisConfig): boolean {
+  const before = s.groupBefore!;
+  if (before.size < 3) return false;
+  const mates = new Set(before.riders.filter((r) => r !== s.rider));
+  const went = new Set(surges.filter((x) => mates.has(x.rider) && Math.abs(x.position!.onsetT - s.position!.onsetT) <= config.attack.followWindowS).map((x) => x.rider));
+  return went.size >= config.attack.groupShare * mates.size;
 }
 
 function read(type: Reading, s: RaceEvent): Interpretation {
