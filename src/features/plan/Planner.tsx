@@ -50,6 +50,9 @@ export interface PlanCardData {
   /** The active plan's results; the baseline numbers are the same in every plan's. */
   r: PlanResult | null;
   active: string;
+  /** The active plan's name, and whether it has hard tests and nothing the runs ride. */
+  activeName: string;
+  onlyTests: boolean;
   /** The plans with moves: a title from the first, their last result (null: not run yet). */
   plans: { key: string; name: string; title: string; r: PlanResult | null }[];
   progress: { done: number; runs: number } | null;
@@ -236,7 +239,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   const orders = useMemo(() => ordersOf(plan, name), [plan, nameOf]);
 
   const card = useMemo<PlanCardData>(() => ({
-    side: plan.side, flat, r, active: plan.key, progress, running, failed,
+    side: plan.side, flat, r, active: plan.key, activeName: plan.name || `Plan ${plan.key}`, onlyTests: !hasMoves && plan.moves.some((m) => m.type === 'test'), progress, running, failed,
     plans: plans.filter((p) => toPlan(p, L).moves.length).map((p) => {
       const first = p.moves.find((m) => m.type !== 'test')!;
       return { key: p.key, name: p.name || `Plan ${p.key}`, title: moveText(first, name, course).title, r: shown[p.key]?.r ?? null };
@@ -262,13 +265,15 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
       <main class="pl-wrap">
         <section class="pl-card pl-planbar" aria-label="Plans">
           <span class="lbl">Plans</span>
+          {r && <span class="pl-basewin mono" title={`The race with no plan: ${teams[plan.side]} win`}>No plan <b>{pct(r.baseWin)}</b></span>}
           {plans.map((p) => {
-            const s = shown[p.key], d = s && toPlan(p, L).moves.length ? s.r.win - s.r.baseWin : null;
+            const s = shown[p.key], moved = toPlan(p, L).moves.length > 0, d = s && moved ? s.r.win - s.r.baseWin : null;
             return (
               <span key={p.key} class="pl-plan-wrap">
                 <button class="pl-plan" aria-pressed={p.key === active} onClick={() => { setActive(p.key); setSel(null); }}>
                   <span class="pk">{p.key}</span>{p.name || `Plan ${p.key}`}
-                  {d !== null && <span class={`pd mono ${trend(d, 0.005)}`} title="Win chance against the baseline">{signed(d * 100, 0)}%</span>}
+                  {s && <span class="pw mono" title={moved ? `${teams[s.r.side]} win with this plan` : 'No moves yet: races as the baseline'}>{pct(moved ? s.r.win : s.r.baseWin)}</span>}
+                  {d !== null && <span class={`pd mono ${trend(d, 0.005)}`} title="Win chance against the baseline">{signed(d * 100, 0)}</span>}
                 </button>
                 {plans.length > 1 && <button class="pl-x" onClick={() => dropPlan(p.key)} aria-label={`Delete ${p.name || `plan ${p.key}`}`}>×</button>}
               </span>
@@ -317,7 +322,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
             {r && (
               <div class={`pl-results${running ? ' pl-dim' : ''}`} aria-busy={running}>
                 <div class="pl-r2">
-                  <Headline r={r} hasMoves={hasMoves} name={name} planName={plan.name} teams={teams} elo={elo} mainFail={mainFail} />
+                  <Headline r={r} hasMoves={hasMoves} onlyTests={plan.moves.some((m) => m.type === 'test')} name={name} planName={plan.name} teams={teams} elo={elo} mainFail={mainFail} />
                   {hasMoves && <Groups r={r} c={course} name={name} />}
                 </div>
                 {hasMoves && (

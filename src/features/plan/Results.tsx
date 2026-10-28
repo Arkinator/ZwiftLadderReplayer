@@ -26,9 +26,11 @@ function Wdl({ label, win, draw, loss, side }: { label: string; win: number; dra
   );
 }
 
-export function Headline({ r, hasMoves, name, planName, teams, elo, mainFail }: {
+export function Headline({ r, hasMoves, onlyTests, name, planName, teams, elo, mainFail }: {
   r: PlanResult;
   hasMoves: boolean;
+  /** The plan has hard tests and nothing else: they aren't ridden in the runs. */
+  onlyTests?: boolean;
   name(id: number): string;
   planName: string;
   teams: Record<Side, string>;
@@ -41,16 +43,23 @@ export function Headline({ r, hasMoves, name, planName, teams, elo, mainFail }: 
     const ours = b.riders.filter((x) => x.side === side).sort((x, y) => y.points - x.points)[0];
     const fav = Math.abs(b.points.home - b.points.away) < 0.5 ? null : b.points.home > b.points.away ? 'home' : 'away';
     return (
-      <section class="pl-card pl-head" aria-label="The race with no plan" data-tab="result">
-        <div class="pl-chd"><span class="lbl pl-tx">Baseline · no plan</span><span class="pl-verdict v-base">Baseline</span></div>
-        <p class="pl-vline">Racing as they have raced, {teams[side]} win {pct(r.baseWin)} of runs{r.baseDraw >= 0.01 ? `, draw ${pct(r.baseDraw)}` : ''}.</p>
-        <div class="pl-kpi"><span class="kl">Win chance · {teams[side]}</span><span class="kv"><b>{pct(r.baseWin)}</b></span><span class="kd flat" /></div>
+      <section class="pl-card pl-head" aria-label="The plan against the baseline" data-tab="result">
+        <div class="pl-chd"><span class="lbl pl-tx">{planName || 'Plan'} vs baseline</span><span class="pl-verdict v-base">No moves yet</span></div>
+        <p class="pl-vline">
+          {planName || 'The plan'} has no moves yet{onlyTests ? ' (a hard test isn\'t ridden in the runs)' : ''}, so it races as the baseline:
+          {' '}{teams[side]} win {pct(r.baseWin)} of runs{r.baseDraw >= 0.01 ? `, draw ${pct(r.baseDraw)}` : ''}. Add an attack, team orders or a sprint plan to see what it changes.
+        </p>
+        <div class="pl-kpi"><span class="kl">Win chance · {teams[side]}</span><span class="kv">{pct(r.baseWin)} → <b>{pct(r.baseWin)}</b></span><span class="kd flat">±0</span></div>
         <div class="pl-kpi"><span class="kl">Team points</span><span class="kv"><b>{r.basePoints.toFixed(1)}</b></span><span class="kd flat">vs {b.points[them].toFixed(1)}</span></div>
         {ours && <div class="pl-kpi"><span class="kl">Best placed: {short(ours.name)}</span><span class="kv"><b>{ours.points.toFixed(1)}</b> pts</span><span class="kd flat">P{ours.place.toFixed(1)}</span></div>}
-        <div class="pl-wdl"><span class="pl-wdl-h">Share of runs {teams[side]} win · draw · {teams[them]} win</span><Wdl label="No plan" win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} /></div>
+        <div class="pl-wdl">
+          <span class="pl-wdl-h">Share of runs {teams[side]} win · draw · {teams[them]} win</span>
+          <Wdl label="Plan" win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} />
+          <Wdl label="No plan" win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} />
+        </div>
         <p class="pl-hfoot">
           {elo && <>vELO, from ratings alone: <b class="pl-c-home">{elo.a.toFixed(1)}</b> {teams.home} · <b class="pl-c-away">{elo.b.toFixed(1)}</b> {teams.away}{fav ? '' : ' (the sim: too close to call)'}. </>}
-          The winner in <b>{Math.floor(b.timeS / 60)}:{String(Math.round(b.timeS % 60)).padStart(2, '0')}</b>; {b.frontSize > 1 ? <>the sprint for the win between <b>{b.frontSize}</b> riders</> : 'they mostly arrive alone'} (median). Right-click the profile (long-press on a phone) to add a move there.
+          The winner in <b>{Math.floor(b.timeS / 60)}:{String(Math.round(b.timeS % 60)).padStart(2, '0')}</b>; {b.frontSize > 1 ? <>the sprint for the win between <b>{b.frontSize}</b> riders</> : 'they mostly arrive alone'} (median). Drag across the profile to ride a stretch, or right-click it (long-press on a phone) to add a move there.
         </p>
       </section>
     );
