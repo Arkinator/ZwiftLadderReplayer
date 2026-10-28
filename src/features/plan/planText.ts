@@ -10,7 +10,12 @@ import type { RaceCourse } from '../../kernel/scout/course';
 
 /** The hard test: everyone starts a stretch fresh and rides it flat out (kernel/plan/hardtest.ts); not part of the plan's runs. */
 export type TestMove = { type: 'test'; fromM: number; toM: number };
-export type UiMove = (Move | TestMove) & { id: number };
+/**
+ * The other team's tactics, as the plan expects them to race: `riders` flat out up each stretch
+ * in `at` (climbs, foot to top). The runs ride it as their attacks, besides how they usually race.
+ */
+export type RivalsMove = { type: 'rivals'; riders: number[]; at: [number, number][]; fromM: number };
+export type UiMove = (Move | TestMove | RivalsMove) & { id: number };
 export interface UiPlan {
   key: string;
   name: string;
@@ -59,7 +64,7 @@ export function focusOf(moves: UiMove[]): number | null {
 
 /** The plan as the sim takes it: in race order, without the hard test or an attack with no riders. */
 export function toPlan(p: UiPlan, lineM: number): Plan {
-  const moves = inOrder(p.moves, lineM).filter((m) => m.type !== 'test' && !(m.type === 'attack' && !m.riders.length));
+  const moves = inOrder(p.moves, lineM).filter((m) => m.type !== 'test' && !(m.type === 'attack' && !m.riders.length) && !(m.type === 'rivals' && (!m.riders.length || !m.at.length)));
   // A rider with a job of their own (orders, the sprint, its lead-out) does it rather than follow an attack.
   const roled = new Set<number>();
   for (const m of moves) {
@@ -70,7 +75,9 @@ export function toPlan(p: UiPlan, lineM: number): Plan {
     side: p.side,
     focus: focusOf(moves),
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    moves: moves.map(({ id, ...m }) => (m.type === 'attack' && m.followers ? { ...m, followers: m.followers.filter((r) => !roled.has(r) && !m.riders.includes(r)) } : m) as Move),
+    moves: moves.flatMap(({ id, ...m }): Move[] => (m.type === 'rivals'
+      ? m.at.map(([a, b]) => ({ type: 'attack', riders: m.riders, fromM: a, intensity: { flat: true }, shape: 'steady', until: { m: b }, followers: [], rival: true }))
+      : [(m.type === 'attack' && m.followers ? { ...m, followers: m.followers.filter((r) => !roled.has(r) && !m.riders.includes(r)) } : m) as Move])),
   };
 }
 
@@ -121,7 +128,15 @@ export function orderText(o: Order, name: (id: number) => string): [string, stri
   }
 }
 
-export const MOVE_TAG: Record<UiMove['type'], string> = { attack: 'Attack', orders: 'Team orders', sprint: 'Sprint', test: 'Hard test' };
+export const MOVE_TAG: Record<UiMove['type'], string> = { attack: 'Attack', orders: 'Team orders', sprint: 'Sprint', test: 'Hard test', rivals: 'Their attacks' };
+
+/** The climbs of a stretch list, in words: "every climb", "climbs 3, 7 and 10". */
+export function climbsText(c: RaceCourse, at: [number, number][]): string {
+  const ns = at.map(([a]) => c.climbs.findIndex((x) => Math.abs(x.fromKm * 1000 - a) < 1) + 1).filter((n) => n > 0);
+  if (c.climbs.length > 1 && ns.length === c.climbs.length) return `every climb (${ns.length})`;
+  if (!ns.length) return at.length ? `${at.length} stretch${at.length > 1 ? 'es' : ''}` : 'no climb yet';
+  return `climb${ns.length > 1 ? 's' : ''} ${ns.length > 1 ? `${ns.slice(0, -1).join(', ')} and ${ns.at(-1)}` : ns[0]}`;
+}
 
 /** A move in the list: title, the line under it, where. */
 export function moveText(m: UiMove, name: (id: number) => string, c: RaceCourse): { title: string; sub: string; at: string } {
@@ -139,9 +154,17 @@ export function moveText(m: UiMove, name: (id: number) => string, c: RaceCourse)
     }
     case 'sprint':
       return { title: `${short(name(m.sprinter))} sprints${m.leadOut.length ? `, ${m.leadOut.map((id) => short(name(id))).join(' + ')} lead${m.leadOut.length > 1 ? '' : 's'} out` : ''}`, sub: `launch at ${m.launchM} m to go`, at: `${m.launchM} m` };
+    case 'rivals':
+      return { title: 'They go flat out', sub: `${climbsText(c, m.at)} · ${m.riders.length ? m.riders.map((id) => short(name(id))).join(' + ') : 'no rider yet'}`, at: m.at.length ? `km ${km(m.fromM)}` : '' };
     default:
       return { title: 'Everyone flat out', sub: `who is in front at the top of ${where(c, (m.fromM + m.toM) / 2)}`, at: `km ${km(m.fromM)}` };
   }
+}
+
+/** The other team flat out up every climb (from `at`'s on, if it's on one): their whole team. */
+export function rivalsMove(id: number, side: Side, riders: SimRider[], c: RaceCourse, fromM = 0): UiMove {
+  const at = c.climbs.filter((x) => x.toKm * 1000 > fromM).map((x): [number, number] => [x.fromKm * 1000, x.toKm * 1000]);
+  return { id, type: 'rivals', riders: riders.filter((r) => r.side !== side).map((r) => r.id), at, fromM: at[0]?.[0] ?? 0 };
 }
 
 /** What each of the plan's riders is told, for the riders table: [what, detail]. */
@@ -249,6 +272,8 @@ export function newMove(type: UiMove['type'], id: number, at: Pick, side: Side, 
     }
     case 'orders':
       return { id, type, fromM: at.climb !== null || at.finish ? at.fromM : 0, orders: riders.filter((r) => r.side === side).map((r) => ({ rider: r.id, order: { kind: 'free' } as Order })) };
+    case 'rivals':
+      return rivalsMove(id, side, riders, c);
     case 'sprint': {
       const who = best(riders, side, 'sprint') ?? riders[0].id;
       const b = bs.find((x) => x.id === who);

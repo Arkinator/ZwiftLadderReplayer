@@ -89,7 +89,7 @@ describe('plan: the sim off the page', () => {
     const at: Start = { t: 500, groups: [{ pos: 5040, v: 11, members: [0] }, { pos: 5000, v: 11, members: [1, 2, 3] }], wbal: Float64Array.from([0.5, 1, 1, 1]), finish: new Float64Array(4).fill(NaN) };
     const jobs: LiveJob[] = [
       { start: 0, plan: null },
-      { start: 0, plan: { side: 'home', attacks: [{ riders: [2], with: [], fromM: 5000, power: [1.8 * riders[2].cp], ramp: false, untilM: null, durS: 30 }], orders: riders.map(() => null), sprint: null } },
+      { start: 0, plan: { side: 'home', attacks: [{ riders: [2], with: [], fromM: 5000, power: [1.8 * riders[2].cp], ramp: false, untilM: null, durS: 30 }], orders: riders.map(() => null), sprint: null, key: 0 } },
     ];
     const want = liveRange(course, riders, bs, [at], jobs, 30, 0.04, 1, 0, 60);
     for (const helpers of [0, 3]) {

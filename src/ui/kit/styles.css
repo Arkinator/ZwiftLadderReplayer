@@ -1640,3 +1640,12 @@ a.btn { text-decoration: none; }
 .pl-basewin { font-size: 12px; color: var(--pl-tx3); white-space: nowrap; }
 .pl-basewin b { color: var(--pl-tx2); }
 .pl-plan .pw { font-size: 12px; font-weight: 700; color: var(--pl-hi); }
+/* The other team's tactics: their climbs on the profile and the moves lane, in their colour. */
+.pl-riv.home { fill: var(--pl-home); } .pl-riv.away { fill: var(--pl-away); }
+.pl-mspan.riv { background: transparent; border: 1.5px solid; justify-content: center; padding: 0 2px; }
+.pl-mspan.riv.home { border-color: var(--pl-home); color: var(--pl-home); } .pl-mspan.riv.away { border-color: var(--pl-away); color: var(--pl-away); }
+/* A move's or a plan's own menu. */
+.pl-menu-h small { display: block; margin-top: 2px; color: var(--pl-tx3); font-size: 11px; font-weight: 400; }
+.pl-menu-i.on { color: var(--pl-hi); font-weight: 600; }
+.pl-planmenu { width: 240px; transform: none; z-index: 30; }
+.pl-against { margin: 0 0 8px; padding: 6px 8px; border-left: 2px solid var(--pl-guess); background: var(--pl-panel2); font-size: 12px; color: var(--pl-tx2); }

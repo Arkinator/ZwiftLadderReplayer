@@ -64,6 +64,13 @@ export const AFTER_M = 2000;
 export const GROUP_GAP_S = 2;
 export const RUNS = 500;
 export const FORM_SPREAD = 0.03;
+/**
+ * In a whole race, form on the day spreads wider than in the hard test (everyone fresh at the foot):
+ * fitted to 8 shared ladder races (log-loss of the winning team's chance lowest at 0.05–0.07; at
+ * 0.03 the favourite was given 87 % on average and 4 % for one that won). A small sample: 0.03 is
+ * clearly too narrow, the exact value isn't pinned down.
+ */
+export const RACE_SPREAD = 0.06;
 
 const sizeBucket = (n: number) => (n <= 1 ? 0 : n <= 3 ? 1 : n <= 6 ? 2 : 3);
 

@@ -3,7 +3,7 @@ import type { Side } from '../../kernel/model/types';
 import type { PlanResult, Timeline } from '../../kernel/plan/plan';
 import type { SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
-import { altAt, climbAt, clock, gradeAtKm, km, MOVE_TAG, short, startM, where, type Pick, type UiMove } from './planText';
+import { altAt, climbAt, clock, gradeAtKm, km, MOVE_TAG, moveText, short, startM, where, type Pick, type UiMove } from './planText';
 
 // The course panel: the profile as the planner's control (click a climb, drag a km range, or pick the
 // finish; right-click, or a long press, for a menu that adds a move right there; a drag opens it for
@@ -49,6 +49,7 @@ export function pickText(c: RaceCourse, p: Pick, flat: boolean): string {
 function endM(m: UiMove, L: number): number {
   if (m.type === 'attack') return Math.min(L, 'm' in m.until ? m.until.m : m.fromM + m.until.s * 11);
   if (m.type === 'test') return m.toM;
+  if (m.type === 'rivals') return m.at.at(-1)?.[1] ?? m.fromM;
   return L;
 }
 
@@ -63,7 +64,7 @@ const nearest = (t: Timeline, m: number) => {
   return best;
 };
 
-export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves, sel, onSel, result, hasMoves, running, name, ours, side, teams, onAdd }: {
+export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves, sel, onSel, onPut, onRemove, result, hasMoves, running, name, ours, side, teams, onAdd }: {
   course: RaceCourse;
   /** No altitude profile: the course is taken as flat. */
   flat: boolean;
@@ -74,6 +75,9 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   moves: UiMove[];
   sel: number | null;
   onSel(id: number): void;
+  /** A move changed from its menu, or removed. */
+  onPut(m: UiMove): void;
+  onRemove(id: number): void;
   result: PlanResult | null;
   hasMoves: boolean;
   running: boolean;
@@ -104,6 +108,30 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   const setMenu = (m: number | null) => setMenuAt(m === null ? null : { m, toM: null });
   const press = useRef<{ t: number; x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  // A move's own menu (right-click or long-press it): which, and where along the course, m.
+  const [moveMenu, setMoveMenu] = useState<{ id: number; m: number } | null>(null);
+  const moveRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (moveMenu === null) return;
+    const away = (e: PointerEvent) => { if (!moveRef.current?.contains(e.target as Node)) setMoveMenu(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setMoveMenu(null); } };
+    document.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', esc, true);
+    moveRef.current?.querySelector('button')?.focus();
+    return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', esc, true); };
+  }, [moveMenu?.id]);
+  /** Right-click, or a long press on a touch screen, on a move: its menu. */
+  const moveMenuOn = (id: number, at: number) => ({
+    onContextMenu: (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); setMenu(null); setMoveMenu({ id, m: at }); },
+    onPointerDown: (e: PointerEvent) => {
+      e.stopPropagation();
+      if (e.pointerType !== 'touch') return;
+      const t = window.setTimeout(() => { setMenu(null); setMoveMenu({ id, m: at }); }, PRESS_MS);
+      const off = () => { window.clearTimeout(t); window.removeEventListener('pointerup', off); window.removeEventListener('pointermove', off); };
+      window.addEventListener('pointerup', off);
+      window.addEventListener('pointermove', off);
+    },
+  });
   useEffect(() => {
     if (menu === null) return;
     const away = (e: PointerEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(null); };
@@ -180,7 +208,7 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   const gapBase = base && hasMoves ? `M${base.map((p) => `${x(p.m).toFixed(1)},${gapY(p.med)}`).join('L')}` : '';
   const peak = tl ? tl.reduce((a, b) => (b.med > a.med ? b : a)) : null;
 
-  const pins = moves.filter((m) => m.type !== 'orders');
+  const pins = moves.filter((m) => m.type !== 'orders' && m.type !== 'rivals');
   // Climb buttons under their climbs, unless two would overlap: then a row.
   const mids = c.climbs.map((cl) => (cl.fromKm + cl.toKm) / 2 / c.distanceKm);
   const crowded = mids.some((v, i) => i && v - mids[i - 1] < 0.05) || (mids.length > 0 && mids[mids.length - 1] > 0.93);
@@ -228,6 +256,7 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
           <svg viewBox={`0 0 ${W} ${PH}`} preserveAspectRatio="none" aria-hidden="true">
             {ticks.map((k) => <line key={k} x1={x(k * 1000)} x2={x(k * 1000)} y1={0} y2={PH} class="pl-grid" vector-effect="non-scaling-stroke" />)}
             {c.climbs.map((cl) => <rect key={cl.fromKm} x={x(cl.fromKm * 1000)} y={0} width={Math.max(2, x(cl.toKm * 1000) - x(cl.fromKm * 1000))} height={PH} class="pl-kom" />)}
+            {moves.flatMap((m) => (m.type === 'rivals' ? m.at.map(([a, b]) => <rect key={`r${m.id}-${a}`} x={x(a)} y={0} width={Math.max(2, x(b) - x(a))} height={6} class={`pl-riv ${side === 'home' ? 'away' : 'home'}`} />) : []))}
             <path d={`${line}L${W},${PH}L0,${PH}Z`} class="pl-area" />
             <path d={line} class="pl-line" vector-effect="non-scaling-stroke" />
             {c.lapKm > 0 && c.laps > 1 && Array.from({ length: c.laps - 1 }, (_, n) => c.leadInKm + c.lapKm * (n + 1)).filter((k) => k < c.distanceKm - 0.3).map((k) => (
@@ -239,13 +268,49 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
             const at = startM(m, L), n = moves.indexOf(m) + 1;
             return (
               <button key={m.id} class={`pl-pin${m.id === sel ? ' sel' : ''}${m.type === 'test' ? ' test' : ''}`} style={{ left: pc(at), top: `${((flat ? PH - 20 : y(altAt(c, at / 1000))) / PH) * 100}%` }}
-                onPointerDown={(e) => e.stopPropagation()} onClick={() => onSel(m.id)} aria-label={`Move ${n}: ${MOVE_TAG[m.type]} at km ${km(at)}`}>
+                {...moveMenuOn(m.id, at)} onClick={() => onSel(m.id)} aria-label={`Move ${n}: ${MOVE_TAG[m.type]} at km ${km(at)}`} title="Click to edit · right-click for more">
                 <span>{MOVE_TAG[m.type]}</span><b>{n}</b><i />
               </button>
             );
           })}
           {hover !== null && menu === null && <div class="pl-cursor" style={{ left: pc(hover) }} />}
           {menu === null && tip}
+          {moveMenu !== null && (() => {
+            const mv = moves.find((x) => x.id === moveMenu.id);
+            if (!mv) return null;
+            const n = moves.indexOf(mv) + 1, t = moveText(mv, name, c), at = moveMenu.m;
+            const close = (f: () => void) => () => { setMoveMenu(null); f(); };
+            const item = (label: string, f: () => void, on = false, hint = '') => (
+              <button role="menuitem" class={`pl-menu-i${on ? ' on' : ''}`} aria-pressed={on} onClick={close(f)}>{on ? '✓ ' : ''}{label}{hint && <span class="mono">{hint}</span>}</button>
+            );
+            const team = ours.map((r) => r.id);
+            const allClimbs = c.climbs.map((x): [number, number] => [x.fromKm * 1000, x.toKm * 1000]);
+            return (
+              <div ref={moveRef} class={`pl-menu${at / L > 0.6 ? ' left' : ''}`} style={{ left: pc(at) }} role="menu" aria-label={`Move ${n}: ${t.title}`}
+                onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+                <div class="pl-menu-h">{n} · {MOVE_TAG[mv.type]}<small>{t.title}</small></div>
+                {item('Edit', () => onSel(mv.id))}
+                {mv.type === 'attack' && (
+                  <>
+                    <div class="pl-menu-sep" />
+                    {item('Solo', () => onPut({ ...mv, followers: [] }), !mv.followers?.length && !(mv.riders.length === team.length && 'flat' in mv.intensity))}
+                    {item('Team follows', () => onPut({ ...mv, followers: team.filter((id) => !mv.riders.includes(id)) }), !!mv.followers?.length)}
+                    {item('Flat out', () => onPut({ ...mv, intensity: 'flat' in mv.intensity ? { cp: 1.3 } : { flat: true } }), 'flat' in mv.intensity, 'flat' in mv.intensity ? '' : 'as hard as W′ lasts')}
+                    {item('The whole team flat out', () => onPut({ ...mv, riders: team, followers: [], intensity: { flat: true } }), mv.riders.length === team.length && 'flat' in mv.intensity)}
+                  </>
+                )}
+                {mv.type === 'rivals' && allClimbs.length > 0 && (
+                  <>
+                    <div class="pl-menu-sep" />
+                    {item('Every climb', () => onPut({ ...mv, at: allClimbs, fromM: allClimbs[0][0] }), mv.at.length === allClimbs.length)}
+                    {mv.at.length > 1 && item('Not this climb', () => { const rest = mv.at.filter(([a, b]) => !(a <= at + 1 && at <= b)); onPut({ ...mv, at: rest, fromM: rest[0]?.[0] ?? 0 }); }, false, `km ${km(at)}`)}
+                  </>
+                )}
+                <div class="pl-menu-sep" />
+                {item('Remove', () => onRemove(mv.id))}
+              </div>
+            );
+          })()}
           {menuAt !== null && (() => {
             const at = menuAt.m, to = menuAt.toM, ci = climbAt(c, at), toGo = L - at;
             // Over a stretch: its moves run to its end; the sprint when it ends at the line.
@@ -307,11 +372,20 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
         <div class="pl-mlane">
           {moves.map((m, j) => {
             const a = startM(m, L), b = endM(m, L), n = j + 1;
+            // Their tactics: a mark on each climb, on the lane's lower row.
+            if (m.type === 'rivals') {
+              return m.at.map(([p, q], k) => (
+                <button key={`${m.id}-${p}`} class={`pl-mspan riv ${side === 'home' ? 'away' : 'home'}${m.id === sel ? ' sel' : ''}`} style={{ left: pc(p), width: pc(Math.max(0, q - p)), top: '25px' }} onClick={() => onSel(m.id)}
+                  {...moveMenuOn(m.id, p)} aria-label={`Move ${n}: ${teams[side === 'home' ? 'away' : 'home']} flat out, km ${km(p)} to ${km(q)}`} title={`${teams[side === 'home' ? 'away' : 'home']} flat out up here · right-click for more`}>
+                  {k === 0 ? <span>{n}</span> : null}
+                </button>
+              ));
+            }
             const cls = m.type === 'attack' ? 'att' : m.type === 'orders' ? 'ord' : m.type === 'sprint' ? 'spr' : 'test';
             const label = m.type === 'attack' ? `${n} ${m.riders.map((id) => short(name(id))).join('+')}`
               : m.type === 'orders' ? `${n} Orders` : m.type === 'sprint' ? '' : `${n} Test`;
             return (
-              <button key={m.id} class={`pl-mspan ${cls}${m.id === sel ? ' sel' : ''}`} style={{ left: pc(a), width: pc(Math.max(0, b - a)), top: m.type === 'orders' ? '25px' : '3px' }} onClick={() => onSel(m.id)}
+              <button key={m.id} class={`pl-mspan ${cls}${m.id === sel ? ' sel' : ''}`} style={{ left: pc(a), width: pc(Math.max(0, b - a)), top: m.type === 'orders' ? '25px' : '3px' }} onClick={() => onSel(m.id)} {...moveMenuOn(m.id, a)} title="Click to edit · right-click for more"
                 aria-label={`Move ${n}: ${MOVE_TAG[m.type]}, km ${km(a)} to ${km(b)}`}>
                 {m.type === 'sprint' ? <em>{n} Sprint {short(name(m.sprinter))} · {m.launchM} m</em> : (b - a) / L < 0.1 ? <><span>{n}</span><em class={a / L > 0.5 ? '' : 'r'}>{label.slice(String(n).length + 1)}</em></> : label}
               </button>

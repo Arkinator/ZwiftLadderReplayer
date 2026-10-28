@@ -1,7 +1,7 @@
 import type { Behaviour } from './behaviour';
 import type { SimCourse } from './course';
 import { summarize, type Baseline } from './baseline';
-import { keyOf, planResult, rideRange, STEP_RUNS, type BaseRuns, type Plan, type PlanResult } from './plan';
+import { baseSig, keyOf, ownMoves, planResult, rideRange, STEP_RUNS, type BaseRuns, type Plan, type PlanResult } from './plan';
 import type { Run, Start } from './racing';
 import { liveRange, strideOf, type LiveJob } from './live';
 import type { SimRider } from './rider';
@@ -75,13 +75,13 @@ export function serve(post: (r: SimReply) => void, pause = yielder(), now = () =
   const liveOut = new Map<string, (r: Extract<SimReply, { type: 'lived' }>) => void>();
   /** Gives a free helper more of the request running (a helper back from a superseded one too). */
   let feedActive: ((h: (typeof helpers)[number]) => void) | null = null;
-  const keyOfBase = (keyM: number | null, runs: number, spread: number, seed: number) => `${keyM}|${runs}|${spread}|${seed}`;
+  const keyOfBase = (keyM: number | null, runs: number, spread: number, seed: number, rivals = baseSig(null)) => `${keyM}|${runs}|${spread}|${seed}|${rivals}`;
   const keep = (key: string, base: BaseRuns) => { bases = [{ key, base }, ...bases.filter((b) => b.key !== key)].slice(0, KEEP_BASES); };
   const find = (key: string) => bases.find((b) => b.key === key)?.base;
 
   /** Every run of a request, from this worker and its helpers, in order; null when superseded or cancelled. */
   function rideAll(id: number, c: Extract<SimRequest, { type: 'context' }>, plan: Plan | null, keyM: number | null, runs: number, spread: number, seed: number, withBase: boolean): Promise<{ base: Run[] | null; mine: Run[] | null } | null> {
-    const base: Run[] | null = withBase ? new Array<Run>(runs) : null, mine: Run[] | null = plan?.moves.length ? new Array<Run>(runs) : null;
+    const base: Run[] | null = withBase ? new Array<Run>(runs) : null, mine: Run[] | null = ownMoves(plan) ? new Array<Run>(runs) : null;
     const chunk = helpers.length ? HELP_RUNS : STEP_RUNS;
     let next = 0, done = 0, settled = false;
     return new Promise((resolve, reject) => {
@@ -216,18 +216,18 @@ export function serve(post: (r: SimReply) => void, pause = yielder(), now = () =
         const key = keyOfBase(null, q.runs, q.spread, q.seed), had = find(key);
         const rode = had ? null : await rideAll(q.id, c, null, null, q.runs, q.spread, q.seed, true);
         if ((!had && !rode) || current !== q.id || ctx !== c) return;
-        const base = had ?? { keyM: null, spread: q.spread, seed: q.seed, runs: rode!.base! };
+        const base = had ?? { keyM: null, spread: q.spread, seed: q.seed, rivals: baseSig(null), runs: rode!.base! };
         keep(key, base);
         post({ type: 'baseline', id: q.id, result: summarize(c.riders, base.runs), ms: now() - t0, reused: !!had });
       } else {
         // A plan it can't ride (a rider not in the race) throws here, before any riding.
         const keyM = keyOf(q.plan, c.riders, c.course.lengthM);
-        const key = keyOfBase(keyM, q.runs, q.spread, q.seed), had = find(key);
+        const sig = baseSig(q.plan), key = keyOfBase(keyM, q.runs, q.spread, q.seed, sig), had = find(key);
         const rode = await rideAll(q.id, c, q.plan, keyM, q.runs, q.spread, q.seed, !had);
         if (!rode || current !== q.id || ctx !== c) return;
-        const base = had ?? { keyM, spread: q.spread, seed: q.seed, runs: rode.base! };
+        const base = had ?? { keyM, spread: q.spread, seed: q.seed, rivals: sig, runs: rode.base! };
         keep(key, base);
-        // No moves: the plan is the baseline, run for run.
+        // No moves of its own: the plan is the baseline (with the other team's tactics), run for run.
         post({ type: 'plan', id: q.id, result: planResult(c.course, c.riders, q.plan, base.runs, rode.mine ?? base.runs), ms: now() - t0, reused: !!had });
       }
     } catch (e) {

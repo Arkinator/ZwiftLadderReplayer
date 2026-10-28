@@ -62,9 +62,10 @@ describe('plan: moves', () => {
     const lone = runPlan(course, riders, quiet(riders, 0), attack(1.9), 60);
     expect(lone.keyM).toBe(6700);
     expect(lone.outcomes[0]).toMatchObject({ kind: 'split', front: [1] });
-    expect(lone.outcomes[0].share).toBeGreaterThan(0.9);
+    // Nearly always: form on the day (RACE_SPREAD) now and then leaves a rival on the wheel.
+    expect(lone.outcomes[0].share).toBeGreaterThan(0.85);
     expect(lone.sticks).toBeGreaterThan(0.2);
-    expect(lone.focus!.points).toBeGreaterThan(lone.focus!.basePoints + 1);
+    expect(lone.focus!.points).toBeGreaterThan(lone.focus!.basePoints + 0.75);
     expect(lone.points).toBeGreaterThan(lone.basePoints);
     expect(lone.fails[0].reason).toBe('caught');
     expect(lone.fails[0].atM).toBeGreaterThan(6700);
@@ -147,5 +148,41 @@ describe('plan: the whole team flat out', () => {
     const steady = runPlan(course, riders, quiet(riders), attack(1.5), 60);
     expect(r.riders.find((y) => y.id === 1)!.wKey!).toBeLessThan(steady.riders.find((y) => y.id === 1)!.wKey!);
     expect(r.points).not.toBe(r.basePoints);
+  });
+});
+
+describe('plan: several attacks, and the other team\'s', () => {
+  // Two laps of a climb: 3 km flat, 500 m at 5 %, 3 km flat, 500 m at 5 %, 2 km to the line.
+  const laps = stretches([[3000, 0], [500, 0.05], [3000, 0], [500, 0.05], [2000, 0]]);
+  const flatOut = (ids: number[], fromM: number, rival = false) => ({ type: 'attack' as const, riders: ids, fromM, intensity: { flat: true as const }, shape: 'steady' as const, until: { m: fromM + 500 }, followers: [], rival });
+
+  it('a rider rides each of their attacks in turn, the groups read at the first', () => {
+    const one = runPlan(laps, riders, quiet(riders), { side: 'home', moves: [flatOut([1], 3000)] }, 40);
+    const two = runPlan(laps, riders, quiet(riders), { side: 'home', moves: [flatOut([1], 6500), flatOut([1], 3000)] }, 40);
+    expect(two.keyM).toBe(3500);
+    // The second climb flat out too: emptier into the sprint.
+    const w = (r: typeof one) => r.riders.find((x) => x.id === 1)!.wSprint;
+    expect(w(two)).toBeLessThan(w(one) + 1e-9);
+    expect(two.points).not.toBe(one.points);
+  });
+
+  it('the other team flat out on every climb, as the plan expects: the baseline rides it too, and the plan\'s own moves are judged against that', () => {
+    const theirs = [flatOut([2, 4], 3000, true), flatOut([2, 4], 6500, true)];
+    const usual = runPlan(laps, riders, quiet(riders), { side: 'home', moves: [] }, 60);
+    const expected = runPlan(laps, riders, quiet(riders), { side: 'home', moves: theirs }, 60);
+    // Only their tactics: no move of the plan's own, the plan is its baseline; and that baseline isn't how they usually race.
+    expect(expected.keyM).toBeNull();
+    expect(expected.points).toBe(expected.basePoints);
+    expect(expected.basePoints).not.toBe(usual.basePoints);
+    for (const id of [2, 4]) expect(expected.riders.find((y) => y.id === id)!.baseWSprint).toBeLessThan(usual.riders.find((y) => y.id === id)!.baseWSprint);
+    // The plan's own attack on top: paired against the race with their tactics.
+    const both = runPlan(laps, riders, quiet(riders), { side: 'home', moves: [...theirs, flatOut([1], 6500)] }, 60);
+    expect(both.basePoints).toBe(expected.basePoints);
+    expect(both.keyM).toBe(7000);
+    // Cached baseline runs pair only with the same tactics.
+    const cached = baseRuns(laps, riders, quiet(riders), 7000, 60);
+    expect(runPlan(laps, riders, quiet(riders), { side: 'home', moves: [...theirs, flatOut([1], 6500)] }, 60, undefined, undefined, cached).basePoints).toBe(expected.basePoints);
+    // A rival attack with one of the plan's riders is refused.
+    expect(() => runPlan(laps, riders, quiet(riders), { side: 'home', moves: [flatOut([1], 3000, true)] }, 4)).toThrow();
   });
 });

@@ -2,7 +2,7 @@ import type { Side } from '../model/types';
 import type { SimCourse } from './course';
 import type { Behaviour } from './behaviour';
 import { masterOf, result, summarize, type Baseline } from './baseline';
-import { FORM_SPREAD } from './hardtest';
+import { RACE_SPREAD } from './hardtest';
 import { CHECKPOINTS, clusters, drawRun, FLAT_MIN_S, GROUP_GAP_S, raceRun, type Order, type Run, type RunPlan } from './racing';
 import type { SimRider } from './rider';
 
@@ -36,6 +36,8 @@ export type Move =
     until: { m: number } | { s: number };
     /** Teammates in on it (told beforehand): they go with it on the wheel, with no jump to make. */
     followers?: number[];
+    /** The other team's attack, as the plan expects them to race: its riders are theirs. */
+    rival?: boolean;
   }
   | { type: 'orders'; fromM: number; orders: { rider: number; order: Order }[] }
   | { type: 'sprint'; sprinter: number; leadOut: number[]; launchM: number };
@@ -162,10 +164,11 @@ export function verdictOf(dWin: number, dPoints: number, se: number): Verdict {
 export function compile(plan: Plan, riders: SimRider[], lineM: number): RunPlan {
   const idx = new Map(riders.map((r, i) => [r.id, i]));
   const at = (id: number) => { const i = idx.get(id); if (i === undefined) throw new Error(`rider ${id} is not in the race`); return i; };
-  const out: RunPlan = { side: plan.side, attacks: [], orders: riders.map(() => null), sprint: null };
+  const out: RunPlan = { side: plan.side, attacks: [], orders: riders.map(() => null), sprint: null, key: -1 };
   for (const m of plan.moves) {
     if (m.type === 'attack') {
       const ids = m.riders.map(at);
+      if (ids.some((i) => (riders[i].side === plan.side) === !!m.rival)) throw new Error(m.rival ? "the other team's attack has a rider of the plan's team" : 'an attack of the plan has a rider of the other team');
       out.attacks.push({
         riders: ids,
         with: (m.followers ?? []).map(at).filter((i) => !ids.includes(i)),
@@ -179,6 +182,7 @@ export function compile(plan: Plan, riders: SimRider[], lineM: number): RunPlan 
           return Math.min(r.p5, r.cp + r.wPrime / Math.max(FLAT_MIN_S, secs));
         }),
         flat: 'flat' in m.intensity,
+        rival: !!m.rival,
         ramp: m.shape === 'ramp',
         untilM: 'm' in m.until ? Math.min(lineM, m.until.m) : null,
         durS: 's' in m.until ? m.until.s : null,
@@ -190,6 +194,9 @@ export function compile(plan: Plan, riders: SimRider[], lineM: number): RunPlan 
       }
     } else out.sprint = { sprinter: at(m.sprinter), leadOut: m.leadOut.map(at), launchM: m.launchM };
   }
+  // In order along the course, so a rider in several rides them one after the other; the key: the plan's own first.
+  out.attacks.sort((a, b) => a.fromM - b.fromM);
+  out.key = out.attacks.findIndex((a) => !a.rival);
   return out;
 }
 
@@ -218,30 +225,42 @@ function timeline(runs: Run[], lineM: number, riders: SimRider[], side: Side): T
 
 /** Where a plan's groups are read: the end of its first attack; null without one. */
 export function keyOf(plan: Plan, riders: SimRider[], lineM: number): number | null {
-  const first = compile(plan, riders, lineM).attacks[0];
+  const rp = compile(plan, riders, lineM), first = rp.attacks[rp.key];
   return first ? Math.min(lineM, first.untilM ?? first.fromM + (first.durS ?? 0) * ATTACK_V) : null;
 }
 
-/** The baseline runs a plan with this key point pairs with: worked out once, reused while only the plan changes. */
+/**
+ * The other team's tactics in a plan (its rival attacks), which its baseline rides too: the plan's
+ * own moves are then judged against the race as the plan expects the other team to ride it.
+ */
+export const rivalsOf = (plan: Plan): Plan => ({ side: plan.side, moves: plan.moves.filter((m) => m.type === 'attack' && m.rival) });
+/** Whether a plan has moves of its own (not only the other team's tactics). */
+export const ownMoves = (plan: Plan | null) => !!plan?.moves.some((m) => !(m.type === 'attack' && m.rival));
+/** What a plan's baseline runs depend on of it: the other team's tactics. */
+export const baseSig = (plan: Plan | null) => (plan ? JSON.stringify(rivalsOf(plan).moves) : '[]');
+
+/** The baseline runs a plan with this key point and these rival tactics pairs with: worked out once, reused while only the plan's own moves change. */
 export interface BaseRuns {
   keyM: number | null;
   spread: number;
   seed: number;
+  /** baseSig of the plans they pair with. */
+  rivals: string;
   runs: Run[];
 }
 
-export function baseRuns(course: SimCourse, riders: SimRider[], bs: Behaviour[], keyM: number | null, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1): BaseRuns {
-  return drain(baseRunSteps(course, riders, bs, keyM, runs, spread, seed));
+export function baseRuns(course: SimCourse, riders: SimRider[], bs: Behaviour[], keyM: number | null, runs = PLAN_RUNS, spread = RACE_SPREAD, seed = 1, rivals: Plan | null = null): BaseRuns {
+  return drain(baseRunSteps(course, riders, bs, keyM, runs, spread, seed, STEP_RUNS, rivals));
 }
 
 /** baseRuns a step at a time: yields the runs done every `every` runs (for the worker's progress and cancel). */
-export function* baseRunSteps(course: SimCourse, riders: SimRider[], bs: Behaviour[], keyM: number | null, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1, every = STEP_RUNS): Generator<number, BaseRuns> {
-  const out: Run[] = [];
+export function* baseRunSteps(course: SimCourse, riders: SimRider[], bs: Behaviour[], keyM: number | null, runs = PLAN_RUNS, spread = RACE_SPREAD, seed = 1, every = STEP_RUNS, rivals: Plan | null = null): Generator<number, BaseRuns> {
+  const out: Run[] = [], only = rivals && rivalsOf(rivals);
   for (let k = 0; k < runs; k += every) {
-    out.push(...rideRange(course, riders, bs, null, keyM, spread, seed, k, Math.min(runs, k + every), true).base!);
+    out.push(...rideRange(course, riders, bs, only, keyM, spread, seed, k, Math.min(runs, k + every), true).base!);
     if (k + every < runs) yield k + every;
   }
-  return { keyM, spread, seed, runs: out };
+  return { keyM, spread, seed, rivals: baseSig(rivals), runs: out };
 }
 
 /** Runs a step generator to its end. */
@@ -258,29 +277,31 @@ export const STEP_RUNS = 20;
  * it and whatever else they ride, so runs can be shared out (runner.ts) and put back in order.
  */
 export function rideRange(course: SimCourse, riders: SimRider[], bs: Behaviour[], plan: Plan | null, keyM: number | null, spread: number, seed: number, k0: number, k1: number, withBase: boolean): { base: Run[] | null; mine: Run[] | null } {
-  const rp = plan?.moves.length ? compile(plan, riders, course.lengthM) : null;
+  // The plan's runs with all of it; the baseline's with the other team's tactics in it alone.
+  const rp = ownMoves(plan) ? compile(plan!, riders, course.lengthM) : null;
+  const bp = plan && rivalsOf(plan).moves.length ? compile(rivalsOf(plan), riders, course.lengthM) : null;
   const master = masterOf(riders, seed);
   // Each draw takes one number from the master random: skip the runs before k0.
   for (let k = 0; k < k0; k++) master();
   const base: Run[] | null = withBase ? [] : null, mine: Run[] | null = rp ? [] : null;
   for (let k = k0; k < k1; k++) {
     const d = drawRun(course, riders, bs, spread, master);
-    base?.push(raceRun(course, d, bs, null, keyM));
+    base?.push(raceRun(course, d, bs, bp, keyM));
     mine?.push(raceRun(course, d, bs, rp, keyM));
   }
   return { base, mine };
 }
 
-/** Whether cached baseline runs pair with a plan of key point `keyM`. */
-export const pairs = (cached: BaseRuns | undefined, keyM: number | null, runs: number, spread: number, seed: number): cached is BaseRuns =>
-  !!cached && cached.keyM === keyM && cached.spread === spread && cached.seed === seed && cached.runs.length === runs;
+/** Whether cached baseline runs pair with a plan of key point `keyM` and rival tactics `rivals` (baseSig). */
+export const pairs = (cached: BaseRuns | undefined, keyM: number | null, runs: number, spread: number, seed: number, rivals = '[]'): cached is BaseRuns =>
+  !!cached && cached.keyM === keyM && cached.spread === spread && cached.seed === seed && cached.rivals === rivals && cached.runs.length === runs;
 
 /**
  * The plan against the baseline over `runs` paired runs. `bs`: every rider's behaviour (rivals'
  * already at their reaction level). `cached`: baseline runs from baseRuns for the same course,
  * riders and behaviour, used if they match the plan's key point, draws and number of runs.
  */
-export function runPlan(course: SimCourse, riders: SimRider[], bs: Behaviour[], plan: Plan, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1, cached?: BaseRuns): PlanResult {
+export function runPlan(course: SimCourse, riders: SimRider[], bs: Behaviour[], plan: Plan, runs = PLAN_RUNS, spread = RACE_SPREAD, seed = 1, cached?: BaseRuns): PlanResult {
   return drain(planSteps(course, riders, bs, plan, runs, spread, seed, cached)).result;
 }
 
@@ -288,24 +309,24 @@ export function runPlan(course: SimCourse, riders: SimRider[], bs: Behaviour[], 
  * runPlan a step at a time: yields the paired runs done every `every` runs; returns the result and
  * the baseline runs it paired with (to cache for the next edit of the plan).
  */
-export function* planSteps(course: SimCourse, riders: SimRider[], bs: Behaviour[], plan: Plan, runs = PLAN_RUNS, spread = FORM_SPREAD, seed = 1, cached?: BaseRuns, every = STEP_RUNS): Generator<number, { result: PlanResult; base: BaseRuns }> {
+export function* planSteps(course: SimCourse, riders: SimRider[], bs: Behaviour[], plan: Plan, runs = PLAN_RUNS, spread = RACE_SPREAD, seed = 1, cached?: BaseRuns, every = STEP_RUNS): Generator<number, { result: PlanResult; base: BaseRuns }> {
   compile(plan, riders, course.lengthM);
-  const keyM = keyOf(plan, riders, course.lengthM), reuse = pairs(cached, keyM, runs, spread, seed);
+  const keyM = keyOf(plan, riders, course.lengthM), sig = baseSig(plan), reuse = pairs(cached, keyM, runs, spread, seed, sig);
   const base: Run[] = reuse ? cached.runs : [], mine: Run[] = [];
   for (let k = 0; k < runs; k += every) {
     const k1 = Math.min(runs, k + every), r = rideRange(course, riders, bs, plan, keyM, spread, seed, k, k1, !reuse);
     if (r.base) base.push(...r.base);
-    // No moves: the plan is the baseline, run for run; no need to ride it twice.
+    // No moves of its own: the plan is the baseline, run for run; no need to ride it twice.
     mine.push(...(r.mine ?? base.slice(k, k1)));
     if (k1 < runs) yield k1;
   }
-  return { result: planResult(course, riders, plan, base, mine), base: reuse ? cached : { keyM, spread, seed, runs: base } };
+  return { result: planResult(course, riders, plan, base, mine), base: reuse ? cached : { keyM, spread, seed, rivals: sig, runs: base } };
 }
 
 /** The plan against the baseline from their runs, paired by index (as rideRange rides them). */
 export function planResult(course: SimCourse, riders: SimRider[], plan: Plan, base: Run[], mine: Run[]): PlanResult {
   const n = riders.length, runs = mine.length, rp = compile(plan, riders, course.lengthM), side = plan.side;
-  const first = rp.attacks[0];
+  const first = rp.key >= 0 ? rp.attacks[rp.key] : undefined;
   const keyM = keyOf(plan, riders, course.lengthM);
 
   // Team points and results, paired.

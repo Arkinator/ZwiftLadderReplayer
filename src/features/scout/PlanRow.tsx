@@ -135,6 +135,7 @@ export function PlanCard({ data: d, course, teams, colors, onOpen, why }: {
     );
   }
   const side = d.side, r = d.r;
+  const against = d.against && <p class="sp-say sm">Against {d.against}, as you expect them.</p>;
   const runBar = d.running && (
     <>
       <div class="sp-prog" role="progressbar" aria-label="Runs done" aria-valuemin={0} aria-valuemax={d.progress?.runs ?? 1} aria-valuenow={d.progress?.done ?? 0}>
@@ -197,6 +198,7 @@ export function PlanCard({ data: d, course, teams, colors, onOpen, why }: {
       <div class="panel sp-card" aria-label="Race plan">
         <div class="sp-hd"><span class="lbl sp-tx">Race plan</span>{d.flat ? <span class="sp-verdict sp-v-no">Limited data</span> : <span class="sp-verdict sp-v-base">No plan</span>}{d.running && <span class="lbl sp-run">Running</span>}</div>
         {runBar}
+        {against}
         <div class={d.running ? 'sp-dim' : ''}>
           <div class="sp-big"><span class="sp-hn">{pct(r.baseWin)}</span><span class="sp-k">{teams[side]} win, riding as they race</span></div>
           <div class="sp-wdl">
@@ -234,6 +236,7 @@ export function PlanCard({ data: d, course, teams, colors, onOpen, why }: {
     <div class="panel sp-card" aria-label={`${one.name} against the race with no plan`}>
       <div class="sp-hd"><span class="lbl sp-tx" title={`${one.name}: ${one.title}`}>{one.key} · {one.title}</span>{d.running ? <span class="lbl sp-run">Running</span> : <span class={`sp-verdict ${vc}`}>{vt}</span>}</div>
       {runBar}
+      {against}
       <div class={d.running ? 'sp-dim' : ''}>
         <div class="sp-big"><span class="sp-hn">{pct(x.win)}</span><span class="sp-k">{teams[side]} win</span><span class={`mono sp-d ${trend(dWin, 0.005)}`}>{arrow(dWin)}{signed(dWin * 100, 0)}%</span></div>
         <div class="sp-wdl">

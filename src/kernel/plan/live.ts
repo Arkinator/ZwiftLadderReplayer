@@ -184,6 +184,7 @@ export function moveAsPlan(m: Move, riders: SimRider[], from: Start): RunPlan {
     attacks: [{ riders: [i], with: [], fromM: g ? g.pos : m.atM, power: [m.power], ramp: false, untilM: null, durS: Math.max(5, m.t1 - m.t0 + 1) }],
     orders: riders.map(() => null),
     sprint: null,
+    key: 0,
   };
 }
 

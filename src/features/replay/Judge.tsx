@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Analysis } from '../../kernel/analysis';
 import type { RaceData, Side } from '../../kernel/model/types';
 import { behaviours } from '../../kernel/plan/behaviour';
-import { FORM_SPREAD } from '../../kernel/plan/hardtest';
+import { RACE_SPREAD } from '../../kernel/plan/hardtest';
 import { AFTER_S, chanceOf, livePlan, pairedOf, simOfRace, strideOf, type Chance, type Move } from '../../kernel/plan/live';
 import * as fmt from '../../ui/kit/format';
 import { TEAM_COLOR } from '../../ui/kit/theme';
@@ -60,7 +60,7 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
     client.race(sim.course, sim.riders, behaviours(sim.riders, []));
     setProgress({ done: 0, runs: lp.jobs.length * RUNS });
     let live = true;
-    client.live(lp.starts, lp.jobs, RUNS, FORM_SPREAD, 1, (done, runs) => { if (live) setProgress({ done, runs }); })
+    client.live(lp.starts, lp.jobs, RUNS, RACE_SPREAD, 1, (done, runs) => { if (live) setProgress({ done, runs }); })
       .then((d) => {
         if (!d || !live) return;
         const pts = d.result, S = strideOf(sim.riders.length);

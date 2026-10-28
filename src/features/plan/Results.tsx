@@ -26,9 +26,11 @@ function Wdl({ label, win, draw, loss, side }: { label: string; win: number; dra
   );
 }
 
-export function Headline({ r, hasMoves, onlyTests, name, planName, teams, elo, mainFail }: {
+export function Headline({ r, hasMoves, against, onlyTests, name, planName, teams, elo, mainFail }: {
   r: PlanResult;
   hasMoves: boolean;
+  /** The other team's tactics the plan expects, in words: the baseline rides them too. */
+  against?: string | null;
   /** The plan has hard tests and nothing else: they aren't ridden in the runs. */
   onlyTests?: boolean;
   name(id: number): string;
@@ -45,6 +47,7 @@ export function Headline({ r, hasMoves, onlyTests, name, planName, teams, elo, m
     return (
       <section class="pl-card pl-head" aria-label="The plan against the baseline" data-tab="result">
         <div class="pl-chd"><span class="lbl pl-tx">{planName || 'Plan'} vs baseline</span><span class="pl-verdict v-base">No moves yet</span></div>
+        {against && <p class="pl-against">Against {against}, as you expect them: the baseline rides that too, not how they usually race.</p>}
         <p class="pl-vline">
           {planName || 'The plan'} has no moves yet{onlyTests ? ' (a hard test isn\'t ridden in the runs: it has everyone fresh at the foot; "flat out here, in the plan" under it races it)' : ''}, so it races as the baseline:
           {' '}{teams[side]} win {pct(r.baseWin)} of runs{r.baseDraw >= 0.01 ? `, draw ${pct(r.baseDraw)}` : ''}. Add an attack, team orders or a sprint plan to see what it changes.
@@ -70,6 +73,7 @@ export function Headline({ r, hasMoves, onlyTests, name, planName, teams, elo, m
   return (
     <section class="pl-card pl-head" aria-label="The plan against the baseline" data-tab="result">
       <div class="pl-chd"><span class="lbl pl-tx">{planName || 'Plan'} vs baseline</span><span class={`pl-verdict ${vc}`}>{vt}</span></div>
+      {against && <p class="pl-against">Against {against}, as you expect them: the baseline rides that too, not how they usually race.</p>}
       <p class="pl-vline">
         Better than the baseline in {pct(r.better)} of paired runs, worse in {pct(r.worse)}.{' '}
         {Math.abs(dWin) < 0.005 ? 'Win chance unchanged.' : `Win chance ${dWin > 0 ? 'up' : 'down'} ${Math.round(Math.abs(dWin) * 100)} point${Math.round(Math.abs(dWin) * 100) === 1 ? '' : 's'}.`}

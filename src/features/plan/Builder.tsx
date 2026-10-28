@@ -15,8 +15,9 @@ type Attack = Extract<UiMove, { type: 'attack' }>;
 type Orders = Extract<UiMove, { type: 'orders' }>;
 type Sprint = Extract<UiMove, { type: 'sprint' }>;
 
-export const TYPES: UiMove['type'][] = ['attack', 'orders', 'sprint', 'test'];
-const TYPE_LABEL: Record<UiMove['type'], string> = { attack: 'Attack', orders: 'Team orders', sprint: 'Sprint plan', test: 'Hard test' };
+export const TYPES: UiMove['type'][] = ['attack', 'orders', 'sprint', 'test', 'rivals'];
+const TYPE_LABEL: Record<UiMove['type'], string> = { attack: 'Attack', orders: 'Team orders', sprint: 'Sprint plan', test: 'Hard test', rivals: 'Their tactics' };
+type Rivals = Extract<UiMove, { type: 'rivals' }>;
 
 export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c, flat, pick, sel, onSel, nextId, reaction, onReaction, spread, onSpread, name }: {
   plan: UiPlan;
@@ -95,6 +96,7 @@ export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c,
               {lastClimb !== null && !flat && <button class="btn" onClick={() => add('test', { fromM: c.climbs[lastClimb].fromKm * 1000, toM: c.climbs[lastClimb].toKm * 1000, climb: lastClimb })}>Hard test · climb {lastClimb + 1} flat out</button>}
               {lastClimb !== null && !flat && <button class="btn" onClick={() => add('attack', { fromM: c.climbs[lastClimb].fromKm * 1000, toM: c.climbs[lastClimb].toKm * 1000, climb: lastClimb })}>Attack on climb {lastClimb + 1}</button>}
               <button class="btn" onClick={() => add('sprint')}>Plan the sprint</button>
+              {c.climbs.length > 0 && !flat && <button class="btn" onClick={() => add('rivals')} title={`How you expect ${teams[rivals]} to race: plan against that instead of how they usually race`}>{teams[rivals]} flat out on every climb</button>}
             </div>
           </>
         )}
@@ -123,12 +125,13 @@ export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c,
           </div>
           <div class="pl-seg" role="group" aria-label="Move type">
             {TYPES.map((t) => (
-              <button key={t} aria-pressed={cur.type === t} disabled={t === 'test' && !testable && cur.type !== 'test'}
+              <button key={t} aria-pressed={cur.type === t} disabled={(t === 'test' && !testable && cur.type !== 'test') || (t === 'rivals' && (flat || !c.climbs.length) && cur.type !== 'rivals')}
                 onClick={() => { if (t !== cur.type) put(newMove(t, cur.id, pick, plan.side, riders, bs, c)); }}>{TYPE_LABEL[t]}</button>
             ))}
           </div>
           {cur.type === 'attack' && <AttackEditor m={cur} put={put} ours={ours} c={c} pick={pick} name={name} />}
           {cur.type === 'orders' && <OrdersEditor m={cur} put={put} ours={ours} theirs={theirs} c={c} name={name} />}
+          {cur.type === 'rivals' && <RivalsEditor m={cur} put={put} theirs={theirs} team={teams[rivals]} c={c} name={name} />}
           {cur.type === 'sprint' && <SprintEditor m={cur} put={put} ours={ours} bs={bs} name={name} />}
           {cur.type === 'test' && (
             <>
@@ -143,7 +146,7 @@ export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c,
       <div class="pl-field">
         <span class="lbl">Add a move at {pickName(pick)}</span>
         <div class="pl-frow">
-          {TYPES.map((t) => <button key={t} class="btn sm" disabled={t === 'test' && !testable} onClick={() => add(t)}>+ {TYPE_LABEL[t]}</button>)}
+          {TYPES.map((t) => <button key={t} class="btn sm" disabled={(t === 'test' && !testable) || (t === 'rivals' && (flat || !c.climbs.length))} onClick={() => add(t)}>+ {TYPE_LABEL[t]}</button>)}
         </div>
       </div>
 
@@ -162,7 +165,7 @@ export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c,
               ))}
             </div>
             <div class="pl-frow" style={{ justifyContent: 'space-between', marginTop: '8px' }}><label class="lbl" for="pl-spread">Form on the day</label><span class="mono pl-hi">± {Math.round(spread * 100)}%</span></div>
-            <input id="pl-spread" type="range" min={0} max={6} step={1} value={Math.round(spread * 100)} onInput={(e) => onSpread(Number((e.currentTarget as HTMLInputElement).value) / 100)} />
+            <input id="pl-spread" type="range" min={0} max={12} step={1} value={Math.round(spread * 100)} onInput={(e) => onSpread(Number((e.currentTarget as HTMLInputElement).value) / 100)} />
             <span class="pl-note">Each run, every rider's power a little up or down, this much either way (one standard deviation).</span>
           </div>
         )}
@@ -176,6 +179,44 @@ function Chips({ ids, on, toggle, name }: { ids: number[]; on: number[]; toggle(
     <div class="pl-frow">
       {ids.map((id) => <button key={id} class="pl-chip" aria-pressed={on.includes(id)} onClick={() => toggle(id)}>{name(id)}</button>)}
     </div>
+  );
+}
+
+/** The other team's tactics: who of theirs goes flat out, and up which climbs. */
+function RivalsEditor({ m, put, theirs, team, c, name }: { m: Rivals; put(m: UiMove): void; theirs: SimRider[]; team: string; c: RaceCourse; name(id: number): string }) {
+  const set = (patch: Partial<Rivals>) => {
+    const next = { ...m, ...patch };
+    next.at = [...next.at].sort((a, b) => a[0] - b[0]);
+    put({ ...next, fromM: next.at[0]?.[0] ?? 0 });
+  };
+  const all = c.climbs.map((x): [number, number] => [x.fromKm * 1000, x.toKm * 1000]);
+  const has = (i: number) => m.at.some(([a]) => Math.abs(a - all[i][0]) < 1);
+  const toggle = (i: number) => set({ at: has(i) ? m.at.filter(([a]) => Math.abs(a - all[i][0]) >= 1) : [...m.at, all[i]] });
+  return (
+    <>
+      <p class="pl-note" style={{ margin: 0 }}>
+        How you expect {team} to race, instead of how they have raced: these riders go flat out up the ticked climbs, each as hard as their W′ lasts to the top, and race as they usually do in between.
+        The baseline rides this too, so your own moves are judged against the race as you expect it, not as they usually race it.
+      </p>
+      <div class="pl-field">
+        <div class="pl-frow" style={{ justifyContent: 'space-between' }}>
+          <span class="lbl">Up these climbs</span>
+          <div class="pl-seg" role="group" aria-label="Which climbs">
+            <button aria-pressed={m.at.length === all.length} onClick={() => set({ at: all })}>Every climb</button>
+            <button aria-pressed={m.at.length === 1 && has(all.length - 1)} onClick={() => set({ at: all.slice(-1) })}>The last</button>
+          </div>
+        </div>
+        <div class="pl-frow">
+          {c.climbs.map((x, i) => <button key={i} class="pl-chip" aria-pressed={has(i)} onClick={() => toggle(i)} title={`km ${x.fromKm.toFixed(1)}, ${x.grade.toFixed(1)} %, +${x.gain} m`}>C{i + 1}</button>)}
+        </div>
+        {!m.at.length && <span class="pl-note pl-warn">Tick at least one climb: until then the plan leaves this out.</span>}
+      </div>
+      <div class="pl-field">
+        <span class="lbl">Their riders going</span>
+        <Chips ids={theirs.map((r) => r.id)} on={m.riders} name={name} toggle={(id) => set({ riders: m.riders.includes(id) ? m.riders.filter((x) => x !== id) : [...m.riders, id] })} />
+        {!m.riders.length && <span class="pl-note pl-warn">Pick at least one rider: until then the plan leaves this out.</span>}
+      </div>
+    </>
   );
 }
 

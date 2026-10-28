@@ -3,7 +3,7 @@ import type { SimCourse } from './course';
 import { pointsFor } from '../scout/forecast';
 import { mulberry32 } from './random';
 import type { SimRider } from './rider';
-import { FORM_SPREAD } from './hardtest';
+import { RACE_SPREAD } from './hardtest';
 import type { Behaviour } from './behaviour';
 import { drawRun, GROUP_GAP_S, raceRun, type Run } from './racing';
 
@@ -103,7 +103,7 @@ export function summarize(riders: SimRider[], runs: Run[]): Baseline {
 }
 
 /** The baseline race over the whole course; with `behaviour` (one per rider), raced as each rider races. */
-export function baseline(course: SimCourse, riders: SimRider[], runs = BASELINE_RUNS, spread = FORM_SPREAD, seed = 1, behaviour?: Behaviour[]): Baseline {
+export function baseline(course: SimCourse, riders: SimRider[], runs = BASELINE_RUNS, spread = RACE_SPREAD, seed = 1, behaviour?: Behaviour[]): Baseline {
   const master = masterOf(riders, seed), bs = behaviour ?? null;
   return summarize(riders, Array.from({ length: runs }, () => raceRun(course, drawRun(course, riders, bs, spread, master), bs)));
 }

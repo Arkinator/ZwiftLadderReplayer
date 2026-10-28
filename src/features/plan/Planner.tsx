@@ -6,8 +6,8 @@ import { behaviours, GUESS_RACES, type Reaction } from '../../kernel/plan/behavi
 import type { RaceDigest } from '../../kernel/scout/digest';
 import { simCourse } from '../../kernel/plan/course';
 import { forecast } from '../../kernel/scout/forecast';
-import { AFTER_M, FORM_SPREAD, GROUP_GAP_S, hardTest, type HardTest, type Sizes } from '../../kernel/plan/hardtest';
-import type { PlanResult } from '../../kernel/plan/plan';
+import { AFTER_M, GROUP_GAP_S, RACE_SPREAD, hardTest, type HardTest, type Sizes } from '../../kernel/plan/hardtest';
+import { ownMoves, type PlanResult } from '../../kernel/plan/plan';
 import { simRider, type SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
 import { Logo } from '../../ui/kit/Chrome';
@@ -16,7 +16,7 @@ import { Builder } from './Builder';
 import { climbPick, CoursePanel, finishPick, type Mode } from './Course';
 import { Fails, Groups, Headline, Rivals } from './Results';
 import { Riders } from './Riders';
-import { altAt, bunchPace, chasersOf, climbAt, clock, failText, km, moveText, newMove, teamFlatOut, ordersOf, other, pct, short, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
+import { altAt, bunchPace, chasersOf, climbAt, climbsText, clock, failText, km, moveText, newMove, teamFlatOut, ordersOf, other, pct, short, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
 import { SimClient } from './simClient';
 
 // The race planner, opened from a fixture's scouting. A plan is a few moves for one team (attacks,
@@ -50,6 +50,8 @@ export interface PlanCardData {
   /** The active plan's results; the baseline numbers are the same in every plan's. */
   r: PlanResult | null;
   active: string;
+  /** The other team's tactics the active plan expects (its baseline rides them), in words; null: as they usually race. */
+  against: string | null;
   /** The active plan's name, and whether it has hard tests and nothing the runs ride. */
   activeName: string;
   onlyTests: boolean;
@@ -111,7 +113,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   const [sel, setSel] = useState<number | null>(null);
 
   const [reaction, setReaction] = useState<Reaction>('realistic');
-  const [spread, setSpread] = useState(FORM_SPREAD);
+  const [spread, setSpread] = useState(RACE_SPREAD);
   const rivals = other(plan.side);
   const bs = useMemo(() => behaviours(sim.riders, digests, reaction, rivals), [sim, digests, reaction, rivals]);
   const elo = useMemo(() => {
@@ -139,7 +141,10 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   }, [client, sim, bs]);
 
   const simPlan = useMemo(() => toPlan(plan, L), [plan, L]);
-  const hasMoves = simPlan.moves.length > 0;
+  const hasMoves = ownMoves(simPlan);
+  // The other team's tactics, as this plan expects them: its baseline rides them too.
+  const theirs = plan.moves.find((m) => m.type === 'rivals' && m.riders.length && m.at.length) as Extract<UiMove, { type: 'rivals' }> | undefined;
+  const against = theirs ? `${teams[other(plan.side)]} flat out up ${climbsText(course, theirs.at)}` : null;
   const sig = `${race}|${spread}|${JSON.stringify(simPlan)}`;
   useEffect(() => {
     if (!race) return;
@@ -226,6 +231,25 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
     setActive(key);
     setSel(null);
   };
+  /** A copy of a plan, as a new one (its moves with new ids). */
+  const copyPlan = (key: string) => {
+    const from = plans.find((p) => p.key === key), to = [...PLAN_KEYS].find((k) => !plans.some((p) => p.key === k));
+    if (!from || !to) return;
+    setPlans([...plans, { ...from, key: to, name: `${from.name || `Plan ${from.key}`} (copy)`, moves: from.moves.map((m) => ({ ...m, id: ids.current++ })) }]);
+    setActive(to);
+    setSel(null);
+  };
+  // A plan's own menu (right-click its chip): where, on the page.
+  const [planMenu, setPlanMenu] = useState<{ key: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!planMenu) return;
+    const away = (e: PointerEvent) => { if (!(e.target as Element).closest?.('.pl-planmenu')) setPlanMenu(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setPlanMenu(null); } };
+    document.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', esc, true);
+    (document.querySelector('.pl-planmenu button') as HTMLElement | null)?.focus();
+    return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', esc, true); };
+  }, [planMenu]);
   const dropPlan = (key: string) => {
     const rest = plans.filter((p) => p.key !== key);
     if (!rest.length) return;
@@ -240,8 +264,9 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
 
   const card = useMemo<PlanCardData>(() => ({
     side: plan.side, flat, r, active: plan.key, activeName: plan.name || `Plan ${plan.key}`, onlyTests: !hasMoves && plan.moves.some((m) => m.type === 'test'), progress, running, failed,
-    plans: plans.filter((p) => toPlan(p, L).moves.length).map((p) => {
-      const first = p.moves.find((m) => m.type !== 'test')!;
+    against,
+    plans: plans.filter((p) => ownMoves(toPlan(p, L))).map((p) => {
+      const first = p.moves.find((m) => m.type !== 'test' && m.type !== 'rivals')!;
       return { key: p.key, name: p.name || `Plan ${p.key}`, title: moveText(first, name, course).title, r: shown[p.key]?.r ?? null };
     }),
     focus: r?.focus ? short(name(r.focus.id)) : null,
@@ -267,10 +292,11 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
           <span class="lbl">Plans</span>
           {r && <span class="pl-basewin mono" title={`The race with no plan: ${teams[plan.side]} win`}>No plan <b>{pct(r.baseWin)}</b></span>}
           {plans.map((p) => {
-            const s = shown[p.key], moved = toPlan(p, L).moves.length > 0, d = s && moved ? s.r.win - s.r.baseWin : null;
+            const s = shown[p.key], moved = ownMoves(toPlan(p, L)), d = s && moved ? s.r.win - s.r.baseWin : null;
             return (
               <span key={p.key} class="pl-plan-wrap">
-                <button class="pl-plan" aria-pressed={p.key === active} onClick={() => { setActive(p.key); setSel(null); }}>
+                <button class="pl-plan" aria-pressed={p.key === active} onClick={() => { setActive(p.key); setSel(null); }} title="Right-click: rename, duplicate, delete"
+                  onContextMenu={(e) => { e.preventDefault(); setPlanMenu({ key: p.key, x: e.clientX, y: e.clientY }); }}>
                   <span class="pk">{p.key}</span>{p.name || `Plan ${p.key}`}
                   {s && <span class="pw mono" title={moved ? `${teams[s.r.side]} win with this plan` : 'No moves yet: races as the baseline'}>{pct(moved ? s.r.win : s.r.baseWin)}</span>}
                   {d !== null && <span class={`pd mono ${trend(d, 0.005)}`} title="Win chance against the baseline">{signed(d * 100, 0)}</span>}
@@ -280,6 +306,20 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
             );
           })}
           {plans.length < PLAN_KEYS.length && <button class="btn" onClick={addPlan}>+ New plan</button>}
+          {planMenu && (() => {
+            const p = plans.find((x) => x.key === planMenu.key);
+            if (!p) return null;
+            const go = (f: () => void) => () => { setPlanMenu(null); f(); };
+            return (
+              <div class="pl-menu pl-planmenu" role="menu" aria-label={`${p.name || `Plan ${p.key}`}`} style={{ position: 'fixed', left: `${Math.min(planMenu.x, window.innerWidth - 240)}px`, top: `${planMenu.y + 6}px` }}>
+                <div class="pl-menu-h">{p.key} · {p.name || `Plan ${p.key}`}<small>{p.moves.length} move{p.moves.length === 1 ? '' : 's'}</small></div>
+                <button role="menuitem" class="pl-menu-i" onClick={go(() => { setActive(p.key); setSel(null); setTab('plan'); window.setTimeout(() => { const el = document.getElementById('pl-name') as HTMLInputElement | null; el?.focus(); el?.select(); }, 30); })}>Rename</button>
+                {plans.length < PLAN_KEYS.length && <button role="menuitem" class="pl-menu-i" onClick={go(() => copyPlan(p.key))}>Duplicate<span class="mono">as a new plan</span></button>}
+                {p.moves.length > 0 && <button role="menuitem" class="pl-menu-i" onClick={go(() => { setPlans(plans.map((x) => (x.key === p.key ? { ...x, moves: [] } : x))); if (p.key === active) setSel(null); })}>Clear its moves</button>}
+                {plans.length > 1 && <><div class="pl-menu-sep" /><button role="menuitem" class="pl-menu-i" onClick={go(() => dropPlan(p.key))}>Delete</button></>}
+              </div>
+            );
+          })()}
           <span class="pl-spacer" />
           <span class="pl-status mono" role="status">
             {progress ? `Running ${progress.done.toLocaleString('en')} / ${progress.runs.toLocaleString('en')}` : running ? 'Running…' : r ? `${r.runs.toLocaleString('en')} runs` : ''}
@@ -287,7 +327,9 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
         </section>
 
         <CoursePanel course={course} flat={flat} pick={pick} onPick={setPick} mode={mode} onMode={setMode} moves={[...plan.moves].sort((a, b) => (a.type === 'sprint' ? L - a.launchM : a.fromM) - (b.type === 'sprint' ? L - b.launchM : b.fromM))}
-          sel={sel} onSel={(id) => { setSel(id); setTab('plan'); }} result={r} hasMoves={hasMoves} running={running} name={name}
+          sel={sel} onSel={(id) => { setSel(id); setTab('plan'); }} result={r}
+          onPut={(m) => setPlan({ ...plan, moves: plan.moves.map((x) => (x.id === m.id ? m : x)) })}
+          onRemove={(id) => { setPlan({ ...plan, moves: plan.moves.filter((x) => x.id !== id) }); if (sel === id) setSel(null); }} hasMoves={hasMoves} running={running} name={name}
           ours={sim.riders.filter((x) => x.side === plan.side)} side={plan.side} teams={teams} onAdd={addAt} />
 
         <nav class="pl-tabs" aria-label="Planner sections">
@@ -333,7 +375,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
             {r && (
               <div class={`pl-results${running ? ' pl-dim' : ''}`} aria-busy={running}>
                 <div class="pl-r2">
-                  <Headline r={r} hasMoves={hasMoves} onlyTests={plan.moves.some((m) => m.type === 'test')} name={name} planName={plan.name} teams={teams} elo={elo} mainFail={mainFail} />
+                  <Headline r={r} hasMoves={hasMoves} against={against} onlyTests={plan.moves.some((m) => m.type === 'test')} name={name} planName={plan.name} teams={teams} elo={elo} mainFail={mainFail} />
                   {hasMoves && <Groups r={r} c={course} name={name} />}
                 </div>
                 {hasMoves && (
