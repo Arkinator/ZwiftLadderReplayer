@@ -46,7 +46,7 @@ export function Headline({ r, hasMoves, onlyTests, name, planName, teams, elo, m
       <section class="pl-card pl-head" aria-label="The plan against the baseline" data-tab="result">
         <div class="pl-chd"><span class="lbl pl-tx">{planName || 'Plan'} vs baseline</span><span class="pl-verdict v-base">No moves yet</span></div>
         <p class="pl-vline">
-          {planName || 'The plan'} has no moves yet{onlyTests ? ' (a hard test isn\'t ridden in the runs)' : ''}, so it races as the baseline:
+          {planName || 'The plan'} has no moves yet{onlyTests ? ' (a hard test isn\'t ridden in the runs: it has everyone fresh at the foot; "flat out here, in the plan" under it races it)' : ''}, so it races as the baseline:
           {' '}{teams[side]} win {pct(r.baseWin)} of runs{r.baseDraw >= 0.01 ? `, draw ${pct(r.baseDraw)}` : ''}. Add an attack, team orders or a sprint plan to see what it changes.
         </p>
         <div class="pl-kpi"><span class="kl">Win chance · {teams[side]}</span><span class="kv">{pct(r.baseWin)} → <b>{pct(r.baseWin)}</b></span><span class="kd flat">±0</span></div>

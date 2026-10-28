@@ -16,7 +16,7 @@ import { Builder } from './Builder';
 import { climbPick, CoursePanel, finishPick, type Mode } from './Course';
 import { Fails, Groups, Headline, Rivals } from './Results';
 import { Riders } from './Riders';
-import { altAt, bunchPace, chasersOf, climbAt, clock, failText, km, moveText, newMove, ordersOf, other, pct, short, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
+import { altAt, bunchPace, chasersOf, climbAt, clock, failText, km, moveText, newMove, teamFlatOut, ordersOf, other, pct, short, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
 import { SimClient } from './simClient';
 
 // The race planner, opened from a fixture's scouting. A plan is a few moves for one team (attacks,
@@ -186,13 +186,13 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
    * top if it's on a climb. With `toM`, over a stretch dragged on the profile: the attack and the
    * hard test end there, the attack as hard as the bunch climbs its gradient.
    */
-  const addAt = (type: UiMove['type'], m: number, rider?: number, team = true, toM?: number) => {
+  const addAt = (type: UiMove['type'], m: number, rider?: number, team = true, toM?: number, flat = false) => {
     const ci = climbAt(course, m);
     const at: Pick = toM !== undefined ? { fromM: m, toM, climb: null }
       : ci >= 0 ? { fromM: m, toM: course.climbs[ci].toKm * 1000, climb: ci } : { fromM: m, toM: Math.min(L, m + 500), climb: null };
-    let mv = newMove(type, ids.current++, at, plan.side, sim.riders, bs, course);
+    let mv = flat ? teamFlatOut(ids.current++, at, plan.side, sim.riders, course) : newMove(type, ids.current++, at, plan.side, sim.riders, bs, course);
     if (mv.type === 'attack' && rider !== undefined) mv = { ...mv, riders: [rider], followers: team ? sim.riders.filter((x) => x.side === plan.side && x.id !== rider).map((x) => x.id) : [] };
-    if (mv.type === 'attack' && toM !== undefined) {
+    if (mv.type === 'attack' && toM !== undefined && !flat) {
       const grade = ((altAt(course, toM / 1000) - altAt(course, m / 1000)) / Math.max(1, toM - m)) * 100;
       mv = { ...mv, until: { m: toM }, intensity: { cp: Math.round(((grade >= 2 ? bunchPace(grade) : 1) + 0.3) * 20) / 20 } };
     } else if (mv.type === 'sprint') mv = { ...mv, launchM: Math.min(1000, Math.max(100, Math.round((L - m) / 25) * 25)) };
@@ -317,6 +317,17 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
                   Not part of the plan's runs.
                 </p>
                 {hard && <HardTestResult r={hard.r} teams={teams} riders={sim.riders} />}
+                {!plan.moves.some((m) => m.type === 'attack' && 'flat' in m.intensity && m.fromM === test.fromM) && (
+                  <div class="pl-frow" style={{ marginTop: '10px' }}>
+                    <button class="btn" onClick={() => {
+                      const ci = course.climbs.findIndex((x) => Math.abs(x.fromKm * 1000 - test.fromM) < 1 && Math.abs(x.toKm * 1000 - test.toM) < 1);
+                      const mv = teamFlatOut(ids.current++, { fromM: test.fromM, toM: test.toM, climb: ci >= 0 ? ci : null }, plan.side, sim.riders, course);
+                      setPlan({ ...plan, moves: [...plan.moves, mv] });
+                      setSel(mv.id);
+                    }}>{teams[plan.side]} flat out here, in the plan</button>
+                    <span class="pl-note">The test has everyone fresh. In the plan your whole team goes flat out here in the race as it goes, and the runs give its win chance against no plan.</span>
+                  </div>
+                )}
               </section>
             )}
             {r && (

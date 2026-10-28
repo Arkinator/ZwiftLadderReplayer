@@ -1,6 +1,6 @@
 import type { Side } from '../../kernel/model/types';
 import type { Behaviour } from '../../kernel/plan/behaviour';
-import type { Fail, Move, Order, Outcome, Plan, Reaction } from '../../kernel/plan/plan';
+import type { Fail, Intensity, Move, Order, Outcome, Plan, Reaction } from '../../kernel/plan/plan';
 import { paceOnGrade } from '../../kernel/plan/racing';
 import type { SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
@@ -106,7 +106,7 @@ export function where(c: RaceCourse, m: number): string {
 /** A km range, "km 18.3–19.6", or one km when it is narrow. */
 export const kmRange = (a: number, b: number) => (b - a < 150 ? `km ${km(a)}` : `km ${km(a)}–${km(b)}`);
 
-export const intensityText = (i: { wkg: number } | { cp: number }) => ('wkg' in i ? `${i.wkg.toFixed(1)} W/kg` : `${Math.round(i.cp * 100)}% of CP`);
+export const intensityText = (i: Intensity) => ('wkg' in i ? `${i.wkg.toFixed(1)} W/kg` : 'cp' in i ? `${Math.round(i.cp * 100)}% of CP` : 'flat out');
 
 /** The bunch's pace up a grade (%), as a share of CP, fresh: an attack has to be well above it. */
 export const bunchPace = (gradePct: number) => paceOnGrade(gradePct / 100);
@@ -129,7 +129,8 @@ export function moveText(m: UiMove, name: (id: number) => string, c: RaceCourse)
     case 'attack': {
       const who = m.riders.length ? m.riders.map((id) => short(name(id))).join(' + ') : 'No rider yet';
       const until = 'm' in m.until ? (climbAt(c, m.until.m) >= 0 ? 'to the top' : `to km ${km(m.until.m)}`) : `${m.until.s} s`;
-      return { title: `${who} attack${m.riders.length > 1 ? '' : 's'}${m.followers?.length ? ', team follows' : ' solo'}`, sub: `${intensityText(m.intensity)} · ${m.shape === 'ramp' ? 'ramping' : 'steady'} · ${until}`, at: `km ${km(m.fromM)}` };
+      if ('flat' in m.intensity && m.riders.length > 1 && !m.followers?.length) return { title: 'The whole team flat out', sub: `${who} · ${until}`, at: `km ${km(m.fromM)}` };
+      return { title: `${who} attack${m.riders.length > 1 ? '' : 's'}${m.followers?.length ? ', team follows' : ' solo'}`, sub: `${intensityText(m.intensity)}${'flat' in m.intensity ? '' : ` · ${m.shape === 'ramp' ? 'ramping' : 'steady'}`} · ${until}`, at: `km ${km(m.fromM)}` };
     }
     case 'orders': {
       const set = m.orders.filter((o) => o.order.kind !== 'free');
@@ -221,6 +222,16 @@ export function best(riders: SimRider[], side: Side, by: 'climb' | 'sprint'): nu
 }
 
 /** A new move of a type at the picked place, with sensible defaults. */
+/**
+ * The whole team flat out from `at` to its end (the top of its climb): every rider of the side
+ * attacks together, each as hard as their W′ lasts to there. A plan move, ridden in the runs.
+ */
+export function teamFlatOut(id: number, at: Pick, side: Side, riders: SimRider[], c: RaceCourse): UiMove {
+  const climb = at.climb !== null ? c.climbs[at.climb] : null;
+  const toM = climb ? climb.toKm * 1000 : Math.max(at.toM, at.fromM + 200);
+  return { id, type: 'attack', riders: riders.filter((r) => r.side === side).map((r) => r.id), fromM: at.fromM, intensity: { flat: true }, shape: 'steady', until: { m: Math.min(c.distanceKm * 1000, toM) }, followers: [] };
+}
+
 export function newMove(type: UiMove['type'], id: number, at: Pick, side: Side, riders: SimRider[], bs: Behaviour[], c: RaceCourse): UiMove {
   const lineM = c.distanceKm * 1000;
   switch (type) {

@@ -38,6 +38,8 @@ export const GROUP_GAP_S = 2;
 const GRADE_K = 10, GRADE_MIN = 0.5, GRADE_MAX = 1.8;
 /** An attack is only launched with this share of W′ left, and followed with this much. */
 const ATTACK_WBAL = 0.5, FOLLOW_WBAL = 0.25;
+/** A plan's flat-out attack is paced over at least this long, s: W′ isn't spent in a single kick. */
+export const FLAT_MIN_S = 15;
 /** No attacks this close to a rider's sprint, m. */
 const ATTACK_CLEAR_M = 300;
 /** Sitting in behind a teammate: this share of their pace. Chasing: this much harder, times their readiness. */
@@ -69,7 +71,7 @@ export type Order =
 export interface RunPlan {
   side: Side;
   /** `with`: teammates in on it, who go with it on the wheel from the start. */
-  attacks: { riders: number[]; with: number[]; fromM: number; power: number[]; ramp: boolean; untilM: number | null; durS: number | null }[];
+  attacks: { riders: number[]; with: number[]; fromM: number; power: number[]; flat?: boolean; ramp: boolean; untilM: number | null; durS: number | null }[];
   orders: ({ order: Order; fromM: number } | null)[];
   sprint: { sprinter: number; leadOut: number[]; launchM: number } | null;
 }
@@ -243,6 +245,12 @@ function planAttack(race: Race, i: number, g: Group, s: State): number | null {
   }
   if (a === 0 && Number.isNaN(s.rec.emptyAtM) && race.wbal[i] < 0.02 * race.riders[i].wPrime) s.rec.emptyAtM = g.pos;
   const k = p.riders.indexOf(i);
+  // Flat out: what's left of W′ spread over what's left of the effort, at most the 5 s best.
+  if (p.flat) {
+    const r = race.riders[i];
+    const left = p.untilM !== null ? (p.untilM - g.pos) / Math.max(1, g.v) : (p.durS ?? 0) - t;
+    return Math.min(r.p5, r.cp + Math.max(0, race.wbal[i]) / Math.max(FLAT_MIN_S, left));
+  }
   // A ramp: from 85 % to 115 % of the target over the effort, the same on average.
   const prog = p.untilM !== null ? (g.pos - s.planFrom[a]) / Math.max(1, p.untilM - s.planFrom[a]) : t / Math.max(1, p.durS ?? 1);
   return p.power[k] * (p.ramp ? 0.85 + 0.3 * Math.min(1, Math.max(0, prog)) : 1);

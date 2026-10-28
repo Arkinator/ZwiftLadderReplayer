@@ -83,7 +83,7 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   side: Side;
   teams: Record<Side, string>;
   /** Adds a move at a point of the course, m (an attack by `rider`, solo or with the team following); over a stretch to `toM`, dragged. */
-  onAdd(type: UiMove['type'], m: number, rider?: number, team?: boolean, toM?: number): void;
+  onAdd(type: UiMove['type'], m: number, rider?: number, team?: boolean, toM?: number, flat?: boolean): void;
 }) {
   const L = c.distanceKm * 1000;
   const lo = Math.min(...c.alt), hi = Math.max(...c.alt), span = Math.max(hi - lo, 40);
@@ -264,6 +264,9 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
                     <button role="menuitem" class="pl-menu-b" aria-label={`${name(r.id)}: attack, the team follows`} onClick={() => { setMenu(null); onAdd('attack', at, r.id, true, to ?? undefined); }}>Team follows</button>
                   </div>
                 ))}
+                <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('attack', at, undefined, undefined, to ?? undefined, true); }}>
+                  The whole team flat out<span class="mono">{span ? `to km ${km(to!)}` : ci >= 0 ? `to the top of climb ${ci + 1}` : 'for 500 m'}</span>
+                </button>
                 <div class="pl-menu-sep" />
                 {sprint && <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('sprint', at); }}>Sprint from {span ? `km ${km(at)}` : 'here'}<span class="mono">{Math.round(toGo / 25) * 25} m to go</span></button>}
                 <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('orders', at); }}>Team orders from {span ? `km ${km(at)}` : 'here'}</button>

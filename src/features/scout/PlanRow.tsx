@@ -203,7 +203,7 @@ export function PlanCard({ data: d, course, teams, colors, onOpen, why }: {
             <Wdl label={d.activeName} win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} colors={colors} />
             <Wdl label="No plan" win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} colors={colors} />
           </div>
-          <p class="sp-say sm">{d.activeName}: no moves yet{d.onlyTests ? ' (a hard test isn\'t ridden in the runs)' : ''}, so the same {pct(r.baseWin)} as no plan.</p>
+          <p class="sp-say sm">{d.activeName}: no moves yet{d.onlyTests ? ' (a hard test isn\'t ridden in the runs: "flat out here, in the plan" under it races it)' : ''}, so the same {pct(r.baseWin)} as no plan.</p>
         </div>
         {d.flat ? (
           <>

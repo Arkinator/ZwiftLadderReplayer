@@ -6,7 +6,7 @@ import { JUMP_S, PACE } from '../../kernel/plan/racing';
 import type { SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
 import { pickName } from './Course';
-import { bunchPace, climbAt, inOrder, km, MOVE_TAG, moveText, newMove, short, type Pick, type UiMove, type UiPlan } from './planText';
+import { bunchPace, climbAt, inOrder, km, MOVE_TAG, moveText, newMove, short, teamFlatOut, type Pick, type UiMove, type UiPlan } from './planText';
 
 // The plan builder: the plan's name and team, its moves in race order, the selected move's editor,
 // moves to add at the place picked on the course, and what is assumed of the rivals.
@@ -47,6 +47,13 @@ export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c,
   const testable = !flat && (pick.climb !== null || pick.toM - pick.fromM >= 200);
 
   const put = (m: UiMove) => onPlan({ ...plan, moves: plan.moves.map((x) => (x.id === m.id ? m : x)) });
+  /** The whole team flat out over a hard test's stretch, as a move of the plan. */
+  const addFlat = (t: { fromM: number; toM: number }) => {
+    const ci = c.climbs.findIndex((x) => Math.abs(x.fromKm * 1000 - t.fromM) < 1 && Math.abs(x.toKm * 1000 - t.toM) < 1);
+    const m = teamFlatOut(nextId(), { fromM: t.fromM, toM: t.toM, climb: ci >= 0 ? ci : null }, plan.side, riders, c);
+    onPlan({ ...plan, moves: [...plan.moves, m] });
+    onSel(m.id);
+  };
   const add = (type: UiMove['type'], at = pick) => {
     const m = newMove(type, nextId(), at, plan.side, riders, bs, c);
     // One sprint plan: a second replaces the first.
@@ -126,6 +133,7 @@ export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c,
           {cur.type === 'test' && (
             <>
               <p class="pl-note" style={{ margin: 0 }}>Everyone starts {km(cur.fromM)}–{km(cur.toM)} km fresh and rides it flat out: who is in front at the top, and still there after. It is a test of the riders, not part of the plan's runs.</p>
+              <button class="btn sm" onClick={() => addFlat(cur)} title="An attack in the plan: your whole team goes flat out here in the race, and the runs show what it does to the win chance">Your team flat out here, in the plan</button>
               {testable && (pick.fromM !== cur.fromM || pick.toM !== cur.toM) && <button class="btn sm" onClick={() => put(newMove('test', cur.id, pick, plan.side, riders, bs, c))}>Test {pickName(pick)} instead</button>}
             </>
           )}
@@ -174,8 +182,8 @@ function Chips({ ids, on, toggle, name }: { ids: number[]; on: number[]; toggle(
 function AttackEditor({ m, put, ours, c, pick, name }: { m: Attack; put(m: UiMove): void; ours: SimRider[]; c: RaceCourse; pick: Pick; name(id: number): string }) {
   const L = c.distanceKm * 1000;
   const first = ours.find((r) => r.id === m.riders[0]) ?? null;
-  const wkg = 'wkg' in m.intensity;
-  const v = 'wkg' in m.intensity ? m.intensity.wkg : m.intensity.cp;
+  const wkg = 'wkg' in m.intensity, flatOut = 'flat' in m.intensity;
+  const v = 'wkg' in m.intensity ? m.intensity.wkg : 'cp' in m.intensity ? m.intensity.cp : 1.5;
   const cpKg = first ? first.cp / first.weightKg : 4;
   const asWkg = wkg ? v : v * cpKg, asCp = wkg ? v / cpKg : v;
   // The climb the attack is on, for the bunch's pace there.
@@ -216,9 +224,13 @@ function AttackEditor({ m, put, ours, c, pick, name }: { m: Attack; put(m: UiMov
           <label class="lbl" for="pl-int">Intensity</label>
           <div class="pl-seg" role="group" aria-label="Intensity unit">
             <button aria-pressed={wkg} onClick={() => { if (!wkg) set({ intensity: { wkg: Math.round(asWkg * 10) / 10 } }); }}>W/kg</button>
-            <button aria-pressed={!wkg} onClick={() => { if (wkg) set({ intensity: { cp: Math.round(asCp * 20) / 20 } }); }}>% of CP</button>
+            <button aria-pressed={!wkg && !flatOut} onClick={() => { if (wkg || flatOut) set({ intensity: { cp: Math.round(asCp * 20) / 20 } }); }}>% of CP</button>
+            <button aria-pressed={flatOut} title="Each attacker as hard as their W′ lasts to the end" onClick={() => { if (!flatOut) set({ intensity: { flat: true } }); }}>Flat out</button>
           </div>
         </div>
+        {flatOut ? (
+          <p class="pl-note" style={{ margin: 0 }}>Each attacker rides {top !== null || 'm' in m.until ? 'to the end' : `the ${'s' in m.until ? m.until.s : 60} s`} as hard as their W′ lasts: empty there, then racing on at what their legs have left.</p>
+        ) : <>
         <div class="pl-frow" style={{ alignItems: 'baseline' }}>
           <span class="pl-big">{wkg ? `${v.toFixed(1)} W/kg` : `${Math.round(v * 100)}%`}</span>
           <span class="pl-note">{first ? (wkg ? `${Math.round(asCp * 100)}% of ${short(first.name)}'s CP · ${Math.round(asWkg * first.weightKg)} W` : `of CP · ${short(first.name)} ${asWkg.toFixed(1)} W/kg · ${Math.round(asWkg * first.weightKg)} W`) : ''}</span>
@@ -230,8 +242,9 @@ function AttackEditor({ m, put, ours, c, pick, name }: { m: Attack; put(m: UiMov
           <b class="mono">{Math.round(pace * 100)}% of CP{first ? ` · ${(pace * cpKg).toFixed(1)} W/kg` : ''}</b>
           <small>{asCp <= pace + 0.05 ? 'Barely above the bunch\'s own pace: it will not get clear.' : ci >= 0 ? 'Fresh, as they ride climbs while their W′ lasts: the attack has to be well above it.' : 'Their racing pace on the flat.'}</small>
         </div>
+        </>}
       </div>
-      <div class="pl-field">
+      {!flatOut && <div class="pl-field">
         <span class="lbl">Shape</span>
         <div class="pl-frow">
           <div class="pl-seg" role="group" aria-label="Effort shape">
@@ -243,7 +256,7 @@ function AttackEditor({ m, put, ours, c, pick, name }: { m: Attack; put(m: UiMov
             <path d={shapePath} fill="none" class="pl-shape" stroke-width="2.2" stroke-linejoin="round" />
           </svg>
         </div>
-      </div>
+      </div>}
       <div class="pl-field">
         <span class="lbl">For how long</span>
         <div class="pl-frow">

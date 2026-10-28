@@ -132,3 +132,20 @@ describe('plan: teammates in on an attack', () => {
     expect(w(r, 3)).toBeGreaterThan(Math.max(w(r, 2), w(r, 4)) - 0.02);
   });
 });
+
+describe('plan: the whole team flat out', () => {
+  it('every rider of the side rides to the top as hard as their W′ lasts: empty there, and paired against the baseline', () => {
+    const flat: Plan = { side: 'home', moves: [{ type: 'attack', riders: [1, 3], fromM: 6000, intensity: { flat: true }, shape: 'steady', until: { m: 6700 }, followers: [] }] };
+    const r = runPlan(course, riders, quiet(riders), flat, 60);
+    expect(r.keyM).toBe(6700);
+    for (const id of [1, 3]) {
+      const x = r.riders.find((y) => y.id === id)!;
+      expect(x.wKey!).toBeLessThan(0.15);
+      expect(x.wKey!).toBeLessThan(x.baseWKey!);
+    }
+    // Harder than a steady attack well above the bunch's pace.
+    const steady = runPlan(course, riders, quiet(riders), attack(1.5), 60);
+    expect(r.riders.find((y) => y.id === 1)!.wKey!).toBeLessThan(steady.riders.find((y) => y.id === 1)!.wKey!);
+    expect(r.points).not.toBe(r.basePoints);
+  });
+});

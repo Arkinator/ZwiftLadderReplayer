@@ -3,7 +3,7 @@ import type { SimCourse } from './course';
 import type { Behaviour } from './behaviour';
 import { masterOf, result, summarize, type Baseline } from './baseline';
 import { FORM_SPREAD } from './hardtest';
-import { CHECKPOINTS, clusters, drawRun, GROUP_GAP_S, raceRun, type Order, type Run, type RunPlan } from './racing';
+import { CHECKPOINTS, clusters, drawRun, FLAT_MIN_S, GROUP_GAP_S, raceRun, type Order, type Run, type RunPlan } from './racing';
 import type { SimRider } from './rider';
 
 // A plan: a short list of moves for one team. Each run of the race is ridden twice on the same draw
@@ -29,8 +29,8 @@ export type Move =
     riders: number[];
     /** Where it starts, m from the start. */
     fromM: number;
-    /** How hard: W/kg, or a share of each rider's CP (1 = CP). */
-    intensity: { wkg: number } | { cp: number };
+    /** How hard: W/kg, a share of each rider's CP (1 = CP), or flat out: each as hard as their W′ lasts to the end. */
+    intensity: Intensity;
     shape: 'steady' | 'ramp';
     /** For how long: to a point (m from the start, e.g. the top of the climb), or seconds. */
     until: { m: number } | { s: number };
@@ -39,6 +39,8 @@ export type Move =
   }
   | { type: 'orders'; fromM: number; orders: { rider: number; order: Order }[] }
   | { type: 'sprint'; sprinter: number; leadOut: number[]; launchM: number };
+
+export type Intensity = { wkg: number } | { cp: number } | { flat: true };
 
 export interface Plan {
   side: Side;
@@ -168,7 +170,15 @@ export function compile(plan: Plan, riders: SimRider[], lineM: number): RunPlan 
         riders: ids,
         with: (m.followers ?? []).map(at).filter((i) => !ids.includes(i)),
         fromM: m.fromM,
-        power: ids.map((i) => ('wkg' in m.intensity ? m.intensity.wkg * riders[i].weightKg : m.intensity.cp * riders[i].cp)),
+        // Flat out: the power it would take to empty W′ at the end, at the attack's typical speed (what rivals see at the jump); ridden second by second.
+        power: ids.map((i) => {
+          const r = riders[i], I = m.intensity;
+          if ('wkg' in I) return I.wkg * r.weightKg;
+          if ('cp' in I) return I.cp * r.cp;
+          const secs = 'm' in m.until ? (Math.min(lineM, m.until.m) - m.fromM) / ATTACK_V : m.until.s;
+          return Math.min(r.p5, r.cp + r.wPrime / Math.max(FLAT_MIN_S, secs));
+        }),
+        flat: 'flat' in m.intensity,
         ramp: m.shape === 'ramp',
         untilM: 'm' in m.until ? Math.min(lineM, m.until.m) : null,
         durS: 's' in m.until ? m.until.s : null,
