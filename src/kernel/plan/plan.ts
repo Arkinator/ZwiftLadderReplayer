@@ -1,7 +1,7 @@
 import type { Side } from '../model/types';
 import type { SimCourse } from './course';
 import type { Behaviour } from './behaviour';
-import { masterOf, result, summarize, type Baseline } from './baseline';
+import { masterOf, result, summarize, typicalRuns, type Baseline, type Typical } from './baseline';
 import { RACE_SPREAD } from './hardtest';
 import { CHECKPOINTS, clusters, drawRun, FLAT_MIN_S, GROUP_GAP_S, raceRun, type Order, type Run, type RunPlan } from './racing';
 import type { SimRider } from './rider';
@@ -140,6 +140,8 @@ export interface PlanResult {
   riders: PlanRider[];
   timeline: Timeline;
   baseTimeline: Timeline;
+  /** The plan's runs to watch, one per result (the baseline's are in `base`). */
+  typical: Typical[];
 }
 
 export const PLAN_RUNS = 500;
@@ -435,6 +437,7 @@ export function planResult(course: SimCourse, riders: SimRider[], plan: Plan, ba
     verdict: verdictOf(dWin, dPoints, dPointsSe),
     keyM, outcomes, sticks: keyM === null ? 0 : sticks / runs, fails, reactions, riders: ridersOut,
     timeline: timeline(mine, course.lengthM, riders, side), baseTimeline: timeline(base, course.lengthM, riders, side),
+    typical: typicalRuns(riders, mine),
   };
   return out;
 }

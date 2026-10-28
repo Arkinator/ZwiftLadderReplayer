@@ -1648,4 +1648,10 @@ a.btn { text-decoration: none; }
 .pl-menu-h small { display: block; margin-top: 2px; color: var(--pl-tx3); font-size: 11px; font-weight: 400; }
 .pl-menu-i.on { color: var(--pl-hi); font-weight: 600; }
 .pl-planmenu { width: 240px; transform: none; z-index: 30; }
+.pl-watch { margin-top: 10px; }
+.pl-watch-bs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.pl-watch-b { height: 26px; text-transform: none; letter-spacing: .02em; }
+.pl-watch-b small { color: var(--pl-tx3); font-family: 'JetBrains Mono', monospace; font-weight: 400; margin-left: 4px; }
+.pl-watch-b:disabled { opacity: .45; cursor: default; }
+.pl-watch-msg { margin: 6px 0 0; font-size: 12px; color: var(--pl-tx2); }
 .pl-against { margin: 0 0 8px; padding: 6px 8px; border-left: 2px solid var(--pl-guess); background: var(--pl-panel2); font-size: 12px; color: var(--pl-tx2); }

@@ -45,6 +45,15 @@ export interface Baseline {
   /** Median winning time, s, and size of the group that sprints for the win. */
   timeS: number;
   frontSize: number;
+  /** A run to watch for each result that came up, the commonest first (typicalRuns). */
+  typical: Typical[];
+}
+
+/** A run standing for one result: the run's index (as rideRange rides them), the team points, and the share of runs with that result. */
+export interface Typical {
+  k: number;
+  points: Record<Side, number>;
+  share: number;
 }
 
 export const BASELINE_RUNS = 300;
@@ -62,6 +71,36 @@ export function result(riders: SimRider[], finish: Float64Array) {
   let inFront = 1;
   while (inFront < order.length && finish[order[inFront]] - finish[order[inFront - 1]] < GROUP_GAP_S) inFront++;
   return { order, pts, team, inFront };
+}
+
+/**
+ * For each result that came up (the home team wins, a draw, the away team wins), the run most like
+ * the others with that result: the riders' places nearest their average places in those runs, then
+ * the team points nearest their average. Commonest result first.
+ */
+export function typicalRuns(riders: SimRider[], runs: Run[]): Typical[] {
+  const n = riders.length;
+  const rs = runs.map((run, k) => {
+    const { order, team } = result(riders, run.finish), place = new Float64Array(n);
+    order.forEach((i, at) => { place[i] = at; });
+    return { k, team, place, res: Math.sign(team.home - team.away) };
+  });
+  const out: Typical[] = [];
+  for (const res of [1, 0, -1]) {
+    const these = rs.filter((x) => x.res === res);
+    if (!these.length) continue;
+    const avg = new Float64Array(n);
+    let home = 0, away = 0;
+    for (const x of these) { for (let i = 0; i < n; i++) avg[i] += x.place[i] / these.length; home += x.team.home / these.length; away += x.team.away / these.length; }
+    const off = (x: (typeof rs)[number]) => {
+      let s = 0;
+      for (let i = 0; i < n; i++) s += Math.abs(x.place[i] - avg[i]);
+      return s + 0.01 * (Math.abs(x.team.home - home) + Math.abs(x.team.away - away));
+    };
+    const best = these.reduce((a, b) => (off(b) < off(a) ? b : a));
+    out.push({ k: best.k, points: { ...best.team }, share: these.length / runs.length });
+  }
+  return out.sort((a, b) => b.share - a.share);
 }
 
 /** The baseline over many runs, from the runs themselves (as plan.ts pairs them). */
@@ -99,6 +138,7 @@ export function summarize(riders: SimRider[], runs: Run[]): Baseline {
     points: { home: sumHome / N, away: sumAway / N },
     win: win / N, draw: draw / N, loss: 1 - (win + draw) / N,
     timeS: median(wins), frontSize: median(sizes),
+    typical: typicalRuns(riders, runs),
   };
 }
 

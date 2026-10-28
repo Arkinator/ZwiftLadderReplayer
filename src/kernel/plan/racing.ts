@@ -395,8 +395,11 @@ export interface Start {
   finish: Float64Array;
 }
 
-/** Rides one run of the draw: the baseline (no plan), or with a plan; `keyM` is recorded if given. From `from`, if given: the race under way. */
-export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan: RunPlan | null = null, keyM: number | null = null, from: Start | null = null): Run {
+/**
+ * Rides one run of the draw: the baseline (no plan), or with a plan; `keyM` is recorded if given.
+ * From `from`, if given: the race under way. `onStep`: called after every second (to watch the run, trace.ts).
+ */
+export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan: RunPlan | null = null, keyM: number | null = null, from: Start | null = null, onStep?: (race: Race) => void): Run {
   const n = d.day.length, race = startRace(course, d.day);
   if (from) {
     race.t = from.t;
@@ -454,6 +457,7 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     const t0 = race.t;
     prev.set(pos);
     step(race, pol);
+    onStep?.(race);
     for (const g of race.groups) for (const i of g.members) pos[i] = g.pos;
     for (let i = 0; i < n; i++) {
       if (!Number.isNaN(race.finish[i]) && prev[i] < course.lengthM) {

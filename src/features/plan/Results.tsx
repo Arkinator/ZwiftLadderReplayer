@@ -4,6 +4,7 @@ import type { Behaviour } from '../../kernel/plan/behaviour';
 import { GUESS_RACES } from '../../kernel/plan/behaviour';
 import type { Forecast } from '../../kernel/scout/forecast';
 import type { PlanResult } from '../../kernel/plan/plan';
+import type { Typical } from '../../kernel/plan/baseline';
 import type { RaceCourse } from '../../kernel/scout/course';
 import { chasersOf, failText, flows, km, other, outcomeText, pct, reactionText, short, signed, trend, where } from './planText';
 
@@ -26,7 +27,36 @@ function Wdl({ label, win, draw, loss, side }: { label: string; win: number; dra
   );
 }
 
-export function Headline({ r, hasMoves, against, onlyTests, name, planName, teams, elo, mainFail }: {
+/** A typical run's result: "SRT Gold Diggers win", "Draw". */
+export function typicalText(t: Typical, side: Side, teams: Record<Side, string>): string {
+  const d = t.points[side] - t.points[other(side)];
+  return d === 0 ? 'Draw' : `${teams[d > 0 ? side : other(side)]} win`;
+}
+
+/** Buttons to watch a typical run of each result in the replay viewer: the plan's and no plan's. */
+function Watch({ r, hasMoves, teams, onWatch, off }: { r: PlanResult; hasMoves: boolean; teams: Record<Side, string>; onWatch(mine: boolean, t: Typical): void; off: boolean }) {
+  const row = (label: string, ts: Typical[], mine: boolean) => (
+    <>
+      <span>{label}</span>
+      <div class="pl-watch-bs">
+        {ts.filter((t) => t.share >= 0.01).map((t) => (
+          <button key={t.k} type="button" class="pl-chip pl-watch-b" disabled={off} onClick={() => onWatch(mine, t)}
+            title={`Run ${t.k + 1} (${typicalText(t, r.side, teams)}): of the runs with this result, the one most like the others (riders' places, team points). Opens in the replay viewer, in a new tab.`}>
+            ▶ {typicalText(t, r.side, teams)} <small>{pct(t.share)}</small>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+  return (
+    <div class="pl-wdl pl-watch">
+      <span class="pl-wdl-h">Watch a typical race in the replay viewer{off ? ' (once the runs are done)' : ''}</span>
+      {hasMoves ? <>{row('Plan', r.typical, true)}{row('No plan', r.base.typical, false)}</> : row('Race', r.base.typical, false)}
+    </div>
+  );
+}
+
+export function Headline({ r, hasMoves, against, onlyTests, name, planName, teams, elo, mainFail, onWatch, running = false }: {
   r: PlanResult;
   hasMoves: boolean;
   /** The other team's tactics the plan expects, in words: the baseline rides them too. */
@@ -38,6 +68,10 @@ export function Headline({ r, hasMoves, against, onlyTests, name, planName, team
   teams: Record<Side, string>;
   elo: Forecast | null;
   mainFail: string | null;
+  /** Watch a typical run (the plan's, or no plan's) in the replay viewer. */
+  onWatch?(mine: boolean, t: Typical): void;
+  /** The runs shown are for the plan as it was: nothing to watch until the new ones are in. */
+  running?: boolean;
 }) {
   const side = r.side, them = other(side);
   const b = r.base;
@@ -60,6 +94,7 @@ export function Headline({ r, hasMoves, against, onlyTests, name, planName, team
           <Wdl label="Plan" win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} />
           <Wdl label="No plan" win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} />
         </div>
+        {onWatch && r.base.typical && <Watch r={r} hasMoves={false} teams={teams} onWatch={onWatch} off={running} />}
         <p class="pl-hfoot">
           {elo && <>vELO, from ratings alone: <b class="pl-c-home">{elo.a.toFixed(1)}</b> {teams.home} · <b class="pl-c-away">{elo.b.toFixed(1)}</b> {teams.away}{fav ? '' : ' (the sim: too close to call)'}. </>}
           The winner in <b>{Math.floor(b.timeS / 60)}:{String(Math.round(b.timeS % 60)).padStart(2, '0')}</b>; {b.frontSize > 1 ? <>the sprint for the win between <b>{b.frontSize}</b> riders</> : 'they mostly arrive alone'} (median). Drag across the profile to ride a stretch, or right-click it (long-press on a phone) to add a move there.
@@ -86,6 +121,7 @@ export function Headline({ r, hasMoves, against, onlyTests, name, planName, team
         <Wdl label="Plan" win={r.win} draw={r.draw} loss={r.loss} side={side} />
         <Wdl label="No plan" win={r.baseWin} draw={r.baseDraw} loss={r.baseLoss} side={side} />
       </div>
+      {onWatch && r.typical && <Watch r={r} hasMoves teams={teams} onWatch={onWatch} off={running} />}
       <p class="pl-hfoot">
         {r.keyM !== null && <>The move sticks in <b>{pct(r.sticks)}</b> of runs.{mainFail ? <> Main risk: {mainFail}.</> : null} </>}
         {paid.length ? <>{paid.join(', ')} pay{paid.length === 1 ? 's' : ''} for it. </> : null}

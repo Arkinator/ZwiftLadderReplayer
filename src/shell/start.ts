@@ -120,8 +120,7 @@ export function framed(): boolean {
  * so the page keeps this storage and the ladder tab underneath.
  */
 function go(kind: PageKind, params: Record<string, string>, newTab = false) {
-  // The build in the address: a page cached from an older build is never taken for this one's.
-  const url = new URL(`${pageFor(kind)}?${new URLSearchParams(import.meta.env.DEV ? params : { ...params, v: BUILD })}`, location.href).href;
+  const url = pageUrl(kind, params);
   log(`handing over to ${url}`);
   if (newTab && framed()) { location.assign(url); return; }
   if (newTab && window.open(url, '_blank')) return;
@@ -168,6 +167,22 @@ export function scoutZwiftEvent(): Promise<never> {
   params.set('zwift', '1');
   go('fixture', Object.fromEntries(params));
   return new Promise(() => {});
+}
+
+/** A viewer page's address, with the build in it: a page cached from an older build is never taken for this one's. */
+const pageUrl = (kind: PageKind, params: Record<string, string>) =>
+  new URL(`${pageFor(kind)}?${new URLSearchParams(import.meta.env.DEV ? params : { ...params, v: BUILD })}`, location.href).href;
+
+/**
+ * Hands a page's input to a tab opened for it beforehand (window.open in the click itself, which
+ * no popup blocker stops; the work to make the page can then take its time). False if this browser
+ * can't hold it.
+ */
+export async function handOverTo(tab: Window, kind: PageKind, parcel: Parcel): Promise<boolean> {
+  const key = await send(parcel);
+  if (!key) return false;
+  tab.location.href = pageUrl(kind, { parcel: key });
+  return true;
 }
 
 /** Hands a page's input to the viewer page for its kind. False if this browser can't hold it. */

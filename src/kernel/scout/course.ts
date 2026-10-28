@@ -24,6 +24,8 @@ export interface RaceCourse {
   climbs: { fromKm: number; toKm: number; gain: number; grade: number }[];
   /** The steepest 200 m, %, and where it starts, km. */
   steepest: { grade: number; atKm: number } | null;
+  /** The route on the map, lead-in and one lap (lat, lng, altitude), thinned (slimTrack): a planned race is watched on it. Missing in reports shared before. */
+  track?: { leadIn: Pt[]; lap: Pt[] };
 }
 
 const POINTS = 240;
@@ -80,8 +82,37 @@ export function raceCourse(json: string, distanceM: number | null, laps: number 
   const D = new Float64Array(d.length), E = new Float64Array(e.length);
   let n = 0;
   for (let i = 0; i < d.length; i++) if (!n || d[i] > D[n - 1]) { D[n] = d[i]; E[n] = e[i]; n++; }
-  return summary(D.subarray(0, n), E.subarray(0, n), leadInM, lapM, whole);
+  return { ...summary(D.subarray(0, n), E.subarray(0, n), leadInM, lapM, whole), track: { leadIn: slimTrack(leadIn), lap: slimTrack(lap) } };
 }
+
+/** A track's points closer than this to the line through their neighbours are left out, m. */
+const SLIM_M = 1;
+
+/** A track thinned (Douglas–Peucker, SLIM_M), lat/lng to 6 decimals (0.1 m), altitude to 0.1 m: small enough to share. */
+export function slimTrack(pts: Pt[]): Pt[] {
+  if (pts.length < 3) return pts.map(round);
+  const lat0 = pts[0][0] * (Math.PI / 180), ky = 111320, kx = 111320 * Math.cos(lat0);
+  const xy = pts.map((p) => [p[1] * kx, p[0] * ky]);
+  const keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const stack: [number, number][] = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    const [ax, ay] = xy[a], [bx, by] = xy[b], dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    let far = -1, farD = SLIM_M;
+    for (let i = a + 1; i < b; i++) {
+      const [px, py] = xy[i];
+      const u = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+      // Altitude counts too: a crest on a straight road stays.
+      const d = Math.max(Math.hypot(px - ax - u * dx, py - ay - u * dy), Math.abs(pts[i][2] - (pts[a][2] + u * (pts[b][2] - pts[a][2]))) * 2);
+      if (d > farD) { far = i; farD = d; }
+    }
+    if (far >= 0) { keep[far] = 1; stack.push([a, far], [far, b]); }
+  }
+  return pts.filter((_, i) => keep[i]).map(round);
+}
+
+const round = (p: Pt): Pt => [Math.round(p[0] * 1e6) / 1e6, Math.round(p[1] * 1e6) / 1e6, Math.round(p[2] * 10) / 10];
 
 /**
  * A course kept in a report shared before the climbs were found as they are now: climbs found in

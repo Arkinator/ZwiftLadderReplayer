@@ -248,9 +248,13 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     if (lineup0.kind !== 'fixture') return;
     if (routeId) routeMeta(routeId).then((m) => setRouteInfo(m ?? (route && world ? bundledRoute(route, world) : null)));
     else if (route && world) setRouteInfo(bundledRoute(route, world));
-    if (!routeId || snap) return;
+    if (!routeId || (snap && (!snap.lineup.course || snap.lineup.course.track))) return;
+    // A report shared before courses kept the route's track: the track added from the route data, if it can be had here (to watch a planned race on the map).
     pages.get(ladderPath.path(routeId), TTL.path).then(
-      ({ html }) => setCourse(raceCourse(html, distanceM, laps ?? null)),
+      ({ html }) => {
+        const c = raceCourse(html, distanceM, laps ?? null);
+        setCourse((cur) => (snap && cur ? (c?.track ? { ...cur, track: c.track } : cur) : c));
+      },
       (e) => logError("the route's profile", e),
     );
   }, [lineup0.routeId]);
@@ -538,7 +542,8 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   return (
     <>
     {(planOn || planning) && !planWhy && <Planner course={course} distanceKm={planKm} riders={racing} profiles={profiles} digests={digests} mine={mine} before={past} teams={planTeams}
-      onBack={() => setPlanning(false)} shown={planning && !hidden} go={planGo} onCard={setPlanCard} />}
+      onBack={() => setPlanning(false)} shown={planning && !hidden} go={planGo} onCard={setPlanCard}
+      race={{ date: lineup.startsAt ?? lineup.date, world: lineup.world, route: lineup.route }} />}
     <div class="scout" hidden={hidden || planning}>
       <div class="backdrop" />
       <header class="scout-top" aria-label="Fixture">

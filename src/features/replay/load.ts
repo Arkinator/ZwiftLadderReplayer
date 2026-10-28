@@ -64,10 +64,10 @@ export async function loadReplay(input: Input, ui: PageUi): Promise<Shown> {
   }
   if (input.from === 'parcel') {
     const { parcel } = input;
-    // A dropped file: no profiles, except the dev server's saved ones.
+    // A dropped file: no profiles, except the dev server's saved ones; a race made on another page (a planned race) brings its own.
     keepInput({ source: parcel.source, replay: parcel.html, profiles: [] });
     await ui.step('Reading rider profiles', FETCH_SHARE);
-    return show(parcel.html, await devProfiles(), 0, ui);
+    return show(parcel.html, parcel.profiles ?? await devProfiles(), 0, ui);
   }
   if (input.from === 'zwift') {
     // An event that hasn't started has no race yet: scout who signed up instead.

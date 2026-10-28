@@ -3,6 +3,7 @@
 // under a one-time key that travels in the URL, and is taken out again on arrival.
 
 import type { Lineup } from '../kernel/model/lineup';
+import type { RiderProfile } from '../kernel/model/types';
 
 export interface Parcel {
   /** The page itself: a replay, fixture or team page. */
@@ -11,6 +12,8 @@ export interface Parcel {
   source: string;
   /** A line-up to scout instead of a page: a race from its replay. */
   lineup?: Lineup;
+  /** The riders' profiles, for a race made here (a planned race to watch): the replay page reads them as a ladder race's. */
+  profiles?: RiderProfile[];
 }
 
 const DB = 'zra-handoff';

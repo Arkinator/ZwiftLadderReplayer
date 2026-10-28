@@ -8,13 +8,16 @@ import { simCourse } from '../../kernel/plan/course';
 import { forecast } from '../../kernel/scout/forecast';
 import { AFTER_M, GROUP_GAP_S, RACE_SPREAD, hardTest, type HardTest, type Sizes } from '../../kernel/plan/hardtest';
 import { ownMoves, type PlanResult } from '../../kernel/plan/plan';
+import type { Typical } from '../../kernel/plan/baseline';
+import { replayPage, watchRun } from '../../kernel/plan/watch';
+import { handOverTo } from '../../shell/start';
 import { simRider, type SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
 import { Logo } from '../../ui/kit/Chrome';
 import { tipHandlers } from '../../ui/kit/Info';
 import { Builder } from './Builder';
 import { climbPick, CoursePanel, finishPick, type Mode } from './Course';
-import { Fails, Groups, Headline, Rivals } from './Results';
+import { Fails, Groups, Headline, Rivals, typicalText } from './Results';
 import { Riders } from './Riders';
 import { altAt, bunchPace, chasersOf, climbAt, climbsText, clock, failText, km, moveText, newMove, teamFlatOut, ordersOf, other, pct, short, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
 import { SimClient } from './simClient';
@@ -70,7 +73,7 @@ export interface PlanCardData {
 /** Opening the planner from the scouting page: on a climb (a hard test there), or as it was. */
 export interface PlanGo { n: number; climb: number | null }
 
-export function Planner({ course: course0, distanceKm, riders, profiles, digests, mine, before, teams, onBack, shown: visible = true, go, onCard }: {
+export function Planner({ course: course0, distanceKm, riders, profiles, digests, mine, before, teams, onBack, shown: visible = true, go, onCard, race: about }: {
   /** The route's profile; null: none, the course is taken as flat at `distanceKm`. */
   course: RaceCourse | null;
   distanceKm: number;
@@ -89,6 +92,8 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   shown?: boolean;
   go?: PlanGo | null;
   onCard?(d: PlanCardData): void;
+  /** The race, for a run watched in the replay viewer: when (ISO), where. */
+  race?: { date: string | null; world: string | null; route: string | null };
 }) {
   const flat = !course0;
   const course = useMemo(() => course0 ?? flatCourse(distanceKm), [course0, distanceKm]);
@@ -168,6 +173,30 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   const cur = shown[plan.key] ?? null;
   const r = cur?.r ?? null;
   const running = progress !== null || !cur || cur.sig !== sig;
+
+  /**
+   * A typical run in the replay viewer: run k ridden again here, second by second (the same draw as
+   * the worker's run k), written as a replay page and handed to a new tab, opened in the click so no
+   * popup blocker stops it.
+   */
+  const [watchMsg, setWatchMsg] = useState<string | null>(null);
+  const watch = (mineRun: boolean, t: Typical) => {
+    setWatchMsg(null);
+    const tab = window.open('', '_blank');
+    if (!tab) { setWatchMsg('The browser blocked the new tab: allow pop-ups for this page, then try again.'); return; }
+    const fail = (e: unknown) => { tab.close(); setWatchMsg(`Couldn't open the race: ${e instanceof Error ? e.message : String(e)}`); };
+    try {
+      const title = `${mineRun ? plan.name || 'The plan' : 'No plan'}: ${typicalText(t, plan.side, teams)}, ${pct(t.share)} of runs`;
+      const heights = new Map([...profiles.values()].filter((p) => p.heightCm).map((p) => [p.id, p.heightCm!]));
+      const tr = watchRun(sim.course, sim.riders, bs, simPlan, spread, 1, t.k, mineRun);
+      const html = replayPage(tr, sim.riders, course, course.track ?? null, { title, teams, date: about?.date ?? null, world: about?.world ?? null, route: about?.route ?? null, heights });
+      handOverTo(tab, 'replay', { html, source: `planner: ${title}`, profiles: [...profiles.values()] })
+        .then((ok) => { if (!ok) fail(new Error('this browser could not hand it over')); }, fail);
+      if (!course.track) setWatchMsg(flat ? 'No altitude profile: the race is watched on a flat circle, on no map.' : 'No map of the route in this report (shared before it kept one): the race goes round a circle. Open the fixture from the ladder, with the bookmarklet, for the map.');
+    } catch (e) {
+      fail(e);
+    }
+  };
 
   // The hard test, if the selected move is one: on this thread, a fraction of a second.
   const test = plan.moves.find((m) => m.id === sel && m.type === 'test') as Extract<UiPlan['moves'][number], { type: 'test' }> | undefined;
@@ -375,7 +404,8 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
             {r && (
               <div class={`pl-results${running ? ' pl-dim' : ''}`} aria-busy={running}>
                 <div class="pl-r2">
-                  <Headline r={r} hasMoves={hasMoves} against={against} onlyTests={plan.moves.some((m) => m.type === 'test')} name={name} planName={plan.name} teams={teams} elo={elo} mainFail={mainFail} />
+                  <Headline r={r} hasMoves={hasMoves} against={against} onlyTests={plan.moves.some((m) => m.type === 'test')} name={name} planName={plan.name} teams={teams} elo={elo} mainFail={mainFail} onWatch={watch} running={running} />
+                  {watchMsg && <p class="pl-watch-msg" role="status">{watchMsg}</p>}
                   {hasMoves && <Groups r={r} c={course} name={name} />}
                 </div>
                 {hasMoves && (
