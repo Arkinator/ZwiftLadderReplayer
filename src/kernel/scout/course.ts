@@ -83,6 +83,19 @@ export function raceCourse(json: string, distanceM: number | null, laps: number 
   return summary(D.subarray(0, n), E.subarray(0, n), leadInM, lapM, whole);
 }
 
+/**
+ * A course kept in a report shared before the climbs were found as they are now: climbs found in
+ * its profile now that overlap none it has, added (the profile is coarser than the route it was
+ * found on, so the climbs it has are kept as they are).
+ */
+export function withNewClimbs(c: RaceCourse): RaceCourse {
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const more = findClimbs(Float64Array.from(c.km, (k) => k * 1000), Float64Array.from(c.alt))
+    .map((x) => ({ fromKm: x.from / 1000, toKm: x.to / 1000, gain: Math.round(x.gain), grade: r1(x.grade) }))
+    .filter((x) => !c.climbs.some((y) => x.fromKm < y.toKm && y.fromKm < x.toKm));
+  return more.length ? { ...c, climbs: [...c.climbs, ...more].sort((a, b) => a.fromKm - b.fromKm) } : c;
+}
+
 /** A replay's course (a finisher's track) the same way: the route card and the planner work on either. */
 export function courseOfRace(c: Course, lapM: number | null): RaceCourse | null {
   if (c.d.length < 2) return null;

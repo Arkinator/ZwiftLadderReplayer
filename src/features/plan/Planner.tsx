@@ -16,7 +16,7 @@ import { Builder } from './Builder';
 import { climbPick, CoursePanel, finishPick, type Mode } from './Course';
 import { Fails, Groups, Headline, Rivals } from './Results';
 import { Riders } from './Riders';
-import { chasersOf, climbAt, clock, failText, km, moveText, newMove, ordersOf, other, pct, short, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
+import { altAt, bunchPace, chasersOf, climbAt, clock, failText, km, moveText, newMove, ordersOf, other, pct, short, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
 import { SimClient } from './simClient';
 
 // The race planner, opened from a fixture's scouting. A plan is a few moves for one team (attacks,
@@ -178,13 +178,21 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
     return () => window.removeEventListener('keydown', onKey);
   }, [onBack, visible]);
 
-  /** A move at a point of the course, from the profile's menu: an attack there by `rider`, to the top if it's on a climb. */
-  const addAt = (type: UiMove['type'], m: number, rider?: number, team = true) => {
+  /**
+   * A move at a point of the course, from the profile's menu: an attack there by `rider`, to the
+   * top if it's on a climb. With `toM`, over a stretch dragged on the profile: the attack and the
+   * hard test end there, the attack as hard as the bunch climbs its gradient.
+   */
+  const addAt = (type: UiMove['type'], m: number, rider?: number, team = true, toM?: number) => {
     const ci = climbAt(course, m);
-    const at: Pick = ci >= 0 ? { fromM: m, toM: course.climbs[ci].toKm * 1000, climb: ci } : { fromM: m, toM: Math.min(L, m + 500), climb: null };
+    const at: Pick = toM !== undefined ? { fromM: m, toM, climb: null }
+      : ci >= 0 ? { fromM: m, toM: course.climbs[ci].toKm * 1000, climb: ci } : { fromM: m, toM: Math.min(L, m + 500), climb: null };
     let mv = newMove(type, ids.current++, at, plan.side, sim.riders, bs, course);
     if (mv.type === 'attack' && rider !== undefined) mv = { ...mv, riders: [rider], followers: team ? sim.riders.filter((x) => x.side === plan.side && x.id !== rider).map((x) => x.id) : [] };
-    else if (mv.type === 'sprint') mv = { ...mv, launchM: Math.min(1000, Math.max(100, Math.round((L - m) / 25) * 25)) };
+    if (mv.type === 'attack' && toM !== undefined) {
+      const grade = ((altAt(course, toM / 1000) - altAt(course, m / 1000)) / Math.max(1, toM - m)) * 100;
+      mv = { ...mv, until: { m: toM }, intensity: { cp: Math.round(((grade >= 2 ? bunchPace(grade) : 1) + 0.3) * 20) / 20 } };
+    } else if (mv.type === 'sprint') mv = { ...mv, launchM: Math.min(1000, Math.max(100, Math.round((L - m) / 25) * 25)) };
     else if (mv.type === 'orders') mv = { ...mv, fromM: m };
     // One sprint plan: a second replaces the first.
     setPlan({ ...plan, moves: [...plan.moves.filter((x) => !(type === 'sprint' && x.type === 'sprint')), mv] });

@@ -6,12 +6,17 @@ import type { RaceCourse } from '../../kernel/scout/course';
 import { altAt, climbAt, clock, gradeAtKm, km, MOVE_TAG, short, startM, where, type Pick, type UiMove } from './planText';
 
 // The course panel: the profile as the planner's control (click a climb, drag a km range, or pick the
-// finish; right-click, or a long press, for a menu that adds a move right there), the plan's moves
+// finish; right-click, or a long press, for a menu that adds a move right there; a drag opens it for
+// the stretch dragged, to ride it: attack it, test it, orders or the sprint from it), the plan's moves
 // on it, and under it the race as the runs rode it: who is in the front group, and the gap from
 // it to the next, plan against baseline.
 
 /** A long press on a touch screen opens the menu, ms. */
 const PRESS_MS = 500;
+/** A press that moves this far across the profile is a drag, px. */
+const DRAG_PX = 6;
+/** A drag shorter than this on the course is a click, m. */
+const MIN_DRAG_M = 100;
 
 const W = 1000, PH = 160, LH = 64;
 
@@ -77,8 +82,8 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   ours: SimRider[];
   side: Side;
   teams: Record<Side, string>;
-  /** Adds a move at a point of the course, m (an attack by `rider`, solo or with the team following). */
-  onAdd(type: UiMove['type'], m: number, rider?: number, team?: boolean): void;
+  /** Adds a move at a point of the course, m (an attack by `rider`, solo or with the team following); over a stretch to `toM`, dragged. */
+  onAdd(type: UiMove['type'], m: number, rider?: number, team?: boolean, toM?: number): void;
 }) {
   const L = c.distanceKm * 1000;
   const lo = Math.min(...c.alt), hi = Math.max(...c.alt), span = Math.max(hi - lo, 40);
@@ -90,8 +95,13 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   const ticks = Array.from({ length: Math.floor(c.distanceKm / step) }, (_, k) => (k + 1) * step).filter((k) => k < c.distanceKm - 0.6);
   const [hover, setHover] = useState<number | null>(null);
   const drag = useRef<number | null>(null);
+  // A press in Climb or Finish mode: a drag from it marks a km range instead.
+  const pressed = useRef<{ m: number; x: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<number | null>(null);
+  // The menu: at a point, or over the stretch dragged (to `toM`).
+  const [menuAt, setMenuAt] = useState<{ m: number; toM: number | null } | null>(null);
+  const menu = menuAt?.m ?? null;
+  const setMenu = (m: number | null) => setMenuAt(m === null ? null : { m, toM: null });
   const press = useRef<{ t: number; x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -114,6 +124,7 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
     const m = mAt(e);
     if (e.pointerType === 'touch') press.current = { t: window.setTimeout(() => { press.current = null; openMenu(m); }, PRESS_MS), x: e.clientX, y: e.clientY };
     if (e.button === 2) return;
+    if (mode !== 'range' && e.pointerType !== 'touch') pressed.current = { m, x: e.clientX };
     if (mode === 'range') {
       drag.current = m;
       (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -130,14 +141,27 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
     if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 10) unpress();
     if (menu !== null) return;
     setHover(m);
+    if (pressed.current && Math.abs(e.clientX - pressed.current.x) > DRAG_PX) {
+      drag.current = pressed.current.m;
+      pressed.current = null;
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      onMode('range');
+    }
     if (drag.current !== null) onPick({ fromM: Math.min(drag.current, m), toM: Math.max(drag.current, m), climb: null });
   };
-  const up = () => {
+  const up = (e: PointerEvent) => {
     unpress();
+    pressed.current = null;
     if (drag.current === null) return;
+    const a = drag.current, m = mAt(e), from = Math.min(a, m), to = Math.max(a, m);
     drag.current = null;
     // A click without a drag: half a km from there.
-    if (pick.toM - pick.fromM < 100) onPick({ fromM: pick.fromM, toM: Math.min(L, pick.fromM + 500), climb: null });
+    if (to - from < MIN_DRAG_M) { onPick({ fromM: from, toM: Math.min(L, from + 500), climb: null }); return; }
+    // A drag: the menu, to ride the stretch.
+    const r = { fromM: Math.round(from / 50) * 50, toM: Math.min(L, Math.round(to / 50) * 50) };
+    onPick({ ...r, climb: null });
+    setMenuAt({ m: r.fromM, toM: r.toM });
+    setHover(null);
   };
 
   // The race as the runs rode it: the plan's (the baseline's with no moves), and the baseline's under it.
@@ -188,14 +212,17 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
             ))}
           </div>
         )}
-        <span class="pl-note pl-hide-sm">{flat ? 'No altitude profile: the course is taken as flat.' : mode === 'climb' ? 'Click the profile: it snaps to the nearest climb.' : mode === 'range' ? 'Drag across the profile to mark a km range.' : 'The last kilometre.'}</span>
+        <span class="pl-note pl-hide-sm">{flat ? 'No altitude profile: the course is taken as flat.' : mode === 'climb' ? 'Click the profile: it snaps to the nearest climb.' : mode === 'range' ? 'Drag across the profile: how to ride that stretch.' : 'The last kilometre.'}</span>
         <span class="pl-selread mono">{pickText(c, pick, flat)}</span>
       </div>
 
       <div class="pl-lane">
         <div class="pl-lanel"><span class="lbl">Altitude</span><small>{flat ? 'no profile' : `${Math.round(hi)} m top · ${c.climbM} m up`}</small></div>
         <div class={`pl-prof${mode === 'range' ? ' range' : ''}`} ref={box}
-          onPointerDown={flat && mode !== 'range' ? (e) => { if (e.pointerType === 'touch') press.current = { t: window.setTimeout(() => { press.current = null; openMenu(mAt(e)); }, PRESS_MS), x: e.clientX, y: e.clientY }; } : down}
+          onPointerDown={flat && mode !== 'range' ? (e) => {
+            if (e.pointerType === 'touch') press.current = { t: window.setTimeout(() => { press.current = null; openMenu(mAt(e)); }, PRESS_MS), x: e.clientX, y: e.clientY };
+            else if (e.button === 0) pressed.current = { m: mAt(e), x: e.clientX };
+          } : down}
           onPointerMove={move} onPointerUp={up} onPointerCancel={unpress} onPointerLeave={() => { setHover(null); unpress(); }}
           onContextMenu={(e) => { e.preventDefault(); unpress(); openMenu(mAt(e as unknown as PointerEvent)); }}>
           <svg viewBox={`0 0 ${W} ${PH}`} preserveAspectRatio="none" aria-hidden="true">
@@ -219,24 +246,28 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
           })}
           {hover !== null && menu === null && <div class="pl-cursor" style={{ left: pc(hover) }} />}
           {menu === null && tip}
-          {menu !== null && (() => {
-            const ci = climbAt(c, menu), toGo = L - menu;
+          {menuAt !== null && (() => {
+            const at = menuAt.m, to = menuAt.toM, ci = climbAt(c, at), toGo = L - at;
+            // Over a stretch: its moves run to its end; the sprint when it ends at the line.
+            const span = to !== null ? `km ${km(at)}–${km(to)}` : null;
+            const sprint = to !== null ? L - to < 50 && toGo <= 1000 && toGo >= 100 : toGo <= 1000 && toGo >= 100;
+            const grade = to !== null ? ((altAt(c, to / 1000) - altAt(c, at / 1000)) / Math.max(1, to - at)) * 100 : 0;
             return (
-              <div ref={menuRef} class={`pl-menu${menu / L > 0.6 ? ' left' : ''}`} style={{ left: pc(menu) }} role="menu" aria-label={`Add a move at km ${km(menu)}`}
-                onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
-                <div class="pl-menu-h mono">km {km(menu)} · {where(c, menu)}</div>
-                <div class="lbl">Attack here{ci >= 0 ? `, to the top of climb ${ci + 1}` : ', for a minute'}</div>
+              <div ref={menuRef} class={`pl-menu${at / L > 0.6 ? ' left' : ''}`} style={{ left: pc(at) }} role="menu" aria-label={span ? `Ride ${span}` : `Add a move at km ${km(at)}`}
+                onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+                <div class="pl-menu-h mono">{span ? `${span} · ${Math.round(to! - at)} m${flat ? '' : ` · ${grade >= 0 ? '+' : '−'}${Math.abs(grade).toFixed(1)}% avg`}` : `km ${km(at)} · ${where(c, at)}`}</div>
+                <div class="lbl">{span ? `Attack it, to km ${km(to!)}` : `Attack here${ci >= 0 ? `, to the top of climb ${ci + 1}` : ', for a minute'}`}</div>
                 {ours.map((r) => (
                   <div key={r.id} class="pl-menu-r">
                     <span class={`pl-c-${side}`}>{name(r.id)}<small class="mono">{(r.cp / r.weightKg).toFixed(1)} W/kg CP</small></span>
-                    <button role="menuitem" class="pl-menu-b" aria-label={`${name(r.id)}: solo attack`} onClick={() => { setMenu(null); onAdd('attack', menu, r.id, false); }}>Solo</button>
-                    <button role="menuitem" class="pl-menu-b" aria-label={`${name(r.id)}: attack, the team follows`} onClick={() => { setMenu(null); onAdd('attack', menu, r.id, true); }}>Team follows</button>
+                    <button role="menuitem" class="pl-menu-b" aria-label={`${name(r.id)}: solo attack`} onClick={() => { setMenu(null); onAdd('attack', at, r.id, false, to ?? undefined); }}>Solo</button>
+                    <button role="menuitem" class="pl-menu-b" aria-label={`${name(r.id)}: attack, the team follows`} onClick={() => { setMenu(null); onAdd('attack', at, r.id, true, to ?? undefined); }}>Team follows</button>
                   </div>
                 ))}
                 <div class="pl-menu-sep" />
-                {toGo <= 1000 && toGo >= 100 && <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('sprint', menu); }}>Sprint from here<span class="mono">{Math.round(toGo / 25) * 25} m to go</span></button>}
-                <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('orders', menu); }}>Team orders from here</button>
-                {!flat && <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('test', menu); }}>Hard test{ci >= 0 ? ` of climb ${ci + 1}` : ' from here'}</button>}
+                {sprint && <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('sprint', at); }}>Sprint from {span ? `km ${km(at)}` : 'here'}<span class="mono">{Math.round(toGo / 25) * 25} m to go</span></button>}
+                <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('orders', at); }}>Team orders from {span ? `km ${km(at)}` : 'here'}</button>
+                {!flat && <button role="menuitem" class="pl-menu-i" onClick={() => { setMenu(null); onAdd('test', at, undefined, undefined, to ?? undefined); }}>Hard test{span ? ` of ${span}` : ci >= 0 ? ` of climb ${ci + 1}` : ' from here'}</button>}
                 <span class="pl-note">{teams[side]}</span>
               </div>
             );
@@ -322,7 +353,7 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
         <span><i class={`pl-sw pl-fa ${side === 'home' ? 'away' : 'home'}`} />{teams[side === 'home' ? 'away' : 'home']}</span>
         {hasMoves && <span><i class="pl-dash" />with no plan</span>}
         <span><i class="pl-sw pl-acc" />gap behind the front group</span>
-        <span class="pl-hide-sm" style={{ marginLeft: 'auto' }}>Hover the profile for any km · right-click it to add a move there</span>
+        <span class="pl-hide-sm" style={{ marginLeft: 'auto' }}>Hover the profile for any km · drag across it to ride a stretch · right-click it to add a move there</span>
       </div>
     </section>
   );

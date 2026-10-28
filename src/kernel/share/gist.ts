@@ -2,6 +2,7 @@ import { ladderVar } from '../ladder/extract';
 import type { Changes } from '../model/correction';
 import type { Lineup } from '../model/lineup';
 import type { RiderProfile, Side } from '../model/types';
+import { withNewClimbs } from '../scout/course';
 import { normalizeDigest, type RaceDigest } from '../scout/digest';
 
 // Sharing a race or a scouting report through a GitHub gist. A race: the replay's data, the riders'
@@ -157,8 +158,9 @@ export async function unpackScout(text: string): Promise<SharedScout> {
   }
   if (!f.lineup || !Array.isArray(f.digests) || !Array.isArray(f.profiles)) throw new Error('this is not a shared scouting report');
   if (f.v > SCOUT_VERSION) throw new Error('this report was shared from a newer version of Wattson: reload the page');
-  // Reports shared before a digest gained a field: filled in, so they still open.
-  return { ...f, digests: f.digests.map(normalizeDigest) };
+  // Reports shared before a digest gained a field: filled in, so they still open; their course's climbs as found now.
+  const lineup = f.lineup.course ? { ...f.lineup, course: withNewClimbs(f.lineup.course) } : f.lineup;
+  return { ...f, lineup, digests: f.digests.map(normalizeDigest) };
 }
 
 const mapValues = <A, B>(o: Record<string, A>, f: (a: A) => B): Record<string, B> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));

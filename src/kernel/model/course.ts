@@ -191,6 +191,9 @@ function buildMarks(c: Course, banners: CourseMark[], finishAt?: [number, number
 /** Valley-to-peak rises of at least this much count as climbs. */
 const CLIMB_MIN_GAIN_M = 12;
 const CLIMB_MIN_GRADE = 2; // %
+/** Shorter rises count too when steeper: a crit's kicker, like the ramp to Crit City's Downtown Dolphin sprint (7 m at 2.7 %). */
+const KICKER_MIN_GAIN_M = 6;
+const KICKER_MIN_GRADE = 2.5; // %
 /** Elevation wiggles smaller than this don't end a climb. */
 const CLIMB_HYSTERESIS_M = 4;
 const RESAMPLE_M = 25;
@@ -240,7 +243,7 @@ export function findClimbs(d: Float64Array, ele: Float64Array): Climb[] {
     const gain = sm[b] - sm[a];
     const len = (b - a) * RESAMPLE_M;
     const grade = (gain / len) * 100;
-    if (gain >= CLIMB_MIN_GAIN_M && grade >= CLIMB_MIN_GRADE) {
+    if ((gain >= CLIMB_MIN_GAIN_M && grade >= CLIMB_MIN_GRADE) || (gain >= KICKER_MIN_GAIN_M && grade >= KICKER_MIN_GRADE)) {
       climbs.push({ from: a * RESAMPLE_M, to: b * RESAMPLE_M, gain, grade });
     }
   }

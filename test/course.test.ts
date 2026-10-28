@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { raceCourse } from '../src/kernel/scout/course';
+import { raceCourse, withNewClimbs } from '../src/kernel/scout/course';
 
 // A straight road north: 0.001° of latitude is about 111 m.
 const road = (from: number, n: number, alt: (i: number) => number) => Array.from({ length: n }, (_, i) => [from + i * 0.001, 0, alt(i)]);
@@ -48,5 +48,25 @@ describe('climbs', () => {
     expect(c[0].from).toBeGreaterThan(2400);
     expect(c[0].to).toBeLessThan(3050);
     expect(c[0].grade).toBeGreaterThan(5);
+  });
+
+  // A crit's lap: 1.8 km flat but for a short ramp up to the sprint and back down (Crit City's Downtown Dolphin: 7 m at 2.7 %).
+  // Points 111 m apart: flat, a ramp of `rise` m over `pts` points, 3 points on top, then straight back down.
+  const crit = (rise: number, pts: number) => JSON.stringify({ leadIn: [], lap: road(0, 18, (i) => (i < 6 ? 0 : i <= 6 + pts ? ((i - 6) / pts) * rise : i <= 9 + pts ? rise : 0)) });
+
+  it('counts a short steep ramp as a climb, not a gentle one', () => {
+    const kicker = raceCourse(crit(10, 3), null, 3)!;
+    expect(kicker.climbs.length).toBe(3);
+    expect(kicker.climbs[0].gain).toBeGreaterThanOrEqual(6);
+    expect(raceCourse(crit(7, 3), null, 3)!.climbs.length).toBe(0);
+  });
+
+  it('finds the ramps in a report shared before they counted, keeping its climbs', () => {
+    const c = raceCourse(crit(10, 3), null, 3)!;
+    const old = { ...c, climbs: [c.climbs[1]] };
+    const now = withNewClimbs(old);
+    expect(now.climbs.length).toBe(3);
+    expect(now.climbs[1]).toBe(old.climbs[0]);
+    expect(withNewClimbs(c)).toBe(c);
   });
 });
