@@ -482,6 +482,8 @@ export interface MyShare {
   page: 'replay' | 'fixture' | 'team';
   created: string;
   updated: string;
+  /** The race's day, from the title's end ("… · 28 Oct 2026"), as yyyy-mm-dd; null where the title has none. */
+  event: string | null;
   /** Its notes (the gist's comments). */
   notes: number;
 }
@@ -498,10 +500,43 @@ export async function listShares(l: GitHubLogin): Promise<MyShare[]> {
       return {
         gist: { owner: g.owner?.login ?? l.login, id: g.id }, title,
         page: g.files[FILE] ? 'replay' : / vs /.test(title) ? 'fixture' : 'team',
-        created: g.created_at, updated: g.updated_at, notes: g.comments,
+        created: g.created_at, updated: g.updated_at, event: titleDate(title), notes: g.comments,
       };
     })
     .sort((a, b) => b.updated.localeCompare(a.updated));
+}
+
+/** Month names to read a title's date by: the languages the riders write in and the browser's, short and long, lower case without dots. */
+function monthNames(): Map<string, number> {
+  const langs = ['en', 'de', 'fr', 'es', 'it', 'nl', 'sv', 'da', 'nb', 'pt', ...(typeof navigator !== 'undefined' ? navigator.languages ?? [] : [])];
+  const m = new Map<string, number>();
+  for (const lang of langs) {
+    for (const month of ['short', 'long'] as const) {
+      let f: Intl.DateTimeFormat;
+      try { f = new Intl.DateTimeFormat(lang, { month, timeZone: 'UTC' }); } catch { continue; }
+      for (let i = 0; i < 12; i++) m.set(f.format(Date.UTC(2000, i, 15)).toLowerCase().replace(/\./g, ''), i);
+    }
+  }
+  return m;
+}
+
+/**
+ * The date at the end of a share's title, written by fmt.date in the sharer's language: "28 Oct 2026",
+ * "Oct 28, 2026", "28. Okt. 2026", "2026/10/28" or "28.10.2026". yyyy-mm-dd, or null.
+ */
+export function titleDate(title: string): string | null {
+  const tail = title.split(' · ').pop()!.trim().toLowerCase().replace(/\./g, ' ').replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+  const iso = (y: number, mo: number, d: number) => (mo >= 0 && mo < 12 && d >= 1 && d <= 31 && y > 2000 ? `${y}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null);
+  let x = /^(\d{4})[\/ -](\d{1,2})[\/ -](\d{1,2})$/.exec(tail);
+  if (x) return iso(+x[1], +x[2] - 1, +x[3]);
+  x = /^(\d{1,2})[\/ -](\d{1,2})[\/ -](\d{4})$/.exec(tail);
+  if (x) return iso(+x[3], +x[2] - 1, +x[1]);
+  const names = monthNames();
+  x = /^(\d{1,2}) (?:de )?(\S+) (?:de )?(\d{4})$/.exec(tail);
+  if (x && names.has(x[2])) return iso(+x[3], names.get(x[2])!, +x[1]);
+  x = /^(\S+) (\d{1,2}) (\d{4})$/.exec(tail);
+  if (x && names.has(x[1])) return iso(+x[3], names.get(x[1])!, +x[2]);
+  return null;
 }
 
 /** Deletes a share's gist on GitHub, notes and all; this browser forgets it, so sharing the same thing again makes a new one. */

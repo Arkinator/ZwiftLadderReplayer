@@ -164,6 +164,11 @@ const PAGE_WORDS: Record<MyShare['page'], string> = { replay: 'race', fixture: '
 /** A filter box from this many shares on. */
 const FILTER_FROM = 6;
 
+/** Your shares in two columns: scouting reports (fixtures and teams) and races. */
+const COLUMNS: [string, MyShare['page'][]][] = [['Fixtures', ['fixture', 'team']], ['Results', ['replay']]];
+/** Latest race first; a share whose title has no date by the day it was shared. */
+const byEvent = (a: MyShare, b: MyShare) => (b.event ?? b.created.slice(0, 10)).localeCompare(a.event ?? a.created.slice(0, 10)) || b.updated.localeCompare(a.updated);
+
 /** The logged-in user's shares, from any browser: to find an older one, or delete one that's out of date. */
 function MyShares({ me, open }: { me: GitHubLogin; open: GistRef | null }) {
   const [shown, setShown] = useState(false);
@@ -173,6 +178,7 @@ function MyShares({ me, open }: { me: GitHubLogin; open: GistRef | null }) {
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const today = new Date().toISOString().slice(0, 10);
 
   const load = async () => {
     setErr('');
@@ -196,10 +202,37 @@ function MyShares({ me, open }: { me: GitHubLogin; open: GistRef | null }) {
   };
 
   const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  /** A share; a fixture whose day has gone by is marked raced. */
+  const row = (x: MyShare) => {
+    const raced = x.page !== 'replay' && !!x.event && x.event < today;
+    const here = open?.id === x.gist.id;
+    const shared = x.updated.slice(0, 10) !== x.created.slice(0, 10) ? `updated ${fmt.date(x.updated)}` : `shared ${fmt.date(x.created)}`;
+    return (
+      <li key={x.gist.id} class={'myshare' + (raced ? ' past' : '')}>
+        <div class="myshare-main">
+          <a class="myshare-title" href={shareLink(x.gist, location.href, x.page)} target={here ? undefined : '_blank'} rel="noopener" title={x.title}>{x.title.replace(/^Scouting /, '') || '(untitled)'}</a>
+          <span class="mono dim">{raced ? 'raced · ' : ''}{x.page === 'team' ? 'team · ' : ''}{shared}{x.notes ? ` · ${x.notes} ${x.notes === 1 ? 'note' : 'notes'}` : ''}{here ? ' · open now' : ''}</span>
+        </div>
+        {asking === x.gist.id ? (
+          <span class="myshare-acts">
+            <span class="hint">Delete for everyone{x.notes ? `, with its ${x.notes} ${x.notes === 1 ? 'note' : 'notes'}` : ''}?</span>
+            <button class="btn danger" onClick={() => void remove(x)} disabled={busy === x.gist.id}>{busy === x.gist.id ? 'Deleting…' : 'Delete'}</button>
+            <button class="btn" onClick={() => setAsking(null)}>Keep</button>
+          </span>
+        ) : (
+          <span class="myshare-acts">
+            <button class="btn" onClick={() => void copy(x)}>{copied === x.gist.id ? 'Copied' : 'Copy link'}</button>
+            <a class="btn" href={gistPage(x.gist)} target="_blank" rel="noopener" title="The gist on GitHub">Gist</a>
+            <button class="btn" onClick={() => setAsking(x.gist.id)} aria-label={`Delete ${x.title}`}>Delete</button>
+          </span>
+        )}
+      </li>
+    );
+  };
   const rows = (list ?? []).filter((x) => words.every((w) => `${x.title} ${PAGE_WORDS[x.page]}`.toLowerCase().includes(w)));
 
   return (
-    <div class="myshares">
+    <div class={'myshares' + (shown ? ' open' : '')}>
       <button class="linkbtn myshares-toggle" onClick={toggle} aria-expanded={shown}>
         {shown ? '▾' : '▸'} Your shares{list ? ` (${list.length})` : ''}
       </button>
@@ -211,33 +244,20 @@ function MyShares({ me, open }: { me: GitHubLogin; open: GistRef | null }) {
             <input class="share-input myshares-filter" type="search" placeholder="Find a share: team, route, date…" value={filter} onInput={(e) => setFilter((e.currentTarget as HTMLInputElement).value)} aria-label="Find a share" />
           )}
           {list && list.length > 0 && (
-            <ul class="myshares-list">
-              {rows.map((x) => {
-                const here = open?.id === x.gist.id;
+            <div class="myshares-cols">
+              {COLUMNS.map(([name, pages]) => {
+                const col = rows.filter((x) => pages.includes(x.page)).sort(byEvent);
                 return (
-                  <li key={x.gist.id} class="myshare">
-                    <div class="myshare-main">
-                      <a class="myshare-title" href={shareLink(x.gist, location.href, x.page)} target={here ? undefined : '_blank'} rel="noopener">{x.title || '(untitled)'}</a>
-                      <span class="mono dim">{PAGE_WORDS[x.page]} · {x.updated.slice(0, 10) !== x.created.slice(0, 10) ? `updated ${fmt.date(x.updated)}` : fmt.date(x.created)}{x.notes ? ` · ${x.notes} ${x.notes === 1 ? 'note' : 'notes'}` : ''}{here ? ' · open now' : ''}</span>
-                    </div>
-                    {asking === x.gist.id ? (
-                      <span class="myshare-acts">
-                        <span class="hint">Delete for everyone{x.notes ? `, with its ${x.notes} ${x.notes === 1 ? 'note' : 'notes'}` : ''}?</span>
-                        <button class="btn danger" onClick={() => void remove(x)} disabled={busy === x.gist.id}>{busy === x.gist.id ? 'Deleting…' : 'Delete'}</button>
-                        <button class="btn" onClick={() => setAsking(null)}>Keep</button>
-                      </span>
-                    ) : (
-                      <span class="myshare-acts">
-                        <button class="btn" onClick={() => void copy(x)}>{copied === x.gist.id ? 'Copied' : 'Copy link'}</button>
-                        <a class="btn" href={gistPage(x.gist)} target="_blank" rel="noopener" title="The gist on GitHub">Gist</a>
-                        <button class="btn" onClick={() => setAsking(x.gist.id)} aria-label={`Delete ${x.title}`}>Delete</button>
-                      </span>
-                    )}
-                  </li>
+                  <section key={name} class="myshares-col" aria-label={name}>
+                    <h3 class="lbl myshares-head">{name} <span class="mono dim">{col.length}</span></h3>
+                    <ul class="myshares-list">
+                      {col.map((x) => row(x))}
+                      {col.length === 0 && <li class="hint">{words.length ? 'No share matches.' : 'None.'}</li>}
+                    </ul>
+                  </section>
                 );
               })}
-              {rows.length === 0 && <li class="hint">No share matches.</li>}
-            </ul>
+            </div>
           )}
           {err && <p class="hint share-err" role="alert">{err}</p>}
         </>

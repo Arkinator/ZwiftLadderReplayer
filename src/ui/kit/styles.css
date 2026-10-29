@@ -1629,7 +1629,7 @@ a.btn { text-decoration: none; }
 .myshares { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; border-top: 1px solid #1B2A40; padding-top: 8px; }
 .myshares-toggle { align-self: flex-start; text-decoration: none; font-weight: 600; }
 .myshares-filter { flex: none; width: 100%; }
-.myshares-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #24405F transparent; }
+.myshares-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 420px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #24405F transparent; }
 .myshare { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid rgba(27,42,64,.6); }
 .myshare-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
 .myshare-title { color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1638,6 +1638,14 @@ a.btn { text-decoration: none; }
 .myshare-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .myshare-acts .btn { height: 28px; padding: 0 9px; font-size: 11px; text-decoration: none; display: inline-flex; align-items: center; }
 .myshare-acts .hint { margin: 0; }
+/* Open, the share window widens for fixtures and results side by side; one under the other on a phone. */
+.share-panel:has(.myshares.open) { width: min(1100px, 100%); }
+.myshares-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; }
+.myshares-col { min-width: 0; }
+.myshares-head { margin: 4px 0 2px; font-size: 10px; color: #8EA0BA; }
+.myshares-cols .myshare-title { white-space: normal; overflow-wrap: anywhere; }
+.myshare.past .myshare-title { color: var(--muted); }
+@media (max-width: 760px) { .myshares-cols { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 .btn.danger { border-color: #FF3B5C; color: #FF3B5C; }
 /* The plans bar: the baseline's win chance, and each plan's. */
 .pl-basewin { font-size: 12px; color: var(--pl-tx3); white-space: nowrap; }
