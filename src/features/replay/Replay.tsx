@@ -10,6 +10,7 @@ import { AnalysisPanel } from './Analysis';
 import { JudgePanel } from './Judge';
 import { CorrectionWindow } from './Correction';
 import { GearWindow } from './Gear';
+import { AboutWindow } from './About';
 import { Corrections } from './corrections';
 import { raceName, type RaceSource, type Start } from './load';
 import { NotesPanel, raceShare, ShareWindow } from './Share';
@@ -149,7 +150,7 @@ interface State {
   tracked: number; // rider id
   selAct: string | null;
   open: Record<PanelKey, boolean>;
-  overlay: 'none' | 'sprint' | 'analysis' | 'judge' | 'tally' | 'share' | 'notes' | 'correct' | 'gear';
+  overlay: 'none' | 'sprint' | 'analysis' | 'judge' | 'tally' | 'share' | 'notes' | 'correct' | 'gear' | 'about';
   /** The gist the race is shared in: where its notes are. */
   gist: GistRef | null;
   /** Its notes; null while loading or when not shared. */
@@ -385,6 +386,15 @@ export class Replay extends Component<Props, State> {
     const fr = this.frameAt(this.panelT);
     const next = fr.rows.find((r) => r.state === 'racing');
     return next ? fr.groups[next.group].members.map((m) => m.rider.id) : [];
+  }
+
+  /** The logo, a button: what Wattson is and where to get the bookmarklet. */
+  private logo() {
+    return (
+      <button type="button" class="logobtn" onClick={() => this.setState({ overlay: this.state.overlay === 'about' ? 'none' : 'about', playing: false })} aria-label="About Wattson" title="About Wattson">
+        <Logo />
+      </button>
+    );
   }
 
   private followMode(): Mode {
@@ -758,6 +768,7 @@ export class Replay extends Component<Props, State> {
           />
         )}
 
+        {st.overlay === 'about' && <AboutWindow onClose={() => this.setState({ overlay: 'none' })} />}
         {st.overlay === 'gear' && trackedP && (
           <GearWindow race={race} rider={trackedP.rider.id} onClose={() => this.setState({ overlay: 'none' })} />
         )}
@@ -815,7 +826,7 @@ export class Replay extends Component<Props, State> {
 
         <header class="topbar" aria-label="Race overview">
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-              <Logo />
+              {this.logo()}
               <div style={{ minWidth: 0 }}>
                 <div class="ttl" title={race.eventName}>{raceName(race)}</div>
                 <div class="mono sub sub-route">
@@ -1038,7 +1049,7 @@ export class Replay extends Component<Props, State> {
         {v.mapEl}
 
         <header class="panel mtop" aria-label="Race overview">
-          <Logo />
+          {this.logo()}
           <div class="mscore" aria-label={race.categories ? 'Riders home by category' : 'Ladder live score'}>
             <div class="msrow">
               {race.categories ? (
