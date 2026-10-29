@@ -1,6 +1,24 @@
+import { createPortal } from 'preact/compat';
+import { useState } from 'preact/hooks';
+import { AboutWindow } from './About';
+
 // Bits of chrome every page shares: the logo and the file picker.
 
-export function Logo() {
+/** The logo, a button opening what Wattson is and the bookmarklet's install link; `onClick` where the page opens that itself (the replay, to pause). */
+export function Logo({ onClick }: { onClick?(): void } = {}) {
+  const [about, setAbout] = useState(false);
+  return (
+    <>
+      <button type="button" class="logobtn" onClick={onClick ?? (() => setAbout(!about))} aria-label="About Wattson" title="About Wattson">
+        <LogoMark />
+      </button>
+      {/* On the page's body: a header's blur would hold a fixed window inside the header. */}
+      {about && createPortal(<AboutWindow onClose={() => setAbout(false)} />, document.body)}
+    </>
+  );
+}
+
+function LogoMark() {
   return (
     <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true" style={{ flex: '0 0 26px' }}>
       <path d="M13 1.5 23 7.25v11.5L13 24.5 3 18.75V7.25z" stroke="#FC6719" stroke-width="1.6" />

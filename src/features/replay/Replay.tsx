@@ -10,7 +10,7 @@ import { AnalysisPanel } from './Analysis';
 import { JudgePanel } from './Judge';
 import { CorrectionWindow } from './Correction';
 import { GearWindow } from './Gear';
-import { AboutWindow } from './About';
+import { AboutWindow } from '../../ui/kit/About';
 import { Corrections } from './corrections';
 import { raceName, type RaceSource, type Start } from './load';
 import { NotesPanel, raceShare, ShareWindow } from './Share';
@@ -388,13 +388,9 @@ export class Replay extends Component<Props, State> {
     return next ? fr.groups[next.group].members.map((m) => m.rider.id) : [];
   }
 
-  /** The logo, a button: what Wattson is and where to get the bookmarklet. */
+  /** The logo: the about window as one of the replay's windows, pausing it. */
   private logo() {
-    return (
-      <button type="button" class="logobtn" onClick={() => this.setState({ overlay: this.state.overlay === 'about' ? 'none' : 'about', playing: false })} aria-label="About Wattson" title="About Wattson">
-        <Logo />
-      </button>
-    );
+    return <Logo onClick={() => this.setState({ overlay: this.state.overlay === 'about' ? 'none' : 'about', playing: false })} />;
   }
 
   private followMode(): Mode {

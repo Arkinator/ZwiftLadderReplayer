@@ -1,9 +1,15 @@
-import { Modal } from '../../ui/kit/Dialog';
+import { useEffect } from 'preact/hooks';
+import { Modal } from './Dialog';
 import { BOOKMARKLET_ID, BUILD } from '../../kernel/version';
 
-// What the logo opens: what Wattson is, how to get a race into it, and the bookmarklet's install page.
+// What the logo opens, on every page: what Wattson is, how to get a race into it, and the bookmarklet's install page.
 
 export function AboutWindow({ onClose }: { onClose(): void }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [onClose]);
   return (
     <Modal title="Wattson" onClose={onClose} class="about-panel">
       <p>Replays Zwift ladder races from <code>ladder.cycleracing.club</code>: the map, the groups and gaps, the live team score, and who attacked, followed or got dropped.</p>
