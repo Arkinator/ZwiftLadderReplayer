@@ -551,9 +551,10 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
         </div>
         <div>
           <div class="lbl" style={{ fontSize: '9px' }}>Position</div>
-          <div class="csv">{before.place ? `P${before.place} → P${after.place}` : '—'}</div>
+          <div class="csv">{before.line ? `P${before.line} → P${after.line}` : '—'}</div>
           <div class="csd" style={{ color: MUTED }}>
-            {before.place && after.place ? (after.place < before.place ? `gains ${before.place - after.place} ${before.place - after.place === 1 ? 'place' : 'places'}` : after.place > before.place ? `loses ${after.place - before.place} ${after.place - before.place === 1 ? 'place' : 'places'}` : 'no change') : r.dq ? 'disqualified' : ''}
+            {r.dq ? `disqualified${before.line ? ' · ' : ''}` : ''}
+            {before.line && after.line ? (after.line < before.line ? `gains ${before.line - after.line} ${before.line - after.line === 1 ? 'place' : 'places'}` : after.line > before.line ? `loses ${after.line - before.line} ${after.line - before.line === 1 ? 'place' : 'places'}` : 'no change') : ''}
           </div>
         </div>
         {!race.categories && (

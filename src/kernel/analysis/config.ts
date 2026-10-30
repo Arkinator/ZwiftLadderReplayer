@@ -3,7 +3,7 @@
 // threshold shows up as a different version. Definitions: analysis.md.
 
 /** Bump when a definition changes (not just a threshold value). */
-export const ANALYSIS_VERSION = '9';
+export const ANALYSIS_VERSION = '10';
 
 export interface AnalysisConfig {
   /** A time gap above this splits riders into separate groups, s. */

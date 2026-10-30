@@ -8,8 +8,8 @@ import { round, type RaceEvent } from './events';
 
 export interface SprintRow {
   rider: number;
-  /** Finishing position in the race, 1-based (DQ'd riders left out). */
-  pos: number;
+  /** Finishing position in the race, 1-based; null for a DQ'd rider, who rides in their group but takes no place. */
+  pos: number | null;
   /** Official finish time, s. */
   finishT: number;
   /** When the rider reached the line in the replay, s. */
@@ -25,8 +25,12 @@ export interface SprintRow {
 }
 
 export interface SprintGroup {
-  /** Index among all arrival groups, solo arrivals included; 0 = the winner's group. */
+  /** Index among all arrival groups, solo arrivals included. */
   idx: number;
+  /** The race winner is in it. */
+  forWin: boolean;
+  /** Best place in the group; null if all of it was DQ'd. */
+  forPos: number | null;
   /** Finish time of the group's first rider, s. */
   headT: number;
   /** Behind the race winner, s. */
@@ -48,11 +52,13 @@ export interface FinalSprint {
 export function finalSprint(race: RaceData, ch: Channels, events: RaceEvent[], config: AnalysisConfig): FinalSprint | null {
   const cfg = config.finalSprint;
   const draftM = config.states.followMaxGapM;
+  // DQ'd riders who crossed the line arrived with someone too; they take no place.
   const fin = ch.riders
-    .filter((c) => c.rider.finishTime !== null && !c.rider.dq)
+    .filter((c) => c.rider.finishTime !== null && (!c.rider.dq || c.rider.lineTime !== null))
     .sort((a, b) => a.rider.finishTime! - b.rider.finishTime! || a.rider.id - b.rider.id);
-  if (!fin.length) return null;
-  const winner = fin[0].rider.finishTime!;
+  const placed = fin.filter((c) => !c.rider.dq);
+  if (!placed.length) return null;
+  const winner = placed[0].rider.finishTime!;
   const total = race.course.total;
 
   // Arrival groups: a new group starts wherever consecutive finishers are more than arriveGapS apart.
@@ -91,7 +97,7 @@ export function finalSprint(race: RaceData, ch: Channels, events: RaceEvent[], c
     const kg = c.rider.weightKg;
     return {
       rider: c.rider.id,
-      pos: fin.indexOf(c) + 1,
+      pos: c.rider.dq ? null : placed.indexOf(c) + 1,
       finishT: c.rider.finishTime!,
       lineT: F,
       gapS: round(c.rider.finishTime! - head, 2)!,
@@ -107,7 +113,8 @@ export function finalSprint(race: RaceData, ch: Channels, events: RaceEvent[], c
     const head = g[0].rider.finishTime!;
     const riders = g.map((c) => row(c, head));
     const jumps = riders.map((r) => r.jump?.t).filter((x): x is number => x !== undefined);
-    groups.push({ idx, headT: head, gapToWinnerS: round(head - winner, 1)!, startT: jumps.length ? Math.min(...jumps) : Math.max(0, head - 30), riders });
+    const forPos = riders.find((r) => r.pos !== null)?.pos ?? null;
+    groups.push({ idx, forWin: forPos === 1, forPos, headT: head, gapToWinnerS: round(head - winner, 1)!, startT: jumps.length ? Math.min(...jumps) : Math.max(0, head - 30), riders });
   });
   // A rider who goes from far out and holds it to the line never starts a separate sprint: that long
   // effort is their sprint, so stretch the window to show where it started.

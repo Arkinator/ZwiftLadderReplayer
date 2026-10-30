@@ -72,11 +72,11 @@ export function SprintPanel(p: Props) {
           </div>
           <div class="srows">
             {sprint.groups.map((g) => {
-              const forWin = g.idx === 0;
+              const forWin = g.forWin;
               return (
                 <div key={g.idx}>
                   <div class="sgh">
-                    <span class="gt" style={{ color: forWin ? '#B8F23A' : '#D5DFEC' }}>GROUP {g.idx + 1} · {forWin ? 'FOR THE WIN' : `FOR P${g.riders[0].pos}`}</span>
+                    <span class="gt" style={{ color: forWin ? '#B8F23A' : '#D5DFEC' }}>GROUP {g.idx + 1} · {forWin ? 'FOR THE WIN' : g.forPos ? `FOR P${g.forPos}` : 'DQ'}</span>
                     <span class="mono" style={{ fontSize: '11px', color: '#8EA0BA' }}>{g.riders.length} riders · {forWin ? `won in ${fmt.clock(g.headT)}` : `${fmt.gap(g.gapToWinnerS)} on the winner`}</span>
                     <button class="btn" style={{ marginLeft: 'auto', height: '28px' }} onClick={() => p.onReplay(g)} aria-label={`Replay the sprint of group ${g.idx + 1} at normal speed`}>
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
@@ -92,7 +92,7 @@ export function SprintPanel(p: Props) {
                     return (
                       <div key={x.rider} class={'srow sgrid' + (x.rider === p.tracked ? ' on' : '')}>
                         <button class="sname" onClick={() => p.onPick(x.rider)} aria-label={`Track ${r.name}`}>
-                          <span class="sp">P{x.pos}</span>
+                          <span class="sp">{x.pos ? `P${x.pos}` : 'DQ'}</span>
                           <span class="sw" style={{ background: p.colorOf(r) }} />
                           <span class="nm" style={{ fontSize: '13px' }}>{r.isViewer ? `${r.name} (you)` : r.name}</span>
                         </button>
@@ -136,11 +136,11 @@ export function SprintSheet(p: Omit<Props, 'left' | 'right' | 'onClose'>) {
     <>
       <div class="mono" style={{ fontSize: '10px', color: '#8EA0BA' }}>Last {W} m of each group · draft = a wheel within {sprint.draftM} m</div>
       {sprint.groups.map((g) => {
-        const forWin = g.idx === 0;
+        const forWin = g.forWin;
         return (
           <div key={g.idx}>
             <div class="sgh">
-              <span class="gt" style={{ color: forWin ? '#B8F23A' : '#D5DFEC' }}>GROUP {g.idx + 1} · {forWin ? 'FOR THE WIN' : `FOR P${g.riders[0].pos}`}</span>
+              <span class="gt" style={{ color: forWin ? '#B8F23A' : '#D5DFEC' }}>GROUP {g.idx + 1} · {forWin ? 'FOR THE WIN' : g.forPos ? `FOR P${g.forPos}` : 'DQ'}</span>
               <button class="btn" style={{ marginLeft: 'auto' }} onClick={() => p.onReplay(g)} aria-label={`Replay the sprint of group ${g.idx + 1} at normal speed`}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
                 1×
@@ -158,7 +158,7 @@ export function SprintSheet(p: Omit<Props, 'left' | 'right' | 'onClose'>) {
                 <div key={x.rider} class={'mspr' + (x.rider === p.tracked ? ' on' : '')}>
                   <div class="srtop">
                     <button class="sname" onClick={() => p.onPick(x.rider)} aria-label={`Track ${r.name}`}>
-                      <span class="sp">P{x.pos}</span>
+                      <span class="sp">{x.pos ? `P${x.pos}` : 'DQ'}</span>
                       <span class="sw" style={{ background: p.colorOf(r) }} />
                       <span class="nm" style={{ fontSize: '13px' }}>{r.isViewer ? `${r.name} (you)` : r.name}</span>
                     </button>

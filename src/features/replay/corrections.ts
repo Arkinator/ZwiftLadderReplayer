@@ -134,6 +134,6 @@ export class Corrections {
     const c = ch && m?.changed(ch), r = ch && this.ride(id, ch);
     if (!m || !c || !r) return null;
     const dS = r.t[r.t.length - 1] - m.tRaced[m.tRaced.length - 1];
-    return { start: m.barStart(c[0]), dS, before: standingWith(this.race, id).place, after: standingWith(this.race, id, dS).place };
+    return { start: m.barStart(c[0]), dS, before: standingWith(this.race, id).line, after: standingWith(this.race, id, dS).line };
   }
 }

@@ -192,7 +192,9 @@ Zwift's own draft model isn't public. This is an independent estimate.
 ## Final sprint (`sprint.ts`)
 
 Finishers are split into arrival groups wherever consecutive official finish times are more than
-`finalSprint.arriveGapS` (3 s) apart. Every group of two or more gets a sprint row per rider:
+`finalSprint.arriveGapS` (3 s) apart. DQ'd riders who crossed the line count as finishers here, so
+their group still shows, but they take no place (`pos` null) and places skip them. Every group of
+two or more gets a sprint row per rider:
 
 | Field | Definition |
 | --- | --- |

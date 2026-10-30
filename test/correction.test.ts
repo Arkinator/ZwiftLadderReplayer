@@ -207,6 +207,15 @@ describe('power correction physics', () => {
     expect(faster.score).toEqual({ home: 9, away: 18 });
   });
 
+  it("gives a DQ'd rider their place on the line, but no place and no points", () => {
+    const three = race([{ ...rider(1, 'home', 10, 0, 260), dq: true }, rider(2, 'away', 10, 30, 260), rider(3, 'away', 10, 60, 260)]);
+    const as = standingWith(three, 1);
+    expect(as.place).toBeNull();
+    expect(as.line).toBe(3);
+    expect(standingWith(three, 1, -4).line).toBe(2);
+    expect(standingWith(three, 2).line).toBe(standingWith(three, 2).place);
+  });
+
   it('cannot correct a rider who never reached the line', () => {
     const r = rider(1, 'home', 10, 0, 260);
     expect(correctionModel(race([{ ...r, lineTime: null }]), 1)).toBeNull();

@@ -440,6 +440,8 @@ function lastFinite(ts: Float64Array): number {
 export interface Standing {
   /** Finishing place of the rider (1-based, DQ'd riders take none); null for none. */
   place: number | null;
+  /** Where the rider crossed the line among the placed riders, DQ'd or not; null if they didn't. */
+  line: number | null;
   score: Record<Side, number>;
 }
 
@@ -451,12 +453,15 @@ export function standingWith(race: RaceData, riderId: number, shiftS = 0): Stand
     .map((r) => ({ r, t: r.finishTime! + (r.id === riderId ? shiftS : 0) }))
     .sort((a, b) => a.t - b.t);
   const score: Record<Side, number> = { home: 0, away: 0 };
-  let place = 0, mine: number | null = null;
+  let place = 0, mine: number | null = null, line: number | null = null;
   for (const { r } of fin) {
-    if (r.dq) continue;
+    if (r.dq) {
+      if (r.id === riderId) line = place + 1;
+      continue;
+    }
     place++;
     if (r.id === riderId) mine = place;
     score[r.side] += Math.max(0, top + 1 - place);
   }
-  return { place: mine, score };
+  return { place: mine, line: line ?? mine, score };
 }
