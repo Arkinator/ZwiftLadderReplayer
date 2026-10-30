@@ -335,6 +335,8 @@ file must be in the project root. Times are race time as the replay shows it (`m
 | `readings` | `{ rider, type, from, to?, tolS? }`: a reading of that type starting at `from` ± `tolS` (default 5 s); with `to`, also ending there ± `tolS`, so one effort split in two fails |
 | `noReadings` | `{ rider, from, to, types }`: no reading of those types may start in the span |
 | `solo` | `{ rider, at, side }`: the rider's solo spell at `at` is `dropped` or `away` |
+| `lost` | `{ rider, at }`: a `gap_open` with `open.dropped` puts the rider on the back side, from `open.lostT` to its end, around `at` |
+| `noSolo` | `{ rider, from, to }`: no solo spell of the rider overlaps the span (in a group throughout) |
 
 Label files name riders by Zwift id and only work with the replay pages, which stay out of git, so
 they are ignored too.

@@ -90,6 +90,8 @@ interface Labels {
   solo?: { rider: number; at: string; side: 'dropped' | 'away' }[];
   /** Losing the group: a gap opening the rider is behind, from the last second on its wheel. */
   lost?: { rider: number; at: string }[];
+  /** Never alone for a solo spell in the stretch: in a group the whole time. */
+  noSolo?: { rider: number; from: string; to: string }[];
 }
 
 const labelDir = new URL('labels/', import.meta.url);
@@ -168,6 +170,13 @@ describe.skipIf(!labelFiles.length)('hand labels', async () => {
           const at = secs(l.at);
           const spell = a.solo[l.rider]?.find((x) => x.t0 <= at && at <= x.t1);
           expect(spell?.side, `${l.rider} alone at ${l.at}`).toBe(l.side);
+        }
+      });
+
+      it.skipIf(!labels.noSolo?.length)('keeps riders in their group', () => {
+        for (const l of labels.noSolo!) {
+          const spell = a.solo[l.rider]?.find((x) => x.t0 <= secs(l.to) && secs(l.from) <= x.t1);
+          expect(spell, `${l.rider} alone ${spell?.t0}-${spell?.t1}s, labelled in a group ${l.from}-${l.to}`).toBeUndefined();
         }
       });
     });

@@ -40,14 +40,15 @@ const entry = (id: number, rank: number, s: number, startIso = START): ZEntry =>
 });
 
 describe('a zwift.com race as a replay page', () => {
-  // A in 300 s, B a minute later on the same road.
+  // A in 300 s, B a minute later on the same road. Rider 13's clock is 4 s off Zwift's finish time,
+  // 14's 20 s (a late join, say).
   const page = toReplayPage({
     event: { id: 42, name: 'Open race', eventStart: START },
     groups: [
-      { sg: sg(1, 'A'), entries: [entry(11, 1, 300), entry(12, 2, 305)] },
-      { sg: sg(2, 'B', '2026-10-06T13:16:00.000Z'), entries: [entry(21, 1, 310, '2026-10-06T13:16:00.000Z')] },
+      { sg: sg(1, 'A'), entries: [entry(11, 1, 300), entry(12, 2, 300), entry(13, 3, 304), entry(14, 4, 320)] },
+      { sg: sg(2, 'B', '2026-10-06T13:16:00.000Z'), entries: [entry(21, 1, 300, '2026-10-06T13:16:00.000Z')] },
     ],
-    rides: { 11: ride(320), 12: ride(320), 21: ride(330) },
+    rides: { 11: ride(320), 12: ride(320), 13: ride(320), 14: ride(320), 21: ride(330) },
     starts: { 21: '2026-10-06T13:16:00.000Z' },
     route: { name: 'Flat Road', world: 'Watopia', distanceKm: 2.5, leadInKm: 0.5, segments: [{ name: 'Test Sprint', type: 'sprint', fromKm: 1.8, toKm: 2 }] },
   });
@@ -57,7 +58,7 @@ describe('a zwift.com race as a replay page', () => {
     expect(race.categories).toEqual(['A', 'B']);
     expect(race.eventName).toBe('Open race');
     expect(race.routeName).toBe('Flat Road');
-    expect(race.riders.map((r) => [r.id, r.category, r.finishPos])).toEqual([[11, 'A', 1], [12, 'A', 2], [21, 'B', 1]]);
+    expect(race.riders.map((r) => [r.id, r.category, r.finishPos])).toEqual([[11, 'A', 1], [12, 'A', 2], [13, 'A', 3], [14, 'A', 4], [21, 'B', 1]]);
     expect(race.teams.home.score + race.teams.away.score).toBe(0);
     expect(race.riders.every((r) => r.points === 0)).toBe(true);
   });
@@ -72,8 +73,16 @@ describe('a zwift.com race as a replay page', () => {
   it('puts every category on one clock from the first start', () => {
     const b = race.riders.find((r) => r.id === 21)!;
     expect(b.stream!.t[0]).toBe(60);
-    expect(b.finishTime).toBe(370);
+    expect(b.finishTime).toBe(360);
     expect(race.riders[0].finishTime).toBe(300);
+  });
+
+  it("sets each finisher's clock by Zwift's finish time, up to 10 s off", () => {
+    const at = (id: number) => race.riders.find((r) => r.id === id)!;
+    expect(at(13).stream!.t[0]).toBeCloseTo(4, 6);
+    expect(at(13).lineTime! - at(11).lineTime!).toBeCloseTo(4, 6);
+    expect(at(11).stream!.t[0]).toBe(0);
+    expect(at(14).stream!.t[0]).toBe(0); // 20 s off: the finish time is the less likely one
   });
 
   it('builds the course from the winner with the lead-in, lap line and banners', () => {
@@ -92,7 +101,7 @@ describe('a zwift.com race as a replay page', () => {
     const shared = await unpackShare(await packShare({ v: SHARE_VERSION, eventId: 42, replay: slimReplay(page), profiles: [], corrections: {} }));
     const again = parseReplay(shared.replay);
     expect(again.categories).toEqual(['A', 'B']);
-    expect(again.riders.map((r) => r.category)).toEqual(['A', 'A', 'B']);
+    expect(again.riders.map((r) => r.category)).toEqual(['A', 'A', 'A', 'A', 'B']);
   });
 });
 

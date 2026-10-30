@@ -158,6 +158,20 @@ export function parseReplay(html: string): RaceData {
   // A finisher whose data never reaches the line crossed it the race's clock offset before their finish time.
   const offset = clockOffset(riders, course.total);
   for (const r of riders) r.lineTime = r.finishTime !== null && r.stream ? lineCrossing(r.stream, course.total) ?? r.finishTime - offset : r.finishTime;
+  // A race from Zwift's API has each rider's clock from their own activity's start, seconds (a
+  // minute and more) apart: shifted so each finisher crosses the line at Zwift's finish time, on the
+  // race's one clock. The ladder's own replays are on one clock already (within about a second).
+  // Further out than CLOCK_MAX_S the finish time is the less likely one (riders who joined late):
+  // left as they are.
+  if (open?.source === 'zwift') {
+    for (const r of riders) {
+      if (r.finishTime === null || r.lineTime === null || !r.stream || r.dq) continue;
+      const shift = r.finishTime - offset - r.lineTime;
+      if (Math.abs(shift) < CLOCK_EPS_S || Math.abs(shift) > CLOCK_MAX_S) continue;
+      for (let i = 0; i < r.stream.t.length; i++) r.stream.t[i] += shift;
+      r.lineTime += shift;
+    }
+  }
   // Places count per category in an open race: A's, then B's, and so on.
   const catIdx = (r: Rider) => (open && r.category ? open.labels.indexOf(r.category) : 0);
   riders.sort((a, b) => catIdx(a) - catIdx(b) || (a.finishPos ?? Infinity) - (b.finishPos ?? Infinity));
@@ -176,6 +190,11 @@ export function parseReplay(html: string): RaceData {
     course,
   };
 }
+
+/** A Zwift rider's clock this close to the race's is left as it is, s. */
+const CLOCK_EPS_S = 0.25;
+/** …and one further out than this is left too: such a shift puts riders further from the riders around them, s. */
+const CLOCK_MAX_S = 10;
 
 /** A rider is on the line once their matched position is this close to it, m. */
 const LINE_EPS_M = 1;
