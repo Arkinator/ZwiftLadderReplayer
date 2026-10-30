@@ -25,7 +25,7 @@ export function timelineHeight(open: boolean, lanesOpen: boolean, lanes: number)
  */
 export interface Axis {
   total: number; // course length, m
-  /** Dashed run-out after the finish: the time the last riders still need, at the winner's average speed, m. */
+  /** Dashed run-out after the finish: the time the last riders still need, at the winner's average speed, m; at most EXT_MAX of the axis. */
   extM: number;
   /** Where the playhead is at race time t. */
   xOfT(t: number): number;
@@ -39,6 +39,8 @@ export interface Axis {
 }
 
 const TERRAIN_SAMPLES = 400;
+/** Largest share of the timeline the run-out takes; beyond it the time after the finish runs faster, so the course keeps its width. */
+const EXT_MAX = 0.15;
 const steelColor = (g: number) => (g >= 5 ? '#9DBCDD' : g >= 2.5 ? '#6E92BA' : g >= -1 ? '#3A5677' : '#2A425E');
 
 export function buildAxis(race: RaceData, T: number): Axis {
@@ -49,8 +51,9 @@ export function buildAxis(race: RaceData, T: number): Axis {
   for (let t = 0; t <= T; t++) lead[t] = Math.min(c.total, Math.max(0, ...streams.map((s) => interp(s!.t, s!.d, t))));
   const lines = race.riders.map((r) => r.lineTime).filter((x): x is number => x !== null);
   const first = lines.length ? Math.min(...lines) : null;
-  const v = first ? c.total / first : 0;
-  const extM = first ? Math.max(0, (T - first) * v) : 0;
+  const vWin = first ? c.total / first : 0;
+  const extM = first ? Math.min(Math.max(0, (T - first) * vWin), (c.total * EXT_MAX) / (1 - EXT_MAX)) : 0;
+  const v = first && T > first ? extM / (T - first) : vWin;
   const D = c.total + extM;
   const xOfD = (d: number) => d / D;
   const secs = Float64Array.from(lead, (_, i) => i);
