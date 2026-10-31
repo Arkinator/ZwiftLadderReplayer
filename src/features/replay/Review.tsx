@@ -10,9 +10,10 @@ import { TokenForm, Who, errText } from './Share';
 // what it was, from the whole vocabulary), or unsure, with a note. Saved as a comment on the race's
 // gist in Wattson's note format, so the notes show it and Ladder Buddy's ml/notes.py reads it: the
 // free text, then a tail
-//   #review model=<version> seg=<t0>-<t1> verdict=<right|wrong|unsure|no-move> tactic=<…> form=<…> read=<tactic>/<form> wattson=<reading|none> pick=<model|wattson|unsure|other>
+//   #review model=<version> seg=<t0>-<t1> verdict=<right|wrong|unsure|no-move> tactic=<…> form=<…> read=<tactic>/<form> wattson=<reading|none> pick=<model|wattson|unsure|other> [start=<s>] [end=<s>]
 // verdict is about the model's reading; tactic and form are what it was (none: not known or no move);
-// read is what the model said, wattson what Wattson read, pick the row chosen.
+// read is what the model said, wattson what Wattson read, pick the row chosen; start and end, race
+// seconds, where the move really started and ended, when that isn't the segment's (set with [ and ]).
 // analysis.md ("In the replay, and reviews") has the format.
 
 export type Verdict = 'right' | 'wrong' | 'unsure' | 'no-move';
@@ -61,11 +62,14 @@ export interface Review {
   /** Wattson's reading of the stretch ('none': nothing); the row picked. */
   wattson?: string;
   pick?: Pick;
+  /** Where the move really started and ended, race s; only when marked. */
+  start?: number;
+  end?: number;
 }
 
 /** The tail of a review note. */
 export function reviewTail(r: Review): string {
-  return `#review model=${r.model} seg=${r.t0}-${r.t1} verdict=${r.verdict} tactic=${r.tactic ?? 'none'} form=${r.form ?? 'none'}${r.read ? ` read=${r.read}` : ''}${r.wattson ? ` wattson=${r.wattson}` : ''}${r.pick ? ` pick=${r.pick}` : ''}`;
+  return `#review model=${r.model} seg=${r.t0}-${r.t1} verdict=${r.verdict} tactic=${r.tactic ?? 'none'} form=${r.form ?? 'none'}${r.read ? ` read=${r.read}` : ''}${r.wattson ? ` wattson=${r.wattson}` : ''}${r.pick ? ` pick=${r.pick}` : ''}${r.start !== undefined ? ` start=${r.start}` : ''}${r.end !== undefined ? ` end=${r.end}` : ''}`;
 }
 
 /** A review in a note's text, if it has one. */
@@ -79,6 +83,7 @@ export function parseReview(text: string): Review | null {
   return {
     model: kv.model, t0: Number(seg[1]), t1: Number(seg[2]), verdict: kv.verdict as Verdict, tactic: v(kv.tactic), form: v(kv.form), read: kv.read ?? null,
     ...(kv.wattson ? { wattson: kv.wattson } : {}), ...(['model', 'wattson', 'unsure', 'other'].includes(kv.pick) ? { pick: kv.pick as Pick } : {}),
+    ...(/^\d+$/.test(kv.start ?? '') ? { start: Number(kv.start) } : {}), ...(/^\d+$/.test(kv.end ?? '') ? { end: Number(kv.end) } : {}),
   };
 }
 
@@ -103,8 +108,10 @@ export function judge(c: Choice, read: { tactic: string; form: string }, w: Acti
   return null;
 }
 
-export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, onReplay, onClose }: {
+export function ReviewPanel({ race, move, wattson, gist, notes, right, t, onAdded, onReplay, onClose }: {
   race: RaceData;
+  /** Now in the replay: [ and ] mark the move's real start and end here. */
+  t: number;
   /** The move model's reading to judge. */
   move: Action;
   /** Wattson's actions, to show its reading of the same stretch. */
@@ -128,8 +135,14 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, 
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  // Where the move really started and ended, when marked; in a ref too, for the keys.
+  const [marks, setMarksState] = useState<{ start?: number; end?: number }>({});
+  const markRef = useRef(marks);
+  const setMarks = (m: { start?: number; end?: number }) => { markRef.current = m; setMarksState(m); };
+  const now = useRef(t);
+  now.current = Math.round(t);
   // A new move to judge starts over.
-  useEffect(() => { set(none); setText(''); setErr(''); }, [move.id]);
+  useEffect(() => { set(none); setText(''); setErr(''); setMarks({}); }, [move.id]);
 
   const rider = race.riders.find((r) => r.id === move.rider);
   const st = ACTION_STYLE[move.type];
@@ -146,7 +159,7 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, 
     if (!j || !gist || !me || busy) return;
     setBusy(true);
     setErr('');
-    const r: Review = { model: m.model, t0: move.t0, t1: move.t1, read: `${m.tactic}/${m.form}`, ...j };
+    const r: Review = { model: m.model, t0: move.t0, t1: move.t1, read: `${m.tactic}/${m.form}`, ...j, ...markRef.current };
     try {
       const body = (text.trim() ? text.trim() + '\n' : '') + reviewTail(r);
       onAdded(await addNote(gist, me, { t: move.t0, rider: rider ? { id: rider.id, name: rider.name } : null, text: body }));
@@ -167,6 +180,7 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, 
       const k = e.key.toLowerCase();
       const c = cur.current;
       if (k === 'enter') { e.preventDefault(); void save(); return; }
+      if (k === '[' || k === ']') { e.preventDefault(); setMarks({ ...markRef.current, [k === '[' ? 'start' : 'end']: now.current }); return; }
       if (c.pick === 'other' && !c.tactic && !c.noMove) {
         if (k === 'n') { e.preventDefault(); set({ noMove: true }); return; }
         const t = TACTICS.find(([, key]) => key === k);
@@ -240,6 +254,19 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, 
           )}
         </>
       )}
+      <div class="rv-marks" role="group" aria-label="Where it really started and ended">
+        {(['start', 'end'] as const).map((k) => (
+          <span key={k} class="rv-mark">
+            <button class={'an-chip' + (marks[k] !== undefined ? ' on' : '')} onClick={() => setMarks({ ...marks, [k]: Math.round(t) })}
+              title={`The move really ${k === 'start' ? 'started' : 'ended'} now, at ${fmt.clock(t)} (the segment ${k === 'start' ? 'starts' : 'ends'} at ${fmt.clock(k === 'start' ? move.t0 : move.t1)})`}>
+              {k === 'start' ? 'Starts here' : 'Ends here'} <kbd>{k === 'start' ? '[' : ']'}</kbd>
+            </button>
+            {marks[k] !== undefined && (
+              <span class="mono rv-at">{fmt.clock(marks[k]!)} <button class="linkbtn" onClick={() => setMarks({ ...marks, [k]: undefined })} aria-label={`Clear the ${k}`}>×</button></span>
+            )}
+          </span>
+        ))}
+      </div>
       <textarea class="share-input note-input" rows={2} maxLength={2000} placeholder="Why (optional)" value={text}
         onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void save(); }} aria-label="Why" />

@@ -53,3 +53,14 @@ describe('who read the move right', () => {
     expect(parseReview(reviewTail(r))).toEqual({ ...r, form: null });
   });
 });
+
+describe('timing corrections', () => {
+  it('are fields in the tail: start and end, race seconds, only when marked', () => {
+    const r: Review = { model: 'm', t0: 1295, t1: 1322, verdict: 'wrong', tactic: null, form: 'let_go', read: 'chase/jump', wattson: 'dropped', pick: 'wattson', start: 1262, end: 1330 };
+    expect(reviewTail(r)).toMatch(/ pick=wattson start=1262 end=1330$/);
+    expect(parseReview(reviewTail(r))).toEqual(r);
+    const { start: _s, end: _e, ...plain } = r;
+    expect(reviewTail(plain)).not.toMatch(/start=|end=/);
+    expect(parseReview(reviewTail({ ...plain, start: 1700 }))).toMatchObject({ start: 1700 });
+  });
+});

@@ -311,7 +311,10 @@ second and its rider: the free text, then
 it was (`none`: not known, or no move): the model's own when it was right; Wattson's reading as the
 vocabulary maps it (attack → escape, group → joint, the others by name; the form unknown, dropped →
 let go) when Wattson was. `read` is what the model said, `wattson` what Wattson read there, `pick` the
-row picked; `seg` the segment's first and last second. `parseNoteBody` reads it as any note,
+row picked; `seg` the segment's first and last second. When the move really started or ended
+elsewhere, **[** and **]** mark it at the replay's current second (or the Starts here / Ends here
+buttons): `start=<s>` and `end=<s>` in race seconds, only when marked. Timing corrections go in these
+fields, not in the note's text. `parseNoteBody` reads it as any note,
 `parseReview` (Review.tsx) the tail.
 
 ## Timeline actions (`src/features/replay/actions.ts`)

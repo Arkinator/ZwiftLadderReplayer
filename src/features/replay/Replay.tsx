@@ -855,6 +855,7 @@ export class Replay extends Component<Props, State> {
             gist={st.gist}
             notes={st.notes ?? []}
             right={sideR}
+            t={t}
             onAdded={(n) => this.setState({ notes: [...(st.notes ?? []), n] })}
             onReplay={() => { this.seek(reviewed.t0 - 4); this.setState({ playing: true }); }}
             onClose={() => this.setState({ overlay: 'none' })}
