@@ -1,4 +1,5 @@
 import { DRAFT_COLORS, DRAFT_OPACITY, DRAFT_STEPS, draftPaths } from './draftMap';
+import { DRAFT_AHEAD_M } from '../../kernel/model/draft';
 import { eraNote, physicsEra } from '../../kernel/model/era';
 import { Component } from 'preact';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
@@ -35,8 +36,6 @@ const LINE_COLOR = '#E6EEF8';
 const DRAG_CLICK_MS = 300;
 /** The route on the map: a road's width in Zwift, m, and at least this many pixels. */
 const ROAD_M = 10, ROAD_MIN_PX = 3;
-/** The draft on the map is worked out again at most this often while playing, ms. */
-const DRAFT_EVERY_MS = 120;
 /**
  * The race's route, bright in a dark casing and a faint glow; the world's other rideable roads
  * thinner and dim, so the route stands out from the roads it doesn't take.
@@ -436,13 +435,16 @@ export class Replay extends Component<Props, State> {
     this.setState({ open: { ...this.state.open, [k]: !this.state.open[k] } });
   }
 
-  /** The draft on the map at t: worked out again when paused or scrubbed, and while playing at most every DRAFT_EVERY_MS. */
-  private draftCache: { t: number; at: number; paths: string[] } | null = null;
-  private draftAt(t: number, rows: RiderFrame[]): string[] {
-    const now = performance.now(), c = this.draftCache;
-    if (c && (c.t === t || (this.state.playing && now - c.at < DRAFT_EVERY_MS))) return c.paths;
-    const paths = draftPaths(this.props.race.course, this.geo, rows, physicsEra(this.props.race.date));
-    this.draftCache = { t, at: now, paths };
+  /** The draft on the map at t, every frame, from the riders on screen (or near it); kept while t and the view stay. */
+  private draftCache: { key: string; paths: string[] } | null = null;
+  private draftAt(t: number, rows: RiderFrame[], view: [number, number, number, number]): string[] {
+    const key = `${t}|${view.map((v) => v.toFixed(1)).join(',')}`;
+    if (this.draftCache?.key === key) return this.draftCache.paths;
+    // A rider's draft reaches DRAFT_AHEAD_M back: riders that far off screen still draw onto it.
+    const [x0, y0, w, h] = view, m = (DRAFT_AHEAD_M + 5) * this.geo.perM;
+    const shown = (r: RiderFrame) => { const [x, y] = this.geo.toView(r.x, r.y); return x > x0 - m && x < x0 + w + m && y > y0 - m && y < y0 + h + m; };
+    const paths = draftPaths(this.props.race.course, this.geo, rows, physicsEra(this.props.race.date), shown);
+    this.draftCache = { key, paths };
     return paths;
   }
 
@@ -476,7 +478,7 @@ export class Replay extends Component<Props, State> {
       const [x, y] = geo.toView(r.x, r.y);
       return { r, isT, act, label, x, y };
     });
-    const draft = st.draftMap ? this.draftAt(t, fr.rows) : null;
+    const draft = st.draftMap ? this.draftAt(t, fr.rows, [c.x - vw / 2, c.y - vh / 2, vw, vh]) : null;
     // Saved power corrections ride along as ghosts.
     const ghosts = this.corrections.ghosts(t).map((g) => {
       const [x, y] = geo.toView(...pointAt(race.course, Math.min(race.course.total, g.d)));

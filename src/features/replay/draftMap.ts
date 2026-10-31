@@ -26,27 +26,32 @@ function frameAt(c: Course, d: number) {
   return { x, y, nx: -(y1 - y0) / l, ny: (x1 - x0) / l };
 }
 
-/** One SVG path per step of DRAFT_STEPS (view units), the patches of road where the draft is at least that strong. */
-export function draftPaths(c: Course, geo: Geo, rows: RiderFrame[], era: Era): string[] {
+/**
+ * One SVG path per step of DRAFT_STEPS (view units), the patches of road where the draft is at least
+ * that strong; only from riders `shown` (on screen). Cheap enough for every frame for a group on
+ * screen; the grid moves with the front rider, so it slides along with the riders instead of stepping.
+ */
+export function draftPaths(c: Course, geo: Geo, rows: RiderFrame[], era: Era, shown: (r: RiderFrame) => boolean = () => true): string[] {
   // Riders on the road: distance and how far left of the course line, front first.
   const riders = rows
-    .filter((r) => r.state === 'racing' && r.d > 0 && r.d < c.total)
+    .filter((r) => r.state === 'racing' && r.d > 0 && r.d < c.total && shown(r))
     .map((r) => { const f = frameAt(c, r.d); return { d: r.d, side: (r.x - f.x) * f.nx + (r.y - f.y) * f.ny }; })
     .sort((a, b) => b.d - a.d);
   const out = DRAFT_STEPS.map(() => [] as string[]);
   if (riders.length < 1) return out.map(() => '');
-  // Rows of the grid, on a grid fixed to the course so they don't shimmer as riders move.
-  const rowsD = new Set<number>();
-  for (const r of riders) for (let d = Math.floor((r.d - DRAFT_AHEAD_M) / STEP_M) * STEP_M; d < r.d; d += STEP_M) if (d >= 0) rowsD.add(d);
+  // Rows of the grid, back from the front rider, wherever someone is within reach ahead.
+  const front = riders[0].d, rowsD = new Set<number>();
+  for (const r of riders) for (let k = Math.max(0, Math.floor((front - r.d) / STEP_M)); front - k * STEP_M > r.d - DRAFT_AHEAD_M - STEP_M; k++) if (front - k * STEP_M >= STEP_M) rowsD.add(k);
   const nSide = Math.round((2 * HALF_ROAD_M) / SIDE_STEP_M);
   const corner = (f: ReturnType<typeof frameAt>, s: number) => geo.toView(f.x + f.nx * s, f.y + f.ny * s);
   let lo = 0;
-  for (const d of [...rowsD].sort((a, b) => b - a)) {
+  for (const k of [...rowsD].sort((a, b) => a - b)) {
+    const d = front - (k + 1) * STEP_M;
     // Riders ahead of this row within DRAFT_AHEAD_M: a window in the front-first list.
     const mid = d + STEP_M / 2;
     while (lo < riders.length && riders[lo].d - mid > DRAFT_AHEAD_M) lo++;
     let ahead = 0, near = -1;
-    for (let k = lo; k < riders.length && riders[k].d > mid; k++) { ahead++; near = k; }
+    for (let i = lo; i < riders.length && riders[i].d > mid; i++) { ahead++; near = i; }
     if (!ahead) continue;
     const gap = riders[near].d - mid, net = draftNet(era, gradeAt(c, mid));
     const f0 = frameAt(c, d), f1 = frameAt(c, d + STEP_M);
