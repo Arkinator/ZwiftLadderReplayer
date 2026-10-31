@@ -241,7 +241,7 @@ export function Timeline(p: Props) {
               </button>
               {p.moves === 'model' ? (
                 <button class={'btn' + (p.reviewOpen ? ' on' : '')} onClick={p.onReview} aria-pressed={p.reviewOpen}
-                  title="Review the move model's moves: every rider's power side by side, the moves under it, the review beside it">
+                  title="Review the move model's moves: every rider's power side by side, the moves under it, the review beside it (R)">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M3 21h18" /></svg>
                   Review
                 </button>

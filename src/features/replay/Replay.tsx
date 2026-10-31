@@ -251,7 +251,7 @@ export class Replay extends Component<Props, State> {
     window.removeEventListener('keydown', this.onKey);
   }
 
-  /** Space plays/pauses, ←/→ skip SKIP_S (SPRINT_SKIP_S in the sprint view), N opens the notes to write one, Escape closes the open window; anywhere except while typing or choosing in a field. */
+  /** Space plays/pauses, ←/→ skip SKIP_S (SPRINT_SKIP_S in the sprint view), N opens the notes to write one, M switches whose moves, R opens the move review, Escape closes the open window; anywhere except while typing or choosing in a field. */
   private onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const el = e.target as HTMLElement | null;
@@ -261,7 +261,7 @@ export class Replay extends Component<Props, State> {
     // Sharing, notes and the power correction work on the stopped replay: only Escape, to close them.
     if ((this.state.overlay === 'share' || this.state.overlay === 'notes' || this.state.overlay === 'correct' || this.state.overlay === 'gear') && e.key !== 'Escape') return;
     // Reviewing a move: its panel takes the letters and numbers; play, skip, M and Escape still work.
-    if (this.state.overlay === 'review' && ![' ', 'ArrowLeft', 'ArrowRight', 'Escape', 'm', 'M', 'n', 'N'].includes(e.key)) return;
+    if (this.state.overlay === 'review' && ![' ', 'ArrowLeft', 'ArrowRight', 'Escape', 'm', 'M', 'n', 'N', 'r', 'R'].includes(e.key)) return;
     // The move review window: , and . step through the moves, S skips the reviewed ones (keys its review form didn't take).
     if (this.state.overlay === 'moves' && (e.key === ',' || e.key === '.')) {
       e.preventDefault();
@@ -273,7 +273,7 @@ export class Replay extends Component<Props, State> {
       this.setState({ skipReviewed: !this.state.skipReviewed });
       return;
     }
-    if (this.state.overlay === 'moves' && ![' ', 'ArrowLeft', 'ArrowRight', 'Escape', 'm', 'M', 'n', 'N'].includes(e.key)) return;
+    if (this.state.overlay === 'moves' && ![' ', 'ArrowLeft', 'ArrowRight', 'Escape', 'm', 'M', 'n', 'N', 'r', 'R'].includes(e.key)) return;
     if (e.key === ' ') {
       e.preventDefault(); // also stops the space from clicking a focused button
       // At the end Space does nothing: starting over takes the replay button.
@@ -282,6 +282,10 @@ export class Replay extends Component<Props, State> {
       e.preventDefault();
       const step = this.state.overlay === 'sprint' ? SPRINT_SKIP_S : SKIP_S;
       this.seek(this.state.t + (e.key === 'ArrowLeft' ? -step : step));
+    } else if ((e.key === 'r' || e.key === 'R') && this.props.analysis) {
+      // R: the move review window (in the model's mode; switching to it first).
+      e.preventDefault();
+      this.toggleReview();
     } else if ((e.key === 'm' || e.key === 'M') && this.props.analysis) {
       // M: Wattson's moves or the move model's.
       e.preventDefault();
@@ -488,6 +492,17 @@ export class Replay extends Component<Props, State> {
     const review = a.move && (this.state.overlay === 'none' || this.state.overlay === 'review') ? { overlay: 'review' as const } : {};
     // In the move review window it stays open, on that move.
     this.setState({ t: Math.max(0, a.t0 - 4), tracked: a.rider, selAct: a.id, mode: this.followMode(), ...review });
+  }
+
+  /** Opens the move review window (in the move model's mode, switching to it first), or closes it. */
+  private toggleReview() {
+    if (this.state.overlay === 'moves') { this.setState({ overlay: 'none' }); return; }
+    if (this.state.moves !== 'model') {
+      if (!this.model()) return;
+      this.useActions('model');
+      try { localStorage.setItem(MOVES_KEY, 'model'); } catch { /* per-viewer convenience only */ }
+    }
+    this.setState({ moves: 'model', selAct: null, overlay: 'moves', playing: false });
   }
 
   /** The model's previous or next move, in the move review window. */
@@ -1110,7 +1125,7 @@ export class Replay extends Component<Props, State> {
           judgeOpen={race.categories ? null : st.overlay === 'judge'}
           onJudge={() => this.setState({ overlay: st.overlay === 'judge' ? 'none' : 'judge', playing: false })}
           reviewOpen={st.overlay === 'moves'}
-          onReview={() => this.setState({ overlay: st.overlay === 'moves' ? 'none' : 'moves', playing: false })}
+          onReview={() => this.toggleReview()}
           onPlay={() => this.togglePlay()}
           onSpeed={(v) => this.setState({ speed: v })}
           onMode={(m) => this.setState({ mode: m, bias: 1 })}
@@ -1250,7 +1265,7 @@ export class Replay extends Component<Props, State> {
             {typeof this.props.onScout === 'function' && menuItem('Scout the teams', this.props.onScout, 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5')}
             {this.props.source && menuItem('Share', () => this.setState({ overlay: 'share', playing: false }), 'M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0z')}
             {analysis && menuItem(st.moves === 'model' ? "Wattson's moves" : 'Move model', () => this.switchMoves(), 'M4 6h16M4 12h10M4 18h13')}
-            {analysis && st.moves === 'model' && menuItem('Review the moves', () => this.setState({ overlay: 'moves', playing: false }), 'M3 17l6-6 4 4 8-8')}
+            {analysis && st.moves === 'model' && menuItem('Review the moves', () => this.toggleReview(), 'M3 17l6-6 4 4 8-8')}
             {menuItem(st.draftMap ? 'Hide the draft' : 'Show the draft', () => this.setState({ draftMap: !st.draftMap }), 'M3 12h4M9 8l12-4v16L9 16z')}
             {st.gist && menuItem('Notes', () => this.setState({ overlay: 'notes', playing: false }), 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')}
           </nav>
