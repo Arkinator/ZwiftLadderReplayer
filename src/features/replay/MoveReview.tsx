@@ -207,7 +207,7 @@ export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, le
               const rider = names.get(r.id);
               return (
                 <div key={r.id} class={'mrev-row' + (sel?.rider === r.id ? ' on' : '')}>
-                  <span class="mrev-name" title={rider?.name}>{rider?.name ?? r.id}<span class="mono dim">CP {Math.round(r.cp)}</span></span>
+                  <span class="mrev-name" title={rider?.name}>{rider?.name ?? r.id}<span class="mono dim" title={r.cpFrom === 'd90' ? 'CP from their ladder races of the 90 days before' : `No ladder races in the 90 days before: CP from ${r.cpFrom === 'ftp' ? 'their profile FTP' : r.cpFrom === 'zftp' ? "Zwift's estimated FTP" : '3.4 W/kg'}`}>CP {Math.round(r.cp)}{r.cpFrom !== 'd90' ? ` (${r.cpFrom === 'default' ? '3.4 W/kg' : r.cpFrom.toUpperCase()})` : ''}</span></span>
                   <div class="mrev-track" onClick={seekAt}>
                     <svg class="mrev-svg" viewBox={`${v0} 0 ${w} 1`} preserveAspectRatio="none" aria-hidden="true">
                       {r.bands.map((b, k) => <path key={k} d={b.d} fill={b.color} fill-opacity="0.85" />)}

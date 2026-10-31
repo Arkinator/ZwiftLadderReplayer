@@ -8,12 +8,21 @@ import type { MoveInput } from './physics';
 // ladder races of the 90 days before (2 or more of the 2, 5, 10, 20 min bests), a weight on their
 // profile (to 0.1 kg) and data from the start; the distance along the course by whole second (gaps up to 5 s held),
 // speed as the distance gained over the second before, the grade over ±20 m of the course.
-// The model was trained on these riders only, so groups and the draft count only them too.
+// The model was trained on these riders only ('scouted'). Wattson reads every rider ('all', the
+// default): one without recent ladder bests gets a CP as Ladder Buddy's scouting falls back to it
+// (profile FTP, Zwift's estimate, 3.4 W/kg), and a weight from the race; otherwise they would get
+// no moves, and the others' groups and draft would be worked out without them.
 
 const FIT_S = [120, 300, 600, 1200];
 const BEST_DAYS = 90;
 const FILL_S = 5;
 const DAY_MS = 86_400_000;
+
+/** Ladder Buddy's scouting defaults (src/scout/race.js). */
+const DEFAULT_CP_WKG = 3.4, DEFAULT_WEIGHT_KG = 75;
+
+/** Where a rider's CP came from: their ladder bests of the 90 days before, else a fallback. */
+export type CpFrom = 'd90' | 'ftp' | 'zftp' | 'default';
 
 const latest = (h: Dated[] | undefined) => (h?.length ? h.reduce((a, b) => (a.date >= b.date ? a : b)).value : null);
 
@@ -55,21 +64,25 @@ function bySecond(t: Float64Array, v: Float64Array, T: number): Float64Array {
 }
 
 /** The move model's input for a race Wattson has read, with its surges and sprints. */
-export function moveInput(race: RaceData, analysis: Pick<Analysis, 'events'> | null): MoveInput {
+export function moveInput(race: RaceData, analysis: Pick<Analysis, 'events'> | null, riders: 'all' | 'scouted' = 'all'): MoveInput & { cpFrom: CpFrom[] } {
   const c = race.course;
   let end = 0;
   for (const r of race.riders) if (r.stream?.t.length) end = Math.max(end, r.stream.t[r.stream.t.length - 1]);
   const T = Math.ceil(end) + 1;
   const ele = (m: number) => interp(c.d, c.ele, m);
   const grade0 = (m: number) => Math.max(-0.2, Math.min(0.2, (ele(m + 20) - ele(Math.max(0, m - 20))) / 40));
-  const inp: MoveInput = { event: race.eventId, date: race.date || null, ids: [], cp: [], kg: [], T, d: [], v: [], power: [], grade: [], surges: [] };
+  const inp: MoveInput & { cpFrom: CpFrom[] } = { event: race.eventId, date: race.date || null, ids: [], cp: [], kg: [], T, d: [], v: [], power: [], grade: [], surges: [], cpFrom: [] };
   // In id order, as Ladder Buddy reads them (a share's riders by key): ties fall the same way.
   for (const r of [...race.riders].sort((a, b) => a.id - b.id)) {
-    const s = r.stream, w = latest(r.profile?.weightKg);
-    if (!s?.t.length || s.t[0] > 1 || !w) continue;
+    const s = r.stream, w = latest(r.profile?.weightKg) ?? (riders === 'all' ? r.weightKg ?? DEFAULT_WEIGHT_KG : null);
+    if (!s?.t.length || !w || (riders === 'scouted' && s.t[0] > 1)) continue;
     const kg = Math.round(w * 10) / 10;
-    const cp = race.date ? scoutCp(r, race.date, kg) : null;
-    if (!cp) continue;
+    let cp = race.date ? scoutCp(r, race.date, kg) : null, from: CpFrom = 'd90';
+    if (!cp && riders === 'scouted') continue;
+    if (!cp) {
+      const ftp = latest(r.profile?.ftp), zftp = latest(r.profile?.zftp);
+      [cp, from] = ftp ? [ftp, 'ftp'] : zftp ? [zftp, 'zftp'] : [Math.round(DEFAULT_CP_WKG * kg), 'default'];
+    }
     const d = bySecond(s.t, s.d, T), p = bySecond(s.t, s.power, T);
     const v = new Float64Array(T).fill(NaN), power = new Float64Array(T).fill(NaN), grade = new Float64Array(T).fill(NaN);
     for (let t = 0; t < T; t++) {
@@ -79,7 +92,7 @@ export function moveInput(race: RaceData, analysis: Pick<Analysis, 'events'> | n
       power[t] = Number.isNaN(p[t]) ? 0 : p[t];
       grade[t] = grade0(d[t]);
     }
-    inp.ids.push(r.id); inp.cp.push(cp); inp.kg.push(kg);
+    inp.ids.push(r.id); inp.cp.push(cp); inp.kg.push(kg); inp.cpFrom.push(from);
     inp.d.push(d); inp.v.push(v); inp.power.push(power); inp.grade.push(grade);
   }
   const ids = new Set(inp.ids);

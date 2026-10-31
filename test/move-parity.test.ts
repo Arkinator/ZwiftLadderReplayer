@@ -147,7 +147,8 @@ describe.skipIf(!FILES.length)("the move model against Ladder Buddy's export", (
   it.each(FILES)("reads the same from Wattson's own reading of the race, in about a second: %s", async (f) => {
     const { fx, race, a } = await setup(f);
     const t0 = performance.now();
-    const inp = moveInput(race, a);
+    // The riders Ladder Buddy reads (it trains on them only); Wattson reads every rider.
+    const inp = moveInput(race, a, 'scouted');
     const r = readMoves(inp)!;
     const ms = performance.now() - t0;
     expect(inp.ids).toEqual(fx.riders);

@@ -1,6 +1,7 @@
 import type { Analysis } from '../../kernel/analysis';
 import type { RaceData } from '../../kernel/model/types';
 import { moveInput, readMoves } from '../../kernel/moves';
+import type { CpFrom } from '../../kernel/moves/input';
 import { actionPower, ACTION_STYLE, type Action, type ActionType } from './actions';
 
 // The move model's readings (TASK-17) as timeline actions (TASK-18): one per move (its candidates
@@ -15,7 +16,7 @@ export interface ModelActions {
   vocab: string;
   actions: Action[];
   /** The riders the model reads, with their CP and power by second (W, NaN off the road): the review's traces. */
-  riders: { id: number; cp: number; power: Float64Array }[];
+  riders: { id: number; cp: number; cpFrom: CpFrom; power: Float64Array }[];
 }
 
 /** Null when the race can't be read (fewer than two riders with a CP from their ladder races). */
@@ -40,7 +41,7 @@ export function buildModelActions(race: RaceData, a: Analysis | null): ModelActi
     });
   }
   actions.sort((x, y) => x.t0 - y.t0 || x.rider - y.rider);
-  return { model: r.model, vocab: r.vocab, actions, riders: inp.ids.map((id, i) => ({ id, cp: inp.cp[i], power: inp.power[i] })) };
+  return { model: r.model, vocab: r.vocab, actions, riders: inp.ids.map((id, i) => ({ id, cp: inp.cp[i], cpFrom: inp.cpFrom[i], power: inp.power[i] })) };
 }
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);

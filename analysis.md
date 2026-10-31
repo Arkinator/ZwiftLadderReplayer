@@ -238,10 +238,14 @@ rules as weak labels and race notes as strong ones. Wattson only runs it, from L
 (e.g. `classifier-v1-v0+proposer-v2`), not `ANALYSIS_VERSION`, and nothing in the analysis above
 reads it.
 
-- **Riders.** Only riders it can read the way Ladder Buddy does: a CP fitted on their ladder races
-  of the 90 days before (2, 5, 10 and 20 min bests, 2 or more of them; work against duration), a
-  weight on their profile (to 0.1 kg) and data from the start. Groups, gaps and the draft count only
-  them, as in training. A race with fewer than two of them gets no reading.
+- **Riders.** Every rider with data. The CP is fitted on their ladder races of the 90 days before
+  (2, 5, 10 and 20 min bests, 2 or more of them; work against duration), as Ladder Buddy does; a
+  rider without those gets the CP its scouting falls back to (profile FTP, Zwift's estimated FTP,
+  3.4 W/kg; the review window says which), and a weight from the race when the profile has none.
+  Ladder Buddy trains on the riders with the 90-day CP only (`moveInput(…, 'scouted')`, which the
+  parity tests use); left out in Wattson, the others would get no moves and their group-mates'
+  groups and draft would be worked out without them. A race with fewer than two riders it can fit
+  gets no reading.
 - **Inputs** by whole second: distance along the course, speed as the distance gained over the
   second before, power, the grade over ±20 m.
 - **Physics** (Ladder Buddy's `replay_physics.py`, `actions.py`): the draft share from the gaps
