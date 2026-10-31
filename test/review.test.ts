@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { noteBody, parseNoteBody } from '../src/kernel/share/gist';
 import type { Action } from '../src/features/replay/actions';
 import { lanes, stepMove } from '../src/features/replay/MoveReview';
-import { judge, parseReview, reviewTail, type Choice, type Review } from '../src/features/replay/Review';
+import { judge, parseReview, reviewForm, reviewTail, type Choice, type Review } from '../src/features/replay/Review';
 
 describe('move reviews as notes', () => {
   const r: Review = { model: 'classifier-v0-v0', t0: 1982, t1: 2064, verdict: 'wrong', tactic: 'follow', form: 'jump', read: 'escape/push' };
@@ -83,5 +83,22 @@ describe('the move review window', () => {
     expect(stepMove(all, [], false, all[3], 0, -1)!.id).toBe('a');
     const note = { id: 1, author: 'x', avatar: '', at: '', t: 10, rider: 2, text: '#review model=m seg=10-20 verdict=right tactic=escape form=jump' };
     expect(stepMove(all, [note], true, all[1], 0, 1)!.id).toBe('c');
+  });
+});
+
+describe('editing a saved review', () => {
+  it('puts it back in the form: row, what it was, marks and the note without its tail', () => {
+    const text = 'held the gap\n#review model=m seg=1416-1445 verdict=wrong tactic=gap_control form=push read=none/push wattson=solo pick=other start=1410';
+    expect(reviewForm(parseReview(text)!, text)).toEqual({
+      choice: { pick: 'other', tactic: 'gap_control', form: 'push', noMove: false }, marks: { start: 1410 }, text: 'held the gap',
+    });
+  });
+
+  it('reads the first reviews (no pick) by their verdict', () => {
+    const old = (v: string, rest = '') => { const t = `#review model=m seg=1-9 verdict=${v} ${rest} read=a/b`; return reviewForm(parseReview(t)!, t).choice; };
+    expect(old('right', 'tactic=pull form=tempo').pick).toBe('model');
+    expect(old('unsure', 'tactic=none form=none').pick).toBe('unsure');
+    expect(old('wrong', 'tactic=sprint form=jump')).toEqual({ pick: 'other', tactic: 'sprint', form: 'jump', noMove: false });
+    expect(old('no-move', 'tactic=none form=none')).toEqual({ pick: 'other', tactic: null, form: null, noMove: true });
   });
 });

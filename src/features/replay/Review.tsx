@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RaceData } from '../../kernel/model/types';
-import { addNote, savedLogin, type GistRef, type Note } from '../../kernel/share/gist';
+import { addNote, editNote, savedLogin, type GistRef, type Note } from '../../kernel/share/gist';
 import * as fmt from '../../ui/kit/format';
 import { ACTION_STYLE, type Action, type ActionType } from './actions';
 import { TokenForm, Who, errText } from './Share';
@@ -108,6 +108,16 @@ export function judge(c: Choice, read: { tactic: string; form: string }, w: Acti
   return null;
 }
 
+/** A saved review back in the form, to change it: its row, what it was, its marks and its note's text. */
+export function reviewForm(r: Review, text: string): { choice: Choice; marks: { start?: number; end?: number }; text: string } {
+  const pick: Pick = r.pick ?? (r.verdict === 'right' ? 'model' : r.verdict === 'unsure' ? 'unsure' : 'other');
+  const choice: Choice = pick === 'other'
+    ? { pick, tactic: r.verdict === 'no-move' ? null : r.tactic, form: r.verdict === 'no-move' ? null : r.form, noMove: r.verdict === 'no-move' }
+    : { pick, tactic: null, form: null, noMove: false };
+  const marks = { ...(r.start !== undefined ? { start: r.start } : {}), ...(r.end !== undefined ? { end: r.end } : {}) };
+  return { choice, marks, text: text.replace(/\n?#review\s.*$/m, '').trim() };
+}
+
 /** A review begun and not saved yet, kept in this browser per move (it survives a reload). */
 interface Draft { choice: Choice; marks: { start?: number; end?: number }; text: string }
 const draftKey = (model: string, id: string) => `zra-review-draft:${model}:${id}`;
@@ -157,13 +167,19 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedd
   const setMarks = (m: { start?: number; end?: number }) => { markRef.current = m; setMarksState(m); };
   const now = useRef(t);
   now.current = Math.round(t);
-  // A new move to judge: its unsaved draft, if there is one, else a clean form.
+  // Your own saved review of this move, if there is one: the form edits it.
+  const mine = me ? [...notes].reverse().find((n) => n.author === me.login && n.rider === move.rider && (() => {
+    const r = parseReview(n.text);
+    return !!r && r.model === m.model && r.t0 === move.t0 && r.t1 === move.t1;
+  })()) ?? null : null;
+  // A new move to judge: its unsaved draft, if there is one, else your saved review, else a clean form.
   const loaded = useRef('');
   useEffect(() => {
-    const d = loadDraft(m.model, move.id);
+    const saved = mine ? reviewForm(parseReview(mine.text)!, mine.text) : null;
+    const d = loadDraft(m.model, move.id) ?? saved;
     set(d?.choice ?? none); setText(d?.text ?? ''); setMarks(d?.marks ?? {}); setErr('');
     loaded.current = move.id;
-  }, [move.id]);
+  }, [move.id, mine?.id]);
   // Kept as it's filled in.
   useEffect(() => {
     if (loaded.current !== move.id) return;
@@ -189,7 +205,8 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedd
     const r: Review = { model: m.model, t0: move.t0, t1: move.t1, read: `${m.tactic}/${m.form}`, ...j, ...markRef.current };
     try {
       const body = (text.trim() ? text.trim() + '\n' : '') + reviewTail(r);
-      onAdded(await addNote(gist, me, { t: move.t0, rider: rider ? { id: rider.id, name: rider.name } : null, text: body }));
+      const draft = { t: move.t0, rider: rider ? { id: rider.id, name: rider.name } : null, text: body };
+      onAdded(mine ? await editNote(gist, me, mine.id, draft) : await addNote(gist, me, draft));
       saveDraft(m.model, move.id, null);
       loaded.current = '';
       setBusy(false);
@@ -255,7 +272,7 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedd
         <button class="linkbtn mono" onClick={onReplay} title="Play it again from just before">{fmt.clock(move.t0)}–{fmt.clock(move.t1)} ▸</button>
       </div>
       {done.map(({ n, r }) => (
-        <p key={n.id} class="hint rv-done">{n.author}: {r!.pick ? `${r!.pick} · ` : ''}{r!.verdict}{r!.tactic || r!.form ? ` → ${words(r!.tactic ?? '–')} / ${words(r!.form ?? '–')}` : ''}</p>
+        <p key={n.id} class="hint rv-done" title={n === mine ? 'Yours: the form below changes it' : undefined}>{n === mine ? 'You' : n.author}{n === mine ? ' (change it below)' : ''}: {r!.pick ? `${r!.pick} · ` : ''}{r!.verdict}{r!.tactic || r!.form ? ` → ${words(r!.tactic ?? '–')} / ${words(r!.form ?? '–')}` : ''}</p>
       ))}
 
       <div class="lbl rv-lbl">Who read it right?</div>
@@ -307,7 +324,7 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedd
       ) : me ? (
         <div class="share-row">
           <span class="hint">{hint}</span>
-          <button class="btn" disabled={!ready || busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save review'}</button>
+          <button class="btn" disabled={!ready || busy} onClick={() => void save()}>{busy ? 'Saving…' : mine ? 'Update review' : 'Save review'}</button>
         </div>
       ) : (
         <TokenForm why="Saving reviews" onLogin={setMe} />

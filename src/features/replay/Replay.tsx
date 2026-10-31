@@ -932,7 +932,7 @@ export class Replay extends Component<Props, State> {
             notes={st.notes ?? []}
             right={sideR}
             t={t}
-            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []), n] })}
+            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []).filter((x) => x.id !== n.id), n] })}
             onReplay={() => { this.seek(reviewed.t0 - 4); this.setState({ playing: true }); }}
             onClose={() => this.setState({ overlay: 'none' })}
           />
@@ -955,7 +955,7 @@ export class Replay extends Component<Props, State> {
             onSeek={(at) => this.seek(at)}
             onPick={(a) => this.jumpTo(a)}
             onStep={(d) => this.stepModel(d)}
-            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []), n] })}
+            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []).filter((x) => x.id !== n.id), n] })}
             onNext={() => this.stepModel(1)}
             onClose={() => this.setState({ overlay: 'none' })}
           />
@@ -977,7 +977,7 @@ export class Replay extends Component<Props, State> {
             t={t}
             rider={tracked ? { id: tracked.rider.id, name: tracked.rider.name } : null}
             nameOf={(id) => race.riders.find((r) => r.id === id)?.name ?? `rider ${id}`}
-            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []), n] })}
+            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []).filter((x) => x.id !== n.id), n] })}
             onRemoved={(id) => this.setState({ notes: (st.notes ?? []).filter((n) => n.id !== id) })}
             onPick={(n) => { this.pickNote(n); this.setState({ playing: true }); }}
             onClose={() => this.setState({ overlay: 'none' })}

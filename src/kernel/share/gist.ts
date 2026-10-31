@@ -580,6 +580,11 @@ export async function addNote(g: GistRef, l: GitHubLogin, n: NoteDraft): Promise
   return toNote(await api<RawComment>(`/gists/${g.id}/comments`, l.token, { method: 'POST', body: JSON.stringify({ body: noteBody(n) }) }));
 }
 
+/** Rewrites one of your notes (GitHub keeps its id and date). */
+export async function editNote(g: GistRef, l: GitHubLogin, id: number, n: NoteDraft): Promise<Note> {
+  return toNote(await api<RawComment>(`/gists/${g.id}/comments/${id}`, l.token, { method: 'PATCH', body: JSON.stringify({ body: noteBody(n) }) }));
+}
+
 export async function deleteNote(g: GistRef, l: GitHubLogin, id: number): Promise<void> {
   await api(`/gists/${g.id}/comments/${id}`, l.token, { method: 'DELETE' });
 }

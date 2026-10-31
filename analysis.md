@@ -339,7 +339,8 @@ reviewed ones; saving a review moves on to the next. The view scrolls on its own
 under the time axis, a trackpad, or Shift + wheel) and follows the replay again once the replay
 leaves it. A reload brings the window back as it was: open, on the same move and moment (kept per
 race in the browser), with any review begun and not saved (its row, tactic, form, marks and note,
-kept per move until it's saved).
+kept per move until it's saved). A move you've reviewed opens with your review in the form: changing it and saving rewrites
+that note on the gist (same comment) instead of adding another.
 
 ## Timeline actions (`src/features/replay/actions.ts`)
 
