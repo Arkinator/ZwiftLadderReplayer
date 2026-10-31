@@ -231,11 +231,12 @@ two or more gets a sprint row per rider:
 
 ## Move model (`src/kernel/moves/`)
 
-A second reading of the moves, learned rather than written: Zwift Ladder Buddy's move classifier
-(its T-72), trained on its crawled ladder replays with Wattson's readings plus rules as weak labels
-and race notes as strong ones. Wattson only runs it. Its output stays apart from Wattson's own
-readings: it carries the model's version (e.g. `classifier-v0-v0`), not `ANALYSIS_VERSION`, and
-nothing in the analysis above reads it.
+A second reading of the moves, learned rather than written: Zwift Ladder Buddy's move model (its
+T-72 classifier, T-74 candidates), trained on its crawled ladder replays with Wattson's readings plus
+rules as weak labels and race notes as strong ones. Wattson only runs it, from Ladder Buddy's export
+(its T-73). Its output stays apart from Wattson's own readings: it carries the model's version
+(e.g. `classifier-v1-v0+proposer-v2`), not `ANALYSIS_VERSION`, and nothing in the analysis above
+reads it.
 
 - **Riders.** Only riders it can read the way Ladder Buddy does: a CP fitted on their ladder races
   of the 90 days before (2, 5, 10 and 20 min bests, 2 or more of them; work against duration), a
@@ -247,48 +248,59 @@ nothing in the analysis above reads it.
   (its own fit, without sideways positions); each rider's air drag and the course's height scale
   fitted on the race's 5 s windows; role in the group (front, wheel, pack, ahead, between, behind,
   by the 2 s rule) and the effort over what holding the spot takes, in CP.
-- **Candidate segments** per rider (`moves.py`): **effort** (5 s power ≥ 1.2 × CP for 3 s or
-  more, merged and stretched while ≥ 0.95 × CP), **sustained** (15 s power ≥ 0.85 × CP for 30 s or
-  more), **wattson** (a Wattson surge or sprint neither found) and **steady** (a quiet 20 s per
-  2 min of quiet riding; random there, spread evenly here).
-- **Features**: 40 per segment: the power's shape, effort over holding the spot, role, place and
+- **Candidates**, recall first: a missed one is a move nothing later can see, a false one only a row
+  the classifier calls none. Per rider, the union of
+  - **effort** (5 s power ≥ 1.2 × CP for 3 s or more, merged and stretched while ≥ 0.95 × CP),
+    **sustained** (15 s power ≥ 0.85 × CP for 30 s or more), **wattson** (a Wattson surge or sprint
+    neither found);
+  - the rule proposers, each a start with windows of 10 and 30 s from it: **rise** (5 s power ≥ 1.3 ×
+    the 30 s before), **ease** (≤ 0.7 × it after hard riding), **wheel** (on a wheel, and the gap
+    opens by 1.5 s within 15 s), **place** (group ↔ alone, or 3 places up or back in a group of 4+);
+  - **learned**: a small MLP scores every rider-second for 'a move starts here' (32 per-second
+    features: power at several scales, rises, effort over holding, draft, gaps ahead and behind and
+    how they move, place, grade, group-mates going hard, road gained); runs over its threshold, set
+    for recall, give windows too;
+
+  with windows starting and ending within 2 s of one kept dropped; then **steady** samples (a quiet
+  20 s per 2 min of quiet riding; random there, spread evenly here) as the negatives.
+- **Features**: 40 per candidate: the power's shape, effort over holding the spot, role, place and
   group size at the start, road gained on the former group (by the end, 10 and 30 s on), the group
   ahead and whether it was reached, grade now and over the next 500 m, how far into the race,
   group-mates going hard before, during and after, draft share, CP per kg. Hindsight is allowed.
 - **Classifier**: an MLP (40 → 128 → 64, ReLU) with two softmax heads, **form** (sprint, jump,
   push, tempo, steady) and **tactic** (none, escape, counter, follow, hold, bridge, chase, pull,
   joint, sprint). Each reading has both, with their probabilities.
+- **One per move**: the windows overlap, so per rider the surest call (the tactic's probability, or
+  the form's when the tactic is none) is kept, and a window half taken by kept ones dropped; only
+  candidates with a tactic, or the form jump, push or tempo. That is what the replay shows.
 
 ### The model file
 
-`src/kernel/moves/model.json`, schema `wattson-move-model/1`; everything that sets how segments are
-found and read is in it, so a new export needs no code change, only a new schema does.
-
-| Key | What |
-| --- | --- |
-| `schema`, `version`, `vocab`, `export` | format; classifier and vocabulary versions; where the file came from |
-| `features` | feature names in input order |
-| `norm` | `mu`, `sd` per feature, `clip`: x → (clip(x) − mu) / sd, missing → 0 |
-| `body` | hidden layers `{w: out × in, b}`, each followed by a ReLU |
-| `heads.form`, `heads.tactic` | `{classes, w, b}`, softmax |
-| `detect` | segment thresholds (in CP), lengths (s), the overlap that counts a Wattson surge as found, role names |
-| `physics` | draft fit (`s1`–`s3`, `fullM`, `fallM`, `side`, `aheadM`, `maxGapM`), `g`, `crr`, `bikeKg`, `winS`, height scale grid, air drag bounds, `wheelM`, `groupGapS` |
-
-Until Ladder Buddy exports it (its T-73), `scripts/move-model-convert.py` writes it from its
-`mlp.pt` and the constants of its scripts.
+`src/kernel/moves/model.json` is Ladder Buddy's export as it writes it (`ml/move_export.py`,
+`format: 1`), copied with `scripts/move-model-sync.sh`, which also copies its parity fixtures. Wattson
+reads `version`, `vocab`, `classifier` (features, mu, sd, body and heads, W: in × out), `proposer`
+(features, mu, sd, layers, threshold), `candidates` (every proposer's numbers), `physics` (draft fit,
+g, crr, bike kg, fit window, height scales, roles) and `groups.wheel_m`; the rest (scores, prose,
+references) is for people. A new export of the same format needs no code change; a new proposer or
+feature does (`proposer.ts`, `segments.ts`, ported from the Python files the export names).
 
 ### Parity
 
-`scripts/move-fixtures.py` writes `test/moves/<event>.json` (gitignored) for five of our own races:
-Ladder Buddy's inputs, physics, segments with features (from `moves.py` as classifier-v0 was
-trained on) and the MLP's probabilities, and the race's share. `test/move-parity.test.ts` checks:
-the network gives the same probabilities (1e-4); the physics the same (99.9 % of rider-seconds within
-2e-3; the air drag to 1e-6); the same segments, onsets and features (1e-3) on Ladder Buddy's inputs, with
-100 % the same classes; and from Wattson's own reading of the share the same riders, CP and inputs,
-97 % or more the same segments and 99 % the same classes. The gap is Ladder Buddy's float32 power over CP:
-power is whole watts, so a 15 s mean can sit exactly on 0.85 × CP, and there float32 decides.
+`test/move-parity.test.ts`, on the export's fixtures (four of our races, every stage) and the
+races' shares, gitignored: the classifier's probabilities within 1e-3; height scale and air drag;
+role, draft, effort over holding, groups and gaps on 99.5 % of rider-seconds (gaps 97 %); the learned
+proposer's score within 1e-3 on 99.5 % and on the same side of its threshold on 99.9 %; 98.5 % of
+the candidates, their features (97 % all within rounding) and 99.5 % the same classes; and from
+Wattson's own reading of the share the same riders and CP, 97 % of the candidates and 99 % the same
+tactic. The fixtures round their inputs, which is most of what's left.
 
-A ladder race (7–10 riders, 35–45 min) reads in 20–100 ms; a 60 min race with 93 riders in 0.6 s.
+Two things don't match, both on Ladder Buddy's side: the stored physics of one race (5721590) doesn't
+fit its own inputs (x off by a constant for two riders), and one per move sorts with pandas' unstable
+sort while about 40 % of candidates tie at 100 % sure, so which of them is kept isn't reproducible;
+Wattson keeps ties in the candidates' order (80 % or more the same moves).
+
+A ladder race reads in 0.3–0.45 s (the learned proposer is most of it); 60 min with 12 riders in
+0.5 s, with 20 in 0.8 s. The replay works it out the first time the model's moves are shown.
 
 ### In the replay, and reviews
 

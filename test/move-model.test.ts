@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bundledMoveModel, loadMoveModel, predict, readMoves, type MoveInput } from '../src/kernel/moves';
+import { bundledMoveModel, loadMoveModel, onePerMove, predict, proposerScore, readMoves, type MoveInput } from '../src/kernel/moves';
 import { runs, smooth } from '../src/kernel/moves/segments';
 
 // The move model (TASK-17) without Ladder Buddy's data; parity with it is test/move-parity.test.ts.
@@ -18,25 +18,37 @@ function race(): MoveInput {
 describe('the move model', () => {
   const m = bundledMoveModel();
 
-  it('ships a model that loads, with its version and classes', () => {
-    expect(m.version).toMatch(/^classifier-/);
-    expect(m.heads.form.classes).toContain('jump');
-    expect(m.heads.tactic.classes).toContain('escape');
-    expect(m.features).toHaveLength(m.norm.mu.length);
+  const C = m.file.classifier;
+
+  it("ships Ladder Buddy's export, with its version, classes and proposer", () => {
+    expect(m.version).toMatch(/^classifier-.*\+proposer-/);
+    expect(m.form.classes).toContain('jump');
+    expect(m.tactic.classes).toContain('escape');
+    expect(m.proposer).not.toBeNull();
+    expect(m.file.proposer.threshold).toBeGreaterThan(0);
   });
 
   it("refuses a file it can't run", () => {
-    expect(() => loadMoveModel({ ...m, schema: 'wattson-move-model/2' })).toThrow(/schema/);
-    expect(() => loadMoveModel({ ...m, features: m.features.slice(1) })).toThrow(/normalisation/);
-    const head = { ...m.heads.form, classes: m.heads.form.classes.slice(1) };
-    expect(() => loadMoveModel({ ...m, heads: { ...m.heads, form: head } })).toThrow(/head/);
+    expect(() => loadMoveModel({ ...m.file, format: 2 })).toThrow(/format/);
+    expect(() => loadMoveModel({ ...m.file, classifier: { ...C, features: C.features.slice(1) } })).toThrow(/normalisation/);
+    const head = { ...C.heads.form, classes: C.heads.form.classes.slice(1) };
+    expect(() => loadMoveModel({ ...m.file, classifier: { ...C, heads: { ...C.heads, form: head } } })).toThrow(/head/);
   });
 
   it('gives probabilities, and reads a missing feature as the average', () => {
-    const p = predict(m, m.norm.mu);
+    const p = predict(m, C.mu);
     expect(p.formProbs.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
     expect(p.tacticProbs.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
-    expect(predict(m, m.norm.mu.map(() => NaN))).toEqual(p);
+    expect(predict(m, C.mu.map(() => NaN))).toEqual(p);
+    const q = proposerScore(m, m.file.proposer.mu);
+    expect(q).toBeGreaterThan(0);
+    expect(q).toBeLessThan(1);
+  });
+
+  it('keeps the surest reading where windows overlap, and every move apart', () => {
+    const r = (t0: number, t1: number, tactic: string, tacticP: number) => ({ rider: 1, t0, t1, form: 'push', formP: 0.9, tactic, tacticP });
+    const kept = onePerMove([r(10, 40, 'escape', 0.6), r(12, 30, 'follow', 0.9), r(100, 120, 'pull', 0.7), r(200, 220, 'none', 0.99)]);
+    expect(kept.map((k) => k.tactic)).toEqual(['follow', 'pull', 'none']);
   });
 
   it('smooths centred or trailing, leaving missing seconds out', () => {
@@ -52,12 +64,12 @@ describe('the move model', () => {
     const e = r.readings.find((s) => s.rider === 11 && s.src === 'effort')!;
     expect(e.t0).toBeLessThanOrEqual(600);
     expect(e.t1).toBeGreaterThanOrEqual(619);
-    const f = (name: string) => e.features[m.features.indexOf(name)];
+    const f = (name: string) => e.features[C.features.indexOf(name)];
     expect(f('peak1')).toBeCloseTo(1.8);
     expect(f('size')).toBe(3);
     expect(f('rank')).toBe(1);
     expect(f('role_front')).toBe(1);
-    expect(m.heads.form.classes).toContain(e.form);
+    expect(m.form.classes).toContain(e.form);
     expect(e.formP).toBeGreaterThan(0);
     // Nobody else went hard; the quiet riding gives steady samples (the negatives).
     expect(r.readings.filter((s) => s.src === 'effort').map((s) => s.rider)).toEqual([11]);

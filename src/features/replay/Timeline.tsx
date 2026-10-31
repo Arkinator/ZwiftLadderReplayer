@@ -295,7 +295,7 @@ export function TimelineBody(p: BodyProps) {
         aria-label={`${st.label}, ${r?.name ?? a.rider}, km ${(at(a.t0) / 1000).toFixed(1)}`}
         title={`${st.label} · ${r?.name ?? ''} · km ${(at(a.t0) / 1000).toFixed(1)}–${(at(a.t1) / 1000).toFixed(1)} · ${fmt.clock(a.t0)}\n${a.note}`}
       >
-        {withText ? (w > 5 ? st.label.toUpperCase() : w > 1.8 ? st.short : '') + (a.move && w > 1.8 ? ` ${FORM_SHORT[a.move.form] ?? ''}` : '') : ''}
+        {withText && a.type !== 'move' ? (w > 5 ? st.label.toUpperCase() : w > 1.8 ? st.short : '') + (a.move && w > 1.8 ? ` ${FORM_SHORT[a.move.form] ?? ''}` : '') : ''}
       </button>
     );
   };

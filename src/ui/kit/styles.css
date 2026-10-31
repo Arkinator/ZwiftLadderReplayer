@@ -154,6 +154,7 @@ a:hover { color: #FF8A4A; }
 .lg-bridge { background: #F472B6; }
 .lg-pull { background: rgba(230,192,123,.16); border: 1px solid #E6C07B; }
 .lg-joint { background: rgba(127,209,199,.08); border: 1px solid rgba(127,209,199,.5); }
+.lg-move { background: rgba(154,168,188,.10); border: 1px dotted #9AA8BC; }
 .selwrap { position: relative; display: inline-flex; align-items: center; }
 .sel { -webkit-appearance: none; appearance: none; height: 36px; padding: 0 30px 0 10px; border: 1px solid var(--line); border-radius: 3px; background: rgba(12,19,34,.9); color: var(--ink); font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 12px; letter-spacing: .06em; cursor: pointer; }
 .sel:hover { border-color: var(--accent); }
@@ -193,6 +194,9 @@ a:hover { color: #FF8A4A; }
 .bar.bridge { background: #F472B6; z-index: 1; }
 .bar.pull { background: rgba(230,192,123,.16); border: 1px solid #E6C07B; color: #F1DCB4; }
 .bar.joint { background: rgba(127,209,199,.08); border: 1px solid rgba(127,209,199,.5); color: #A9DCD5; }
+/* The model's moves without a tactic: a thin line at the foot of the lane, under the others. */
+.bar.move { top: auto; bottom: 1px; height: 4px; min-width: 3px; padding: 0; background: #9AA8BC; z-index: 0; }
+.bar.move.on { height: 6px; }
 .bar.on { box-shadow: 0 0 0 2px #FFFFFF; z-index: 2; }
 .rtick.ext { color: #5F7FA3; font-style: italic; }
 .lanedot { position: absolute; top: 50%; width: 7px; height: 7px; transform: translate(-50%,-50%) rotate(45deg); border: 1px solid #04070D; z-index: 3; pointer-events: none; }

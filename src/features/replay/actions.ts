@@ -11,7 +11,7 @@ import * as fmt from '../../ui/kit/format';
 
 export type ActionType = 'attack' | 'counter' | 'follow' | 'hold' | 'chase' | 'group' | 'sprint' | 'solo' | 'dropped' | ModelOnly;
 /** Tactics only the move model reads (moveActions.ts); its others share Wattson's colours. */
-type ModelOnly = 'escape' | 'bridge' | 'pull' | 'joint';
+type ModelOnly = 'escape' | 'bridge' | 'pull' | 'joint' | 'move';
 
 export const ACTION_STYLE: Record<ActionType, { label: string; short: string; color: string }> = {
   attack: { label: 'Attack', short: 'ATK', color: '#FF4D6D' },
@@ -27,14 +27,15 @@ export const ACTION_STYLE: Record<ActionType, { label: string; short: string; co
   bridge: { label: 'Bridge', short: 'BRG', color: '#F472B6' },
   pull: { label: 'Pull', short: 'PULL', color: '#E6C07B' },
   joint: { label: 'Joint effort', short: 'JNT', color: '#7FD1C7' },
+  move: { label: 'Move', short: 'MOVE', color: '#9AA8BC' },
 };
 
 /** What each source puts on the timeline, in the key's order. */
 export const WATTSON_KINDS: ActionType[] = ['attack', 'counter', 'solo', 'sprint', 'follow', 'hold', 'group', 'chase', 'dropped'];
-export const MODEL_KINDS: ActionType[] = ['escape', 'counter', 'bridge', 'sprint', 'follow', 'hold', 'joint', 'chase', 'pull'];
+export const MODEL_KINDS: ActionType[] = ['escape', 'counter', 'bridge', 'sprint', 'follow', 'hold', 'joint', 'chase', 'pull', 'move'];
 
 /** When a rider is in several actions at once, the badge and map ring show the first of these. */
-const PRIORITY: ActionType[] = ['sprint', 'attack', 'escape', 'counter', 'bridge', 'follow', 'chase', 'hold', 'pull', 'group', 'joint', 'solo', 'dropped'];
+const PRIORITY: ActionType[] = ['sprint', 'attack', 'escape', 'counter', 'bridge', 'follow', 'chase', 'hold', 'pull', 'group', 'joint', 'move', 'solo', 'dropped'];
 
 export interface Action {
   id: string;

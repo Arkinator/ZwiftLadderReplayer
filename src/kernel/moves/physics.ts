@@ -1,4 +1,4 @@
-import type { MoveModel } from './model';
+import type { LoadedModel } from './model';
 
 // The physics the move model's features read, as Ladder Buddy works it out on a replay
 // (ml/replay_physics.py, ml/actions.py): the draft share from the gaps, each rider's air drag
@@ -40,6 +40,11 @@ export interface Physics {
   heightScale: number;
 }
 
+/** ml/replay_physics.py: riders this close ahead count for the draft, m; the nearest within this, m. */
+const AHEAD_M = 20, MAX_GAP_M = 50;
+/** ml/replay_physics.py fit_c: riders with this many windows are fitted; the worst 5 % refitted out; air drag kept within these. */
+const MIN_WINDOWS = 40, TRIM = 0.95, C_MIN = 0.1, C_MAX = 0.3, C_FALLBACK = 0.2;
+
 const grid = (R: number, T: number, fill = NaN): Grid => Array.from({ length: R }, () => new Float64Array(T).fill(fill));
 const fin = Number.isFinite;
 
@@ -77,8 +82,8 @@ function onRoad(d: Grid, v: Grid, t: number): number[] {
 }
 
 /** Draft share per rider-second: riders within aheadM ahead and the gap to the nearest (replay_physics.py). */
-export function draftShares(inp: MoveInput, m: MoveModel): Grid {
-  const { d, v, T } = inp, D = m.physics.draft;
+export function draftShares(inp: MoveInput, m: LoadedModel): Grid {
+  const { d, v, T } = inp, D = m.file.physics.draft;
   const share = grid(d.length, T, 0);
   for (let t = 0; t < T; t++) {
     const o = onRoad(d, v, t);
@@ -90,13 +95,13 @@ export function draftShares(inp: MoveInput, m: MoveModel): Grid {
         const rel = d[o[j]][t] - me;
         if (rel <= 0.05) continue;
         if (rel < gap) gap = rel;
-        if (rel > D.aheadM) break;
+        if (rel > AHEAD_M) break;
         n++;
       }
       if (!n) continue;
-      const g = gap < D.maxGapM ? gap : 99;
+      const g = gap < MAX_GAP_M ? gap : 99;
       const base = n >= 3 ? D.s3 : n === 2 ? D.s2 : D.s1;
-      share[o[k]][t] = base * (g <= D.fullM ? 1 : Math.exp(-(g - D.fullM) / D.fallM)) * D.side;
+      share[o[k]][t] = base * (g <= D.g0_m ? 1 : Math.exp(-(g - D.g0_m) / D.L_m)) * D.side;
     }
   }
   return share;
@@ -127,8 +132,8 @@ export function heightProfile(d: Grid, grade: Grid): (x: number) => number {
 interface Windows { lhs: number[]; v3: number[]; ke: number[]; dh: number[]; dist: number[] }
 
 /** Energy over 5 s windows (replay_physics.py windows). */
-function windows(inp: MoveInput, share: Grid, h: (x: number) => number, i: number, m: MoveModel): Windows {
-  const W = m.physics.winS, n = Math.floor(inp.T / W);
+function windows(inp: MoveInput, share: Grid, h: (x: number) => number, i: number, m: LoadedModel): Windows {
+  const W = m.file.physics.fit_window_s, n = Math.floor(inp.T / W);
   const w: Windows = { lhs: [], v3: [], ke: [], dh: [], dist: [] };
   const v = inp.v[i], P = inp.power[i], d = inp.d[i], gr = inp.grade[i], sh = share[i];
   const tz = (f: (t: number) => number, a: number) => { let s = 0; for (let t = a; t < a + W - 1; t++) s += (f(t) + f(t + 1)) / 2; return s; };
@@ -151,8 +156,8 @@ function windows(inp: MoveInput, share: Grid, h: (x: number) => number, i: numbe
 }
 
 /** Air drag c for one rider and height scale s, least squares; trimmed: refit without the worst 5 %. */
-function fitC(w: Windows, mass: number, s: number, m: MoveModel, trim: boolean): [number, number] {
-  const { g, crr } = m.physics, n = w.lhs.length;
+function fitC(w: Windows, mass: number, s: number, m: LoadedModel, trim: boolean): [number, number] {
+  const { g, crr } = m.file.physics, n = w.lhs.length;
   const y = w.lhs.map((l, k) => l - mass * (w.ke[k] + g * s * w.dh[k] + crr * g * w.dist[k]));
   const fit = (idx: number[]) => {
     let a = 0, b = 0;
@@ -164,9 +169,9 @@ function fitC(w: Windows, mass: number, s: number, m: MoveModel, trim: boolean):
   };
   let idx = Array.from({ length: n }, (_, k) => k);
   let [c, sse] = fit(idx);
-  if (trim && n > m.physics.c.minWindows) {
+  if (trim && n > MIN_WINDOWS) {
     const r = idx.map((k) => Math.abs(y[k] - c * w.v3[k]));
-    const cut = percentile(r, m.physics.c.trim * 100);
+    const cut = percentile(r, TRIM * 100);
     idx = idx.filter((k) => r[k] <= cut);
     [c, sse] = fit(idx);
   }
@@ -174,18 +179,16 @@ function fitC(w: Windows, mass: number, s: number, m: MoveModel, trim: boolean):
 }
 
 /** The draft, air drag, height scale, role and effort of every rider-second; null when too few riders can be fitted. */
-export function physics(inp: MoveInput, m: MoveModel): Physics | null {
-  const R = inp.ids.length, P = m.physics;
+export function physics(inp: MoveInput, m: LoadedModel): Physics | null {
+  const R = inp.ids.length, P = m.file.physics;
   const share = draftShares(inp, m);
   const h = heightProfile(inp.d, inp.grade);
-  const mass = inp.kg.map((k) => k + P.bikeKg);
+  const mass = inp.kg.map((k) => k + P.bike_kg);
   const ws = inp.ids.map((_, i) => windows(inp, share, h, i, m));
-  const use = ws.map((w, i) => (w.lhs.length >= P.c.minWindows && fin(mass[i]) ? i : -1)).filter((i) => i >= 0);
+  const use = ws.map((w, i) => (w.lhs.length >= MIN_WINDOWS && fin(mass[i]) ? i : -1)).filter((i) => i >= 0);
   if (use.length < 2) return null;
-  const [from, to, step] = P.scales;
-  let best = Infinity, s = from;
-  for (let k = 0; from + k * step <= to + 1e-9; k++) {
-    const sc = Math.round((from + k * step) * 100) / 100;
+  let best = Infinity, s = P.height_scales[0];
+  for (const sc of P.height_scales) {
     let sse = 0;
     for (const i of use) sse += fitC(ws[i], mass[i], sc, m, false)[1];
     if (sse < best) { best = sse; s = sc; }
@@ -193,14 +196,14 @@ export function physics(inp: MoveInput, m: MoveModel): Physics | null {
   const c0 = new Float64Array(R).fill(NaN);
   for (const i of use) c0[i] = fitC(ws[i], mass[i], s, m, true)[0];
   const fallback = median(use.map((i) => c0[i]).filter(fin));
-  const c = c0.map((x) => (fin(x) && x > P.c.min && x < P.c.max ? x : fin(fallback) ? fallback : P.c.fallback));
+  const c = c0.map((x) => (fin(x) && x > C_MIN && x < C_MAX ? x : fin(fallback) ? fallback : C_FALLBACK));
   const { role, x } = roleEffort(inp, share, c, mass, s, m);
   return { share, x, role, c, heightScale: s };
 }
 
 /** Role in the group and effort over holding the spot (actions.py label). */
-function roleEffort(inp: MoveInput, share: Grid, c: Float64Array, mass: number[], s: number, m: MoveModel) {
-  const { d, v, power, grade, T } = inp, R = d.length, { g, crr, wheelM } = m.physics;
+function roleEffort(inp: MoveInput, share: Grid, c: Float64Array, mass: number[], s: number, m: LoadedModel) {
+  const { d, v, power, grade, T } = inp, R = d.length, { g, crr } = m.file.physics, wheelM = m.file.groups.wheel_m;
   const role = Array.from({ length: R }, () => new Int8Array(T).fill(-1));
   const vref = grid(R, T);
   for (let t = 0; t < T; t++) {

@@ -228,8 +228,8 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, onAdde
 
       <div class="lbl rv-lbl">Who read it right?</div>
       <div class="rv-rows" role="radiogroup" aria-label="Who read it right">
-        {row('model', 1, <>The model: <i class={`lg-${move.type}`} /><b>{st.label}</b> · <b>{m.form}</b></>,
-          <>{pct(m.tacticP)} sure of the tactic, {pct(m.formP)} of the form · found by the {m.src} detector</>)}
+        {row('model', 1, <>The model: <i class={`lg-${move.type}`} /><b>{m.tactic === 'none' ? 'no tactic' : st.label}</b> · <b>{m.form}</b></>,
+          <>{pct(m.tacticP)} sure of the tactic, {pct(m.formP)} of the form · found by the {m.src} proposer</>)}
         {row('wattson', 2, w ? <>Wattson: <i class={`lg-${w.type}`} /><b>{ACTION_STYLE[w.type].label}</b></> : <>Wattson: <b>nothing here</b></>,
           w ? <>{fmt.clock(w.t0)}–{fmt.clock(w.t1)}{agrees ? ' · the same tactic as the model' : WATTSON_TACTIC[w.type] ? ` · tactic ${WATTSON_TACTIC[w.type]}` : w.type === 'dropped' ? ' · let go' : ''}</> : 'so it was not a move')}
         {row('unsure', 3, 'Unsure', "can't tell from the replay")}
