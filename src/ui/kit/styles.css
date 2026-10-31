@@ -1740,3 +1740,44 @@ a.btn { text-decoration: none; }
 .rv-tags kbd { font: 600 10px 'JetBrains Mono', monospace; color: var(--muted); margin-left: 2px; }
 .key-forms { color: var(--muted); }
 @media (max-width: 720px) { .review { left: 8px; right: 8px !important; width: auto; top: 64px; } }
+
+/* The move review window (MoveReview.tsx): power traces side by side, the moves under them, the review beside. */
+.mrev { --mrev-name: 150px; top: 76px; bottom: var(--tlh); display: flex; flex-direction: column; z-index: 6; padding: 12px 14px 10px; box-sizing: border-box; background: rgba(7,11,20,.97); }
+.mrev .an-head { gap: 10px; }
+.mrev-count { font-size: 11px; }
+.mrev-skip { display: inline-flex; align-items: center; gap: 5px; margin: 0; }
+.mrev kbd, .mrev-skip kbd { font: 600 10px 'JetBrains Mono', monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 2px; padding: 0 3px; }
+.mrev-body { flex: 1; min-height: 0; display: flex; gap: 14px; margin-top: 10px; }
+.mrev-graph { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mrev-axis { display: flex; height: 16px; flex: none; }
+.mrev-ticks { position: relative; flex: 1; }
+.mrev-ticks span { position: absolute; transform: translateX(-50%); font: 500 10px 'JetBrains Mono', monospace; color: var(--muted); white-space: nowrap; }
+.mrev-rows { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.mrev-row { display: flex; flex: 1 0 auto; min-height: 76px; border-top: 1px solid rgba(110,160,210,.10); }
+.mrev-row.on { background: rgba(255,107,26,.05); }
+.mrev-name { flex: none; width: var(--mrev-name); padding: 4px 8px 0 0; box-sizing: border-box; font-size: 12px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrev-name .mono { display: block; font-size: 10px; }
+.mrev-track { position: relative; flex: 1; min-width: 0; cursor: crosshair; display: flex; flex-direction: column; overflow: hidden; }
+.mrev-svg { flex: 1; width: 100%; min-height: 44px; display: block; }
+.mrev-line { fill: none; stroke: #7DD3FC; stroke-width: 1.2; }
+.mrev-cp { stroke: rgba(255,255,255,.22); stroke-width: 1; }
+.mrev-moves { position: relative; flex: none; }
+.mrev-moves .bar { bottom: auto; line-height: 14px; }
+.mrev-plain { position: relative; height: 5px; flex: none; margin: 1px 0; }
+.mrev-plain .bar.move { top: 0; bottom: 0; height: auto; opacity: .55; }
+.mrev-plain .bar.move.on { opacity: 1; box-shadow: 0 0 0 1px #fff; }
+.mrev-plain .bar.move.done { background: #B8F23A; }
+.mrev-moves .bar.done::after { content: '✓'; position: absolute; right: 2px; top: 0; font-size: 9px; color: #0A0F18; }
+.mrev-moves .bar.move.done::after { content: none; }
+.mrev-moves .bar.done { outline: 1px solid rgba(184,242,58,.9); outline-offset: 0; }
+.mrev-wattson { position: relative; height: 4px; flex: none; margin: 1px 0 3px; }
+.mrev-wattson i { position: absolute; top: 0; bottom: 0; border-radius: 1px; opacity: .8; }
+.mrev-now { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; }
+.mrev-legend { margin: 6px 0 0; }
+.mrev-side { width: 340px; flex: none; overflow-y: auto; }
+.review.embedded { position: static; width: auto; max-height: none; padding: 0; background: none; display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 900px) {
+  .mrev { --mrev-name: 84px; left: 8px !important; right: 8px !important; top: 64px; }
+  .mrev-body { flex-direction: column; }
+  .mrev-side { width: auto; max-height: 45%; }
+}

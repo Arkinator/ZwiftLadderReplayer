@@ -329,6 +329,14 @@ buttons): `start=<s>` and `end=<s>` in race seconds, only when marked. Timing co
 fields, not in the note's text. `parseNoteBody` reads it as any note,
 `parseReview` (Review.tsx) the tail.
 
+In the model's mode the timeline's **Review** button (Moves in Wattson's) opens the **move review
+window**: every rider the model reads, their power over CP side by side (1 or 3 min, 10 min or the
+whole race around the replay's moment), the model's moves under each trace (overlapping ones on
+lanes; moves without a tactic as a thin strip) and Wattson's actions under those; reviewed moves are
+ticked. Clicking a move reviews it beside the traces (the replay jumps there); clicking a trace jumps
+the replay; **,** and **.** step to the previous and next move with a tactic, **S** skips the
+reviewed ones; saving a review moves on to the next.
+
 ## Timeline actions (`src/features/replay/actions.ts`)
 
 | Action | Source |

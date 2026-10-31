@@ -151,6 +151,9 @@ interface Props {
   onSprint(): void;
   onAnalysis(): void;
   onJudge(): void;
+  /** In the move model's mode the Moves button opens the move review window instead. */
+  reviewOpen: boolean;
+  onReview(): void;
   onToggle(): void;
   onToggleLanes(): void;
   /** The draft drawn on the map. */
@@ -236,7 +239,13 @@ export function Timeline(p: Props) {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
                 Analysis
               </button>
-              {p.judgeOpen !== null && (
+              {p.moves === 'model' ? (
+                <button class={'btn' + (p.reviewOpen ? ' on' : '')} onClick={p.onReview} aria-pressed={p.reviewOpen}
+                  title="Review the move model's moves: every rider's power side by side, the moves under it, the review beside it">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M3 21h18" /></svg>
+                  Review
+                </button>
+              ) : p.judgeOpen !== null && (
                 <button class={'btn' + (p.judgeOpen ? ' on' : '')} onClick={p.onJudge} aria-pressed={p.judgeOpen}
                   title="Every attack judged: the win chance just before it and after it, and what it was worth (the race as it stood ridden on to the line many times)">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6" /></svg>

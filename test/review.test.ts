@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { noteBody, parseNoteBody } from '../src/kernel/share/gist';
+import type { Action } from '../src/features/replay/actions';
+import { lanes, stepMove } from '../src/features/replay/MoveReview';
 import { judge, parseReview, reviewTail, type Choice, type Review } from '../src/features/replay/Review';
 
 describe('move reviews as notes', () => {
@@ -62,5 +64,24 @@ describe('timing corrections', () => {
     const { start: _s, end: _e, ...plain } = r;
     expect(reviewTail(plain)).not.toMatch(/start=|end=/);
     expect(parseReview(reviewTail({ ...plain, start: 1700 }))).toMatchObject({ start: 1700 });
+  });
+});
+
+describe('the move review window', () => {
+  const act = (id: string, rider: number, t0: number, t1: number, type = 'escape') => ({ id, rider, t0, t1, type, move: { model: 'm', vocab: 'v0', form: 'jump', formP: 1, tactic: type, tacticP: 0.9, src: 'rise' } }) as unknown as Action;
+
+  it('stacks overlapping moves on lanes', () => {
+    const l = lanes([act('a', 1, 10, 40), act('b', 1, 20, 30), act('c', 1, 45, 50), act('d', 1, 25, 60)]);
+    expect([l.get('a'), l.get('b'), l.get('c'), l.get('d')]).toEqual([0, 1, 0, 2]);
+  });
+
+  it('steps through the moves with a tactic in race order, past the reviewed ones when asked', () => {
+    const all = [act('a', 2, 10, 20), act('b', 1, 10, 20), act('plain', 1, 15, 25, 'move'), act('c', 1, 30, 40)];
+    expect(stepMove(all, [], false, null, 0, 1)!.id).toBe('b');
+    expect(stepMove(all, [], false, all[1], 0, 1)!.id).toBe('a');
+    expect(stepMove(all, [], false, all[0], 0, 1)!.id).toBe('c');
+    expect(stepMove(all, [], false, all[3], 0, -1)!.id).toBe('a');
+    const note = { id: 1, author: 'x', avatar: '', at: '', t: 10, rider: 2, text: '#review model=m seg=10-20 verdict=right tactic=escape form=jump' };
+    expect(stepMove(all, [note], true, all[1], 0, 1)!.id).toBe('c');
   });
 });

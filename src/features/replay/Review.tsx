@@ -108,7 +108,7 @@ export function judge(c: Choice, read: { tactic: string; form: string }, w: Acti
   return null;
 }
 
-export function ReviewPanel({ race, move, wattson, gist, notes, right, t, onAdded, onReplay, onClose }: {
+export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedded = false, onAdded, onSaved, onReplay, onClose }: {
   race: RaceData;
   /** Now in the replay: [ and ] mark the move's real start and end here. */
   t: number;
@@ -121,7 +121,10 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, onAdde
   notes: Note[];
   /** px from the right edge of the screen. */
   right: number;
+  /** Inside the move review window: no frame of its own, and saving moves on (onSaved) instead of closing. */
+  embedded?: boolean;
   onAdded(n: Note): void;
+  onSaved?(): void;
   onReplay(): void;
   onClose(): void;
 }) {
@@ -163,7 +166,8 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, onAdde
     try {
       const body = (text.trim() ? text.trim() + '\n' : '') + reviewTail(r);
       onAdded(await addNote(gist, me, { t: move.t0, rider: rider ? { id: rider.id, name: rider.name } : null, text: body }));
-      onClose();
+      setBusy(false);
+      (onSaved ?? onClose)();
       return;
     } catch (x) {
       setErr(errText(x));
@@ -210,14 +214,16 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, onAdde
     : pick === 'other' ? (tactic ? 'Its form: 1–7' : 'What was it? A letter, or N for not a move')
     : '1 model · 2 Wattson · 3 unsure · 4 something else';
   return (
-    <section class="panel review" style={{ right: `${right}px` }} aria-label="Review the move">
-      <div class="an-head">
-        <span class="lbl" style={{ color: '#fff' }}>Review</span>
-        <span class="mono rv-model" title="The move model's version">{m.model}</span>
-        <button class="xbtn" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close" title="Close (Esc)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-        </button>
-      </div>
+    <section class={embedded ? 'review embedded' : 'panel review'} style={embedded ? undefined : { right: `${right}px` }} aria-label="Review the move">
+      {!embedded && (
+        <div class="an-head">
+          <span class="lbl" style={{ color: '#fff' }}>Review</span>
+          <span class="mono rv-model" title="The move model's version">{m.model}</span>
+          <button class="xbtn" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close" title="Close (Esc)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+      )}
       <div class="rv-move">
         <b>{rider?.name ?? move.rider}</b>
         <button class="linkbtn mono" onClick={onReplay} title="Play it again from just before">{fmt.clock(move.t0)}–{fmt.clock(move.t1)} ▸</button>

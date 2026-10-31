@@ -14,11 +14,14 @@ export interface ModelActions {
   model: string;
   vocab: string;
   actions: Action[];
+  /** The riders the model reads, with their CP and power by second (W, NaN off the road): the review's traces. */
+  riders: { id: number; cp: number; power: Float64Array }[];
 }
 
 /** Null when the race can't be read (fewer than two riders with a CP from their ladder races). */
 export function buildModelActions(race: RaceData, a: Analysis | null): ModelActions | null {
-  const r = readMoves(moveInput(race, a));
+  const inp = moveInput(race, a);
+  const r = readMoves(inp);
   if (!r) return null;
   const riders = new Map(race.riders.map((x) => [x.id, x]));
   const actions: Action[] = [];
@@ -37,7 +40,7 @@ export function buildModelActions(race: RaceData, a: Analysis | null): ModelActi
     });
   }
   actions.sort((x, y) => x.t0 - y.t0 || x.rider - y.rider);
-  return { model: r.model, vocab: r.vocab, actions };
+  return { model: r.model, vocab: r.vocab, actions, riders: inp.ids.map((id, i) => ({ id, cp: inp.cp[i], power: inp.power[i] })) };
 }
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
