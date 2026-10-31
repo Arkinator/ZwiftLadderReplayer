@@ -296,18 +296,23 @@ A ladder race (7–10 riders, 35–45 min) reads in 20–100 ms; a 60 min race w
 Wattson's actions and the move model's, remembered in the browser. The model's bars take the tactic's
 colour (escape, counter, bridge, sprint, follow, hold, joint, chase, pull; `none` isn't shown), a form
 tag (S sprint, J jump, P push, T tempo) and an opacity from how sure it is of the tactic; its version
-is on the switch. Clicking one of its moves plays it and opens the review: the model's reading, Wattson's
-action of the same rider that overlaps it most, and a verdict: **1** right, **2** wrong (then a letter
-for the tactic it was, E escape, C counter, F follow, H hold, B bridge, A chase, P pull, J joint, S sprint,
-or N not a move; then 1–5 for the form), **3** unsure; Enter saves. A review is a note on the race's
-gist (so it needs a shared race and a GitHub token), about the move's first second and its rider:
-the free text, then
+is on the switch. Clicking one of its moves plays it and opens the review, one row to pick: **1** the
+model read it right; **2** Wattson did (its action of the same rider that overlaps the move most, or
+nothing there); **3** unsure; **4** something else, then a letter for the tactic it was (E escape,
+C counter, F follow, H hold, B bridge, A chase, P pull, J joint, S sprint, G gap control, D disrupt,
+O abort, U give up, or N not a move) and 1–7 for the form (steady, jump, push, tempo, sprint, ease,
+let go): Ladder Buddy's whole vocabulary (v0), more than the model's classes. Enter saves. A review is
+a note on the race's gist (so it needs a shared race and a GitHub token), about the move's first
+second and its rider: the free text, then
 
-    #review model=classifier-v0-v0 seg=1982-2064 verdict=wrong tactic=follow form=jump read=escape/push
+    #review model=classifier-v0-v0 seg=1982-2064 verdict=wrong tactic=escape form=none read=joint/push wattson=attack pick=wattson
 
-`verdict` is right, wrong, unsure or no-move; `tactic` and `form` what it was (the model's own on
-right, `none` on unsure and no-move); `read` what the model said; `seg` the segment's first and last
-second. `parseNoteBody` reads it as any note, `parseReview` (Review.tsx) the tail.
+`verdict` is about the model's reading: right, wrong, unsure or no-move. `tactic` and `form` are what
+it was (`none`: not known, or no move): the model's own when it was right; Wattson's reading as the
+vocabulary maps it (attack → escape, group → joint, the others by name; the form unknown, dropped →
+let go) when Wattson was. `read` is what the model said, `wattson` what Wattson read there, `pick` the
+row picked; `seg` the segment's first and last second. `parseNoteBody` reads it as any note,
+`parseReview` (Review.tsx) the tail.
 
 ## Timeline actions (`src/features/replay/actions.ts`)
 

@@ -1,23 +1,54 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { bundledMoveModel } from '../../kernel/moves';
 import type { RaceData } from '../../kernel/model/types';
 import { addNote, savedLogin, type GistRef, type Note } from '../../kernel/share/gist';
 import * as fmt from '../../ui/kit/format';
 import { ACTION_STYLE, type Action, type ActionType } from './actions';
-import { FORM_SHORT } from './moveActions';
 import { TokenForm, Who, errText } from './Share';
 
-// Review (TASK-19, first part): judge one of the move model's readings: right, wrong (and what it
-// was), or unsure, with a note. Saved as a comment on the race's gist in Wattson's note format, so
-// the notes show it and Ladder Buddy's ml/notes.py reads it: the free text, then a tail
-//   #review model=<version> seg=<t0>-<t1> verdict=<right|wrong|unsure|no-move> tactic=<…> form=<…> read=<tactic>/<form>
-// tactic and form are what it was (the model's own on right); read is what the model said.
-// analysis.md ("Move model", Reviews) has the format.
+// Review (TASK-19, first part): who read the move right, the model or Wattson, or neither (and then
+// what it was, from the whole vocabulary), or unsure, with a note. Saved as a comment on the race's
+// gist in Wattson's note format, so the notes show it and Ladder Buddy's ml/notes.py reads it: the
+// free text, then a tail
+//   #review model=<version> seg=<t0>-<t1> verdict=<right|wrong|unsure|no-move> tactic=<…> form=<…> read=<tactic>/<form> wattson=<reading|none> pick=<model|wattson|unsure|other>
+// verdict is about the model's reading; tactic and form are what it was (none: not known or no move);
+// read is what the model said, wattson what Wattson read, pick the row chosen.
+// analysis.md ("In the replay, and reviews") has the format.
 
 export type Verdict = 'right' | 'wrong' | 'unsure' | 'no-move';
+export type Pick = 'model' | 'wattson' | 'unsure' | 'other';
 
-/** Keys for the tactics, when the reading was wrong; N: it wasn't a move. */
-const TACTIC_KEYS: Record<string, string> = { escape: 'e', counter: 'c', follow: 'f', hold: 'h', bridge: 'b', chase: 'a', pull: 'p', joint: 'j', sprint: 's' };
+/**
+ * Ladder Buddy's move vocabulary (ml/moves_vocab.json, v0): every tactic and form a note can name,
+ * more than the model's classes. Keys for the tactics; N: not a move.
+ */
+const TACTICS: [string, string, string][] = [
+  ['escape', 'e', 'an honest try to get clear of the group'],
+  ['counter', 'c', 'goes when a move is caught or right on top of it'],
+  ['follow', 'f', "answers someone else's move to stay with it"],
+  ['hold', 'h', 'a hard spell inside the group just to keep up with the pace'],
+  ['bridge', 'b', 'closes a gap to a rider or group ahead'],
+  ['chase', 'a', 'dropped, and fighting back on'],
+  ['pull', 'p', 'sets the pace on the front for the group'],
+  ['joint', 'j', 'the group goes hard together where everyone expects it (a climb)'],
+  ['sprint', 's', 'contests a sprint'],
+  ['gap_control', 'g', 'rides to hold a gap where it is, no more'],
+  ['disrupt', 'd', 'a move meant to make others spend, not to win: feint, stirring the pot, baiting a lead-out'],
+  ['abort', 'o', 'starts a move and stops it on purpose'],
+  ['give_up', 'u', 'stops contesting while still able to'],
+];
+const FORMS: [string, string][] = [
+  ['steady', 'nothing that stands out: riding in, holding the wheel'],
+  ['jump', 'sharp rise to well over CP within a few seconds, short'],
+  ['push', 'gradual rise, sustained clearly above CP for tens of seconds'],
+  ['tempo', 'sustained near or above CP, usually on the front, for half a minute or more'],
+  ['sprint', 'all-out, short, at a banner or the finish'],
+  ['ease', 'power drops right after an effort: letting up, stopping the move'],
+  ['let_go', 'loses the wheel or the group without fighting it'],
+];
+/** Wattson's readings as tactics (the vocabulary's own map, plus its sprint); being dropped is a form. */
+const WATTSON_TACTIC: Partial<Record<ActionType, string>> = { attack: 'escape', counter: 'counter', follow: 'follow', hold: 'hold', chase: 'chase', group: 'joint', sprint: 'sprint' };
+const words = (x: string) => x.replace(/_/g, ' ');
 
 export interface Review {
   model: string;
@@ -27,11 +58,14 @@ export interface Review {
   tactic: string | null;
   form: string | null;
   read: string | null;
+  /** Wattson's reading of the stretch ('none': nothing); the row picked. */
+  wattson?: string;
+  pick?: Pick;
 }
 
 /** The tail of a review note. */
 export function reviewTail(r: Review): string {
-  return `#review model=${r.model} seg=${r.t0}-${r.t1} verdict=${r.verdict} tactic=${r.tactic ?? 'none'} form=${r.form ?? 'none'}${r.read ? ` read=${r.read}` : ''}`;
+  return `#review model=${r.model} seg=${r.t0}-${r.t1} verdict=${r.verdict} tactic=${r.tactic ?? 'none'} form=${r.form ?? 'none'}${r.read ? ` read=${r.read}` : ''}${r.wattson ? ` wattson=${r.wattson}` : ''}${r.pick ? ` pick=${r.pick}` : ''}`;
 }
 
 /** A review in a note's text, if it has one. */
@@ -42,7 +76,31 @@ export function parseReview(text: string): Review | null {
   const seg = /^(\d+)-(\d+)$/.exec(kv.seg ?? '');
   if (!kv.model || !seg || !['right', 'wrong', 'unsure', 'no-move'].includes(kv.verdict)) return null;
   const v = (x: string | undefined) => (x && x !== 'none' ? x : null);
-  return { model: kv.model, t0: Number(seg[1]), t1: Number(seg[2]), verdict: kv.verdict as Verdict, tactic: v(kv.tactic), form: v(kv.form), read: kv.read ?? null };
+  return {
+    model: kv.model, t0: Number(seg[1]), t1: Number(seg[2]), verdict: kv.verdict as Verdict, tactic: v(kv.tactic), form: v(kv.form), read: kv.read ?? null,
+    ...(kv.wattson ? { wattson: kv.wattson } : {}), ...(['model', 'wattson', 'unsure', 'other'].includes(kv.pick) ? { pick: kv.pick as Pick } : {}),
+  };
+}
+
+export interface Choice { pick: Pick | null; tactic: string | null; form: string | null; noMove: boolean }
+
+/** What a choice says about the move model's reading, given Wattson's; null until it's complete. */
+export function judge(c: Choice, read: { tactic: string; form: string }, w: ActionType | null): Omit<Review, 'model' | 't0' | 't1' | 'read'> | null {
+  const wattson = w ?? 'none';
+  if (c.pick === 'model') return { verdict: 'right', tactic: read.tactic, form: read.form, wattson, pick: 'model' };
+  if (c.pick === 'unsure') return { verdict: 'unsure', tactic: null, form: null, wattson, pick: 'unsure' };
+  if (c.pick === 'wattson') {
+    if (!w) return { verdict: 'no-move', tactic: null, form: null, wattson, pick: 'wattson' };
+    const t = WATTSON_TACTIC[w] ?? null;
+    if (t === read.tactic) return { verdict: 'right', tactic: t, form: read.form, wattson, pick: 'wattson' };
+    return { verdict: 'wrong', tactic: t, form: w === 'dropped' ? 'let_go' : null, wattson, pick: 'wattson' };
+  }
+  if (c.pick === 'other') {
+    if (c.noMove) return { verdict: 'no-move', tactic: null, form: null, wattson, pick: 'other' };
+    if (!c.tactic || !c.form) return null;
+    return { verdict: c.tactic === read.tactic && c.form === read.form ? 'right' : 'wrong', tactic: c.tactic, form: c.form, wattson, pick: 'other' };
+  }
+  return null;
 }
 
 export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, onReplay, onClose }: {
@@ -61,24 +119,17 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, 
   onClose(): void;
 }) {
   const m = move.move!;
-  const model = bundledMoveModel();
-  const tactics = model.heads.tactic.classes.filter((c) => c !== 'none');
-  const forms = model.heads.form.classes;
   const [me, setMe] = useState(savedLogin);
-  // The verdict, and on wrong what it was; also in a ref, so keys pressed before the next render see it.
-  const [pickState, setPick] = useState<{ verdict: Verdict | null; tactic: string | null; form: string | null }>({ verdict: null, tactic: null, form: null });
-  const cur = useRef(pickState);
-  const set = (next: Partial<typeof pickState>) => { cur.current = { ...cur.current, ...next }; setPick(cur.current); };
-  const { verdict, tactic, form } = pickState;
-  const setVerdict = (verdict: Verdict | null) => set({ verdict });
-  const setTactic = (tactic: string | null) => set({ tactic });
-  const setForm = (form: string | null) => set({ form });
+  // The row picked, and under "something else" what it was; also in a ref, so keys pressed before the next render see it.
+  const none: Choice = { pick: null, tactic: null, form: null, noMove: false };
+  const [choice, setChoice] = useState<Choice>(none);
+  const cur = useRef(choice);
+  const set = (next: Partial<Choice>) => { cur.current = { ...cur.current, ...next }; setChoice(cur.current); };
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const box = useRef<HTMLTextAreaElement>(null);
   // A new move to judge starts over.
-  useEffect(() => { set({ verdict: null, tactic: null, form: null }); setText(''); setErr(''); }, [move.id]);
+  useEffect(() => { set(none); setText(''); setErr(''); }, [move.id]);
 
   const rider = race.riders.find((r) => r.id === move.rider);
   const st = ACTION_STYLE[move.type];
@@ -86,20 +137,16 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, 
   const overlap = (a: Action) => Math.min(a.t1, move.t1) - Math.max(a.t0, move.t0) + 1;
   const w = wattson.filter((a) => a.rider === move.rider && overlap(a) > 0).sort((a, b) => overlap(b) - overlap(a))[0] ?? null;
   const done = notes.map((n) => ({ n, r: parseReview(n.text) })).filter((x) => x.r && x.r.model === m.model && x.r.t0 === move.t0 && x.r.t1 === move.t1);
-  const isReady = (v: typeof pickState) => v.verdict === 'right' || v.verdict === 'unsure' || v.verdict === 'no-move' || (v.verdict === 'wrong' && !!v.tactic && !!v.form);
-  const ready = isReady(pickState);
+  const verdictOf = (c: Choice) => judge(c, m, w?.type ?? null);
+  const ready = !!verdictOf(choice);
+  const agrees = !!w && WATTSON_TACTIC[w.type] === m.tactic;
 
   const save = async () => {
-    const { verdict, tactic, form } = cur.current;
-    if (!isReady(cur.current) || !gist || !me || busy) return;
+    const j = verdictOf(cur.current);
+    if (!j || !gist || !me || busy) return;
     setBusy(true);
     setErr('');
-    const r: Review = {
-      model: m.model, t0: move.t0, t1: move.t1, verdict: verdict!,
-      tactic: verdict === 'right' ? m.tactic : verdict === 'wrong' ? tactic : null,
-      form: verdict === 'right' ? m.form : verdict === 'wrong' ? form : null,
-      read: `${m.tactic}/${m.form}`,
-    };
+    const r: Review = { model: m.model, t0: move.t0, t1: move.t1, read: `${m.tactic}/${m.form}`, ...j };
     try {
       const body = (text.trim() ? text.trim() + '\n' : '') + reviewTail(r);
       onAdded(await addNote(gist, me, { t: move.t0, rider: rider ? { id: rider.id, name: rider.name } : null, text: body }));
@@ -111,30 +158,27 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, 
     setBusy(false);
   };
 
-  // 1 / 2 / 3: right, wrong, unsure; on wrong a letter for the tactic (N: no move), then 1–5 for the form; Enter saves.
+  // 1–4 pick a row; under "something else" a letter for the tactic (N: not a move), then 1–7 for the form; Enter saves.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) return;
       const k = e.key.toLowerCase();
-      const { verdict, tactic, form } = cur.current;
+      const c = cur.current;
       if (k === 'enter') { e.preventDefault(); void save(); return; }
-      if (verdict === 'wrong' && !tactic) {
-        if (k === 'n') { e.preventDefault(); setVerdict('no-move'); return; }
-        const t = tactics.find((c) => TACTIC_KEYS[c] === k);
-        if (t) { e.preventDefault(); setTactic(t); }
+      if (c.pick === 'other' && !c.tactic && !c.noMove) {
+        if (k === 'n') { e.preventDefault(); set({ noMove: true }); return; }
+        const t = TACTICS.find(([, key]) => key === k);
+        if (t) { e.preventDefault(); set({ tactic: t[0] }); return; }
+      }
+      if (c.pick === 'other' && c.tactic && !c.form && /^[1-9]$/.test(k)) {
+        const f = FORMS[Number(k) - 1];
+        if (f) { e.preventDefault(); set({ form: f[0] }); }
         return;
       }
-      if (verdict === 'wrong' && tactic && !form && /^[1-9]$/.test(k)) {
-        const f = forms[Number(k) - 1];
-        if (f) { e.preventDefault(); setForm(f); }
-        return;
-      }
-      if (k === '1' || k === '2' || k === '3') {
-        e.preventDefault();
-        set({ verdict: k === '1' ? 'right' : k === '2' ? 'wrong' : 'unsure', tactic: null, form: null });
-      }
+      const row = (['model', 'wattson', 'unsure', 'other'] as Pick[])[Number(k) - 1];
+      if (/^[1-4]$/.test(k) && row) { e.preventDefault(); set({ ...none, pick: row }); }
     };
     // Before the replay's keys, so a key used here (N: not a move) doesn't also open the notes.
     window.addEventListener('keydown', onKey, true);
@@ -142,7 +186,15 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, 
   });
 
   const pct = (p: number) => `${Math.round(p * 100)} %`;
-  const pick = (v: Verdict) => set({ verdict: v, tactic: null, form: null });
+  const { pick, tactic, form, noMove } = choice;
+  const row = (p: Pick, key: number, title: ComponentChildren, sub: ComponentChildren) => (
+    <button class={'rv-row' + (pick === p ? ' on' : '')} role="radio" aria-checked={pick === p} onClick={() => set({ ...none, pick: p })}>
+      <kbd>{key}</kbd><span><span class="rv-title">{title}</span><span class="rv-sub">{sub}</span></span>
+    </button>
+  );
+  const hint = ready ? 'Enter saves'
+    : pick === 'other' ? (tactic ? 'Its form: 1–7' : 'What was it? A letter, or N for not a move')
+    : '1 model · 2 Wattson · 3 unsure · 4 something else';
   return (
     <section class="panel review" style={{ right: `${right}px` }} aria-label="Review the move">
       <div class="an-head">
@@ -156,47 +208,46 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, 
         <b>{rider?.name ?? move.rider}</b>
         <button class="linkbtn mono" onClick={onReplay} title="Play it again from just before">{fmt.clock(move.t0)}–{fmt.clock(move.t1)} ▸</button>
       </div>
-      <div class="rv-reads">
-        <div><span class="rv-src">Model</span><i class={`lg-${move.type}`} /> <b>{st.label}</b> {pct(m.tacticP)} · <b>{m.form}</b> {pct(m.formP)} <span class="dim">({m.src})</span></div>
-        <div><span class="rv-src">Wattson</span>{w ? <><i class={`lg-${w.type}`} /> <b>{ACTION_STYLE[w.type].label}</b> <span class="mono dim">{fmt.clock(w.t0)}–{fmt.clock(w.t1)}</span></> : <span class="dim">nothing here</span>}</div>
-      </div>
       {done.map(({ n, r }) => (
-        <p key={n.id} class="hint rv-done">{n.author}: {r!.verdict}{r!.verdict === 'wrong' ? ` → ${r!.tactic} / ${r!.form}` : ''}</p>
+        <p key={n.id} class="hint rv-done">{n.author}: {r!.pick ? `${r!.pick} · ` : ''}{r!.verdict}{r!.tactic || r!.form ? ` → ${words(r!.tactic ?? '–')} / ${words(r!.form ?? '–')}` : ''}</p>
       ))}
 
-      <div class="seg rv-verdict" role="group" aria-label="Verdict">
-        {([['right', '1 Right'], ['wrong', '2 Wrong'], ['unsure', '3 Unsure']] as [Verdict, string][]).map(([v, label]) => (
-          <button key={v} class={verdict === v || (v === 'wrong' && verdict === 'no-move') ? 'on' : ''} aria-pressed={verdict === v} onClick={() => pick(v)}>{label}</button>
-        ))}
+      <div class="lbl rv-lbl">Who read it right?</div>
+      <div class="rv-rows" role="radiogroup" aria-label="Who read it right">
+        {row('model', 1, <>The model: <i class={`lg-${move.type}`} /><b>{st.label}</b> · <b>{m.form}</b></>,
+          <>{pct(m.tacticP)} sure of the tactic, {pct(m.formP)} of the form · found by the {m.src} detector</>)}
+        {row('wattson', 2, w ? <>Wattson: <i class={`lg-${w.type}`} /><b>{ACTION_STYLE[w.type].label}</b></> : <>Wattson: <b>nothing here</b></>,
+          w ? <>{fmt.clock(w.t0)}–{fmt.clock(w.t1)}{agrees ? ' · the same tactic as the model' : WATTSON_TACTIC[w.type] ? ` · tactic ${WATTSON_TACTIC[w.type]}` : w.type === 'dropped' ? ' · let go' : ''}</> : 'so it was not a move')}
+        {row('unsure', 3, 'Unsure', "can't tell from the replay")}
+        {row('other', 4, 'Something else', 'pick what it was, or not a move')}
       </div>
-      {(verdict === 'wrong' || verdict === 'no-move') && (
+      {pick === 'other' && (
         <>
-          <div class="lbl rv-lbl">It was</div>
-          <div class="rv-tags" role="group" aria-label="The tactic it was">
-            {tactics.map((c) => (
-              <button key={c} class={'an-chip' + (tactic === c ? ' on' : '')} aria-pressed={tactic === c} onClick={() => set({ verdict: 'wrong', tactic: c })}>
-                {c in ACTION_STYLE && <i class={`lg-${c as ActionType}`} />}{c} <kbd>{TACTIC_KEYS[c]?.toUpperCase()}</kbd>
+          <div class="rv-tags" role="radiogroup" aria-label="The tactic it was">
+            {TACTICS.map(([c, key, about]) => (
+              <button key={c} class={'an-chip' + (tactic === c ? ' on' : '')} role="radio" aria-checked={tactic === c} title={about} onClick={() => set({ tactic: c, noMove: false })}>
+                {c in ACTION_STYLE && <i class={`lg-${c as ActionType}`} />}{words(c)} <kbd>{key.toUpperCase()}</kbd>
               </button>
             ))}
-            <button class={'an-chip' + (verdict === 'no-move' ? ' on' : '')} aria-pressed={verdict === 'no-move'} onClick={() => set({ verdict: 'no-move', tactic: null, form: null })}>not a move <kbd>N</kbd></button>
+            <button class={'an-chip' + (noMove ? ' on' : '')} role="radio" aria-checked={noMove} onClick={() => set({ noMove: true, tactic: null, form: null })}>not a move <kbd>N</kbd></button>
           </div>
-          {verdict === 'wrong' && tactic && (
-            <div class="rv-tags" role="group" aria-label="The form it had">
-              {forms.map((f, i) => (
-                <button key={f} class={'an-chip' + (form === f ? ' on' : '')} aria-pressed={form === f} onClick={() => setForm(f)}>{FORM_SHORT[f] ?? ''} {f} <kbd>{i + 1}</kbd></button>
+          {tactic && (
+            <div class="rv-tags" role="radiogroup" aria-label="The form it had">
+              {FORMS.map(([f, about], i) => (
+                <button key={f} class={'an-chip' + (form === f ? ' on' : '')} role="radio" aria-checked={form === f} title={about} onClick={() => set({ form: f })}>{words(f)} <kbd>{i + 1}</kbd></button>
               ))}
             </div>
           )}
         </>
       )}
-      <textarea ref={box} class="share-input note-input" rows={2} maxLength={2000} placeholder="Why (optional)" value={text}
+      <textarea class="share-input note-input" rows={2} maxLength={2000} placeholder="Why (optional)" value={text}
         onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void save(); }} aria-label="Why" />
       {!gist ? (
         <p class="hint">Reviews are kept as notes on the race's gist: share the race first.</p>
       ) : me ? (
         <div class="share-row">
-          <span class="hint">{ready ? 'Enter saves' : verdict === 'wrong' ? (tactic ? 'Its form: 1–5' : 'What was it? A letter, or N') : '1 right · 2 wrong · 3 unsure'}</span>
+          <span class="hint">{hint}</span>
           <button class="btn" disabled={!ready || busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save review'}</button>
         </div>
       ) : (
