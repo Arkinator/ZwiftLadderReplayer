@@ -46,7 +46,11 @@ export interface Race {
 }
 
 const G = 9.81, CRR = 0.004, RHO = 1.225, BIKE_KG = 8;
-/** What sitting in a wheel saves of the drag, as ladder replays show it (riders surge and shuffle; test/plan-replay.test.ts). */
+/**
+ * What sitting in a wheel saves of the drag. Zwift's draft is stronger (model/draft.ts: 10–30 % of the
+ * air drag in groups of 2–10, on average), but the planner's riders already ride too fast, and with it
+ * the finishing gaps on ten ladder races come out further off (58 → 65 s); it waits on the pace.
+ */
 export const DRAFT = 0.12;
 /** A group this close to the one ahead, and not slower, has caught it. */
 export const MERGE_M = 5;

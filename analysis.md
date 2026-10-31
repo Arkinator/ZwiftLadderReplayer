@@ -187,7 +187,8 @@ P · η = CdA · ½ρv³ + Crr · m · g · v · cos θ + m · g · v · sin θ 
 - **Limits:** a saving about the size of the fit error means little. A CdA outside 0.15–0.6 m² is
   flagged. Riders without a weight get no estimate.
 
-Zwift's own draft model isn't public. This is an independent estimate.
+Zwift's own draft model isn't public. This is an independent estimate. The power correction and the
+bike comparison use Zwift's draft as Zwift Ladder Buddy measured it instead (`model/draft.ts`).
 
 ## Final sprint (`sprint.ts`)
 

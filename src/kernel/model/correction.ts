@@ -1,4 +1,5 @@
-import { gradeAt, interp } from './course';
+import { gradeAt, interp, pointAt } from './course';
+import { DRAFT_AHEAD_M, draftShare } from './draft';
 import { streamEnd, topPoints } from './frame';
 import type { RaceData, Rider, Side } from './types';
 import { fitCriticalPower, meanMaxPower } from './wbal';
@@ -41,10 +42,10 @@ const RHO = 1.2;
 const INERTIA = 1.04;
 /** Assumed when the replay has no weight or height. */
 const DEFAULT_KG = 75, DEFAULT_CM = 178;
-/** Drafting: a wheel this close ahead cuts air drag to DRAFT_FACTOR; the effect fades out by DRAFT_FADE_M. */
-const DRAFT_FULL_M = 2.5, DRAFT_FADE_M = 12, DRAFT_FACTOR = 0.67;
-/** Counts as riding in the draft below this share of the air drag. */
+/** Counts as riding in the draft below this share of the air drag: on a single wheel up to about 9 m back (model/draft.ts), as with the earlier draft. */
 const IN_DRAFT = 0.9;
+/** Half the stretch of course the heading is taken over, for sideways offsets, m. */
+const HEADING_M = 3;
 /** Smallest step the replayed track may take in a second, m (keeps distance strictly rising), and the slowest the forward ride goes, m/s. */
 const MIN_STEP_M = 0.1;
 /** A corrected ride slower than the race gets this long past the raced arrival before it's called off, s. */
@@ -64,12 +65,15 @@ export interface Positions {
   d: Map<number, Float64Array>;
   /** By rider id: last second they were on the course (reached the line, or their data ended). */
   until: Map<number, number>;
+  /** By rider id: how far right of the course line they rode at each second, m (NaN off the course). */
+  side: Map<number, Float32Array>;
   total: number;
 }
 
 export function positions(race: RaceData): Positions {
   const T = Math.ceil(Math.max(0, ...race.riders.map((r) => (r.stream ? streamEnd(r.stream) : 0)))) + OVERTIME_S + 2;
-  const d = new Map<number, Float64Array>(), until = new Map<number, number>();
+  const d = new Map<number, Float64Array>(), until = new Map<number, number>(), side = new Map<number, Float32Array>();
+  const c = race.course, xy = c.x.length > 1 && c.d[c.d.length - 1] > 0;
   for (const r of race.riders) {
     const s = r.stream;
     if (!s) continue;
@@ -78,9 +82,20 @@ export function positions(race: RaceData): Positions {
     for (let t = 0; t <= T; t++) { mx = Math.max(mx, interp(s.t, s.d, t)); a[t] = mx; }
     if (r.lineTime !== null) for (let t = Math.ceil(r.lineTime); t <= T; t++) a[t] = Math.max(a[t], race.course.total);
     d.set(r.id, a);
-    until.set(r.id, r.lineTime ?? streamEnd(s));
+    const end = r.lineTime ?? streamEnd(s);
+    until.set(r.id, end);
+    // Sideways from the course line, across its heading where the rider is.
+    const lat = new Float32Array(T + 1).fill(NaN);
+    if (xy) {
+      for (let t = Math.max(0, Math.ceil(s.t[0])); t <= Math.min(T, end); t++) {
+        const [x0, y0] = pointAt(c, Math.max(0, a[t] - HEADING_M)), [x1, y1] = pointAt(c, Math.min(c.total, a[t] + HEADING_M)), [cx, cy] = pointAt(c, a[t]);
+        const hl = Math.hypot(x1 - x0, y1 - y0);
+        if (hl > 0.5) lat[t] = ((interp(s.t, s.x, t) - cx) * (y1 - y0) - (interp(s.t, s.y, t) - cy) * (x1 - x0)) / hl;
+      }
+    }
+    side.set(r.id, lat);
   }
-  return { d, until, total: race.course.total };
+  return { d, until, side, total: race.course.total };
 }
 
 /** When the rider passed distance x, s (interpolated); Infinity if they never did. */
@@ -169,20 +184,30 @@ export interface CorrectionModel {
 
 type Forward = { t: Float64Array; draft: number };
 
-/** Share of air drag left to a rider at second t and distance d, from the riders around them as they raced. */
+/**
+ * Share of air drag left to a rider at second t and distance d, from the riders around them as they
+ * raced (Zwift's draft, model/draft.ts): how many are within DRAFT_AHEAD_M ahead, the gap to the
+ * nearest and how far to the side of them the rider is, keeping to the side of the road they raced on.
+ */
 export function draftField(race: RaceData, riderId: number, pos: Positions): (t: number, d: number) => number {
   const total = race.course.total;
-  const others = race.riders.filter((r) => r.id !== riderId && pos.d.has(r.id)).map((r) => ({ a: pos.d.get(r.id)!, until: pos.until.get(r.id)! }));
+  const mine = pos.side.get(riderId);
+  const others = race.riders.filter((r) => r.id !== riderId && pos.d.has(r.id)).map((r) => ({ a: pos.d.get(r.id)!, until: pos.until.get(r.id)!, side: pos.side.get(r.id)! }));
   return (t, d) => {
-    let f = 1;
-    for (const o of others) {
+    let ahead = 0, gap = Infinity, near = -1;
+    for (let k = 0; k < others.length; k++) {
+      const o = others[k];
       if (t > o.until) continue;
       const od = o.a[Math.min(o.a.length - 1, t)];
       if (od >= total) continue;
-      const gap = od - d;
-      if (gap > 0.3 && gap <= DRAFT_FADE_M) f = Math.min(f, gap <= DRAFT_FULL_M ? DRAFT_FACTOR : DRAFT_FACTOR + ((1 - DRAFT_FACTOR) * (gap - DRAFT_FULL_M)) / (DRAFT_FADE_M - DRAFT_FULL_M));
+      const g = od - d;
+      if (g <= 0 || g > DRAFT_AHEAD_M) continue;
+      ahead++;
+      if (g < gap) { gap = g; near = k; }
     }
-    return f;
+    if (!ahead) return 1;
+    const ti = Math.min(others[near].side.length - 1, t), off = Math.abs(others[near].side[ti] - (mine?.[ti] ?? NaN));
+    return 1 - draftShare(ahead, gap, Number.isFinite(off) ? off : null);
   };
 }
 
