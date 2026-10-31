@@ -1759,8 +1759,8 @@ a.btn { text-decoration: none; }
 .mrev-name .mono { display: block; font-size: 10px; }
 .mrev-track { position: relative; flex: 1; min-width: 0; cursor: crosshair; display: flex; flex-direction: column; overflow: hidden; }
 .mrev-svg { flex: 1; width: 100%; min-height: 44px; display: block; }
-.mrev-line { fill: none; stroke: #7DD3FC; stroke-width: 1.2; }
-.mrev-cp { stroke: rgba(255,255,255,.22); stroke-width: 1; }
+.mrev-line { fill: none; stroke: #FFFFFF; stroke-opacity: .75; stroke-width: 1.2; }
+.mrev-cp { stroke: #3FD7FF; stroke-opacity: .8; stroke-width: 1; }
 .mrev-moves { position: relative; flex: none; }
 .mrev-moves .bar { bottom: auto; line-height: 14px; }
 .mrev-plain { position: relative; height: 5px; flex: none; margin: 1px 0; }

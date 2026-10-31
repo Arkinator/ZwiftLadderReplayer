@@ -1,5 +1,8 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
+import { POWER_AVG_S } from '../../kernel/model/frame';
 import type { RaceData } from '../../kernel/model/types';
+import { zoneThreshold } from '../../kernel/model/wbal';
+import { zoneOf } from '../../ui/kit/zones';
 import type { GistRef, Note } from '../../kernel/share/gist';
 import * as fmt from '../../ui/kit/format';
 import { ACTION_STYLE, type Action } from './actions';
@@ -49,18 +52,37 @@ export function lanes(actions: Action[]): Map<string, number> {
   return out;
 }
 
-/** Power over CP as an SVG path in (s, 0–1 from the top) coordinates, 3 s smoothed; gaps where off the road. */
-function tracePath(power: Float64Array, cp: number): string {
-  let d = '', pen = false;
+/**
+ * Power over CP in (s, 0–1 from the top) coordinates, as the rider card draws it: the POWER_AVG_S
+ * trailing mean, filled in bands coloured by power zone (of `zoneW`, the card's threshold) under a
+ * white line; gaps where the rider is off the road.
+ */
+function trace(power: Float64Array, cp: number, zoneW: number | null): { line: string; bands: { d: string; color: string }[] } {
+  let line = '', pen = false;
+  const bands: { d: string; color: string }[] = [];
+  let cur: { color: string; pts: [number, number][] } | null = null;
+  const flush = () => {
+    if (cur && cur.pts.length > 1) {
+      const f = cur.pts[0], l = cur.pts[cur.pts.length - 1];
+      bands.push({ color: cur.color, d: 'M' + cur.pts.map((q) => `${q[0]} ${q[1].toFixed(4)}`).join('L') + `L${l[0]} 1L${f[0]} 1Z` });
+    }
+    cur = null;
+  };
+  let prev: [number, number] | null = null;
   for (let t = 0; t < power.length; t++) {
     let s = 0, n = 0;
-    for (let k = Math.max(0, t - 1); k <= Math.min(power.length - 1, t + 1); k++) if (Number.isFinite(power[k])) { s += power[k]; n++; }
-    if (!n || !Number.isFinite(power[t])) { pen = false; continue; }
-    const y = 1 - Math.min(s / n / cp, Y_MAX) / Y_MAX;
-    d += `${pen ? 'L' : 'M'}${t} ${y.toFixed(4)}`;
+    for (let k = Math.max(0, t - POWER_AVG_S + 1); k <= t; k++) if (Number.isFinite(power[k])) { s += power[k]; n++; }
+    if (!n || !Number.isFinite(power[t])) { pen = false; prev = null; flush(); continue; }
+    const w = s / n, y = 1 - Math.min(w / cp, Y_MAX) / Y_MAX;
+    line += `${pen ? 'L' : 'M'}${t} ${y.toFixed(4)}`;
     pen = true;
+    const color = zoneW ? zoneOf(w / zoneW)[2] : '#5B6B82';
+    if (!cur || cur.color !== color) { flush(); cur = { color, pts: prev ? [prev] : [] }; }
+    cur.pts.push([t, y]);
+    prev = [t, y];
   }
-  return d;
+  flush();
+  return { line, bands };
 }
 
 export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, left, right, skip, onSkip, onSeek, onPick, onStep, onAdded, onNext, onClose }: {
@@ -94,7 +116,9 @@ export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, le
     const pos = (id: number) => names.get(id)?.finishPos ?? Infinity;
     return [...model.riders].sort((a, b) => pos(a.id) - pos(b.id) || a.id - b.id).map((r) => {
       const lane = lanes(model.actions.filter((a) => a.rider === r.id && a.type !== 'move'));
-      return { ...r, path: tracePath(r.power, r.cp), cpY: 1 - 1 / Y_MAX, lane, nLanes: lane.size ? Math.max(...lane.values()) + 1 : 1 };
+      const rider = names.get(r.id);
+      const thr = rider ? zoneThreshold(rider) : null;
+      return { ...r, ...trace(r.power, r.cp, thr?.w ?? null), cpY: 1 - 1 / Y_MAX, lane, nLanes: lane.size ? Math.max(...lane.values()) + 1 : 1 };
     });
   }, [model]);
   const w = span || T;
@@ -145,8 +169,9 @@ export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, le
                   <span class="mrev-name" title={rider?.name}>{rider?.name ?? r.id}<span class="mono dim">CP {Math.round(r.cp)}</span></span>
                   <div class="mrev-track" onClick={seekAt}>
                     <svg class="mrev-svg" viewBox={`${v0} 0 ${w} 1`} preserveAspectRatio="none" aria-hidden="true">
+                      {r.bands.map((b, k) => <path key={k} d={b.d} fill={b.color} fill-opacity="0.85" />)}
+                      <path d={r.line} class="mrev-line" vector-effect="non-scaling-stroke" />
                       <line x1={v0} x2={v0 + w} y1={r.cpY} y2={r.cpY} class="mrev-cp" vector-effect="non-scaling-stroke" />
-                      <path d={r.path} class="mrev-line" vector-effect="non-scaling-stroke" />
                     </svg>
                     <div class="mrev-moves" style={{ height: `${r.nLanes * LANE_PX}px` }}>
                       {model.actions.filter((a) => a.rider === r.id && a.type !== 'move' && shown(a)).map((a) => {
@@ -182,7 +207,7 @@ export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, le
             <div class="mrev-now" style={{ left: `calc(var(--mrev-name) + (100% - var(--mrev-name)) * ${(x(t) / 100).toFixed(5)})` }} aria-hidden="true" />
           </div>
           <div class="hint mrev-legend">
-            Power over CP (the faint line: CP), the model's moves under it (thin: no tactic), Wattson's below those. Click a move to review it, the trace to jump there; <kbd>,</kbd> <kbd>.</kbd> previous / next move with a tactic.
+            Power over CP, coloured by zone as in the rider card (the cyan line: CP), the model's moves under it (thin: no tactic), Wattson's below those. Click a move to review it, the trace to jump there; <kbd>,</kbd> <kbd>.</kbd> previous / next move with a tactic.
           </div>
         </div>
         <div class="mrev-side">
