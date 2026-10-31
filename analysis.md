@@ -229,6 +229,67 @@ two or more gets a sprint row per rider:
 | `peak` | Best 1 s power from the jump (or the last 40 s) to the line, W and W/kg |
 | `gapS` | Behind the group's first rider, by official time |
 
+## Move model (`src/kernel/moves/`)
+
+A second reading of the moves, learned rather than written: Zwift Ladder Buddy's move classifier
+(its T-72), trained on its crawled ladder replays with Wattson's readings plus rules as weak labels
+and race notes as strong ones. Wattson only runs it. Its output stays apart from Wattson's own
+readings: it carries the model's version (e.g. `classifier-v0-v0`), not `ANALYSIS_VERSION`, and
+nothing in the analysis above reads it.
+
+- **Riders.** Only riders it can read the way Ladder Buddy does: a CP fitted on their ladder races
+  of the 90 days before (2, 5, 10 and 20 min bests, 2 or more of them; work against duration), a
+  weight on their profile (to 0.1 kg) and data from the start. Groups, gaps and the draft count only
+  them, as in training. A race with fewer than two of them gets no reading.
+- **Inputs** by whole second: distance along the course, speed as the distance gained over the
+  second before, power, the grade over ±20 m.
+- **Physics** (Ladder Buddy's `replay_physics.py`, `actions.py`): the draft share from the gaps
+  (its own fit, without sideways positions); each rider's air drag and the course's height scale
+  fitted on the race's 5 s windows; role in the group (front, wheel, pack, ahead, between, behind,
+  by the 2 s rule) and the effort over what holding the spot takes, in CP.
+- **Candidate segments** per rider (`moves.py`): **effort** (5 s power ≥ 1.2 × CP for 3 s or
+  more, merged and stretched while ≥ 0.95 × CP), **sustained** (15 s power ≥ 0.85 × CP for 30 s or
+  more), **wattson** (a Wattson surge or sprint neither found) and **steady** (a quiet 20 s per
+  2 min of quiet riding; random there, spread evenly here).
+- **Features**: 40 per segment: the power's shape, effort over holding the spot, role, place and
+  group size at the start, road gained on the former group (by the end, 10 and 30 s on), the group
+  ahead and whether it was reached, grade now and over the next 500 m, how far into the race,
+  group-mates going hard before, during and after, draft share, CP per kg. Hindsight is allowed.
+- **Classifier**: an MLP (40 → 128 → 64, ReLU) with two softmax heads, **form** (sprint, jump,
+  push, tempo, steady) and **tactic** (none, escape, counter, follow, hold, bridge, chase, pull,
+  joint, sprint). Each reading has both, with their probabilities.
+
+### The model file
+
+`src/kernel/moves/model.json`, schema `wattson-move-model/1`; everything that sets how segments are
+found and read is in it, so a new export needs no code change, only a new schema does.
+
+| Key | What |
+| --- | --- |
+| `schema`, `version`, `vocab`, `export` | format; classifier and vocabulary versions; where the file came from |
+| `features` | feature names in input order |
+| `norm` | `mu`, `sd` per feature, `clip`: x → (clip(x) − mu) / sd, missing → 0 |
+| `body` | hidden layers `{w: out × in, b}`, each followed by a ReLU |
+| `heads.form`, `heads.tactic` | `{classes, w, b}`, softmax |
+| `detect` | segment thresholds (in CP), lengths (s), the overlap that counts a Wattson surge as found, role names |
+| `physics` | draft fit (`s1`–`s3`, `fullM`, `fallM`, `side`, `aheadM`, `maxGapM`), `g`, `crr`, `bikeKg`, `winS`, height scale grid, air drag bounds, `wheelM`, `groupGapS` |
+
+Until Ladder Buddy exports it (its T-73), `scripts/move-model-convert.py` writes it from its
+`mlp.pt` and the constants of its scripts.
+
+### Parity
+
+`scripts/move-fixtures.py` writes `test/moves/<event>.json` (gitignored) for five of our own races:
+Ladder Buddy's inputs, physics, segments with features (from `moves.py` as classifier-v0 was
+trained on) and the MLP's probabilities, and the race's share. `test/move-parity.test.ts` checks:
+the network gives the same probabilities (1e-4); the physics the same (99.9 % of rider-seconds within
+2e-3; the air drag to 1e-6); the same segments, onsets and features (1e-3) on Ladder Buddy's inputs, with
+100 % the same classes; and from Wattson's own reading of the share the same riders, CP and inputs,
+97 % or more the same segments and 99 % the same classes. The gap is Ladder Buddy's float32 power over CP:
+power is whole watts, so a 15 s mean can sit exactly on 0.85 × CP, and there float32 decides.
+
+A ladder race (7–10 riders, 35–45 min) reads in 20–100 ms; a 60 min race with 93 riders in 0.6 s.
+
 ## Timeline actions (`src/features/replay/actions.ts`)
 
 | Action | Source |

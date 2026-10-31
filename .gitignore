@@ -17,3 +17,6 @@ zwift-saved/
 
 # hand labels name riders by Zwift id and only work with the (ignored) replay pages
 test/labels/*.json
+
+# move model parity fixtures (scripts/move-fixtures.py): other riders' ride data
+test/moves/
