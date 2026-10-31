@@ -185,6 +185,13 @@ function savedMoves(): MoveSource {
   try { return localStorage.getItem(MOVES_KEY) === 'model' ? 'model' : 'wattson'; } catch { return 'wattson'; }
 }
 
+/** The move review in progress on a race, kept in this browser so a reload opens it where it was. */
+interface ReviewSession { open: boolean; sel: string | null; t: number; tracked: number; skip: boolean }
+const sessionKey = (eventId: number) => `zra-review-session:${eventId}`;
+function savedSession(eventId: number): ReviewSession | null {
+  try { const v = localStorage.getItem(sessionKey(eventId)); return v ? (JSON.parse(v) as ReviewSession) : null; } catch { return null; }
+}
+
 export class Replay extends Component<Props, State> {
   private geo: Geometry;
   private T: number;
@@ -228,7 +235,10 @@ export class Replay extends Component<Props, State> {
     this.leading = leadingStretches(race, props.analysis);
     this.corrections = new Corrections(race);
     this.dockTicks = [];
-    const moves = savedMoves() === 'model' && this.model() ? 'model' : 'wattson';
+    // A move review open when the page was left: back to it, on the same move and moment.
+    const session = props.analysis ? savedSession(race.eventId) : null;
+    const resumeReview = !!session?.open && !!this.model();
+    const moves = resumeReview || (savedMoves() === 'model' && this.model()) ? 'model' : 'wattson';
     this.useActions(moves);
     const start = props.start && race.riders.some((r) => r.id === props.start!.rider && r.stream) ? props.start : null;
     const first = (start && race.riders.find((r) => r.id === start.rider)) ?? race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);
@@ -238,15 +248,42 @@ export class Replay extends Component<Props, State> {
       open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', moves, skipReviewed: true, chipGone: [], corrSaved: 0, tab: 'map', menu: false, draftMap: false, noWorld: false,
       gist: props.source?.gist ?? null, notes: null, notesErr: '',
     };
+    if (resumeReview && session) {
+      const sel = session.sel && this.actions.some((a) => a.id === session.sel) ? session.sel : null;
+      Object.assign(this.state, {
+        overlay: 'moves', selAct: sel, playing: false, skipReviewed: session.skip,
+        t: Math.max(0, Math.min(this.T, session.t)),
+        ...(race.riders.some((r) => r.id === session.tracked && r.stream) ? { tracked: session.tracked } : {}),
+      });
+    }
+  }
+
+  /** Keeps the move review's state for a reload (see savedSession). */
+  private saveSession = () => {
+    if (!this.props.analysis) return;
+    const st = this.state;
+    const open = st.overlay === 'moves';
+    try {
+      if (!open && !savedSession(this.props.race.eventId)?.open) return;
+      localStorage.setItem(sessionKey(this.props.race.eventId), JSON.stringify({ open, sel: st.selAct, t: Math.round(st.t), tracked: st.tracked, skip: st.skipReviewed } satisfies ReviewSession));
+    } catch { /* per-viewer convenience only */ }
+  };
+
+  componentDidUpdate(_: Props, prev: State) {
+    const st = this.state;
+    if (prev.overlay !== st.overlay || prev.selAct !== st.selAct || prev.skipReviewed !== st.skipReviewed || (st.overlay === 'moves' && Math.abs(prev.t - st.t) >= 5)) this.saveSession();
   }
 
   componentDidMount() {
+    window.addEventListener('pagehide', this.saveSession);
     if (this.state.gist) this.loadNotes(this.state.gist);
     this.raf = requestAnimationFrame(this.tick);
     window.addEventListener('keydown', this.onKey);
   }
 
   componentWillUnmount() {
+    this.saveSession();
+    window.removeEventListener('pagehide', this.saveSession);
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.onKey);
   }

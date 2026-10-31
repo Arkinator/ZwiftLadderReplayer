@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { POWER_AVG_S } from '../../kernel/model/frame';
 import type { RaceData } from '../../kernel/model/types';
 import { zoneThreshold } from '../../kernel/model/wbal';
@@ -13,6 +13,8 @@ import { parseReview, ReviewPanel } from './Review';
 // side, the model's moves under it and Wattson's actions under those, around the replay's moment;
 // the review of the picked move beside it. Click a move to review it (the replay jumps there), the
 // trace to jump the replay, , and . for the previous and next move (S: skip the reviewed ones).
+// The view scrolls on its own (the scrollbar under the time axis, a trackpad, or Shift + wheel) and
+// follows the replay again once the replay leaves it.
 
 /** How much of the race the window shows, s (0: all of it). */
 const SPANS: [number, string][] = [[60, '1 min'], [180, '3 min'], [600, '10 min'], [0, 'Race']];
@@ -122,7 +124,38 @@ export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, le
     });
   }, [model]);
   const w = span || T;
-  const v0 = span ? Math.max(0, Math.min(T - w, t - AT * w)) : 0;
+  const clampV = (v: number) => Math.max(0, Math.min(T - w, v));
+  // Where the view starts: scrolled there, or (null) following the replay's moment.
+  const [scrolled, setScrolled] = useState<number | null>(null);
+  const v0 = !span ? 0 : scrolled !== null ? clampV(scrolled) : clampV(t - AT * w);
+  // The replay left the scrolled view (played on, or jumped): follow it again.
+  useEffect(() => { if (scrolled !== null && (t < v0 || t > v0 + w)) setScrolled(null); }, [t]);
+  useEffect(() => setScrolled(null), [span]);
+  const bar = useRef<HTMLDivElement>(null);
+  const fromBar = useRef(false);
+  // The scrollbar shows where the view is.
+  useEffect(() => {
+    const el = bar.current;
+    if (!el || fromBar.current) { fromBar.current = false; return; }
+    el.scrollLeft = (v0 / T) * el.scrollWidth;
+  }, [v0, span]);
+  const onBar = () => {
+    const el = bar.current;
+    if (!el) return;
+    const v = clampV((el.scrollLeft / el.scrollWidth) * T);
+    if (Math.abs(v - v0) < 0.5) return;
+    fromBar.current = true;
+    setScrolled(v);
+  };
+  // Sideways on a trackpad, or Shift + wheel: scroll the view.
+  const onWheel = (e: WheelEvent) => {
+    if (!span) return;
+    const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0;
+    if (!dx) return;
+    e.preventDefault();
+    const width = tracks.current?.clientWidth ?? 800;
+    setScrolled(clampV(v0 + (dx / width) * w));
+  };
   const x = (s: number) => ((s - v0) / w) * 100;
   const shown = (a: Action) => a.t1 >= v0 && a.t0 <= v0 + w;
   const sel = selAct ? model.actions.find((a) => a.id === selAct) ?? null : null;
@@ -161,7 +194,15 @@ export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, le
             <span class="mrev-name" />
             <div class="mrev-ticks">{ticks.map((s) => <span key={s} style={{ left: `${x(s)}%` }}>{fmt.clock(s)}</span>)}</div>
           </div>
-          <div class="mrev-rows" ref={tracks}>
+          {span > 0 && (
+            <div class="mrev-scrollrow">
+              <span class="mrev-name" />
+              <div class="mrev-scroll" ref={bar} onScroll={onBar} aria-label="Scroll the view through the race">
+                <div style={{ width: `${(T / w) * 100}%`, height: '1px' }} />
+              </div>
+            </div>
+          )}
+          <div class="mrev-rows" ref={tracks} onWheel={onWheel}>
             {rows.map((r) => {
               const rider = names.get(r.id);
               return (
@@ -204,7 +245,7 @@ export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, le
                 </div>
               );
             })}
-            <div class="mrev-now" style={{ left: `calc(var(--mrev-name) + (100% - var(--mrev-name)) * ${(x(t) / 100).toFixed(5)})` }} aria-hidden="true" />
+            {t >= v0 && t <= v0 + w && <div class="mrev-now" style={{ left: `calc(var(--mrev-name) + (100% - var(--mrev-name)) * ${(x(t) / 100).toFixed(5)})` }} aria-hidden="true" />}
           </div>
           <div class="hint mrev-legend">
             Power over CP, coloured by zone as in the rider card (the cyan line: CP), the model's moves under it (thin: no tactic), Wattson's below those. Click a move to review it, the trace to jump there; <kbd>,</kbd> <kbd>.</kbd> previous / next move with a tactic.

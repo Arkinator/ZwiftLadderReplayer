@@ -335,7 +335,11 @@ whole race around the replay's moment), the model's moves under each trace (over
 lanes; moves without a tactic as a thin strip) and Wattson's actions under those; reviewed moves are
 ticked. Clicking a move reviews it beside the traces (the replay jumps there); clicking a trace jumps
 the replay; **,** and **.** step to the previous and next move with a tactic, **S** skips the
-reviewed ones; saving a review moves on to the next.
+reviewed ones; saving a review moves on to the next. The view scrolls on its own (the scrollbar
+under the time axis, a trackpad, or Shift + wheel) and follows the replay again once the replay
+leaves it. A reload brings the window back as it was: open, on the same move and moment (kept per
+race in the browser), with any review begun and not saved (its row, tactic, form, marks and note,
+kept per move until it's saved).
 
 ## Timeline actions (`src/features/replay/actions.ts`)
 

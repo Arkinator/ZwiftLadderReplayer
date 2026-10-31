@@ -108,6 +108,19 @@ export function judge(c: Choice, read: { tactic: string; form: string }, w: Acti
   return null;
 }
 
+/** A review begun and not saved yet, kept in this browser per move (it survives a reload). */
+interface Draft { choice: Choice; marks: { start?: number; end?: number }; text: string }
+const draftKey = (model: string, id: string) => `zra-review-draft:${model}:${id}`;
+function loadDraft(model: string, id: string): Draft | null {
+  try { const v = localStorage.getItem(draftKey(model, id)); return v ? (JSON.parse(v) as Draft) : null; } catch { return null; }
+}
+function saveDraft(model: string, id: string, d: Draft | null) {
+  try {
+    if (d) localStorage.setItem(draftKey(model, id), JSON.stringify(d));
+    else localStorage.removeItem(draftKey(model, id));
+  } catch { /* per-viewer convenience only */ }
+}
+
 export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedded = false, onAdded, onSaved, onReplay, onClose }: {
   race: RaceData;
   /** Now in the replay: [ and ] mark the move's real start and end here. */
@@ -144,8 +157,19 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedd
   const setMarks = (m: { start?: number; end?: number }) => { markRef.current = m; setMarksState(m); };
   const now = useRef(t);
   now.current = Math.round(t);
-  // A new move to judge starts over.
-  useEffect(() => { set(none); setText(''); setErr(''); setMarks({}); }, [move.id]);
+  // A new move to judge: its unsaved draft, if there is one, else a clean form.
+  const loaded = useRef('');
+  useEffect(() => {
+    const d = loadDraft(m.model, move.id);
+    set(d?.choice ?? none); setText(d?.text ?? ''); setMarks(d?.marks ?? {}); setErr('');
+    loaded.current = move.id;
+  }, [move.id]);
+  // Kept as it's filled in.
+  useEffect(() => {
+    if (loaded.current !== move.id) return;
+    const empty = !choice.pick && !text.trim() && marks.start === undefined && marks.end === undefined;
+    saveDraft(m.model, move.id, empty ? null : { choice, marks, text });
+  }, [choice, marks, text]);
 
   const rider = race.riders.find((r) => r.id === move.rider);
   const st = ACTION_STYLE[move.type];
@@ -166,6 +190,8 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedd
     try {
       const body = (text.trim() ? text.trim() + '\n' : '') + reviewTail(r);
       onAdded(await addNote(gist, me, { t: move.t0, rider: rider ? { id: rider.id, name: rider.name } : null, text: body }));
+      saveDraft(m.model, move.id, null);
+      loaded.current = '';
       setBusy(false);
       (onSaved ?? onClose)();
       return;
