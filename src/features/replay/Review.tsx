@@ -136,8 +136,9 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, onAdded, 
         set({ verdict: k === '1' ? 'right' : k === '2' ? 'wrong' : 'unsure', tactic: null, form: null });
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // Before the replay's keys, so a key used here (N: not a move) doesn't also open the notes.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   });
 
   const pct = (p: number) => `${Math.round(p * 100)} %`;

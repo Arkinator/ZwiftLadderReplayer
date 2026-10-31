@@ -250,14 +250,15 @@ export class Replay extends Component<Props, State> {
 
   /** Space plays/pauses, ←/→ skip SKIP_S (SPRINT_SKIP_S in the sprint view), N opens the notes to write one, Escape closes the open window; anywhere except while typing or choosing in a field. */
   private onKey = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const el = e.target as HTMLElement | null;
     const typing = !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !['range', 'checkbox', 'file'].includes((el as HTMLInputElement).type)));
-    if (typing) return;
+    // Escape closes the open window even while typing in it (the notes' box has the focus).
+    if (typing && !(e.key === 'Escape' && this.state.overlay !== 'none')) return;
     // Sharing, notes and the power correction work on the stopped replay: only Escape, to close them.
     if ((this.state.overlay === 'share' || this.state.overlay === 'notes' || this.state.overlay === 'correct' || this.state.overlay === 'gear') && e.key !== 'Escape') return;
     // Reviewing a move: its panel takes the letters and numbers; play, skip, M and Escape still work.
-    if (this.state.overlay === 'review' && ![' ', 'ArrowLeft', 'ArrowRight', 'Escape', 'm', 'M'].includes(e.key)) return;
+    if (this.state.overlay === 'review' && ![' ', 'ArrowLeft', 'ArrowRight', 'Escape', 'm', 'M', 'n', 'N'].includes(e.key)) return;
     if (e.key === ' ') {
       e.preventDefault(); // also stops the space from clicking a focused button
       // At the end Space does nothing: starting over takes the replay button.
@@ -276,6 +277,7 @@ export class Replay extends Component<Props, State> {
       this.setState({ overlay: 'notes', playing: false });
     } else if (e.key === 'Escape' && this.state.overlay !== 'none') {
       // Closes the open window (sprint view, final tally, analysis) as its close button would.
+      if (typing) el!.blur();
       this.setState({ overlay: 'none', ...(this.state.overlay === 'sprint' ? { chipGone: this.arriving() } : {}) });
     }
   };
