@@ -1,3 +1,4 @@
+import { DRAFT_COLORS, DRAFT_OPACITY, DRAFT_STEPS, draftPaths } from './draftMap';
 import { eraNote, physicsEra } from '../../kernel/model/era';
 import { Component } from 'preact';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
@@ -34,9 +35,8 @@ const LINE_COLOR = '#E6EEF8';
 const DRAG_CLICK_MS = 300;
 /** The route on the map: a road's width in Zwift, m, and at least this many pixels. */
 const ROAD_M = 10, ROAD_MIN_PX = 3;
-/** Draft cones: where along the cone behind a rider it's drawn, m back, and its half widths, m (model/draft.ts: full to 6.3 m, 1/e at 2.24 m to the side). */
-const CONE_M = [0, 1.5, 3, 4.5, 6.3, 8.5, 11, 14, 17, 20];
-const CONE_W = [2.24, 1.12];
+/** The draft on the map is worked out again at most this often while playing, ms. */
+const DRAFT_EVERY_MS = 120;
 /**
  * The race's route, bright in a dark casing and a faint glow; the world's other rideable roads
  * thinner and dim, so the route stands out from the roads it doesn't take.
@@ -167,8 +167,8 @@ interface State {
   /** Phone layout: the open tab, and whether the menu of the other views is open. */
   tab: PhoneTab;
   menu: boolean;
-  /** The draft behind every rider drawn on the map. */
-  cones: boolean;
+  /** The draft drawn on the map. */
+  draftMap: boolean;
   /** The world's map image didn't load (offline, or blocked): the map is drawn without it. */
   noWorld: boolean;
 }
@@ -221,7 +221,7 @@ export class Replay extends Component<Props, State> {
     this.state = {
       // A few seconds of run-up before the moment to watch.
       t: start ? Math.max(0, Math.min(this.T, start.resume ? start.t : start.t - 8)) : 0, playing: start?.resume?.playing ?? true, speed: start?.resume?.speed ?? (start ? 1 : 5), zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
-      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: [], corrSaved: 0, tab: 'map', menu: false, cones: false, noWorld: false,
+      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: [], corrSaved: 0, tab: 'map', menu: false, draftMap: false, noWorld: false,
       gist: props.source?.gist ?? null, notes: null, notesErr: '',
     };
   }
@@ -436,6 +436,16 @@ export class Replay extends Component<Props, State> {
     this.setState({ open: { ...this.state.open, [k]: !this.state.open[k] } });
   }
 
+  /** The draft on the map at t: worked out again when paused or scrubbed, and while playing at most every DRAFT_EVERY_MS. */
+  private draftCache: { t: number; at: number; paths: string[] } | null = null;
+  private draftAt(t: number, rows: RiderFrame[]): string[] {
+    const now = performance.now(), c = this.draftCache;
+    if (c && (c.t === t || (this.state.playing && now - c.at < DRAFT_EVERY_MS))) return c.paths;
+    const paths = draftPaths(this.props.race.course, this.geo, rows, physicsEra(this.props.race.date));
+    this.draftCache = { t, at: now, paths };
+    return paths;
+  }
+
   render() {
     const { race, analysis } = this.props;
     const color = colorOf(race);
@@ -466,7 +476,7 @@ export class Replay extends Component<Props, State> {
       const [x, y] = geo.toView(r.x, r.y);
       return { r, isT, act, label, x, y };
     });
-    const cones = st.cones ? fr.rows.filter((r) => r.state === 'racing' && r.d > 0).map((r) => ({ id: r.rider.id, quads: coneQuads(race.course, geo, r) })) : [];
+    const draft = st.draftMap ? this.draftAt(t, fr.rows) : null;
     // Saved power corrections ride along as ghosts.
     const ghosts = this.corrections.ghosts(t).map((g) => {
       const [x, y] = geo.toView(...pointAt(race.course, Math.min(race.course.total, g.d)));
@@ -608,9 +618,9 @@ export class Replay extends Component<Props, State> {
           </g>
         ))}
 
-        {cones.length > 0 && (
-          <g style={{ pointerEvents: 'none' }} aria-hidden="true">
-            {cones.map((c) => c.quads.map((q, i) => <path key={`${c.id}-${i}`} d={q.d} fill="#3FD7FF" fill-opacity={q.op.toFixed(3)} />))}
+        {draft && (
+          <g style={{ pointerEvents: 'none' }} opacity={DRAFT_OPACITY} aria-hidden="true">
+            {draft.map((d, i) => d && <path key={i} d={d} fill={DRAFT_COLORS[i]} />)}
           </g>
         )}
 
@@ -655,6 +665,14 @@ export class Replay extends Component<Props, State> {
         ))}
       </svg>
       <div class="vignette" />
+      {st.draftMap && (
+        <div class="draftkey" style={{ bottom: `${this.wide ? tlH + 76 : this.phone ? PHONE_DOCK + (st.tab === 'map' ? PHONE_PEEK : this.sheetH()) + 30 : 32}px` }}
+          title="How much less air drag a rider there would have, from the riders ahead now (Zwift's draft, as much of it as shows in the speed)">
+          <span class="dk-t">Draft</span>
+          {DRAFT_STEPS.map((x, i) => <span key={x}><i style={{ background: DRAFT_COLORS[i], opacity: DRAFT_OPACITY }} />{Math.round(x * 100)}%{i === DRAFT_STEPS.length - 1 ? '+' : ''}</span>)}
+          <span class="dk-u">less air drag</span>
+        </div>
+      )}
       {withWorld && <div class="mapcredit" style={{ bottom: `${this.wide ? tlH + 52 : this.phone ? PHONE_DOCK + (st.tab === 'map' ? PHONE_PEEK : this.sheetH()) + 6 : 8}px` }}>Map © Zwift · roads: ZwiftMap · routes: zwift-data (MIT)</div>}
       {raceNotes.length > 0 && (
         <div class="mapnote-bar" role="status">
@@ -989,8 +1007,8 @@ export class Replay extends Component<Props, State> {
           onAnalysis={() => this.setState({ overlay: st.overlay === 'analysis' ? 'none' : 'analysis' })}
           onToggle={() => this.toggle('tl')}
           onToggleLanes={() => this.toggle('lanes')}
-          cones={st.cones}
-          onCones={() => this.setState({ cones: !st.cones })}
+          draftMap={st.draftMap}
+          onDraftMap={() => this.setState({ draftMap: !st.draftMap })}
         />
       </div>
     );
@@ -1112,7 +1130,7 @@ export class Replay extends Component<Props, State> {
             {analysis && !race.categories && menuItem('Judge the moves', () => this.setState({ overlay: 'judge', playing: false }), 'M3 17l6-6 4 4 8-8M15 7h6v6')}
             {typeof this.props.onScout === 'function' && menuItem('Scout the teams', this.props.onScout, 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5')}
             {this.props.source && menuItem('Share', () => this.setState({ overlay: 'share', playing: false }), 'M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0z')}
-            {menuItem(st.cones ? 'Hide draft cones' : 'Show draft cones', () => this.setState({ cones: !st.cones }), 'M3 12h4M9 8l12-4v16L9 16z')}
+            {menuItem(st.draftMap ? 'Hide the draft' : 'Show the draft', () => this.setState({ draftMap: !st.draftMap }), 'M3 12h4M9 8l12-4v16L9 16z')}
             {st.gist && menuItem('Notes', () => this.setState({ overlay: 'notes', playing: false }), 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')}
           </nav>
         )}
@@ -1454,27 +1472,3 @@ function CategoryScore({ race, fp, color, allFin, anyFin }: { race: RaceData; fp
   );
 }
 
-/**
- * The draft behind a rider on the map, in view units: quads along the road back to the cone's end,
- * each as opaque as the draft is strong there; a wide band for the sides and a narrow one on the wheel.
- */
-function coneQuads(course: Course, geo: { toView(x: number, y: number): [number, number]; perM: number }, r: RiderFrame): { d: string; op: number }[] {
-  const [px, py] = geo.toView(r.x, r.y), [cx, cy] = geo.toView(...pointAt(course, r.d));
-  // Behind the rider, on the side of the road they ride.
-  const pts = CONE_M.map((m) => { const [x, y] = geo.toView(...pointAt(course, Math.max(0, r.d - m))); return [x + px - cx, y + py - cy]; });
-  const nrm = pts.map((_, k) => {
-    const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-    return [-dy / l, dx / l];
-  });
-  const out: { d: string; op: number }[] = [];
-  for (const [j, w] of CONE_W.entries()) {
-    const hw = w * geo.perM;
-    for (let k = 0; k + 1 < pts.length; k++) {
-      const mid = (CONE_M[k] + CONE_M[k + 1]) / 2, strength = mid <= 6.3 ? 1 : Math.exp(-(mid - 6.3) / 5.93);
-      const c = [pts[k], pts[k + 1]].map((p, i) => { const n = nrm[k + i]; return [[p[0] + n[0] * hw, p[1] + n[1] * hw], [p[0] - n[0] * hw, p[1] - n[1] * hw]]; });
-      const q = [c[0][0], c[1][0], c[1][1], c[0][1]];
-      out.push({ d: 'M' + q.map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' L') + ' Z', op: (j ? 0.18 : 0.14) * strength });
-    }
-  }
-  return out;
-}

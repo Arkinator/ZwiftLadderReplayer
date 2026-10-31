@@ -152,9 +152,9 @@ interface Props {
   onJudge(): void;
   onToggle(): void;
   onToggleLanes(): void;
-  /** Draft cones on the map. */
-  cones: boolean;
-  onCones(): void;
+  /** The draft drawn on the map. */
+  draftMap: boolean;
+  onDraftMap(): void;
 }
 
 /** The action colours: a small chip that opens on hover, or on a click (which keeps it open). */
@@ -208,8 +208,8 @@ export function Timeline(p: Props) {
         </div>
         <div class="tlright" style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
           <Key />
-          <button class={'btn' + (p.cones ? ' on' : '')} onClick={p.onCones} aria-pressed={p.cones}
-            title="Draft cones on the map: the draft behind every rider, full to 6 m back and gone by 20 m, strongest right on the wheel (Zwift's draft as measured)">
+          <button class={'btn' + (p.draftMap ? ' on' : '')} onClick={p.onDraftMap} aria-pressed={p.draftMap}
+            title="The draft on the map: how much less air drag a rider would have on each patch of road behind the riders, from the riders ahead (Zwift's draft, as much of it as shows in the speed)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3FD7FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4M9 8l12-4v16L9 16z" /></svg>
             Draft
           </button>

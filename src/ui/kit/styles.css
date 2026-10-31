@@ -1688,3 +1688,9 @@ a.btn { text-decoration: none; }
 /* Races from before Zwift's drafting update of Nov 2025: the header chip, and the note in physics-based windows. */
 .era-chip { color: #F2B630; border-bottom: 1px dotted rgba(242,182,48,.6); cursor: help; }
 .era-note { margin: 0 0 10px; padding: 7px 10px; font-size: 12px; line-height: 1.45; color: #F2D58A; background: rgba(242,182,48,.08); border-left: 2px solid #F2B630; }
+
+/* The draft on the map: its key. */
+.draftkey { position: absolute; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 10px; padding: 5px 10px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-2); background: rgba(6,12,23,.85); border: 1px solid #1E3350; border-radius: 3px; white-space: nowrap; }
+.draftkey i { display: inline-block; width: 12px; height: 10px; margin-right: 4px; vertical-align: middle; border-radius: 1px; }
+.draftkey .dk-t { font-family: 'Chakra Petch', sans-serif; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #C084FC; }
+.draftkey .dk-u { color: var(--ink-3); }
