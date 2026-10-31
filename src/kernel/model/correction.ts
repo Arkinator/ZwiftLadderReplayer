@@ -1,5 +1,6 @@
 import { gradeAt, interp, pointAt } from './course';
-import { DRAFT_AHEAD_M, draftShare } from './draft';
+import { DRAFT_AHEAD_M, draftNet, draftShare } from './draft';
+import { physicsEra } from './era';
 import { streamEnd, topPoints } from './frame';
 import type { RaceData, Rider, Side } from './types';
 import { fitCriticalPower, meanMaxPower } from './wbal';
@@ -42,8 +43,8 @@ const RHO = 1.2;
 const INERTIA = 1.04;
 /** Assumed when the replay has no weight or height. */
 const DEFAULT_KG = 75, DEFAULT_CM = 178;
-/** Counts as riding in the draft below this share of the air drag: on a single wheel up to about 9 m back (model/draft.ts), as with the earlier draft. */
-const IN_DRAFT = 0.9;
+/** Counts as riding in the draft below this share of the air drag: on a single wheel up to about 8 m back on the flat (model/draft.ts). */
+export const IN_DRAFT = 0.95;
 /** Half the stretch of course the heading is taken over, for sideways offsets, m. */
 const HEADING_M = 3;
 /** Smallest step the replayed track may take in a second, m (keeps distance strictly rising), and the slowest the forward ride goes, m/s. */
@@ -187,10 +188,11 @@ type Forward = { t: Float64Array; draft: number };
 /**
  * Share of air drag left to a rider at second t and distance d, from the riders around them as they
  * raced (Zwift's draft, model/draft.ts): how many are within DRAFT_AHEAD_M ahead, the gap to the
- * nearest and how far to the side of them the rider is, keeping to the side of the road they raced on.
+ * nearest and how far to the side of them the rider is, keeping to the side of the road they raced
+ * on; as much of it as shows in the speed on that grade, in the race's physics era.
  */
 export function draftField(race: RaceData, riderId: number, pos: Positions): (t: number, d: number) => number {
-  const total = race.course.total;
+  const total = race.course.total, era = physicsEra(race.date);
   const mine = pos.side.get(riderId);
   const others = race.riders.filter((r) => r.id !== riderId && pos.d.has(r.id)).map((r) => ({ a: pos.d.get(r.id)!, until: pos.until.get(r.id)!, side: pos.side.get(r.id)! }));
   return (t, d) => {
@@ -207,7 +209,7 @@ export function draftField(race: RaceData, riderId: number, pos: Positions): (t:
     }
     if (!ahead) return 1;
     const ti = Math.min(others[near].side.length - 1, t), off = Math.abs(others[near].side[ti] - (mine?.[ti] ?? NaN));
-    return 1 - draftShare(ahead, gap, Number.isFinite(off) ? off : null);
+    return 1 - draftShare(ahead, gap, Number.isFinite(off) ? off : null) * draftNet(era, gradeAt(race.course, d));
   };
 }
 

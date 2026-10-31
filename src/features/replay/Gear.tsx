@@ -1,3 +1,4 @@
+import { eraNote, physicsEra } from '../../kernel/model/era';
 import { useMemo, useState } from 'preact/hooks';
 import { BASE_WHEEL, BASELINE, frameStages, isHalo, plus, ROAD_FRAMES, ROAD_WHEELS, wheelSetup, type Setup } from '../../kernel/gear/fit';
 import { gearRide, rideOn, SPRINT_S, TERRAINS, type GearDelta, type Terrain } from '../../kernel/gear/race';
@@ -130,6 +131,7 @@ export function GearWindow({ race, rider: first, onClose }: { race: RaceData; ri
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>
+        {eraNote(physicsEra(race.date)) && <p class="era-note">{eraNote(physicsEra(race.date))}</p>}
 
         {!ride ? (
           <p class="gnote">No equipment check for {r?.name ?? 'this rider'}: their data is missing or they didn't reach the line.</p>

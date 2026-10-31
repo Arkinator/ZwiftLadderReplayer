@@ -1,3 +1,4 @@
+import { eraNote, physicsEra } from '../../kernel/model/era';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { BAR_S, BARS, CHECK_M, distanceAt, standingWith, WINDOW_S, type Capped, type Changes, type CorrectionModel } from '../../kernel/model/correction';
 import { interp } from '../../kernel/model/course';
@@ -368,7 +369,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
     : 'Drag up or down to set a bar; sweep sideways while dragging to paint several bars at once. Arrow keys work on a focused handle.';
 
   return (
-    <Shell onClose={onClose} head={head}>
+    <Shell onClose={onClose} head={head} era={eraNote(physicsEra(race.date))}>
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '6px' }}>
           <span class="lbl">Window · {fmt.clock(WINDOW_S)}</span>
@@ -569,7 +570,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
         <div>
           <div class="lbl" style={{ fontSize: '9px' }}>Time in the draft</div>
           <div class="csv">{Math.round(ride.draft * 100)}%</div>
-          <div class="csd" style={{ color: MUTED }}>raced {Math.round(ride.draftRaced * 100)}% · a wheel within 12 m</div>
+          <div class="csd" style={{ color: MUTED }}>raced {Math.round(ride.draftRaced * 100)}% · a wheel within about 8 m</div>
         </div>
       </div>
 
@@ -612,7 +613,7 @@ function Editor({ race, c, m, actions, drafts, opening, onDraft, onSavedDraft, o
   );
 }
 
-function Shell({ onClose, head, children }: { onClose(): void; head: preact.ComponentChildren; children: preact.ComponentChildren }) {
+function Shell({ onClose, head, era, children }: { onClose(): void; head: preact.ComponentChildren; era?: string | null; children: preact.ComponentChildren }) {
   return (
     <div class="cbg" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <section class="panel cmodal" role="dialog" aria-modal="true" aria-label="Power correction">
@@ -624,6 +625,7 @@ function Shell({ onClose, head, children }: { onClose(): void; head: preact.Comp
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>
+        {era && <p class="era-note">{era}</p>}
         {children}
       </section>
     </div>

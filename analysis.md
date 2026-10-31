@@ -187,8 +187,33 @@ P · η = CdA · ½ρv³ + Crr · m · g · v · cos θ + m · g · v · sin θ 
 - **Limits:** a saving about the size of the fit error means little. A CdA outside 0.15–0.6 m² is
   flagged. Riders without a weight get no estimate.
 
-Zwift's own draft model isn't public. This is an independent estimate. The power correction and the
-bike comparison use Zwift's draft as Zwift Ladder Buddy measured it instead (`model/draft.ts`).
+Zwift's own draft model isn't public. This is an independent estimate: it fits each rider's CdA on
+their own solo riding, so it needs no draft model and no physics era.
+
+## Physics eras (`model/era.ts`, `model/draft.ts`)
+
+Zwift's drafting update (game 1.102, announced 2025-11-24) made the draft slope-aware. Every replay
+gets an era from its race date: **old** before 2025-11-24, **transition** for 2025-11-24 to 30 (riders
+were on both versions), **current** from 2025-12-01; without a date, current. Live and planned races
+are all current.
+
+The power correction, the bike comparison and the planner use Zwift's draft as Zwift Ladder Buddy
+fitted it on live logs: the share of air drag saved by riders within 20 m ahead (16 / 34 / 44 % for
+1 / 2 / 3+), full to 6.3 m behind the nearest and falling off over 5.9 m, less sideways. Only part of
+it shows in the riders' speed (Zwift sits riders up in the draft): riders ridden forward from their
+real power for 30 s on 140 crawled ladder replays drift no more in the draft than alone with this
+part of it:
+
+| Era | Descending | Flat | Climbing |
+| --- | --- | --- | --- |
+| old | 0.47 | 0.48 | 0.64 |
+| transition | 0.40 | 0.44 | 0.75 |
+| current | 0.38 | 0.47 | 0.66 |
+
+The eras barely differ; solo drag doesn't either (×1.02 against the model in all three). The planner
+takes the group's average draft by place, in the current era: about 12 % of the air drag in a group of
+eight on the flat. Old and transition replays say so in the header and in the correction and bike
+windows. No analysis output depends on the era.
 
 ## Final sprint (`sprint.ts`)
 

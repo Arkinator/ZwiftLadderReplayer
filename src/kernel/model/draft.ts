@@ -1,11 +1,15 @@
+import type { Era } from './era';
+
 // Zwift's draft, as Zwift Ladder Buddy fitted it on its live logs (5 races, 454k samples at 5 Hz,
 // Zwift's own draft watts; races left out): a share of the air drag, so the watts saved grow with
 // v³. It depends on how many riders are within DRAFT_AHEAD_M ahead, the gap to the nearest of them
 // and how far to the side of them the rider is. The rider ahead holding a burrito or ghost cuts it
 // to 0.46×, but replays don't say who holds which power-up, so that is left out.
 //
-// Ridden forward from their real power on ladder replays (test/plan-replay.test.ts), riders keep
-// closer to where they really were with this than with a single wheel's 33 % or a flat 12 %.
+// Less of it shows in the riders' speed than Zwift's draft watts say (Zwift sits riders up in the
+// draft, which costs some of it back): ridden forward from their real power for 30 s on 140 crawled
+// ladder replays, riders in the draft drift no more than riders alone with about half of it on the
+// flat and descending, two thirds climbing (DRAFT_NET). The eras barely differ.
 
 /** Share of the air drag saved, by riders within DRAFT_AHEAD_M ahead: 1, 2, 3 or more. */
 const SHARE = [0, 0.164, 0.343, 0.439];
@@ -26,6 +30,27 @@ export function draftShare(ahead: number, gap: number, side: number | null = nul
   if (ahead <= 0 || !(gap > 0)) return 0;
   const fall = gap <= FULL_M ? 1 : Math.exp(-(gap - FULL_M) / FALL_M);
   return SHARE[Math.min(3, ahead)] * fall * (side === null ? SIDE_MEAN : Math.exp(-((side / SIDE_M) ** 2)));
+}
+
+/**
+ * The part of draftShare that shows in the speed, by era, descending (−2 % and steeper), on the flat
+ * (±1.2 %) and climbing (2.5 % and up); in between, in proportion. Fitted per era on 60 old, 20
+ * transition and 60 current ladder races (test/plan-replay.test.ts rides old and current races, each in its own era).
+ */
+const DRAFT_NET: Record<Era, { down: number; flat: number; up: number }> = {
+  old: { down: 0.47, flat: 0.48, up: 0.64 },
+  transition: { down: 0.4, flat: 0.44, up: 0.75 },
+  current: { down: 0.38, flat: 0.47, up: 0.66 },
+};
+
+/** The part of Zwift's draft that shows in the speed on a grade, % (DRAFT_NET). */
+export function draftNet(era: Era, grade: number): number {
+  const n = DRAFT_NET[era];
+  if (grade <= -2) return n.down;
+  if (grade < -1.2) return n.down + ((n.flat - n.down) * (grade + 2)) / 0.8;
+  if (grade <= 1.2) return n.flat;
+  if (grade < 2.5) return n.flat + ((n.up - n.flat) * (grade - 1.2)) / 1.3;
+  return n.up;
 }
 
 /**

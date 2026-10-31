@@ -1,7 +1,7 @@
 ---
 id: TASK-15
 title: 'Physics: Zwift''s measured draft instead of the flat DRAFT = 0.12'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-10-31 07:01'
 labels:
@@ -71,7 +71,7 @@ Why the replay test passes with 12 %: a median power ratio on a wheel against al
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 plan/engine.ts: DRAFT and aeroShare replaced by the place table (group mode); BIKE_KG from the fit
+- [x] #1 plan/engine.ts: DRAFT and aeroShare replaced by the place table (group mode); BIKE_KG from the fit
 - [x] #2 model/correction.ts: the per-rider formula (riders within 20 m, gap, side offset, burrito/ghost) instead of the single 33 % wheel
 - [x] #3 gear/race.ts and correction.ts: IN_DRAFT rechecked against the new shares
 - [x] #4 test/plan-replay.test.ts measures the share of air drag, not of total power, and checks the new numbers
@@ -97,4 +97,6 @@ Static fits disagree: a median power ratio, or 5 s energy windows, on ladder rep
 IN_DRAFT 0.9 stays: it is a single wheel up to about 9 m back with both models.
 
 **Not done (#1):** with groupShare in plan/engine.ts the planner gets worse: finishing gaps on ten shared races off by 65 s instead of 58 s, winners 6 % too fast instead of 3 %, front group still 1.4 riders against 3.1 real, and plan-behaviour's late-attack test fails. The planner's pace was tuned around 12 %. Switching waits on recalibrating it.
+
+2026-10-31, with TASK-16: the forward rides above were 300 s long, and over minutes a draft too strong corrects itself (a rider who gets ahead of the wheel loses it), so it looked best. Over 30 s, against the drift of riders alone, the formula at full strength is about twice too strong: on 140 crawled replays riders in the draft drift no more than alone with 0.47 of it on the flat, 0.66 climbing, 0.38 descending (model/draft.ts DRAFT_NET; Zwift sits riders up in the draft, which costs some of it back). The correction uses that now, IN_DRAFT is 0.95 (a single wheel up to about 8 m), and the planner uses the place table times it (#1): about 12 % in a group of eight on the flat, so its finishing gaps are as before (58.0 s off against 58.1 s), now on the measured model.
 <!-- SECTION:NOTES:END -->

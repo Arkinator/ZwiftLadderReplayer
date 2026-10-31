@@ -1,3 +1,4 @@
+import { eraNote, physicsEra } from '../../kernel/model/era';
 import { Component } from 'preact';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
 import { framed } from '../../shell/start';
@@ -840,6 +841,7 @@ export class Replay extends Component<Props, State> {
                 <div class="mono sub sub-route">
                   <RouteName name={race.routeName} world={race.world} meta={this.routeMeta()} course={this.routeCourse()} distanceM={race.course.total || race.distance} laps={race.laps || null} powerups={[]} teams={[]} />
                   <span class="sub-rest" title={`${race.eventName} · ${fmt.date(race.date)}`}>&nbsp;· {race.world} · {race.laps} {race.laps === 1 ? 'lap' : 'laps'} · {fmt.km(race.distance)}
+                    {physicsEra(race.date) !== 'current' && <> · <span class="era-chip" title={eraNote(physicsEra(race.date))!}>{physicsEra(race.date) === 'old' ? 'old physics' : 'physics update week'}</span></>}
                     {this.props.onScout && <> · <button type="button" class="sub-link" onClick={typeof this.props.onScout === 'function' ? this.props.onScout : undefined} aria-disabled={typeof this.props.onScout === 'string'}
                       title={typeof this.props.onScout === 'string' ? this.props.onScout : `Scout both teams as they were before this race, ${framed() ? 'here (Back comes back to the race)' : 'in a new tab'}: their riders, power bests and the race planner`}>Scout the teams{framed() ? '' : ' ↗'}</button></>}
                   </span>

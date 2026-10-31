@@ -185,7 +185,8 @@ describe('power correction physics', () => {
     const pair = race([rider(1, 'home', 10, 0, 230), rider(2, 'away', 10, 2, 230)]);
     const p = correctionModel(pair, 1)!;
     expect(maxDiff(p.ride({}).t, p.tRaced)).toBeLessThan(1e-6);
-    const eased = p.ride(edit(p, 100, 0.8));
+    // Eased to 60 % for the window, R1 drops back out of R2's draft; the weak draft of one wheel (model/draft.ts) costs it a second.
+    const eased = p.ride(edit(p, 100, 0.6));
     expect(eased.draft).toBeLessThan(eased.draftRaced);
     expect(eased.t.at(-1)!).toBeGreaterThan(p.tRaced.at(-1)!);
   });

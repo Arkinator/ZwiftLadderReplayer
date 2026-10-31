@@ -1,7 +1,7 @@
 ---
 id: TASK-16
 title: 'Physics eras: replays from before Zwift''s drafting update of Nov 2025'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-10-31 07:30'
 labels:
@@ -41,9 +41,26 @@ The edge races climb no differently from the rest (median 8.9 m per km in both),
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Era from the race date (old / transition / current, cutovers 2025-11-24 and 2025-12-01) in one place in the kernel
-- [ ] #2 Planner, correction, gear check and draft estimate pick their draft model by era
-- [ ] #3 A fixture from before Nov 2025 and one from after; the physics test checks each against its own era
-- [ ] #4 The replay shows the era; physics-based results from old or transition races are marked
-- [ ] #5 analysis.md documents the eras; ANALYSIS_VERSION bumped if an analysis output changes
+- [x] #1 Era from the race date (old / transition / current, cutovers 2025-11-24 and 2025-12-01) in one place in the kernel
+- [x] #2 Planner, correction, gear check and draft estimate pick their draft model by era
+- [x] #3 A fixture from before Nov 2025 and one from after; the physics test checks each against its own era
+- [x] #4 The replay shows the era; physics-based results from old or transition races are marked
+- [x] #5 analysis.md documents the eras; ANALYSIS_VERSION bumped if an analysis output changes
 <!-- AC:END -->
+
+## Implementation Notes
+<!-- SECTION:NOTES:BEGIN -->
+model/era.ts: physicsEra(date) (old / transition / current; no date: current) and eraNote. model/draft.ts: DRAFT_NET per era, by grade (descending ≤ −2 %, flat ±1.2 %, climbing ≥ 2.5 %, in proportion between).
+
+Measured on 140 crawled ladder replays from Ladder Buddy (60 old, Apr–Nov 2025; 20 transition; 60 current), every rider ridden forward from their real power for 30 s with Zwift's draft (TASK-15) scaled by k; k where riders in the draft drift as little as riders alone:
+| Era | Descending | Flat | Climbing |
+|---|---|---|---|
+| old | 0.47 | 0.48 | 0.64 |
+| transition | 0.40 | 0.44 | 0.75 |
+| current | 0.38 | 0.47 | 0.66 |
+Solo drag against the model: ×1.025 old, ×1.025 transition, ×1.021 current (medians per race). So on ladder replays the draft barely differs by era; if anything the old one is a little stronger descending, not weaker. What breaks Ladder Buddy's energy balance on old races isn't the draft, and it isn't solo drag either.
+
+- Correction and bike check: draftField uses the race's era. The planner uses the current era. The draft estimate (analysis/draft.ts) fits CdA on the rider's solo riding and needs no draft model, so no era; no analysis output changed (ANALYSIS_VERSION stays).
+- Fixtures: replay-old-5179055.html (2025-11-07) and replay-old-5055252.html (2025-07-21), copied from Ladder Buddy's crawl (gitignored). test/plan-replay.test.ts rides each in its own era: drafted riders within 2.5 m of riders alone after 30 s (−1.3 to +1.8 m), against 4–11 m behind without the draft.
+- UI: "old physics" / "physics update week" in the replay header with the explanation on hover; a note at the top of the power correction and equipment windows. On the phone only the windows show it.
+<!-- SECTION:NOTES:END -->

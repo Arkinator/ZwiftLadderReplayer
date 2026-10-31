@@ -3,20 +3,21 @@ import { describe, expect, it } from 'vitest';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { gradeAt, interp } from '../src/kernel/model/course';
 import { draftField, positions } from '../src/kernel/model/correction';
+import { physicsEra } from '../src/kernel/model/era';
 import type { RaceData } from '../src/kernel/model/types';
 import { resistance } from '../src/kernel/plan/engine';
 import { cdaOf, type SimRider } from '../src/kernel/plan/rider';
 
 // The simulation's physics against real ladder races. Every second a rider rode on the flat alone
 // (no one within 30 m ahead), the power the model needs for their speed and acceleration, against
-// what they put out: that fits their drag. The draft: every rider ridden forward from their real
-// power for RIDE_S, through the riders around them where they really were, against the distance
-// they really rode. A median ratio of power on a wheel to power alone can't measure it: it reads
-// 9–14 % where Zwift's draft saves 30–40 % of the air drag in a group, and riding forward with
-// that little draft falls far behind. Saved replay pages hold other riders' personal data, so
-// they stay out of git; skip without them.
+// what they put out: that fits their drag. The draft: riders ridden forward from their real power
+// for RIDE_S through the riders around them where they really were; in the draft they should end up
+// as close to where they were as riders alone do. Short rides: over minutes a draft too strong
+// corrects itself (a rider who gets ahead of the wheel loses it), and looks better than it is.
+// Saved replay pages hold other riders' personal data, so they stay out of git; skip without them.
 
-const REPLAYS = ['replay1.html', 'replay3.html', 'replay-gist-43b8f5.html', 'replay-gist-749499.html', 'replay-gist-d075e6.html', 'replay-gist-d8e2fa.html', 'replay-gist-e92c29.html'];
+// Two from Zwift's old physics era (before its drafting update of Nov 2025), the rest current.
+const REPLAYS = ['replay-old-5179055.html', 'replay-old-5055252.html', 'replay1.html', 'replay3.html', 'replay-gist-43b8f5.html', 'replay-gist-749499.html', 'replay-gist-d075e6.html', 'replay-gist-d8e2fa.html', 'replay-gist-e92c29.html'];
 
 function fixture(name: string): RaceData | null {
   const url = new URL(`../${name}`, import.meta.url);
@@ -53,32 +54,43 @@ function seconds(race: RaceData) {
   return out;
 }
 
-const RIDE_S = 300;
+const RIDE_S = 30;
 
-/** Median distance off after RIDE_S, m, ridden forward from the real power every 60 s: with the draft, and without. */
+/**
+ * How much further riders in the draft (all RIDE_S of it) end up than riders alone (none of it),
+ * ridden forward from their real power every 15 s, m (medians of where they end up against where
+ * they were); with the draft of the race's era, and without any. Alone, the draft doesn't matter, so
+ * with the right draft the two drift alike.
+ */
 function rides(race: RaceData) {
-  const pos = positions(race), off = { draft: [] as number[], none: [] as number[] };
+  const pos = positions(race), off = { draft: [] as number[], none: [] as number[], alone: [] as number[] };
   for (const r of race.riders) {
     const s = r.stream, a = pos.d.get(r.id);
     if (!s || !a || !r.weightKg || r.lineTime === null) continue;
     const sim = { weightKg: r.weightKg, cda: cdaOf(r.weightKg, r.heightCm) } as SimRider, m = (r.weightKg + 8) * 1.04, field = draftField(race, r.id, pos);
-    for (let t0 = Math.ceil(s.t[0]) + 20; t0 + RIDE_S < r.lineTime; t0 += 60) {
-      for (const k of ['draft', 'none'] as const) {
+    for (let t0 = Math.ceil(s.t[0]) + 20; t0 + RIDE_S < r.lineTime; t0 += 15) {
+      let inDraft = 0;
+      for (let t = t0; t < t0 + RIDE_S; t++) if (field(t, a[t]) < 1) inDraft++;
+      if (inDraft && inDraft < RIDE_S) continue;
+      const ride = (withDraft: boolean) => {
         let d = a[t0], v = Math.max(1, interp(s.t, s.speed, t0));
         for (let t = t0; t < t0 + RIDE_S; t++) {
-          const aero = k === 'draft' ? field(t, d) : 1, grade = gradeAt(race.course, Math.min(d, race.course.total)) / 100;
+          const aero = withDraft ? field(t, d) : 1, grade = gradeAt(race.course, Math.min(d, race.course.total)) / 100;
           // Quarter seconds: a second's step overshoots at sprint speeds.
           for (let q = 0; q < 4; q++) {
             v = Math.max(0.5, v + ((Math.max(0, interp(s.t, s.power, t + q / 4)) / v - resistance(sim, v, grade, aero)) / m) / 4);
             d += v / 4;
           }
         }
-        off[k].push(Math.abs(d - a[t0 + RIDE_S]));
-      }
+        return d - a[t0 + RIDE_S];
+      };
+      if (!inDraft) off.alone.push(ride(true));
+      else { off.draft.push(ride(true)); off.none.push(ride(false)); }
     }
   }
   const med = (xs: number[]) => xs.sort((x, y) => x - y)[xs.length >> 1];
-  return { n: off.draft.length, draft: med(off.draft), none: med(off.none) };
+  const alone = med(off.alone);
+  return { n: off.draft.length, alone: off.alone.length, draft: med(off.draft) - alone, none: med(off.none) - alone };
 }
 
 /** The factor on the model's drag that makes actual over model power 1 in the median. */
@@ -96,8 +108,8 @@ for (const name of REPLAYS) {
   describe.skipIf(!race)(`plan physics against ${name}`, () => {
     const s = race ? seconds(race) : { alone: [] };
     const alone = dragFactor(s.alone);
-    const f = race ? rides(race) : { n: 0, draft: 0, none: 0 };
-    if (process.env.PLAN_FIT) console.log(`${name}: ${s.alone.length} s alone, drag ×${alone.toFixed(2)}; ${f.n} rides of ${RIDE_S} s, off by ${f.draft.toFixed(0)} m with the draft, ${f.none.toFixed(0)} m without`);
+    const f = race ? rides(race) : { n: 0, alone: 0, draft: 0, none: 0 };
+    if (process.env.PLAN_FIT) console.log(`${name} (${race ? physicsEra(race.date) : ''}): ${s.alone.length} s alone, drag ×${alone.toFixed(2)}; ${f.n} rides of ${RIDE_S} s in the draft (${f.alone} alone): ${f.draft.toFixed(1)} m further than alone with the draft, ${f.none.toFixed(1)} m without`);
 
     it('has the drag of a rider alone', () => {
       expect(s.alone.length).toBeGreaterThan(500);
@@ -105,10 +117,11 @@ for (const name of REPLAYS) {
       expect(alone).toBeLessThan(1.1);
     });
 
-    it('rides where the riders rode, with the draft', () => {
-      expect(f.n).toBeGreaterThan(50);
-      expect(f.draft).toBeLessThan(f.none * 0.6);
-      expect(f.draft).toBeLessThan(40);
+    it("rides where the riders rode, with the draft of the race's era", () => {
+      expect(f.n).toBeGreaterThan(100);
+      // Without the draft, riders in it fall 4–11 m behind in 30 s; with it, within 2 m of riders alone.
+      expect(f.none).toBeLessThan(-3);
+      expect(Math.abs(f.draft)).toBeLessThan(2.5);
     });
   });
 }

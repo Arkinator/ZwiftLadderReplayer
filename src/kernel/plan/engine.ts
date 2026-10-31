@@ -1,5 +1,6 @@
 import type { SimCourse } from './course';
 import { gradeAt } from './course';
+import { draftNet, groupShare } from '../model/draft';
 import type { SimRider } from './rider';
 
 // The race, a second at a time. Riders ride in groups: a group shares one position and speed. Its
@@ -46,18 +47,16 @@ export interface Race {
 }
 
 const G = 9.81, CRR = 0.004, RHO = 1.225, BIKE_KG = 8;
-/**
- * What sitting in a wheel saves of the drag. Zwift's draft is stronger (model/draft.ts: 10–30 % of the
- * air drag in groups of 2–10, on average), but the planner's riders already ride too fast, and with it
- * the finishing gaps on ten ladder races come out further off (58 → 65 s); it waits on the pace.
- */
-export const DRAFT = 0.12;
 /** A group this close to the one ahead, and not slower, has caught it. */
 export const MERGE_M = 5;
 const V_MIN = 1, A_MAX = 1.5;
 
-/** The drag share a group's riders pay on average, taking turns at the front. */
-export const aeroShare = (n: number) => (n > 1 ? 1 - (DRAFT * (n - 1)) / n : 1);
+/**
+ * The air drag share a group's riders pay on average on a grade (a fraction), taking turns at the
+ * front: Zwift's draft by place in the group, as much of it as shows in the speed (model/draft.ts;
+ * planned races are all in the current era). About 12 % off in a group of eight on the flat.
+ */
+export const aeroShare = (n: number, grade = 0) => 1 - groupShare(n) * draftNet('current', grade * 100);
 
 /** Gravity and rolling resistance per kg on a grade, N/kg. */
 const slopeForce = (grade: number) => { const th = Math.atan(grade); return G * (Math.sin(th) + CRR * Math.cos(th)); };
@@ -105,7 +104,7 @@ export function step(race: Race, policy: Policy): void {
   const moved: Group[] = [], queue = race.groups.slice();
   // Groups dropped riders form go on the end of the queue, and are stepped this second too (policies see race.groups as it was).
   for (let q = 0; q < queue.length; q++) {
-    const g = queue[q], n = g.members.length, aero = aeroShare(n), slope = slopeForce(gradeAt(course, g.pos));
+    const g = queue[q], n = g.members.length, grade = gradeAt(course, g.pos), aero = aeroShare(n, grade), slope = slopeForce(grade);
     const v = Math.max(V_MIN, g.v);
     // The pace: the fastest any member would make it at their power.
     let setter = -1, v1 = V_MIN;

@@ -1,5 +1,5 @@
 import { gradeAt, interp } from '../model/course';
-import { draftField, positions, riderEnergy, type Positions } from '../model/correction';
+import { draftField, IN_DRAFT, positions, riderEnergy, type Positions } from '../model/correction';
 import type { RaceData } from '../model/types';
 import type { Setup } from './fit';
 
@@ -12,8 +12,8 @@ import type { Setup } from './fit';
 const G = 9.81, CRR = 0.004, RHO = 1.2, INERTIA = 1.04;
 /** Smallest step the track may take in a second, m. */
 const MIN_STEP_M = 0.1;
-/** Terrain: climbing from this grade, descending below this one; on the flat, in the draft below this share of the air. */
-const CLIMB = 0.03, DESCENT = -0.02, IN_DRAFT = 0.9;
+/** Terrain: climbing from this grade, descending below this one; on the flat, in the draft as the correction counts it. */
+const CLIMB = 0.03, DESCENT = -0.02;
 /** The sprint: the last stretch before the line, s; the hardest moment is looked for before it. */
 export const SPRINT_S = 60;
 
