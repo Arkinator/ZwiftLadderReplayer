@@ -132,6 +132,8 @@ export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, le
   useEffect(() => { if (scrolled !== null && (t < v0 || t > v0 + w)) setScrolled(null); }, [t]);
   useEffect(() => setScrolled(null), [span]);
   const bar = useRef<HTMLDivElement>(null);
+  // The rows' vertical scrollbar, px: the time axis, its scrollbar and the playhead leave it out too.
+  const sb = tracks.current ? tracks.current.offsetWidth - tracks.current.clientWidth : 0;
   const fromBar = useRef(false);
   // The scrollbar shows where the view is.
   useEffect(() => {
@@ -189,7 +191,7 @@ export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, le
         </button>
       </div>
       <div class="mrev-body">
-        <div class="mrev-graph">
+        <div class="mrev-graph" style={{ '--mrev-sb': `${sb}px` }}>
           <div class="mrev-axis">
             <span class="mrev-name" />
             <div class="mrev-ticks">{ticks.map((s) => <span key={s} style={{ left: `${x(s)}%` }}>{fmt.clock(s)}</span>)}</div>
@@ -202,6 +204,8 @@ export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, le
               </div>
             </div>
           )}
+          {/* The playhead sits on a frame that doesn't scroll, so it stays over every row as they scroll. */}
+          <div class="mrev-frame">
           <div class="mrev-rows" ref={tracks} onWheel={onWheel}>
             {rows.map((r) => {
               const rider = names.get(r.id);
@@ -245,7 +249,8 @@ export function MoveReview({ race, model, wattson, T, t, selAct, notes, gist, le
                 </div>
               );
             })}
-            {t >= v0 && t <= v0 + w && <div class="mrev-now" style={{ left: `calc(var(--mrev-name) + (100% - var(--mrev-name)) * ${(x(t) / 100).toFixed(5)})` }} aria-hidden="true" />}
+          </div>
+            {t >= v0 && t <= v0 + w && <div class="mrev-now" style={{ left: `calc(var(--mrev-name) + (100% - var(--mrev-name) - var(--mrev-sb, 0px)) * ${(x(t) / 100).toFixed(5)})` }} aria-hidden="true" />}
           </div>
           <div class="hint mrev-legend">
             Power over CP, coloured by zone as in the rider card (the cyan line: CP), the model's moves under it (thin: no tactic), Wattson's below those. Click a move to review it, the trace to jump there; <kbd>,</kbd> <kbd>.</kbd> previous / next move with a tactic.
