@@ -290,6 +290,25 @@ power is whole watts, so a 15 s mean can sit exactly on 0.85 × CP, and there fl
 
 A ladder race (7–10 riders, 35–45 min) reads in 20–100 ms; a 60 min race with 93 riders in 0.6 s.
 
+### In the replay, and reviews
+
+**M** (or Wattson | Model above the timeline) switches the timeline, map rings and badges between
+Wattson's actions and the move model's, remembered in the browser. The model's bars take the tactic's
+colour (escape, counter, bridge, sprint, follow, hold, joint, chase, pull; `none` isn't shown), a form
+tag (S sprint, J jump, P push, T tempo) and an opacity from how sure it is of the tactic; its version
+is on the switch. Clicking one of its moves plays it and opens the review: the model's reading, Wattson's
+action of the same rider that overlaps it most, and a verdict: **1** right, **2** wrong (then a letter
+for the tactic it was, E escape, C counter, F follow, H hold, B bridge, A chase, P pull, J joint, S sprint,
+or N not a move; then 1–5 for the form), **3** unsure; Enter saves. A review is a note on the race's
+gist (so it needs a shared race and a GitHub token), about the move's first second and its rider:
+the free text, then
+
+    #review model=classifier-v0-v0 seg=1982-2064 verdict=wrong tactic=follow form=jump read=escape/push
+
+`verdict` is right, wrong, unsure or no-move; `tactic` and `form` what it was (the model's own on
+right, `none` on unsure and no-move); `read` what the model said; `seg` the segment's first and last
+second. `parseNoteBody` reads it as any note, `parseReview` (Review.tsx) the tail.
+
 ## Timeline actions (`src/features/replay/actions.ts`)
 
 | Action | Source |

@@ -9,7 +9,9 @@ import * as fmt from '../../ui/kit/format';
 // hold, chase), or the group going hard together. Sprints (to the line), losing the group, and solo
 // spells, ahead of the group or dropped from it, are measured directly.
 
-export type ActionType = 'attack' | 'counter' | 'follow' | 'hold' | 'chase' | 'group' | 'sprint' | 'solo' | 'dropped';
+export type ActionType = 'attack' | 'counter' | 'follow' | 'hold' | 'chase' | 'group' | 'sprint' | 'solo' | 'dropped' | ModelOnly;
+/** Tactics only the move model reads (moveActions.ts); its others share Wattson's colours. */
+type ModelOnly = 'escape' | 'bridge' | 'pull' | 'joint';
 
 export const ACTION_STYLE: Record<ActionType, { label: string; short: string; color: string }> = {
   attack: { label: 'Attack', short: 'ATK', color: '#FF4D6D' },
@@ -21,10 +23,18 @@ export const ACTION_STYLE: Record<ActionType, { label: string; short: string; co
   group: { label: 'Group effort', short: 'GRP', color: '#7FD1C7' },
   chase: { label: 'Chasing', short: 'CHS', color: '#5B8DEF' },
   dropped: { label: 'Dropped', short: 'DROP', color: '#5A6B85' },
+  escape: { label: 'Escape', short: 'ESC', color: '#FF4D6D' },
+  bridge: { label: 'Bridge', short: 'BRG', color: '#F472B6' },
+  pull: { label: 'Pull', short: 'PULL', color: '#E6C07B' },
+  joint: { label: 'Joint effort', short: 'JNT', color: '#7FD1C7' },
 };
 
+/** What each source puts on the timeline, in the key's order. */
+export const WATTSON_KINDS: ActionType[] = ['attack', 'counter', 'solo', 'sprint', 'follow', 'hold', 'group', 'chase', 'dropped'];
+export const MODEL_KINDS: ActionType[] = ['escape', 'counter', 'bridge', 'sprint', 'follow', 'hold', 'joint', 'chase', 'pull'];
+
 /** When a rider is in several actions at once, the badge and map ring show the first of these. */
-const PRIORITY: ActionType[] = ['sprint', 'attack', 'counter', 'follow', 'chase', 'hold', 'group', 'solo', 'dropped'];
+const PRIORITY: ActionType[] = ['sprint', 'attack', 'escape', 'counter', 'bridge', 'follow', 'chase', 'hold', 'pull', 'group', 'joint', 'solo', 'dropped'];
 
 export interface Action {
   id: string;
@@ -45,6 +55,19 @@ export interface Action {
   usedKj: number | null;
   /** For a follow or counter: how long after the attack it answers it started, s, and whose attack. */
   reaction: { s: number; to: string; via: string | null } | null;
+  /** A move model reading (moveActions.ts), not Wattson's. */
+  move?: MoveInfo;
+}
+
+export interface MoveInfo {
+  model: string;
+  vocab: string;
+  form: string;
+  formP: number;
+  tactic: string;
+  tacticP: number;
+  /** Which detector found the segment. */
+  src: string;
 }
 
 export function buildActions(race: RaceData, a: Analysis): Action[] {
@@ -55,7 +78,7 @@ export function buildActions(race: RaceData, a: Analysis): Action[] {
   const add = (r: Rider, type: ActionType, t0: number, t1: number, note: string, outcome: string, id: string, reaction: Action['reaction'] = null) => {
     const s = r.stream;
     if (!s) return;
-    out.push({ id, rider: r.id, type, t0, t1, note, outcome, avgW: averagePower(s, t0 - 1, t1), npW: smoothness(s, t0 - 1, t1)?.np ?? 0, peak5W: best5(r, t0, t1), usedKj: wPrimeUsed(r, t0, t1), reaction });
+    out.push({ id, rider: r.id, type, t0, t1, note, outcome, ...actionPower(r, t0, t1), reaction });
   };
 
   const followers = new Map<string, Interpretation[]>();
@@ -128,6 +151,12 @@ export function buildActions(race: RaceData, a: Analysis): Action[] {
     }
   }
   return out.sort((x, y) => x.t0 - y.t0 || x.rider - y.rider || PRIORITY.indexOf(x.type) - PRIORITY.indexOf(y.type));
+}
+
+/** The power numbers every action carries, over t0…t1. */
+export function actionPower(r: Rider, t0: number, t1: number): Pick<Action, 'avgW' | 'npW' | 'peak5W' | 'usedKj'> {
+  const s = r.stream!;
+  return { avgW: averagePower(s, t0 - 1, t1), npW: smoothness(s, t0 - 1, t1)?.np ?? 0, peak5W: best5(r, t0, t1), usedKj: wPrimeUsed(r, t0, t1) };
 }
 
 /** The action a rider is in at t, by priority; null if none. */

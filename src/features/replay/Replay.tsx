@@ -9,6 +9,8 @@ import { interp, makeProjection, pathBetween, pointAt } from '../../kernel/model
 import { computeFrame, raceDuration, topPoints, type Frame, type GroupKind, type RiderFrame } from '../../kernel/model/frame';
 import type { Course, RaceData } from '../../kernel/model/types';
 import { ACTION_STYLE, buildActions, liveAction, type Action } from './actions';
+import { buildModelActions, type ModelActions } from './moveActions';
+import { ReviewPanel } from './Review';
 import { AnalysisPanel } from './Analysis';
 import { JudgePanel } from './Judge';
 import { CorrectionWindow } from './Correction';
@@ -153,7 +155,9 @@ interface State {
   tracked: number; // rider id
   selAct: string | null;
   open: Record<PanelKey, boolean>;
-  overlay: 'none' | 'sprint' | 'analysis' | 'judge' | 'tally' | 'share' | 'notes' | 'correct' | 'gear' | 'about';
+  overlay: 'none' | 'sprint' | 'analysis' | 'judge' | 'tally' | 'share' | 'notes' | 'correct' | 'gear' | 'about' | 'review';
+  /** Whose moves the timeline and map show: Wattson's readings or the move model's (M switches). */
+  moves: MoveSource;
   /** The gist the race is shared in: where its notes are. */
   gist: GistRef | null;
   /** Its notes; null while loading or when not shared. */
@@ -172,10 +176,20 @@ interface State {
   noWorld: boolean;
 }
 
+export type MoveSource = 'wattson' | 'model';
+const MOVES_KEY = 'zra-moves';
+function savedMoves(): MoveSource {
+  try { return localStorage.getItem(MOVES_KEY) === 'model' ? 'model' : 'wattson'; } catch { return 'wattson'; }
+}
+
 export class Replay extends Component<Props, State> {
   private geo: Geometry;
   private T: number;
+  /** The actions shown: Wattson's, or the move model's. */
   private actions: Action[];
+  private wattsonActions: Action[];
+  /** The move model's, worked out the first time they're shown; null when the race can't be read. */
+  private modelActions: ModelActions | null | undefined;
   private axis: Axis;
   /** Per rider, the course stretches spent leading a group, m. */
   private leading: Map<number, [number, number][]>;
@@ -206,21 +220,19 @@ export class Replay extends Component<Props, State> {
     const race = props.race;
     this.geo = buildGeometry(race);
     this.T = raceDuration(race);
-    this.actions = props.analysis ? buildActions(race, props.analysis) : [];
+    this.wattsonActions = this.actions = props.analysis ? buildActions(race, props.analysis) : [];
     this.axis = buildAxis(race, this.T);
     this.leading = leadingStretches(race, props.analysis);
     this.corrections = new Corrections(race);
-    this.dockTicks = this.actions.map((a) => {
-      const s = race.riders.find((r) => r.id === a.rider)!.stream!;
-      const d0 = Math.min(race.course.total, interp(s.t, s.d, a.t0)), d1 = Math.min(race.course.total, interp(s.t, s.d, a.t1));
-      return { id: a.id, left: this.axis.xOfD(d0) * 100, width: Math.max(0.6, (this.axis.xOfD(d1) - this.axis.xOfD(d0)) * 100), color: ACTION_STYLE[a.type].color, op: a.type === 'follow' || a.type === 'hold' || a.type === 'group' ? 0.5 : 0.95 };
-    });
+    this.dockTicks = [];
+    const moves = savedMoves() === 'model' && this.model() ? 'model' : 'wattson';
+    this.useActions(moves);
     const start = props.start && race.riders.some((r) => r.id === props.start!.rider && r.stream) ? props.start : null;
     const first = (start && race.riders.find((r) => r.id === start.rider)) ?? race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);
     this.state = {
       // A few seconds of run-up before the moment to watch.
       t: start ? Math.max(0, Math.min(this.T, start.resume ? start.t : start.t - 8)) : 0, playing: start?.resume?.playing ?? true, speed: start?.resume?.speed ?? (start ? 1 : 5), zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
-      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: [], corrSaved: 0, tab: 'map', menu: false, draftMap: false, noWorld: false,
+      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', moves, chipGone: [], corrSaved: 0, tab: 'map', menu: false, draftMap: false, noWorld: false,
       gist: props.source?.gist ?? null, notes: null, notesErr: '',
     };
   }
@@ -244,6 +256,8 @@ export class Replay extends Component<Props, State> {
     if (typing) return;
     // Sharing, notes and the power correction work on the stopped replay: only Escape, to close them.
     if ((this.state.overlay === 'share' || this.state.overlay === 'notes' || this.state.overlay === 'correct' || this.state.overlay === 'gear') && e.key !== 'Escape') return;
+    // Reviewing a move: its panel takes the letters and numbers; play, skip, M and Escape still work.
+    if (this.state.overlay === 'review' && ![' ', 'ArrowLeft', 'ArrowRight', 'Escape', 'm', 'M'].includes(e.key)) return;
     if (e.key === ' ') {
       e.preventDefault(); // also stops the space from clicking a focused button
       // At the end Space does nothing: starting over takes the replay button.
@@ -252,6 +266,10 @@ export class Replay extends Component<Props, State> {
       e.preventDefault();
       const step = this.state.overlay === 'sprint' ? SPRINT_SKIP_S : SKIP_S;
       this.seek(this.state.t + (e.key === 'ArrowLeft' ? -step : step));
+    } else if ((e.key === 'm' || e.key === 'M') && this.props.analysis) {
+      // M: Wattson's moves or the move model's.
+      e.preventDefault();
+      this.switchMoves();
     } else if ((e.key === 'n' || e.key === 'N') && this.state.gist && this.state.overlay !== 'notes') {
       // N: a note on this moment (on a shared race).
       e.preventDefault();
@@ -261,6 +279,33 @@ export class Replay extends Component<Props, State> {
       this.setState({ overlay: 'none', ...(this.state.overlay === 'sprint' ? { chipGone: this.arriving() } : {}) });
     }
   };
+
+  /** The move model's actions, worked out once; null when it can't read the race. */
+  private model(): ModelActions | null {
+    if (this.modelActions === undefined) this.modelActions = buildModelActions(this.props.race, this.props.analysis);
+    return this.modelActions;
+  }
+
+  /** Shows one source's actions on the timeline, the map and the dock. */
+  private useActions(src: MoveSource) {
+    const race = this.props.race;
+    this.actions = src === 'model' ? this.model()?.actions ?? [] : this.wattsonActions;
+    this.dockTicks = this.actions.map((a) => {
+      const s = race.riders.find((r) => r.id === a.rider)!.stream!;
+      const d0 = Math.min(race.course.total, interp(s.t, s.d, a.t0)), d1 = Math.min(race.course.total, interp(s.t, s.d, a.t1));
+      const faint = a.move ? a.move.tacticP < 0.6 : a.type === 'follow' || a.type === 'hold' || a.type === 'group';
+      return { id: a.id, left: this.axis.xOfD(d0) * 100, width: Math.max(0.6, (this.axis.xOfD(d1) - this.axis.xOfD(d0)) * 100), color: ACTION_STYLE[a.type].color, op: faint ? 0.5 : 0.95 };
+    });
+  }
+
+  /** M: Wattson's readings ⇄ the move model's (remembered in this browser). */
+  private switchMoves() {
+    const next: MoveSource = this.state.moves === 'model' ? 'wattson' : 'model';
+    if (next === 'model' && !this.model()) return;
+    this.useActions(next);
+    try { localStorage.setItem(MOVES_KEY, next); } catch { /* per-viewer convenience only */ }
+    this.setState({ moves: next, selAct: null, overlay: this.state.overlay === 'review' ? 'none' : this.state.overlay });
+  }
 
   /** Play/pause; at the end, the play button (now a replay button) starts over. */
   private togglePlay() {
@@ -422,7 +467,9 @@ export class Replay extends Component<Props, State> {
 
   private jumpTo(a: Action) {
     this.panelAt = 0;
-    this.setState({ t: Math.max(0, a.t0 - 4), tracked: a.rider, selAct: a.id, mode: this.followMode() });
+    // A move model reading opens its review, playing behind it.
+    const review = a.move && (this.state.overlay === 'none' || this.state.overlay === 'review') ? { overlay: 'review' as const } : {};
+    this.setState({ t: Math.max(0, a.t0 - 4), tracked: a.rider, selAct: a.id, mode: this.followMode(), ...review });
   }
 
   private step(dir: -1 | 1) {
@@ -516,6 +563,7 @@ export class Replay extends Component<Props, State> {
 
     // Tracked rider's action: the one picked on the timeline, else the live one, else the next.
     const selected = st.selAct ? this.actions.find((a) => a.id === st.selAct && a.rider === st.tracked) ?? null : null;
+    const reviewed = st.selAct ? this.actions.find((a) => a.id === st.selAct && a.move) ?? null : null;
     const shown = selected ?? (trackedP ? live(trackedP.rider.id, this.panelT) : null);
     const next = trackedP ? this.actions.find((a) => a.rider === trackedP.rider.id && a.t0 > this.panelT) ?? null : null;
     const sec = Math.floor(this.panelT);
@@ -797,6 +845,20 @@ export class Replay extends Component<Props, State> {
           />
         )}
 
+        {st.overlay === 'review' && reviewed && (
+          <ReviewPanel
+            race={race}
+            move={reviewed}
+            wattson={this.wattsonActions}
+            gist={st.gist}
+            notes={st.notes ?? []}
+            right={sideR}
+            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []), n] })}
+            onReplay={() => { this.seek(reviewed.t0 - 4); this.setState({ playing: true }); }}
+            onClose={() => this.setState({ overlay: 'none' })}
+          />
+        )}
+
         {st.overlay === 'about' && <AboutWindow onClose={() => this.setState({ overlay: 'none' })} />}
         {st.overlay === 'gear' && trackedP && (
           <GearWindow race={race} rider={trackedP.rider.id} onClose={() => this.setState({ overlay: 'none' })} />
@@ -1011,6 +1073,9 @@ export class Replay extends Component<Props, State> {
           onToggleLanes={() => this.toggle('lanes')}
           draftMap={st.draftMap}
           onDraftMap={() => this.setState({ draftMap: !st.draftMap })}
+          moves={st.moves}
+          model={this.modelActions?.model ?? null}
+          onMoves={() => this.switchMoves()}
         />
       </div>
     );
@@ -1132,6 +1197,7 @@ export class Replay extends Component<Props, State> {
             {analysis && !race.categories && menuItem('Judge the moves', () => this.setState({ overlay: 'judge', playing: false }), 'M3 17l6-6 4 4 8-8M15 7h6v6')}
             {typeof this.props.onScout === 'function' && menuItem('Scout the teams', this.props.onScout, 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5')}
             {this.props.source && menuItem('Share', () => this.setState({ overlay: 'share', playing: false }), 'M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0z')}
+            {analysis && menuItem(st.moves === 'model' ? "Wattson's moves" : 'Move model', () => this.switchMoves(), 'M4 6h16M4 12h10M4 18h13')}
             {menuItem(st.draftMap ? 'Hide the draft' : 'Show the draft', () => this.setState({ draftMap: !st.draftMap }), 'M3 12h4M9 8l12-4v16L9 16z')}
             {st.gist && menuItem('Notes', () => this.setState({ overlay: 'notes', playing: false }), 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')}
           </nav>

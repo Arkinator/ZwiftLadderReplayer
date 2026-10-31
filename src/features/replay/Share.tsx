@@ -14,10 +14,10 @@ import { raceName, type RaceSource } from './load';
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Asks for a GitHub token, checks it and keeps it in this browser. */
-function TokenForm({ why, onLogin }: { why: string; onLogin(l: GitHubLogin): void }) {
+export function TokenForm({ why, onLogin }: { why: string; onLogin(l: GitHubLogin): void }) {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -49,7 +49,7 @@ function TokenForm({ why, onLogin }: { why: string; onLogin(l: GitHubLogin): voi
   );
 }
 
-function Who({ l, onLogout }: { l: GitHubLogin; onLogout(): void }) {
+export function Who({ l, onLogout }: { l: GitHubLogin; onLogout(): void }) {
   return (
     <span class="mono dim share-who">
       GitHub: {l.login} · <button class="linkbtn" onClick={() => { saveLogin(null); onLogout(); }}>log out</button>
