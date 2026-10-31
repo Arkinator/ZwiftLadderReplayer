@@ -127,7 +127,16 @@ a:hover { color: #FF8A4A; }
 /* Timeline */
 .tlhead { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; padding-bottom: 10px; }
 .tl.min .tlhead { padding-bottom: 0; }
-.tlhead .legend { margin-left: auto; }
+.tlhead .tlright { margin-left: auto; }
+.key { position: relative; }
+.keybtn { gap: 7px; }
+.keysw { display: inline-flex; gap: 1px; }
+.keysw i { display: block; width: 4px; height: 10px; border-radius: 1px; box-sizing: border-box; }
+.keypop { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; flex-direction: column; gap: 7px; padding: 10px 12px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-2, #D5DFEC); white-space: nowrap; background: #0A1220; border: 1px solid #1E3350; }
+.keypop i { display: inline-block; width: 14px; height: 8px; margin-right: 7px; vertical-align: middle; border-radius: 1px; box-sizing: border-box; }
+.key:hover .keypop, .key.open .keypop { display: flex; }
+/* Bridges the gap under the chip, so the pointer can move onto the open key. */
+.keypop::before { content: ''; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
 .legend { display: flex; align-items: center; gap: 12px; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--ink-3); white-space: nowrap; }
 .legend i { display: inline-block; width: 14px; height: 8px; margin-right: 5px; vertical-align: middle; border-radius: 1px; box-sizing: border-box; }
 .lg-attack { background: #FF4D6D; }
@@ -319,7 +328,6 @@ a:hover { color: #FF8A4A; }
 .dropzone span { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 20px; letter-spacing: .16em; color: #fff; }
 .backdrop { position: absolute; inset: 0; background-image: linear-gradient(#12304C 1px, transparent 1px), linear-gradient(90deg, #12304C 1px, transparent 1px); background-size: 40px 40px; opacity: .35; }
 
-@media (max-width: 1320px) { .tlhead .legend { display: none; } .tlhead .tlright { margin-left: auto; } }
 @media (max-width: 1180px) { .list { width: 280px; } .card { width: 280px; } }
 @media (min-width: 601px) and (max-width: 860px) {
   .app { height: auto; min-height: 100vh; overflow: visible; }

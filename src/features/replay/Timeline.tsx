@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import { interp } from '../../kernel/model/course';
 import type { RaceData } from '../../kernel/model/types';
 import type { ColorOf } from '../../ui/kit/theme';
@@ -151,6 +152,27 @@ interface Props {
   onJudge(): void;
   onToggle(): void;
   onToggleLanes(): void;
+  /** Draft cones on the map. */
+  cones: boolean;
+  onCones(): void;
+}
+
+/** The action colours: a small chip that opens on hover, or on a click (which keeps it open). */
+function Key() {
+  const [open, setOpen] = useState(false);
+  const kinds = Object.keys(ACTION_STYLE) as (keyof typeof ACTION_STYLE)[];
+  return (
+    <div class={'key' + (open ? ' open' : '')}>
+      <button class="btn keybtn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Key to the action colours" title="What the colours mean">
+        <span class="keysw" aria-hidden="true">{kinds.map((k) => <i key={k} class={`lg-${k}`} />)}</span>
+        Key
+      </button>
+      <div class="keypop panel" role="list" aria-label="Action types">
+        {kinds.map((k) => <span key={k} role="listitem"><i class={`lg-${k}`} />{ACTION_STYLE[k].label}</span>)}
+        <span role="listitem"><i class="lg-shel2" />Leading</span>
+      </div>
+    </div>
+  );
 }
 
 export function Timeline(p: Props) {
@@ -184,11 +206,13 @@ export function Timeline(p: Props) {
           <span class="segl" style={{ minWidth: '34px', justifyContent: 'center' }}>{p.zoomText}</span>
           <button onClick={() => p.onZoom(1.4)} aria-label="Zoom in"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
         </div>
-        <span class="legend" aria-label="Action types">
-          {(Object.keys(ACTION_STYLE) as (keyof typeof ACTION_STYLE)[]).map((k) => <span key={k}><i class={`lg-${k}`} />{ACTION_STYLE[k].label}</span>)}
-          <span><i class="lg-shel2" />Leading</span>
-        </span>
         <div class="tlright" style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+          <Key />
+          <button class={'btn' + (p.cones ? ' on' : '')} onClick={p.onCones} aria-pressed={p.cones}
+            title="Draft cones on the map: the draft behind every rider, full to 6 m back and gone by 20 m, strongest right on the wheel (Zwift's draft as measured)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3FD7FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4M9 8l12-4v16L9 16z" /></svg>
+            Draft
+          </button>
           {p.hasAnalysis && (
             <>
               <button class={'btn' + (p.sprintOpen ? ' on' : '')} onClick={p.onSprint} aria-pressed={p.sprintOpen}>
