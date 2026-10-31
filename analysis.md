@@ -330,7 +330,10 @@ let go) when Wattson was. `read` is what the model said, `wattson` what Wattson 
 row picked; `seg` the segment's first and last second. When the move really started or ended
 elsewhere, **[** and **]** mark it at the replay's current second (or the Starts here / Ends here
 buttons): `start=<s>` and `end=<s>` in race seconds, only when marked. Timing corrections go in these
-fields, not in the note's text. `parseNoteBody` reads it as any note,
+fields, not in the note's text. A move is often more than one thing (an escape, aborted): under **Also, and how
+it went** any number of further tactics (`also=abort`) and the vocabulary's quality tags (`quality=`
+good_timing, wasted, half_hearted, uneven, fast_reaction, hard, moderate) go into the tail,
+comma-separated, only when given. `parseNoteBody` reads it as any note,
 `parseReview` (Review.tsx) the tail.
 
 **R** (or, in the model's mode, the timeline's **Review** button, Moves in Wattson's) opens the **move review

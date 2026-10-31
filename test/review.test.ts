@@ -90,7 +90,7 @@ describe('editing a saved review', () => {
   it('puts it back in the form: row, what it was, marks and the note without its tail', () => {
     const text = 'held the gap\n#review model=m seg=1416-1445 verdict=wrong tactic=gap_control form=push read=none/push wattson=solo pick=other start=1410';
     expect(reviewForm(parseReview(text)!, text)).toEqual({
-      choice: { pick: 'other', tactic: 'gap_control', form: 'push', noMove: false }, marks: { start: 1410 }, text: 'held the gap',
+      choice: { pick: 'other', tactic: 'gap_control', form: 'push', noMove: false }, marks: { start: 1410 }, tags: { also: [], quality: [] }, text: 'held the gap',
     });
   });
 
@@ -100,5 +100,17 @@ describe('editing a saved review', () => {
     expect(old('unsure', 'tactic=none form=none').pick).toBe('unsure');
     expect(old('wrong', 'tactic=sprint form=jump')).toEqual({ pick: 'other', tactic: 'sprint', form: 'jump', noMove: false });
     expect(old('no-move', 'tactic=none form=none')).toEqual({ pick: 'other', tactic: null, form: null, noMove: true });
+  });
+});
+
+describe('more than one tag', () => {
+  it('keeps a second tactic and how it went, and reads them back', () => {
+    const r: Review = { model: 'm', t0: 660, t1: 690, verdict: 'right', tactic: 'escape', form: 'jump', read: 'escape/jump', pick: 'model', also: ['abort'], quality: ['half_hearted', 'wasted'] };
+    expect(reviewTail(r)).toMatch(/ pick=model also=abort quality=half_hearted,wasted$/);
+    expect(parseReview(reviewTail(r))).toEqual(r);
+    const t = 'started it, stopped on purpose\n' + reviewTail(r);
+    expect(reviewForm(parseReview(t)!, t).tags).toEqual({ also: ['abort'], quality: ['half_hearted', 'wasted'] });
+    // Without them the tail is as before.
+    expect(reviewTail({ ...r, also: [], quality: undefined })).not.toMatch(/also=|quality=/);
   });
 });

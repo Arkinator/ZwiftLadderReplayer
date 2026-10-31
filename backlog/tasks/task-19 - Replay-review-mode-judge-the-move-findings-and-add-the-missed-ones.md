@@ -44,4 +44,6 @@ First part (2026-10-31): the review panel (features/replay/Review.tsx) on one mo
 Still open: the queue (#1), blind option (#2), missed moves (#3, #7), score (#5), start/end marks (#6).
 
 Move review window (2026-10-31): with the model's v1 candidates (600+ moves a race) single bars on the timeline can't be judged, so in the model's mode the Moves button opens features/replay/MoveReview.tsx: every rider's power over CP side by side (1/3/10 min or the race, around the replay's moment), the model's moves under each trace (lanes; no-tactic moves as a thin strip), Wattson's actions under those, reviewed moves ticked; the review form beside it. , and . step through the moves with a tactic (S skips reviewed ones), saving moves on to the next. Reviews also carry start=/end= (marked with [ and ]) and pick=/wattson=; the panel rows are 1 model, 2 Wattson, 3 unsure, 4 something else (the whole v0 vocabulary).
+
+More than one tag (2026-10-31): reviews can carry further tactics (also=abort) and quality tags (quality=half_hearted,wasted), from the v0 vocabulary, any number; Ladder Buddy's ml/notes.py needs to read them (T-73).
 <!-- SECTION:NOTES:END -->

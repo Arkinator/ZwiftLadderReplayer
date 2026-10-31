@@ -1728,6 +1728,10 @@ a.btn { text-decoration: none; }
 .rv-row i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 4px 0 2px; box-sizing: border-box; }
 .rv-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rv-lbl { margin-top: 2px; }
+.rv-more { display: flex; flex-direction: column; gap: 6px; }
+.rv-more[open] > .rv-tags { margin-top: 6px; }
+.rv-more summary { cursor: pointer; color: var(--muted); }
+.rv-more .an-chip { height: 26px; font-size: 11.5px; }
 .rv-marks { display: flex; gap: 12px; flex-wrap: wrap; }
 .rv-mark { display: inline-flex; align-items: center; gap: 6px; }
 .rv-mark .an-chip { height: 28px; }

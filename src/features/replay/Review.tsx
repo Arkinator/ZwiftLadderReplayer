@@ -13,7 +13,9 @@ import { TokenForm, Who, errText } from './Share';
 //   #review model=<version> seg=<t0>-<t1> verdict=<right|wrong|unsure|no-move> tactic=<…> form=<…> read=<tactic>/<form> wattson=<reading|none> pick=<model|wattson|unsure|other> [start=<s>] [end=<s>]
 // verdict is about the model's reading; tactic and form are what it was (none: not known or no move);
 // read is what the model said, wattson what Wattson read, pick the row chosen; start and end, race
-// seconds, where the move really started and ended, when that isn't the segment's (set with [ and ]).
+// seconds, where the move really started and ended, when that isn't the segment's (set with [ and ]);
+// also, more tactics that are true of it too (an escape, aborted), and quality, how it went: both
+// from the vocabulary, any number, comma-separated, only when given.
 // analysis.md ("In the replay, and reviews") has the format.
 
 export type Verdict = 'right' | 'wrong' | 'unsure' | 'no-move';
@@ -47,6 +49,17 @@ const FORMS: [string, string][] = [
   ['ease', 'power drops right after an effort: letting up, stopping the move'],
   ['let_go', 'loses the wheel or the group without fighting it'],
 ];
+/** The vocabulary's quality layer: how it went. */
+const QUALITY: [string, string][] = [
+  ['good_timing', 'the moment was right'],
+  ['wasted', 'cost more than it gained'],
+  ['half_hearted', 'started but not committed'],
+  ['uneven', 'power all over the place for no tactical reason'],
+  ['fast_reaction', 'answered within a second or two'],
+  ['hard', 'hard (tempo, dig)'],
+  ['moderate', 'less than hard'],
+];
+
 /** Wattson's readings as tactics (the vocabulary's own map, plus its sprint); being dropped is a form. */
 const WATTSON_TACTIC: Partial<Record<ActionType, string>> = { attack: 'escape', counter: 'counter', follow: 'follow', hold: 'hold', chase: 'chase', group: 'joint', sprint: 'sprint' };
 const words = (x: string) => x.replace(/_/g, ' ');
@@ -65,11 +78,17 @@ export interface Review {
   /** Where the move really started and ended, race s; only when marked. */
   start?: number;
   end?: number;
+  /** More tactics true of it too, and quality tags; only when given. */
+  also?: string[];
+  quality?: string[];
 }
+
+/** The extra tags of a review: more tactics, and how it went. */
+export interface Tags { also: string[]; quality: string[] }
 
 /** The tail of a review note. */
 export function reviewTail(r: Review): string {
-  return `#review model=${r.model} seg=${r.t0}-${r.t1} verdict=${r.verdict} tactic=${r.tactic ?? 'none'} form=${r.form ?? 'none'}${r.read ? ` read=${r.read}` : ''}${r.wattson ? ` wattson=${r.wattson}` : ''}${r.pick ? ` pick=${r.pick}` : ''}${r.start !== undefined ? ` start=${r.start}` : ''}${r.end !== undefined ? ` end=${r.end}` : ''}`;
+  return `#review model=${r.model} seg=${r.t0}-${r.t1} verdict=${r.verdict} tactic=${r.tactic ?? 'none'} form=${r.form ?? 'none'}${r.read ? ` read=${r.read}` : ''}${r.wattson ? ` wattson=${r.wattson}` : ''}${r.pick ? ` pick=${r.pick}` : ''}${r.start !== undefined ? ` start=${r.start}` : ''}${r.end !== undefined ? ` end=${r.end}` : ''}${r.also?.length ? ` also=${r.also.join(',')}` : ''}${r.quality?.length ? ` quality=${r.quality.join(',')}` : ''}`;
 }
 
 /** A review in a note's text, if it has one. */
@@ -84,6 +103,7 @@ export function parseReview(text: string): Review | null {
     model: kv.model, t0: Number(seg[1]), t1: Number(seg[2]), verdict: kv.verdict as Verdict, tactic: v(kv.tactic), form: v(kv.form), read: kv.read ?? null,
     ...(kv.wattson ? { wattson: kv.wattson } : {}), ...(['model', 'wattson', 'unsure', 'other'].includes(kv.pick) ? { pick: kv.pick as Pick } : {}),
     ...(/^\d+$/.test(kv.start ?? '') ? { start: Number(kv.start) } : {}), ...(/^\d+$/.test(kv.end ?? '') ? { end: Number(kv.end) } : {}),
+    ...(kv.also ? { also: kv.also.split(',').filter(Boolean) } : {}), ...(kv.quality ? { quality: kv.quality.split(',').filter(Boolean) } : {}),
   };
 }
 
@@ -109,17 +129,17 @@ export function judge(c: Choice, read: { tactic: string; form: string }, w: Acti
 }
 
 /** A saved review back in the form, to change it: its row, what it was, its marks and its note's text. */
-export function reviewForm(r: Review, text: string): { choice: Choice; marks: { start?: number; end?: number }; text: string } {
+export function reviewForm(r: Review, text: string): { choice: Choice; marks: { start?: number; end?: number }; tags: Tags; text: string } {
   const pick: Pick = r.pick ?? (r.verdict === 'right' ? 'model' : r.verdict === 'unsure' ? 'unsure' : 'other');
   const choice: Choice = pick === 'other'
     ? { pick, tactic: r.verdict === 'no-move' ? null : r.tactic, form: r.verdict === 'no-move' ? null : r.form, noMove: r.verdict === 'no-move' }
     : { pick, tactic: null, form: null, noMove: false };
   const marks = { ...(r.start !== undefined ? { start: r.start } : {}), ...(r.end !== undefined ? { end: r.end } : {}) };
-  return { choice, marks, text: text.replace(/\n?#review\s.*$/m, '').trim() };
+  return { choice, marks, tags: { also: r.also ?? [], quality: r.quality ?? [] }, text: text.replace(/\n?#review\s.*$/m, '').trim() };
 }
 
 /** A review begun and not saved yet, kept in this browser per move (it survives a reload). */
-interface Draft { choice: Choice; marks: { start?: number; end?: number }; text: string }
+interface Draft { choice: Choice; marks: { start?: number; end?: number }; tags?: Tags; text: string }
 const draftKey = (model: string, id: string) => `zra-review-draft:${model}:${id}`;
 function loadDraft(model: string, id: string): Draft | null {
   try { const v = localStorage.getItem(draftKey(model, id)); return v ? (JSON.parse(v) as Draft) : null; } catch { return null; }
@@ -165,6 +185,11 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedd
   const [marks, setMarksState] = useState<{ start?: number; end?: number }>({});
   const markRef = useRef(marks);
   const setMarks = (m: { start?: number; end?: number }) => { markRef.current = m; setMarksState(m); };
+  const noTags: Tags = { also: [], quality: [] };
+  const [tags, setTags] = useState<Tags>(noTags);
+  const tagRef = useRef(tags);
+  tagRef.current = tags;
+  const toggle = (k: keyof Tags, v: string) => setTags({ ...tags, [k]: tags[k].includes(v) ? tags[k].filter((x) => x !== v) : [...tags[k], v] });
   const now = useRef(t);
   now.current = Math.round(t);
   // Your own saved review of this move, if there is one: the form edits it.
@@ -177,15 +202,15 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedd
   useEffect(() => {
     const saved = mine ? reviewForm(parseReview(mine.text)!, mine.text) : null;
     const d = loadDraft(m.model, move.id) ?? saved;
-    set(d?.choice ?? none); setText(d?.text ?? ''); setMarks(d?.marks ?? {}); setErr('');
+    set(d?.choice ?? none); setText(d?.text ?? ''); setMarks(d?.marks ?? {}); setTags(d?.tags ?? noTags); setErr('');
     loaded.current = move.id;
   }, [move.id, mine?.id]);
   // Kept as it's filled in.
   useEffect(() => {
     if (loaded.current !== move.id) return;
-    const empty = !choice.pick && !text.trim() && marks.start === undefined && marks.end === undefined;
-    saveDraft(m.model, move.id, empty ? null : { choice, marks, text });
-  }, [choice, marks, text]);
+    const empty = !choice.pick && !text.trim() && marks.start === undefined && marks.end === undefined && !tags.also.length && !tags.quality.length;
+    saveDraft(m.model, move.id, empty ? null : { choice, marks, tags, text });
+  }, [choice, marks, tags, text]);
 
   const rider = race.riders.find((r) => r.id === move.rider);
   const st = ACTION_STYLE[move.type];
@@ -202,7 +227,11 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedd
     if (!j || !gist || !me || busy) return;
     setBusy(true);
     setErr('');
-    const r: Review = { model: m.model, t0: move.t0, t1: move.t1, read: `${m.tactic}/${m.form}`, ...j, ...markRef.current };
+    const tg = tagRef.current;
+    const r: Review = {
+      model: m.model, t0: move.t0, t1: move.t1, read: `${m.tactic}/${m.form}`, ...j, ...markRef.current,
+      ...(tg.also.length ? { also: tg.also.filter((x) => x !== j.tactic) } : {}), ...(tg.quality.length ? { quality: tg.quality } : {}),
+    };
     try {
       const body = (text.trim() ? text.trim() + '\n' : '') + reviewTail(r);
       const draft = { t: move.t0, rider: rider ? { id: rider.id, name: rider.name } : null, text: body };
@@ -272,7 +301,7 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedd
         <button class="linkbtn mono" onClick={onReplay} title="Play it again from just before">{fmt.clock(move.t0)}–{fmt.clock(move.t1)} ▸</button>
       </div>
       {done.map(({ n, r }) => (
-        <p key={n.id} class="hint rv-done" title={n === mine ? 'Yours: the form below changes it' : undefined}>{n === mine ? 'You' : n.author}{n === mine ? ' (change it below)' : ''}: {r!.pick ? `${r!.pick} · ` : ''}{r!.verdict}{r!.tactic || r!.form ? ` → ${words(r!.tactic ?? '–')} / ${words(r!.form ?? '–')}` : ''}</p>
+        <p key={n.id} class="hint rv-done" title={n === mine ? 'Yours: the form below changes it' : undefined}>{n === mine ? 'You' : n.author}{n === mine ? ' (change it below)' : ''}: {r!.pick ? `${r!.pick} · ` : ''}{r!.verdict}{r!.tactic || r!.form ? ` → ${words(r!.tactic ?? '–')} / ${words(r!.form ?? '–')}` : ''}{r!.also?.length ? ` + ${r!.also.map(words).join(', ')}` : ''}{r!.quality?.length ? ` · ${r!.quality.map(words).join(', ')}` : ''}</p>
       ))}
 
       <div class="lbl rv-lbl">Who read it right?</div>
@@ -303,6 +332,21 @@ export function ReviewPanel({ race, move, wattson, gist, notes, right, t, embedd
           )}
         </>
       )}
+      <details class="rv-more" open={tags.also.length + tags.quality.length > 0}>
+        <summary class="lbl">Also, and how it went{tags.also.length + tags.quality.length ? ` · ${[...tags.also, ...tags.quality].map(words).join(', ')}` : ''}</summary>
+        <div class="rv-tags" role="group" aria-label="Tactics true of it too">
+          {TACTICS.map(([c, , about]) => (
+            <button key={c} class={'an-chip' + (tags.also.includes(c) ? ' on' : '')} aria-pressed={tags.also.includes(c)} title={`Also ${words(c)}: ${about}`} onClick={() => toggle('also', c)}>
+              {c in ACTION_STYLE && <i class={`lg-${c as ActionType}`} />}{words(c)}
+            </button>
+          ))}
+        </div>
+        <div class="rv-tags" role="group" aria-label="How it went">
+          {QUALITY.map(([q, about]) => (
+            <button key={q} class={'an-chip' + (tags.quality.includes(q) ? ' on' : '')} aria-pressed={tags.quality.includes(q)} title={about} onClick={() => toggle('quality', q)}>{words(q)}</button>
+          ))}
+        </div>
+      </details>
       <div class="rv-marks" role="group" aria-label="Where it really started and ended">
         {(['start', 'end'] as const).map((k) => (
           <span key={k} class="rv-mark">
