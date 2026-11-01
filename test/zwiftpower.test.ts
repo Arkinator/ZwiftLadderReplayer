@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseZpProfile, parseZpResults, parseZpRivals, zpBests } from '../src/kernel/zwiftpower/rider';
 import { ZP_PATH, ZP_START, zpPath } from '../src/kernel/zwiftpower/routes';
+import { powerRaces } from '../src/kernel/zwiftpower/history';
 
 // A results row as ZwiftPower sends it: numbers as [value, flag], many as strings.
 const row = (over: Record<string, unknown> = {}) => ({
@@ -21,6 +22,12 @@ describe('ZwiftPower', () => {
     expect(races[0].wkg[300]).toBe(3.6);
     expect(races[0].date.startsWith('2025-10-02')).toBe(true);
     expect(zpBests(races).w[5]).toBe(570);
+  });
+
+  it('reads races as power curves, by day, leaving out those without power', () => {
+    const none = Object.fromEntries(['w5', 'wkg5', 'w60', 'wkg60', 'w300', 'wkg300', 'w1200', 'wkg1200'].map((k) => [k, ['0', 0]]));
+    const races = powerRaces(JSON.stringify({ data: [row(), row({ zid: '2', ...none })] }));
+    expect(races).toEqual([{ date: '2025-10-02', curveW: { 5: 570, 60: 372, 300: 286, 1200: 254 }, curveWkg: { 5: 7.2, 60: 4.7, 300: 3.6, 1200: 3.2 } }]);
   });
 
   it('reads rivals', () => {

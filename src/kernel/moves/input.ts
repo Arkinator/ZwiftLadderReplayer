@@ -1,6 +1,7 @@
 import type { Analysis } from '../analysis';
 import { interp } from '../model/course';
 import type { Dated, RaceData, Rider } from '../model/types';
+import type { PowerRace } from '../zwiftpower/history';
 import type { MoveInput } from './physics';
 
 // What the move model reads of a Wattson race, the way Ladder Buddy reads a share for it
@@ -12,6 +13,9 @@ import type { MoveInput } from './physics';
 // default): one without recent ladder bests gets a CP as Ladder Buddy's scouting falls back to it
 // (profile FTP, Zwift's estimate, 3.4 W/kg), and a weight from the race; otherwise they would get
 // no moves, and the others' groups and draft would be worked out without them.
+// Wattson also fits the CP on the rider's other races in those 90 days, from ZwiftPower where this
+// browser has them ('zp'): most riders race far more than the ladder, and their ladder bests alone
+// often miss what they can do.
 
 const FIT_S = [120, 300, 600, 1200];
 const BEST_DAYS = 90;
@@ -21,16 +25,19 @@ const DAY_MS = 86_400_000;
 /** Ladder Buddy's scouting defaults (src/scout/race.js). */
 const DEFAULT_CP_WKG = 3.4, DEFAULT_WEIGHT_KG = 75;
 
-/** Where a rider's CP came from: their ladder bests of the 90 days before, else a fallback. */
-export type CpFrom = 'd90' | 'ftp' | 'zftp' | 'default';
+/** Where a rider's CP came from: their ladder bests of the 90 days before, with their ZwiftPower races ('zp'), else a fallback. */
+export type CpFrom = 'd90' | 'zp' | 'ftp' | 'zftp' | 'default';
 
 const latest = (h: Dated[] | undefined) => (h?.length ? h.reduce((a, b) => (a.date >= b.date ? a : b)).value : null);
 
-/** CP from the 90-day bests before the race: work against duration, least squares (Ladder Buddy's fitCriticalPower). */
-export function scoutCp(r: Rider, raceDate: string, kg: number): number | null {
+/**
+ * CP from the 90-day bests before the race: work against duration, least squares (Ladder Buddy's
+ * fitCriticalPower); `more`: their other races (ZwiftPower's), beside the ladder's.
+ */
+export function scoutCp(r: Rider, raceDate: string, kg: number, more: PowerRace[] = []): number | null {
   const day = Date.parse(raceDate.slice(0, 10));
   const best: Record<number, number> = {};
-  for (const x of r.profile?.races ?? []) {
+  for (const x of [...(r.profile?.races ?? []), ...more]) {
     const age = (day - Date.parse(x.date)) / DAY_MS;
     if (!(age >= 1 && age <= BEST_DAYS)) continue;
     for (const t of FIT_S) {
@@ -38,7 +45,9 @@ export function scoutCp(r: Rider, raceDate: string, kg: number): number | null {
       if (w) best[t] = Math.max(best[t] ?? 0, w);
     }
   }
-  const pts = FIT_S.filter((t) => best[t] > 0);
+  // ZwiftPower has no 10 min best: a ladder one under their ZwiftPower 20 min would bend the curve
+  // the wrong way (and fail the fit), so a best below a longer one's is left out.
+  const pts = FIT_S.filter((t, k) => best[t] > 0 && !(more.length && FIT_S.slice(k + 1).some((u) => best[u] > best[t])));
   if (pts.length < 2) return null;
   const mx = pts.reduce((a, t) => a + t, 0) / pts.length;
   const my = pts.reduce((a, t) => a + best[t] * t, 0) / pts.length;
@@ -63,8 +72,11 @@ function bySecond(t: Float64Array, v: Float64Array, T: number): Float64Array {
   return out;
 }
 
-/** The move model's input for a race Wattson has read, with its surges and sprints. */
-export function moveInput(race: RaceData, analysis: Pick<Analysis, 'events'> | null, riders: 'all' | 'scouted' = 'all'): MoveInput & { cpFrom: CpFrom[] } {
+/**
+ * The move model's input for a race Wattson has read, with its surges and sprints; `zp`: the riders'
+ * ZwiftPower races, by Zwift id (not for 'scouted', which reads as Ladder Buddy does).
+ */
+export function moveInput(race: RaceData, analysis: Pick<Analysis, 'events'> | null, riders: 'all' | 'scouted' = 'all', zp?: Map<number, PowerRace[]>): MoveInput & { cpFrom: CpFrom[] } {
   const c = race.course;
   let end = 0;
   for (const r of race.riders) if (r.stream?.t.length) end = Math.max(end, r.stream.t[r.stream.t.length - 1]);
@@ -77,7 +89,9 @@ export function moveInput(race: RaceData, analysis: Pick<Analysis, 'events'> | n
     const s = r.stream, w = latest(r.profile?.weightKg) ?? (riders === 'all' ? r.weightKg ?? DEFAULT_WEIGHT_KG : null);
     if (!s?.t.length || !w || (riders === 'scouted' && s.t[0] > 1)) continue;
     const kg = Math.round(w * 10) / 10;
-    let cp = race.date ? scoutCp(r, race.date, kg) : null, from: CpFrom = 'd90';
+    const more = riders === 'all' ? zp?.get(r.id) ?? [] : [];
+    const ladder = race.date ? scoutCp(r, race.date, kg) : null;
+    let cp = race.date && more.length ? scoutCp(r, race.date, kg, more) : ladder, from: CpFrom = cp !== ladder ? 'zp' : 'd90';
     if (!cp && riders === 'scouted') continue;
     if (!cp) {
       const ftp = latest(r.profile?.ftp), zftp = latest(r.profile?.zftp);

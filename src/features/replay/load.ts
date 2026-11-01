@@ -6,6 +6,7 @@ import { ladderPath } from '../../kernel/ladder/routes';
 import type { RaceData, RiderProfile } from '../../kernel/model/types';
 import { replayTtl, TTL, type Pages } from '../../kernel/pages/pages';
 import { analyseRace, readProfiles, readRace, type RawProfile } from '../../kernel/race';
+import { cachedZpHistories, type PowerRace } from '../../kernel/zwiftpower/history';
 import { fetchShare, savedLogin, type GistRef } from '../../kernel/share/gist';
 import { fetchZwiftRace } from '../../kernel/zwift/fetch';
 import type { ZEvent } from '../../kernel/zwift/api';
@@ -36,6 +37,8 @@ export interface Shown {
   zwift?: Pages;
   /** A ladder race: where its pages came from, for rider pages opened from it (shell/relay.ts). */
   pages?: Pages;
+  /** The riders' ZwiftPower races this browser has (a scouting fetched them), for the move model's CP. */
+  zp?: Map<number, PowerRace[]>;
 }
 
 /** The pages a race was read from, and the gist it came from if it was shared. */
@@ -180,10 +183,12 @@ async function show(html: string, profiles: RiderProfile[], skipped: number, ui:
   logRace(race);
   await ui.step('Analysing tactics', 0.95);
   const analysis = analyseRace(race);
+  const zp = await cachedZpHistories(race.riders.filter((r) => r.stream).map((r) => r.id));
+  if (zp.size) log(`ZwiftPower races of ${zp.size} riders from the cache`);
   const matched = race.riders.filter((r) => r.profile).length;
   const note = profiles.length || skipped ? ` · ${matched} of ${race.riders.length} rider profiles` : '';
   if (!quiet) ui.toast(`Loaded ${raceName(race)}${race.categories ? ` · ${race.riders.length} riders in ${race.categories.join(', ')}` : ''}${note}${extra ? ` · ${extra}` : ''}`);
-  return { race, analysis, source: { html, profiles, gist } };
+  return { race, analysis, source: { html, profiles, gist }, zp };
 }
 
 /** Dev only: rider profiles from the dev server's /riders.json helper; none in the built page. */

@@ -170,6 +170,27 @@ it was with W′ and CP for every rider ZwiftPower has efforts for. Only efforts
 race day count, as with ladder profiles. Profiles are cached for a week and go along when the
 race is shared.
 
+### ZwiftPower races for scouting and the move model
+
+The fixture page's 30- and 90-day bests come from ladder races only, and most riders race far more
+than that. **ZwiftPower** in the scouting page's top bar (once riders are scouted) opens
+`zwiftpower.com`; log in there if needed and click **Wattson** in that tab. It fetches each scouted
+rider's results there (every race, `cache3/profile/<id>_all.json`, one at a time: ZwiftPower answers
+two at once with 429s), closes the tab and counts their best power there beside the page's: the
+higher of the two at each duration, from the 90 (and 30) days before the race. The cards, the
+team comparison and the planner use it; the planner waits until they're in.
+
+The move model's CP (TASK-17) is fitted on those races too, beside the ladder ones (the 90 days
+before the race, never the race day). They're kept in this browser for a month, so a replay opened
+later uses them; in a replay, with the move model on (a GitHub login), **ZwiftPower** in the top
+bar fetches them for riders it has none of. Checked on 200 ladder races of the riders Ladder
+Buddy's crawl had (1,125 rider-races, 1 Nov 2026): 23 ZwiftPower races in the 90 days before
+against 7 ladder races (medians), every rider fitted instead of 34 on their FTP, CP up 0.8 %
+(median; 8.7 % at the 90th percentile); the in-race 5 min beat the 90-day best by more than 3 %
+for 3.2 % of riders instead of 6.8 % (1 min: 5.7 % instead of 10.6 %); 86.5 % of the model's moves
+stayed as they were, and of those 99.6 % kept their tactic. A 10 min best ZwiftPower doesn't have
+is left out of the fit where a ladder one would fall under a 20 min best from ZwiftPower.
+
 ## A rider's page
 
 On a rider's ladder profile (`…/profile/<id>`) the bookmarklet opens their rider page (install it

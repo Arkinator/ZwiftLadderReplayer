@@ -3,6 +3,7 @@ import { kindOf, PAGE_PATH } from '../kernel/ladder/routes';
 import { NotFoundError, replayTtl, TTL, type Pages } from '../kernel/pages/pages';
 import { ZWIFT_API_PATH } from '../kernel/zwift/routes';
 import { ZP_TTL } from '../kernel/zwiftpower/load';
+import { ZP_FRESH, ZP_HISTORY_TTL } from '../kernel/zwiftpower/history';
 import { ZP_PATH } from '../kernel/zwiftpower/routes';
 
 // A viewer page fetches for the viewer pages it opened (a rider page from a replay or a scouting
@@ -15,7 +16,7 @@ export const ANY_PATH = { test: (p: string) => PAGE_PATH.test(p) || ZWIFT_API_PA
 /** How long a ladder page fetched for another tab is kept. */
 function ladderTtl(path: string): number | ((html: string) => number) {
   const kind = kindOf(path);
-  if (ZP_PATH.test(path)) return /critical_power/.test(path) ? TTL.zwiftPower : ZP_TTL;
+  if (ZP_PATH.test(path)) return /critical_power/.test(path) ? TTL.zwiftPower : /_all\.json$/.test(path) ? ZP_HISTORY_TTL : ZP_TTL;
   return /^\/result\//.test(path) ? TTL.result : kind === 'replay' ? replayTtl : kind === 'profile' ? TTL.profile : kind === 'path' ? TTL.path : 0;
 }
 
@@ -33,7 +34,8 @@ export function serveTabs(pages: Pages, allowed: RegExp = PAGE_PATH, ttlOf: (pat
     const answer = (m: object) => to.postMessage({ type: 'zra-page', id, ...m }, location.origin);
     if (!allowed.test(path)) { answer({ error: `${path} can't be fetched from here` }); return; }
     log(`fetching ${path} for another tab`);
-    pages.get(path, ttlOf(path)).then(
+    // A rider's ZwiftPower races are kept a month, for replays; a rider page wants today's.
+    pages.get(path, ttlOf(path), /_all\.json$/.test(path) ? ZP_FRESH : Infinity).then(
       ({ html }) => answer({ html }),
       (err: unknown) => answer({ error: err instanceof NotFoundError ? `${path}: HTTP 404` : err instanceof Error ? err.message : String(err) }),
     );

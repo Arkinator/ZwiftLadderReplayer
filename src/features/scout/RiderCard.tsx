@@ -225,7 +225,7 @@ export const PHENOTYPE_INFO =
 
 /** Why a rider's bests aren't the fixture page's own. */
 export const BESTS_FROM = {
-  races: 'No recent bests on the fixture page: these are the best of their own ladder races in the last 90 (and 30) days.',
+  races: 'No recent bests on the fixture page: these are the best of their own races in the last 90 (and 30) days.',
   all: 'No recent bests on the fixture page, and no power data from a ladder race in the last 90 days: these are their all-time bests.',
 } as const;
 

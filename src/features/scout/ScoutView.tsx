@@ -22,6 +22,8 @@ import { raceCourse, type RaceCourse } from '../../kernel/scout/course';
 import { bundledRoute, routeMeta, type RouteMeta } from '../../kernel/zwift/routeData';
 import { RouteName } from './RouteInfo';
 import { withBests } from '../../kernel/scout/bests';
+import { cachedZpHistories, ZP_FRESH, zpHistories, type PowerRace } from '../../kernel/zwiftpower/history';
+import { connectZwiftPower } from '../replay/zwiftpower';
 import { changed, lineupChange, ridersToUpdate, updatedLineup, type LineupChange } from '../../kernel/scout/update';
 import { pairingMarkdown, scoutMarkdown } from '../../kernel/scout/export';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
@@ -186,7 +188,11 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   // Riders the page gave no recent bests for get them from their profile's ladder races (scout/bests.ts).
   // A race already ridden (scouted from its replay): the bests as they stood before it.
   const past = lineup0.date && lineup0.date < new Date().toISOString().slice(0, 10) ? lineup0.date : undefined;
-  const lineup = useMemo(() => ({ ...lineup0, riders: lineup0.riders.map((r) => withBests(r, profiles.get(r.id), Date.now(), past)) }), [lineup0, profiles]);
+  // The riders' races on ZwiftPower: their bests count beside the page's (ladder only). From this
+  // browser's cache as the riders come in; fetched anew through a ZwiftPower tab (the button).
+  const [zp, setZp] = useState<Map<number, PowerRace[]>>(new Map());
+  const [zpBusy, setZpBusy] = useState(false);
+  const lineup = useMemo(() => ({ ...lineup0, riders: lineup0.riders.map((r) => withBests(r, profiles.get(r.id), Date.now(), past, zp.get(r.id))) }), [lineup0, profiles, zp]);
   const [digests, setDigests] = useState<RaceDigest[]>(snap?.digests ?? []);
   const [scouted, setScouted] = useState<number[]>(snap?.scouted ?? []);
   const [notes, setNotes] = useState<string[]>(snap?.notes ?? []);
@@ -346,6 +352,43 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     return () => window.removeEventListener('keydown', onKey);
   }, [hidden, planning, dialog, exported, scouted.length, turnouts, overlay]);
 
+  useEffect(() => {
+    const ids = scouted.filter((id) => !zp.has(id));
+    if (!ids.length) return;
+    let gone = false;
+    cachedZpHistories(ids).then((got) => {
+      if (gone || !got.size) return;
+      log(`ZwiftPower races of ${got.size} riders from the cache`);
+      setZp((m) => new Map([...m, ...got]));
+    }, (e: unknown) => logError('cached ZwiftPower races', e));
+    return () => { gone = true; };
+  }, [scouted.join(',')]);
+  /** Runs in the button's click, so the ZwiftPower tab may open: every scouted rider's races there, as of today. */
+  const fetchZp = () => {
+    const ids = [...scouted];
+    const { tab, ready } = connectZwiftPower(null);
+    setZpBusy(true);
+    setProgress({ label: 'In the ZwiftPower tab: log in if needed, then click the Wattson bookmark', done: 0, total: 0 });
+    void (async () => {
+      try {
+        const zpPages = await ready;
+        // One at a time: ZwiftPower answers two at once with 429s.
+        zpPages.pace = { parallel: 1, gapMs: 0 };
+        const got = await zpHistories(zpPages, ids, ZP_FRESH, (done, total) => setProgress({ label: 'Their races on ZwiftPower', done, total }));
+        tab?.close();
+        setZp((m) => new Map([...m, ...got]));
+        setNotes((n) => [...n, `ZwiftPower: the races of ${got.size} of ${ids.length} riders, their bests beside the fixture page's.`]);
+      } catch (e) {
+        tab?.close();
+        logError('ZwiftPower races', e);
+        setNotes((n) => [...n, `ZwiftPower: ${e instanceof Error ? e.message : String(e)}.`]);
+      } finally {
+        setZpBusy(false);
+        setProgress(null);
+      }
+    })();
+  };
+
   const scouts = useMemo(() => new Map(scouted.map((id) => [id, aggregate(id, digests)])), [scouted, digests]);
   // One radar scale for the page: at each duration the best of any rider shown, per unit.
   const radarMax = useMemo(() => radarScale(scouted.flatMap((id) => {
@@ -388,8 +431,10 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   const planTeams = useMemo(() => ({ home: lineup.teams.home.name, away: lineup.teams.away.name }), [lineup.teams.home.name, lineup.teams.away.name]);
   // While races load (a new scouting, an update) the planner keeps what it had and runs nothing:
   // every race in would start its runs again. It rides the race anew once they're all in.
+  // So do the riders' ZwiftPower races.
+  const loading = running || zpBusy;
   const settled = useRef({ racing, profiles, digests, course, planKm });
-  if (!running) settled.current = { racing, profiles, digests, course, planKm };
+  if (!loading) settled.current = { racing, profiles, digests, course, planKm };
   const planIn = settled.current;
   const openPlan = (climb: number | null) => { setPlanning(true); setPlanGo({ n: (planGo?.n ?? 0) + 1, climb }); };
   const pairs = compare && merged;
@@ -588,6 +633,9 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
         <UnitSwitch unit={unit} onUnit={setUnit} />
         {running && <button class="btn" onClick={cancel}>Stop</button>}
         {!snap && <button class="btn" onClick={() => setDialog(true)} disabled={running}>Setup</button>}
+        {!snap && scouted.length > 0 && (
+          <button class="btn" onClick={fetchZp} disabled={loading} title="The riders' races on ZwiftPower, not only the ladder's: their best power there counts beside the fixture page's, for the cards, the planner and the move model. Opens zwiftpower.com: log in there if needed, then click the Wattson bookmark in that tab">ZwiftPower</button>
+        )}
         <button class="btn" onClick={() => setOverlay('share')} disabled={running || !sections.length} title="A link to this report, for anyone to read: shared through GitHub">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
           Share
@@ -625,7 +673,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
           </div>
         )}
         {compare && (sections.every((x) => x.ids.length) || planCard) && (
-          <PlanRow course={course} distanceKm={planKm || null} data={(planOn || planning) && !running ? planCard : null} teams={planTeams} colors={TEAM_COLOR} onOpen={openPlan} why={planWhy} />
+          <PlanRow course={course} distanceKm={planKm || null} data={(planOn || planning) && !loading ? planCard : null} teams={planTeams} colors={TEAM_COLOR} onOpen={openPlan} why={planWhy} />
         )}
         {compare && (
           <>

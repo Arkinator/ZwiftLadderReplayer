@@ -2,6 +2,7 @@ import type { Analysis } from '../../kernel/analysis';
 import type { RaceData } from '../../kernel/model/types';
 import { moveInput, readMoves } from '../../kernel/moves';
 import type { CpFrom } from '../../kernel/moves/input';
+import type { PowerRace } from '../../kernel/zwiftpower/history';
 import { actionPower, ACTION_STYLE, type Action, type ActionType } from './actions';
 
 // The move model's readings (TASK-17) as timeline actions (TASK-18): one per move (its candidates
@@ -19,9 +20,9 @@ export interface ModelActions {
   riders: { id: number; cp: number; cpFrom: CpFrom; power: Float64Array }[];
 }
 
-/** Null when the race can't be read (fewer than two riders with a CP from their ladder races). */
-export function buildModelActions(race: RaceData, a: Analysis | null): ModelActions | null {
-  const inp = moveInput(race, a);
+/** Null when the race can't be read (fewer than two riders it can fit); `zp`: the riders' ZwiftPower races, for their CP. */
+export function buildModelActions(race: RaceData, a: Analysis | null, zp?: Map<number, PowerRace[]>): ModelActions | null {
+  const inp = moveInput(race, a, 'all', zp);
   const r = readMoves(inp);
   if (!r) return null;
   const riders = new Map(race.riders.map((x) => [x.id, x]));

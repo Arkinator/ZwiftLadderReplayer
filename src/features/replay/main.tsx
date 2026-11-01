@@ -9,6 +9,8 @@ import { preload, PRELOAD_RACES, racesOf, replayPaths } from '../../kernel/pages
 import { loadReplay, raceTitle, type Shown, type Start } from './load';
 import { Replay } from './Replay';
 import { connectZwiftPower, zwiftPowerProfiles } from './zwiftpower';
+import { zpHistories, type PowerRace } from '../../kernel/zwiftpower/history';
+import { savedLogin } from '../../kernel/share/gist';
 import { lineupOfRace } from '../../kernel/scout/fromRace';
 import { handOver, localPages } from '../../shell/start';
 
@@ -39,15 +41,15 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
     return () => { clearTimeout(timer); ctl.abort(); };
   }, [first]);
 
-  /** The race again with these profiles (replacing any the riders had), reopened at `at`. */
-  const withProfiles = (got: RiderProfile[], at: Start | undefined, from: string) => {
+  /** The race again with these profiles (replacing any the riders had), reopened at `at`; `zp`: the riders' ZwiftPower races too. */
+  const withProfiles = (got: RiderProfile[], at: Start | undefined, from: string, zp = now.current.zp) => {
     const { source } = now.current;
     const ids = new Set(got.map((p) => p.id));
     const profiles = [...source.profiles.filter((p) => !ids.has(p.id)), ...got];
     const next = readRace(source.html, profiles);
     const withW = next.riders.filter((r) => r.energy).length;
     log(`${from}: W' for ${withW} of ${next.riders.length} riders`);
-    setShown({ ...now.current, race: next, analysis: analyseRace(next), source: { ...source, profiles }, start: at });
+    setShown({ ...now.current, race: next, analysis: analyseRace(next), source: { ...source, profiles }, start: at, zp });
     ui.toast(`Power from ${from}: W′ for ${withW} of ${next.riders.filter((r) => r.stream).length} riders`);
   };
 
@@ -80,12 +82,24 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
     void (async () => {
       try {
         const pages = await ready;
-        const got = await zwiftPowerProfiles(pages, race, (done, of) => ui.progress(`Fetching power profiles from ZwiftPower · ${done} / ${of}`, of ? (done / of) * 0.9 : null));
+        const open = !!race.categories && race.riders.some((r) => r.stream && !r.profile);
+        const got = open ? await zwiftPowerProfiles(pages, race, (done, of) => ui.progress(`Fetching power profiles from ZwiftPower · ${done} / ${of}`, of ? (done / of) * 0.6 : null)) : [];
+        // Where the move model shows (a GitHub login): every rider's races there, for its CP; one at a time, as ZwiftPower wants.
+        const ids = savedLogin() ? race.riders.filter((r) => r.stream && !now.current.zp?.has(r.id)).map((r) => r.id) : [];
+        pages.pace = { parallel: 1, gapMs: 0 };
+        const races = ids.length ? await zpHistories(pages, ids, Infinity, (done, of) => ui.progress(`Their races on ZwiftPower · ${done} / ${of}`, of ? (open ? 0.6 : 0) + (done / of) * (open ? 0.3 : 0.9) : null)) : new Map<number, PowerRace[]>();
         // Done with it: closing the tab it opened brings the browser back here.
         tab?.close();
-        // No step(): it waits for a paint, and this tab may still be in the background.
-        ui.progress("Estimating W'", 0.95);
-        withProfiles(got, at, 'ZwiftPower');
+        // Riders ZwiftPower has no races for count as read, so the button goes.
+        const zp = new Map([...(now.current.zp ?? []), ...ids.map((id) => [id, races.get(id) ?? []] as const)]);
+        if (open) {
+          // No step(): it waits for a paint, and this tab may still be in the background.
+          ui.progress("Estimating W'", 0.95);
+          withProfiles(got, at, 'ZwiftPower', zp);
+        } else {
+          setShown({ ...now.current, start: at, zp });
+          ui.toast(`ZwiftPower: the races of ${races.size} of ${ids.length} riders, for the move model's CP`);
+        }
         ui.done();
       } catch (e) {
         ui.done();
@@ -111,7 +125,8 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
       onFile={ui.openFile}
       start={shown.start}
       source={shown.source}
-      onZwiftPower={shown.race.categories && !reading ? zwiftPower : undefined}
+      zp={shown.zp}
+      onZwiftPower={!reading ? zwiftPower : undefined}
       onScout={shown.race.categories ? undefined : first.pages ? scout : 'Scouting fetches the riders\' profiles from the ladder: open this replay on ladder.cycleracing.club with the bookmarklet, then Scout'}
     />
   );

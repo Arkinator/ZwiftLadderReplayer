@@ -9,10 +9,10 @@ import { ZP_ORIGIN, zpPath } from '../../kernel/zwiftpower/routes';
 // replay opens the race on zwiftpower.com, the bookmarklet clicked there finds the replay as the
 // tab that opened it and fetches for it, like the zwift.com tab does. Cached like ladder profiles.
 
-/** Opens the race on ZwiftPower; resolves with a page source once the bookmarklet there says hello. */
-export function connectZwiftPower(eventId: number): { tab: Window | null; ready: Promise<Pages> } {
-  // Not noopener: the bookmarklet in that tab finds the replay through window.opener.
-  const tab = window.open(zpPath.event(eventId), '_blank');
+/** Opens the race (else ZwiftPower's front page); resolves with a page source once the bookmarklet there says hello. */
+export function connectZwiftPower(eventId: number | null): { tab: Window | null; ready: Promise<Pages> } {
+  // Not noopener: the bookmarklet in that tab finds this page through window.opener.
+  const tab = window.open(eventId ? zpPath.event(eventId) : `${ZP_ORIGIN}/`, '_blank');
   const ready = new Promise<Pages>((resolve, reject) => {
     if (!tab) {
       reject(new Error('the ZwiftPower tab was blocked: allow pop-ups for this page and try again'));

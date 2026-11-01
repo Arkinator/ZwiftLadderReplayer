@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bundledMoveModel, loadMoveModel, onePerMove, predict, proposerScore, readMoves, type MoveInput } from '../src/kernel/moves';
 import { runs, smooth } from '../src/kernel/moves/segments';
+import { scoutCp } from '../src/kernel/moves/input';
+import type { Rider } from '../src/kernel/model/types';
 
 // The move model (TASK-17) without Ladder Buddy's data; parity with it is test/move-parity.test.ts.
 
@@ -80,5 +82,18 @@ describe('the move model', () => {
     const one = race();
     for (const k of ['d', 'v', 'power', 'grade'] as const) one[k] = one[k].slice(0, 1);
     expect(readMoves({ ...one, ids: [11], cp: [250], kg: [75] })).toBeNull();
+  });
+
+  it('fits the CP on their ZwiftPower races too, of the 90 days before only', () => {
+    // 2, 5 and 20 min of a rider with CP 250 and W′ 20 kJ: P = CP + W′/t.
+    const curve = (k: number) => ({ 120: k * (250 + 20000 / 120), 300: k * (250 + 20000 / 300), 1200: k * (250 + 20000 / 1200) });
+    const ladder = { date: '2026-09-10', curveW: curve(0.9), curveWkg: {} };
+    const r = { profile: { races: [ladder] } } as unknown as Rider;
+    expect(scoutCp(r, '2026-10-01', 75)).toBe(225);
+    expect(scoutCp(r, '2026-10-01', 75, [{ date: '2026-09-20', curveW: curve(1), curveWkg: {} }])).toBe(250);
+    // Their ladder 10 min (ZwiftPower has none) under the ZwiftPower 20 min: left out of the fit.
+    expect(scoutCp({ profile: { races: [{ ...ladder, curveW: { 600: 0.9 * (250 + 20000 / 600) } }] } } as unknown as Rider, '2026-10-01', 75, [{ date: '2026-09-20', curveW: curve(1), curveWkg: {} }])).toBe(250);
+    // The race itself (that day) and those over 90 days before don't count.
+    expect(scoutCp(r, '2026-10-01', 75, [{ date: '2026-10-01', curveW: curve(1.2), curveWkg: {} }, { date: '2026-06-01', curveW: curve(1.2), curveWkg: {} }])).toBe(225);
   });
 });

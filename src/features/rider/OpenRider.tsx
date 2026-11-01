@@ -101,7 +101,7 @@ export function OpenRiderPage({ data, ui }: { data: OpenRiderData; ui: PageUi })
     <>
     {watching && (
       <Replay key={`${watching.race.eventId}:${watching.seq}`} race={watching.race} analysis={watching.analysis} onFile={ui.openFile}
-        start={watching.start} source={watching.source} onBack={() => setWatching(null)} backTo="Rider" />
+        start={watching.start} source={watching.source} zp={watching.zp} onBack={() => setWatching(null)} backTo="Rider" />
     )}
     <div class="scout rider" hidden={!!watching}>
       <div class="backdrop" />

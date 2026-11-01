@@ -172,6 +172,7 @@ export function RiderPage({ data, ui }: { data: RiderData; ui: PageUi }) {
           onFile={ui.openFile}
           start={watching.start}
           source={watching.source}
+          zp={watching.zp}
           onBack={() => setWatching(null)}
           backTo="Rider"
         />

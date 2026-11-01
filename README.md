@@ -58,6 +58,10 @@ are drawn on the plain grid. Map © Zwift.
   their W′ and CP; *ZwiftPower* in the replay adds power profiles from zwiftpower.com for riders
   with none. On an event that hasn't started, it scouts who signed up instead: their Zwift profile
 and power from their recent rides. See [bookmarklet.md](bookmarklet.md#any-zwift-race-zwiftcom).
+- **ZwiftPower races:** *ZwiftPower* on the scouting page (and, with the move model on, in a replay)
+  fetches the riders' every race on zwiftpower.com: their bests there count beside the fixture
+  page's ladder-only ones, for the cards, the planner and the move model's CP. See
+  [bookmarklet.md](bookmarklet.md#zwiftpower-races-for-scouting-and-the-move-model).
 - **Saved page:** save a replay page as HTML and drop it onto the viewer. This works without
   hosting anything, but without rider profiles.
 

@@ -29,6 +29,7 @@ import { colorOf, tagOf, TEAM_COLOR, type ColorOf } from '../../ui/kit/theme';
 import { bundledRoute, worldMap, worldRoads, type RouteMeta } from '../../kernel/zwift/routeData';
 import { courseOfRace, type RaceCourse } from '../../kernel/scout/course';
 import { RouteName } from '../scout/RouteInfo';
+import type { PowerRace } from '../../kernel/zwiftpower/history';
 import { buildAxis, MODES, SPEEDS, timelineHeight, Timeline, TimelineBody, type Axis, type Mode } from './Timeline';
 
 const ACCENT = TEAM_COLOR.home;
@@ -122,8 +123,10 @@ interface Props {
   onFile(file: File): void;
   /** Opened from scouting: start here, following this rider; or reopened where it was. */
   start?: Start;
-  /** An open race: get the riders' power profiles from ZwiftPower, then reopen here. */
+  /** Get the riders' power from ZwiftPower (an open race's power profiles, their races for the move model), then reopen here. */
   onZwiftPower?(at: Start): void;
+  /** The riders' ZwiftPower races this browser has, for the move model's CP. */
+  zp?: Map<number, PowerRace[]>;
   /** Back to the page it was opened from: scouting, or a rider page. */
   onBack?(): void;
   /** What onBack goes back to, for its button. */
@@ -348,7 +351,7 @@ export class Replay extends Component<Props, State> {
   }
 
   private model(): ModelActions | null {
-    if (this.modelActions === undefined) this.modelActions = buildModelActions(this.props.race, this.props.analysis);
+    if (this.modelActions === undefined) this.modelActions = buildModelActions(this.props.race, this.props.analysis, this.props.zp);
     return this.modelActions;
   }
 
@@ -1081,7 +1084,7 @@ export class Replay extends Component<Props, State> {
               </button>
             )}
             {this.zpWanted() && (
-              <button class="btn" onClick={() => this.zwiftPower()} title="Riders' power profiles from ZwiftPower, for their W′ and CP: opens the race on zwiftpower.com, then click the Wattson bookmark there">
+              <button class="btn" onClick={() => this.zwiftPower()} title="Riders' power from ZwiftPower: in an open race their power profiles, for W′ and CP; their races there, for the move model's CP. Opens the race on zwiftpower.com, then click the Wattson bookmark there">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>
                 ZwiftPower
               </button>
@@ -1210,9 +1213,12 @@ export class Replay extends Component<Props, State> {
 
   private routeCourse() { return this.routeInfo().course; }
 
+  /** An open race's riders without power profiles, or (where the move model shows) riders whose ZwiftPower races this browser hasn't read. */
   private zpWanted(): boolean {
-    const { race, onZwiftPower } = this.props;
-    return !!onZwiftPower && !!race.categories && race.riders.some((r) => r.stream && !r.profile);
+    const { race, onZwiftPower, zp, analysis } = this.props;
+    if (!onZwiftPower) return false;
+    return (!!race.categories && race.riders.some((r) => r.stream && !r.profile))
+      || (!!analysis && !!savedLogin() && race.riders.some((r) => r.stream && !zp?.has(r.id)));
   }
 
   /** Off to ZwiftPower; the race comes back with profiles, opened where it is now. Must run in the click, for the tab. */
@@ -1305,7 +1311,7 @@ export class Replay extends Component<Props, State> {
         {st.menu && (
           <nav class="panel mmenu" aria-label="More views">
             {analysis && menuItem('Results', () => { this.tallyShown = true; this.setState({ overlay: 'tally' }); }, 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3')}
-            {this.zpWanted() && menuItem('ZwiftPower: W′', () => this.zwiftPower(), 'M13 2 4 14h7l-1 8 9-12h-7z')}
+            {this.zpWanted() && menuItem('ZwiftPower', () => this.zwiftPower(), 'M13 2 4 14h7l-1 8 9-12h-7z')}
             {analysis && menuItem('Analysis', () => this.setState({ overlay: 'analysis' }), 'M4 20V10M10 20V4M16 20v-7M22 20H2')}
             {analysis && !race.categories && menuItem('Judge the moves', () => this.setState({ overlay: 'judge', playing: false }), 'M3 17l6-6 4 4 8-8M15 7h6v6')}
             {typeof this.props.onScout === 'function' && menuItem('Scout the teams', this.props.onScout, 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5')}

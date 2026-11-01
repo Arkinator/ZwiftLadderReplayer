@@ -104,6 +104,7 @@ function ScoutPage({ scouting: { lineup, pages, shared }, ui }: { scouting: Scou
           onFile={ui.openFile}
           start={watching.start}
           source={watching.source}
+          zp={watching.zp}
           onBack={() => setWatching(null)}
         />
       )}
