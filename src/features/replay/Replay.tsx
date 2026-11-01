@@ -237,8 +237,8 @@ export class Replay extends Component<Props, State> {
     this.dockTicks = [];
     // A move review open when the page was left: back to it, on the same move and moment.
     const session = props.analysis ? savedSession(race.eventId) : null;
-    const resumeReview = !!session?.open && !!this.model();
-    const moves = resumeReview || (savedMoves() === 'model' && this.model()) ? 'model' : 'wattson';
+    const resumeReview = !!session?.open && this.canReview();
+    const moves = resumeReview || (savedMoves() === 'model' && this.canReview()) ? 'model' : 'wattson';
     this.useActions(moves);
     const start = props.start && race.riders.some((r) => r.id === props.start!.rider && r.stream) ? props.start : null;
     const first = (start && race.riders.find((r) => r.id === start.rider)) ?? race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);
@@ -339,6 +339,14 @@ export class Replay extends Component<Props, State> {
   };
 
   /** The move model's actions, worked out once; null when it can't read the race. */
+  /**
+   * The move model and its reviews are for those reviewing moves: with a GitHub token saved (the
+   * reviews are notes on the share). Without one the replay is Wattson's alone, and the model isn't run.
+   */
+  private canReview(): boolean {
+    return !!this.props.analysis && !!savedLogin() && !!this.model();
+  }
+
   private model(): ModelActions | null {
     if (this.modelActions === undefined) this.modelActions = buildModelActions(this.props.race, this.props.analysis);
     return this.modelActions;
@@ -359,7 +367,7 @@ export class Replay extends Component<Props, State> {
   /** M: Wattson's readings ⇄ the move model's (remembered in this browser). */
   private switchMoves() {
     const next: MoveSource = this.state.moves === 'model' ? 'wattson' : 'model';
-    if (next === 'model' && !this.model()) return;
+    if (next === 'model' && !this.canReview()) return;
     this.useActions(next);
     try { localStorage.setItem(MOVES_KEY, next); } catch { /* per-viewer convenience only */ }
     this.setState({ moves: next, selAct: null, overlay: this.state.overlay === 'review' || this.state.overlay === 'moves' ? 'none' : this.state.overlay });
@@ -535,7 +543,7 @@ export class Replay extends Component<Props, State> {
   private toggleReview() {
     if (this.state.overlay === 'moves') { this.setState({ overlay: 'none' }); return; }
     if (this.state.moves !== 'model') {
-      if (!this.model()) return;
+      if (!this.canReview()) return;
       this.useActions('model');
       try { localStorage.setItem(MOVES_KEY, 'model'); } catch { /* per-viewer convenience only */ }
     }
@@ -1179,6 +1187,7 @@ export class Replay extends Component<Props, State> {
           onDraftMap={() => this.setState({ draftMap: !st.draftMap })}
           moves={st.moves}
           model={this.modelActions?.model ?? null}
+          canModel={st.moves === 'model' || this.canReview()}
           onMoves={() => this.switchMoves()}
         />
       </div>
@@ -1301,7 +1310,7 @@ export class Replay extends Component<Props, State> {
             {analysis && !race.categories && menuItem('Judge the moves', () => this.setState({ overlay: 'judge', playing: false }), 'M3 17l6-6 4 4 8-8M15 7h6v6')}
             {typeof this.props.onScout === 'function' && menuItem('Scout the teams', this.props.onScout, 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5')}
             {this.props.source && menuItem('Share', () => this.setState({ overlay: 'share', playing: false }), 'M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0z')}
-            {analysis && menuItem(st.moves === 'model' ? "Wattson's moves" : 'Move model', () => this.switchMoves(), 'M4 6h16M4 12h10M4 18h13')}
+            {analysis && (st.moves === 'model' || this.canReview()) && menuItem(st.moves === 'model' ? "Wattson's moves" : 'Move model', () => this.switchMoves(), 'M4 6h16M4 12h10M4 18h13')}
             {analysis && st.moves === 'model' && menuItem('Review the moves', () => this.toggleReview(), 'M3 17l6-6 4 4 8-8')}
             {menuItem(st.draftMap ? 'Hide the draft' : 'Show the draft', () => this.setState({ draftMap: !st.draftMap }), 'M3 12h4M9 8l12-4v16L9 16z')}
             {st.gist && menuItem('Notes', () => this.setState({ overlay: 'notes', playing: false }), 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')}

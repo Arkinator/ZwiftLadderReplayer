@@ -162,6 +162,8 @@ interface Props {
   /** Whose moves are shown, the move model's version (null until it has read the race, or when it can't), and the switch (M). */
   moves: 'wattson' | 'model';
   model: string | null;
+  /** The Wattson | Model switch: only for those reviewing moves (a GitHub token saved). */
+  canModel: boolean;
   onMoves(): void;
 }
 
@@ -216,13 +218,13 @@ export function Timeline(p: Props) {
           <button onClick={() => p.onZoom(1.4)} aria-label="Zoom in"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
         </div>
         <div class="tlright" style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-          <div class="seg" role="group" aria-label="Whose moves">
+          {p.canModel && <div class="seg" role="group" aria-label="Whose moves">
             <button class={p.moves === 'wattson' ? 'on' : ''} aria-pressed={p.moves === 'wattson'} onClick={() => p.moves !== 'wattson' && p.onMoves()} title="Wattson's readings of the moves (M switches)">Wattson</button>
             <button class={p.moves === 'model' ? 'on' : ''} aria-pressed={p.moves === 'model'} onClick={() => p.moves !== 'model' && p.onMoves()}
               title={p.moves === 'model' ? `Ladder Buddy's learned move model, ${p.model}: click a move to review it (M switches)` : "Ladder Buddy's learned move model; it reads riders with a CP from their ladder races (M switches)"}>
               Model{p.moves === 'model' && p.model ? <span class="mono mm-ver">{p.model.replace(/^classifier-/, '')}</span> : ''}
             </button>
-          </div>
+          </div>}
           <Key model={p.moves === 'model'} />
           <button class={'btn' + (p.draftMap ? ' on' : '')} onClick={p.onDraftMap} aria-pressed={p.draftMap}
             title="The draft on the map: how much less air drag a rider would have on each patch of road behind the riders, from the riders ahead (Zwift's draft, as much of it as shows in the speed)">
