@@ -386,6 +386,11 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   const [planOn, setPlanOn] = useState(false);
   useEffect(() => { if (compare && !planWhy && !running && !dialog && sections.every((x) => x.ids.length)) setPlanOn(true); }, [compare, planWhy, running, dialog, racingKey]);
   const planTeams = useMemo(() => ({ home: lineup.teams.home.name, away: lineup.teams.away.name }), [lineup.teams.home.name, lineup.teams.away.name]);
+  // While races load (a new scouting, an update) the planner keeps what it had and runs nothing:
+  // every race in would start its runs again. It rides the race anew once they're all in.
+  const settled = useRef({ racing, profiles, digests, course, planKm });
+  if (!running) settled.current = { racing, profiles, digests, course, planKm };
+  const planIn = settled.current;
   const openPlan = (climb: number | null) => { setPlanning(true); setPlanGo({ n: (planGo?.n ?? 0) + 1, climb }); };
   const pairs = compare && merged;
   const headToHead = compare && !narrow && !pairs;
@@ -541,7 +546,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
 
   return (
     <>
-    {(planOn || planning) && !planWhy && <Planner course={course} distanceKm={planKm} riders={racing} profiles={profiles} digests={digests} mine={mine} before={past} teams={planTeams}
+    {(planOn || planning) && !planWhy && <Planner course={planIn.course} distanceKm={planIn.planKm} riders={planIn.racing} profiles={planIn.profiles} digests={planIn.digests} mine={mine} before={past} teams={planTeams}
       onBack={() => setPlanning(false)} shown={planning && !hidden} go={planGo} onCard={setPlanCard}
       race={{ date: lineup.startsAt ?? lineup.date, world: lineup.world, route: lineup.route }} />}
     <div class="scout" hidden={hidden || planning}>
@@ -620,7 +625,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
           </div>
         )}
         {compare && (sections.every((x) => x.ids.length) || planCard) && (
-          <PlanRow course={course} distanceKm={planKm || null} data={planOn || planning ? planCard : null} teams={planTeams} colors={TEAM_COLOR} onOpen={openPlan} why={planWhy} />
+          <PlanRow course={course} distanceKm={planKm || null} data={(planOn || planning) && !running ? planCard : null} teams={planTeams} colors={TEAM_COLOR} onOpen={openPlan} why={planWhy} />
         )}
         {compare && (
           <>
