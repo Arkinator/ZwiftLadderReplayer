@@ -244,6 +244,8 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   const change = before ? lineupChange(before.snap.lineup, signedUp) : null;
   // Bringing the shared report up to date: scouting the riders again (mostly from the cache), then sharing.
   const [updating, setUpdating] = useState<'run' | 'share' | null>(null);
+  // What the notice says once it's shared, if not that the line-ups are as they are now.
+  const sharedNow = useRef<string | null>(null);
   const [updated, setUpdated] = useState('');
   // The fixture's route: zwift-data's facts about it, and the race's own profile from the ladder's route data (kept in a shared report).
   const [routeInfo, setRouteInfo] = useState<RouteMeta | null>(null);
@@ -378,6 +380,12 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
         tab?.close();
         setZp((m) => new Map([...m, ...got]));
         setNotes((n) => [...n, `ZwiftPower: the races of ${got.size} of ${ids.length} riders, their bests beside the fixture page's.`]);
+        // A report on this fixture shared from here: its link gets their bests at once.
+        if (got.size && (before || myScoutShare(lineup.kind, lineup.id))) {
+          sharedNow.current = 'The shared report is up to date: its link shows their bests with their ZwiftPower races.';
+          setUpdated('');
+          setUpdating('share');
+        }
       } catch (e) {
         tab?.close();
         logError('ZwiftPower races', e);
@@ -513,7 +521,9 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
       setUpdating(null);
       const l = savedLogin();
       if (!l) { setOverlay('share'); return; }
-      shareWhat.share(l).then(() => setUpdated('The shared report is up to date: its link shows the line-ups as they are now.'), (e: unknown) => {
+      const done = sharedNow.current ?? 'The shared report is up to date: its link shows the line-ups as they are now.';
+      sharedNow.current = null;
+      shareWhat.share(l).then(() => setUpdated(done), (e: unknown) => {
         logError('updating the shared report', e);
         setOverlay('share');
       });
