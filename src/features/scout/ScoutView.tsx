@@ -380,8 +380,10 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
         tab?.close();
         setZp((m) => new Map([...m, ...got]));
         setNotes((n) => [...n, `ZwiftPower: the races of ${got.size} of ${ids.length} riders, their bests beside the fixture page's.`]);
-        // A report on this fixture shared from here: its link gets their bests at once.
-        if (got.size && (before || myScoutShare(lineup.kind, lineup.id))) {
+        // A report on this fixture shared from here, or opened from the user's own link: its link gets
+        // their bests at once. Someone else's link stays as they shared it (sharing it would fork it).
+        const linked = snap ? shared!.gist.owner === savedLogin()?.login : before || myScoutShare(lineup.kind, lineup.id);
+        if (got.size && linked) {
           sharedNow.current = 'The shared report is up to date: its link shows their bests with their ZwiftPower races.';
           setUpdated('');
           setUpdating('share');
@@ -643,7 +645,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
         <UnitSwitch unit={unit} onUnit={setUnit} />
         {running && <button class="btn" onClick={cancel}>Stop</button>}
         {!snap && <button class="btn" onClick={() => setDialog(true)} disabled={running}>Setup</button>}
-        {!snap && scouted.length > 0 && (
+        {scouted.length > 0 && (
           <button class="btn" onClick={fetchZp} disabled={loading} title="The riders' races on ZwiftPower, not only the ladder's: their best power there counts beside the fixture page's, for the cards, the planner and the move model. Opens zwiftpower.com: log in there if needed, then click the Wattson bookmark in that tab">ZwiftPower</button>
         )}
         <button class="btn" onClick={() => setOverlay('share')} disabled={running || !sections.length} title="A link to this report, for anyone to read: shared through GitHub">

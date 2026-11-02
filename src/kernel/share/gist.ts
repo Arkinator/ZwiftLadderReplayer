@@ -393,14 +393,15 @@ export async function shareScout(l: GitHubLogin, s: SharedScout, title: string, 
 }
 
 /**
- * Writes a share: into the gist this browser shared the same thing in before, else a fork of the
- * one it was opened from (someone else's), else a new public gist.
+ * Writes a share: into the gist this browser shared the same thing in before, else the one it was
+ * opened from (the user's own) or a fork of it (someone else's), else a new public gist.
  */
 async function publish(l: GitHubLogin, key: string, file: string, content: string, title: string, readme: (g: GistRef) => string, from: GistRef | null): Promise<GistRef> {
   const fill = (g: GistRef) => api(`/gists/${g.id}`, l.token, { method: 'PATCH', body: JSON.stringify({ description: title, files: { [file]: { content }, 'README.md': { content: readme(g) } } }) });
   const gone = (e: unknown) => e instanceof GitHubError && e.status === 404;
 
-  const before = myShares()[key];
+  // Opened from the user's own link (shared from another browser, say): that one.
+  const before = myShares()[key] ?? (from?.owner === l.login ? from : undefined);
   if (before?.owner === l.login) {
     try {
       await fill(before);
