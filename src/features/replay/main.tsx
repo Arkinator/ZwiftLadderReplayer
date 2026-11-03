@@ -96,7 +96,7 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
           ui.progress(`Fetching power profiles from ZwiftPower · ${done} / ${of}`, of ? (done / of) * 0.6 : null);
           zpStatus(tab, 'Their power profiles, rider by rider', done, of);
         }) : [];
-        // Every rider's races there, for W′ and CP (and the move model's CP); one at a time, as ZwiftPower wants.
+        // Every rider's races there, for W′ and CP; one at a time, as ZwiftPower wants.
         const ids = race.riders.filter((r) => r.stream && !now.current.zp?.has(r.id)).map((r) => r.id);
         pages.pace = { parallel: 1, gapMs: 0 };
         const races = ids.length ? await zpHistories(pages, ids, Infinity, (done, of) => {

@@ -668,7 +668,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
         {!snap && <button class="btn" onClick={() => setDialog(true)} disabled={running}>Setup</button>}
         {scouted.length > 0 && (
           <button class="btn sq36 zpbtn" onClick={onZp} disabled={loading} aria-label="Their races on ZwiftPower"
-            title="Their races on ZwiftPower, not only the ladder's: their best power there counts beside the fixture page's, for the cards, the planner and the move model">
+            title="Their races on ZwiftPower, not only the ladder's: their best power there counts beside the fixture page's, for the cards and the planner">
             <ZpSearchMark />
           </button>
         )}
@@ -795,7 +795,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
       {foundDialog}
       {zpAsk && (
         <ZpExplain onGo={(off) => { setZpAsk(false); if (off) setZpExplain(false); fetchZp(); }} onClose={() => setZpAsk(false)}
-          why="The fixture page only has the riders' ladder races. Most of them race far more than that, so their bests from all their races on ZwiftPower show better what they can do: on the cards, in the planner and in the move model."
+          why="The fixture page only has the riders' ladder races. Most of them race far more than that, so their bests from all their races on ZwiftPower show better what they can do: on the cards and in the planner."
           kept="Their races are kept in this browser for a month. A report you shared on this fixture gets them at once." />
       )}
       {dialog && !found && (

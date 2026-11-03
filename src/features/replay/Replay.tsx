@@ -10,9 +10,6 @@ import { computeFrame, raceDuration, topPoints, type Frame, type GroupKind, type
 import type { Course, RaceData } from '../../kernel/model/types';
 import { batteryOptions } from '../../kernel/model/battery';
 import { ACTION_STYLE, buildActions, liveAction, type Action } from './actions';
-import { buildModelActions, type ModelActions } from './moveActions';
-import { ReviewPanel } from './Review';
-import { MoveReview, stepMove } from './MoveReview';
 import { AnalysisPanel } from './Analysis';
 import { JudgePanel } from './Judge';
 import { CorrectionWindow } from './Correction';
@@ -133,9 +130,9 @@ interface Props {
   onFile(file: File): void;
   /** Opened from scouting: start here, following this rider; or reopened where it was. */
   start?: Start;
-  /** Get the riders' power from ZwiftPower (an open race's power profiles, their races for the move model), then reopen here. */
+  /** Get the riders' power from ZwiftPower (an open race's power profiles, their races for W′ and CP), then reopen here. */
   onZwiftPower?(at: Start): void;
-  /** The riders' ZwiftPower races this browser has, for the move model's CP. */
+  /** The riders' ZwiftPower races this browser has: the button shows while some are missing. */
   zp?: Map<number, PowerRace[]>;
   /** An open race's categories left out of the replay (their riders aren't in `race`), and to change them, reopening here. */
   hiddenCategories?: string[];
@@ -172,11 +169,7 @@ interface State {
   tracked: number; // rider id
   selAct: string | null;
   open: Record<PanelKey, boolean>;
-  overlay: 'none' | 'sprint' | 'analysis' | 'judge' | 'tally' | 'share' | 'notes' | 'correct' | 'gear' | 'about' | 'review' | 'moves' | 'zp';
-  /** The move review window steps past moves already reviewed. */
-  skipReviewed: boolean;
-  /** Whose moves the timeline and map show: Wattson's readings or the move model's (M switches). */
-  moves: MoveSource;
+  overlay: 'none' | 'sprint' | 'analysis' | 'judge' | 'tally' | 'share' | 'notes' | 'correct' | 'gear' | 'about' | 'zp';
   /** The gist the race is shared in: where its notes are. */
   gist: GistRef | null;
   /** Its notes; null while loading or when not shared. */
@@ -195,27 +188,10 @@ interface State {
   noWorld: boolean;
 }
 
-export type MoveSource = 'wattson' | 'model';
-const MOVES_KEY = 'zra-moves';
-function savedMoves(): MoveSource {
-  try { return localStorage.getItem(MOVES_KEY) === 'model' ? 'model' : 'wattson'; } catch { return 'wattson'; }
-}
-
-/** The move review in progress on a race, kept in this browser so a reload opens it where it was. */
-interface ReviewSession { open: boolean; sel: string | null; t: number; tracked: number; skip: boolean }
-const sessionKey = (eventId: number) => `zra-review-session:${eventId}`;
-function savedSession(eventId: number): ReviewSession | null {
-  try { const v = localStorage.getItem(sessionKey(eventId)); return v ? (JSON.parse(v) as ReviewSession) : null; } catch { return null; }
-}
-
 export class Replay extends Component<Props, State> {
   private geo: Geometry;
   private T: number;
-  /** The actions shown: Wattson's, or the move model's. */
   private actions: Action[];
-  private wattsonActions: Action[];
-  /** The move model's, worked out the first time they're shown; null when the race can't be read. */
-  private modelActions: ModelActions | null | undefined;
   private axis: Axis;
   /** Per rider, the course stretches spent leading a group, m. */
   private leading: Map<number, [number, number][]>;
@@ -246,66 +222,34 @@ export class Replay extends Component<Props, State> {
     const race = props.race;
     this.geo = buildGeometry(race);
     this.T = raceDuration(race);
-    this.wattsonActions = this.actions = props.analysis ? buildActions(race, props.analysis) : [];
+    this.actions = props.analysis ? buildActions(race, props.analysis) : [];
     this.axis = buildAxis(race, this.T);
     this.leading = leadingStretches(race, props.analysis);
     this.corrections = new Corrections(race);
-    this.dockTicks = [];
-    // A move review open when the page was left: back to it, on the same move and moment.
-    const session = props.analysis ? savedSession(race.eventId) : null;
-    const resumeReview = !!session?.open && this.canReview();
-    const moves = resumeReview || (savedMoves() === 'model' && this.canReview()) ? 'model' : 'wattson';
-    this.useActions(moves);
+    this.dockTicks = this.ticks();
     // Reopened where it was (resume) holds its time even when its rider is gone (their category hidden); the viewer is followed then.
     const start = props.start && (props.start.resume || race.riders.some((r) => r.id === props.start!.rider && r.stream)) ? props.start : null;
     const first = (start && race.riders.find((r) => r.id === start.rider && r.stream)) ?? race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);
     this.state = {
       // A few seconds of run-up before the moment to watch.
       t: start ? Math.max(0, Math.min(this.T, start.resume ? start.t : start.t - 8)) : 0, playing: start?.resume?.playing ?? true, speed: start?.resume?.speed ?? (start ? 1 : 5), zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
-      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', moves, skipReviewed: true, chipGone: [], corrSaved: 0, tab: 'map', menu: false, draftMap: false, noWorld: false,
+      open: { card: true, list: true, tl: true, lanes: true }, overlay: 'none', chipGone: [], corrSaved: 0, tab: 'map', menu: false, draftMap: false, noWorld: false,
       gist: props.source?.gist ?? null, notes: null, notesErr: '',
     };
-    if (resumeReview && session) {
-      const sel = session.sel && this.actions.some((a) => a.id === session.sel) ? session.sel : null;
-      Object.assign(this.state, {
-        overlay: 'moves', selAct: sel, playing: false, skipReviewed: session.skip,
-        t: Math.max(0, Math.min(this.T, session.t)),
-        ...(race.riders.some((r) => r.id === session.tracked && r.stream) ? { tracked: session.tracked } : {}),
-      });
-    }
-  }
-
-  /** Keeps the move review's state for a reload (see savedSession). */
-  private saveSession = () => {
-    if (!this.props.analysis) return;
-    const st = this.state;
-    const open = st.overlay === 'moves';
-    try {
-      if (!open && !savedSession(this.props.race.eventId)?.open) return;
-      localStorage.setItem(sessionKey(this.props.race.eventId), JSON.stringify({ open, sel: st.selAct, t: Math.round(st.t), tracked: st.tracked, skip: st.skipReviewed } satisfies ReviewSession));
-    } catch { /* per-viewer convenience only */ }
-  };
-
-  componentDidUpdate(_: Props, prev: State) {
-    const st = this.state;
-    if (prev.overlay !== st.overlay || prev.selAct !== st.selAct || prev.skipReviewed !== st.skipReviewed || (st.overlay === 'moves' && Math.abs(prev.t - st.t) >= 5)) this.saveSession();
   }
 
   componentDidMount() {
-    window.addEventListener('pagehide', this.saveSession);
     if (this.state.gist) this.loadNotes(this.state.gist);
     this.raf = requestAnimationFrame(this.tick);
     window.addEventListener('keydown', this.onKey);
   }
 
   componentWillUnmount() {
-    this.saveSession();
-    window.removeEventListener('pagehide', this.saveSession);
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.onKey);
   }
 
-  /** Space plays/pauses, ←/→ skip SKIP_S (SPRINT_SKIP_S in the sprint view), N opens the notes to write one, M switches whose moves, R opens the move review, Escape closes the open window; anywhere except while typing or choosing in a field. */
+  /** Space plays/pauses, ←/→ skip SKIP_S (SPRINT_SKIP_S in the sprint view), N opens the notes to write one, Escape closes the open window; anywhere except while typing or choosing in a field. */
   private onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const el = e.target as HTMLElement | null;
@@ -314,20 +258,6 @@ export class Replay extends Component<Props, State> {
     if (typing && !(e.key === 'Escape' && this.state.overlay !== 'none')) return;
     // Sharing, notes and the power correction work on the stopped replay: only Escape, to close them.
     if ((this.state.overlay === 'share' || this.state.overlay === 'notes' || this.state.overlay === 'correct' || this.state.overlay === 'gear' || this.state.overlay === 'zp') && e.key !== 'Escape') return;
-    // Reviewing a move: its panel takes the letters and numbers; play, skip, M and Escape still work.
-    if (this.state.overlay === 'review' && ![' ', 'ArrowLeft', 'ArrowRight', 'Escape', 'm', 'M', 'n', 'N', 'r', 'R'].includes(e.key)) return;
-    // The move review window: , and . step through the moves, S skips the reviewed ones (keys its review form didn't take).
-    if (this.state.overlay === 'moves' && (e.key === ',' || e.key === '.')) {
-      e.preventDefault();
-      this.stepModel(e.key === ',' ? -1 : 1);
-      return;
-    }
-    if (this.state.overlay === 'moves' && (e.key === 's' || e.key === 'S')) {
-      e.preventDefault();
-      this.setState({ skipReviewed: !this.state.skipReviewed });
-      return;
-    }
-    if (this.state.overlay === 'moves' && ![' ', 'ArrowLeft', 'ArrowRight', 'Escape', 'm', 'M', 'n', 'N', 'r', 'R'].includes(e.key)) return;
     if (e.key === ' ') {
       e.preventDefault(); // also stops the space from clicking a focused button
       // At the end Space does nothing: starting over takes the replay button.
@@ -336,14 +266,6 @@ export class Replay extends Component<Props, State> {
       e.preventDefault();
       const step = this.state.overlay === 'sprint' ? SPRINT_SKIP_S : SKIP_S;
       this.seek(this.state.t + (e.key === 'ArrowLeft' ? -step : step));
-    } else if ((e.key === 'r' || e.key === 'R') && this.props.analysis) {
-      // R: the move review window (in the model's mode; switching to it first).
-      e.preventDefault();
-      this.toggleReview();
-    } else if ((e.key === 'm' || e.key === 'M') && this.props.analysis) {
-      // M: Wattson's moves or the move model's.
-      e.preventDefault();
-      this.switchMoves();
     } else if ((e.key === 'n' || e.key === 'N') && this.state.gist && this.state.overlay !== 'notes') {
       // N: a note on this moment (on a shared race).
       e.preventDefault();
@@ -355,39 +277,15 @@ export class Replay extends Component<Props, State> {
     }
   };
 
-  /** The move model's actions, worked out once; null when it can't read the race. */
-  /**
-   * The move model and its reviews are for those reviewing moves: with a GitHub token saved (the
-   * reviews are notes on the share). Without one the replay is Wattson's alone, and the model isn't run.
-   */
-  private canReview(): boolean {
-    return !!this.props.analysis && !!savedLogin() && !!this.model();
-  }
-
-  private model(): ModelActions | null {
-    if (this.modelActions === undefined) this.modelActions = buildModelActions(this.props.race, this.props.analysis, this.props.zp);
-    return this.modelActions;
-  }
-
-  /** Shows one source's actions on the timeline, the map and the dock. */
-  private useActions(src: MoveSource) {
+  /** Phone: the actions as ticks under the dock's scrubber. */
+  private ticks() {
     const race = this.props.race;
-    this.actions = src === 'model' ? this.model()?.actions ?? [] : this.wattsonActions;
-    this.dockTicks = this.actions.map((a) => {
+    return this.actions.map((a) => {
       const s = race.riders.find((r) => r.id === a.rider)!.stream!;
       const d0 = Math.min(race.course.total, interp(s.t, s.d, a.t0)), d1 = Math.min(race.course.total, interp(s.t, s.d, a.t1));
-      const faint = a.move ? a.move.tacticP < 0.6 : a.type === 'follow' || a.type === 'hold' || a.type === 'group';
+      const faint = a.type === 'follow' || a.type === 'hold' || a.type === 'group';
       return { id: a.id, left: this.axis.xOfD(d0) * 100, width: Math.max(0.6, (this.axis.xOfD(d1) - this.axis.xOfD(d0)) * 100), color: ACTION_STYLE[a.type].color, op: faint ? 0.5 : 0.95 };
     });
-  }
-
-  /** M: Wattson's readings ⇄ the move model's (remembered in this browser). */
-  private switchMoves() {
-    const next: MoveSource = this.state.moves === 'model' ? 'wattson' : 'model';
-    if (next === 'model' && !this.canReview()) return;
-    this.useActions(next);
-    try { localStorage.setItem(MOVES_KEY, next); } catch { /* per-viewer convenience only */ }
-    this.setState({ moves: next, selAct: null, overlay: this.state.overlay === 'review' || this.state.overlay === 'moves' ? 'none' : this.state.overlay });
   }
 
   /** Play/pause; at the end, the play button (now a replay button) starts over. */
@@ -550,29 +448,7 @@ export class Replay extends Component<Props, State> {
 
   private jumpTo(a: Action) {
     this.panelAt = 0;
-    // A move model reading opens its review, playing behind it.
-    const review = a.move && (this.state.overlay === 'none' || this.state.overlay === 'review') ? { overlay: 'review' as const } : {};
-    // In the move review window it stays open, on that move.
-    this.setState({ t: Math.max(0, a.t0 - 4), tracked: a.rider, selAct: a.id, mode: this.followMode(), ...review });
-  }
-
-  /** Opens the move review window (in the move model's mode, switching to it first), or closes it. */
-  private toggleReview() {
-    if (this.state.overlay === 'moves') { this.setState({ overlay: 'none' }); return; }
-    if (this.state.moves !== 'model') {
-      if (!this.canReview()) return;
-      this.useActions('model');
-      try { localStorage.setItem(MOVES_KEY, 'model'); } catch { /* per-viewer convenience only */ }
-    }
-    this.setState({ moves: 'model', selAct: null, overlay: 'moves', playing: false });
-  }
-
-  /** The model's previous or next move, in the move review window. */
-  private stepModel(dir: -1 | 1) {
-    const st = this.state, all = this.modelActions?.actions ?? [];
-    const sel = st.selAct ? all.find((a) => a.id === st.selAct) ?? null : null;
-    const a = stepMove(all, st.notes ?? [], st.skipReviewed, sel, st.t, dir);
-    if (a) this.jumpTo(a);
+    this.setState({ t: Math.max(0, a.t0 - 4), tracked: a.rider, selAct: a.id, mode: this.followMode() });
   }
 
   private step(dir: -1 | 1) {
@@ -667,7 +543,6 @@ export class Replay extends Component<Props, State> {
 
     // Tracked rider's action: the one picked on the timeline, else the live one, else the next.
     const selected = st.selAct ? this.actions.find((a) => a.id === st.selAct && a.rider === st.tracked) ?? null : null;
-    const reviewed = st.selAct ? this.actions.find((a) => a.id === st.selAct && a.move) ?? null : null;
     const shown = selected ?? (trackedP ? live(trackedP.rider.id, this.panelT) : null);
     const next = trackedP ? this.actions.find((a) => a.rider === trackedP.rider.id && a.t0 > this.panelT) ?? null : null;
     const sec = Math.floor(this.panelT);
@@ -949,48 +824,10 @@ export class Replay extends Component<Props, State> {
           />
         )}
 
-        {st.overlay === 'review' && reviewed && (
-          <ReviewPanel
-            race={race}
-            move={reviewed}
-            wattson={this.wattsonActions}
-            gist={st.gist}
-            notes={st.notes ?? []}
-            right={sideR}
-            t={t}
-            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []).filter((x) => x.id !== n.id), n] })}
-            onReplay={() => { this.seek(reviewed.t0 - 4); this.setState({ playing: true }); }}
-            onClose={() => this.setState({ overlay: 'none' })}
-          />
-        )}
-
-        {st.overlay === 'moves' && this.modelActions && (
-          <MoveReview
-            race={race}
-            model={this.modelActions}
-            wattson={this.wattsonActions}
-            T={this.T}
-            t={t}
-            selAct={st.selAct}
-            notes={st.notes ?? []}
-            gist={st.gist}
-            left={16}
-            right={16}
-            skip={st.skipReviewed}
-            onSkip={() => this.setState({ skipReviewed: !st.skipReviewed })}
-            onSeek={(at) => this.seek(at)}
-            onPick={(a) => this.jumpTo(a)}
-            onStep={(d) => this.stepModel(d)}
-            onAdded={(n) => this.setState({ notes: [...(st.notes ?? []).filter((x) => x.id !== n.id), n] })}
-            onNext={() => this.stepModel(1)}
-            onClose={() => this.setState({ overlay: 'none' })}
-          />
-        )}
-
         {st.overlay === 'about' && <AboutWindow onClose={() => this.setState({ overlay: 'none' })} />}
         {st.overlay === 'zp' && (
           <ZpExplain onGo={(off) => { if (off) setZpExplain(false); this.setState({ overlay: 'none' }); this.zwiftPower(); }} onClose={() => this.setState({ overlay: 'none' })}
-            why="The ladder only has the riders' ladder races, and a zwift.com race their public rides. Their best power from all their races on ZwiftPower in the 90 days before this race gives a closer CP and W′: in the rider card, the W′ bars, the analysis and the move model."
+            why="The ladder only has the riders' ladder races, and a zwift.com race their public rides. Their best power from all their races on ZwiftPower in the 90 days before this race gives a closer CP and W′: in the rider card, the W′ bars, and the analysis."
             kept="Their races are kept in this browser for a month: this race and others with the same riders use them when opened." />
         )}
         {st.overlay === 'gear' && trackedP && (
@@ -1105,7 +942,7 @@ export class Replay extends Component<Props, State> {
             )}
             {this.zpWanted() && (
               <button class="btn sq36 zpbtn" onClick={() => this.zpClick()} aria-label="Their races on ZwiftPower"
-                title="Their races on ZwiftPower: their best power there in the 90 days before this race, for W′ and CP (the card, the W′ bars, the analysis and the move model); in an open race their power profiles too">
+                title="Their races on ZwiftPower: their best power there in the 90 days before this race, for W′ and CP (the card, the W′ bars and the analysis); in an open race their power profiles too">
                 <ZpSearchMark />
               </button>
             )}
@@ -1192,8 +1029,6 @@ export class Replay extends Component<Props, State> {
           hasAnalysis={!!analysis}
           judgeOpen={race.categories ? null : st.overlay === 'judge'}
           onJudge={() => this.setState({ overlay: st.overlay === 'judge' ? 'none' : 'judge', playing: false })}
-          reviewOpen={st.overlay === 'moves'}
-          onReview={() => this.toggleReview()}
           onPlay={() => this.togglePlay()}
           onSpeed={(v) => this.setState({ speed: v })}
           onMode={(m) => this.setState({ mode: m, bias: 1 })}
@@ -1208,10 +1043,6 @@ export class Replay extends Component<Props, State> {
           onToggleLanes={() => this.toggle('lanes')}
           draftMap={st.draftMap}
           onDraftMap={() => this.setState({ draftMap: !st.draftMap })}
-          moves={st.moves}
-          model={this.modelActions?.model ?? null}
-          canModel={st.moves === 'model' || this.canReview()}
-          onMoves={() => this.switchMoves()}
         />
       </div>
     );
@@ -1353,8 +1184,6 @@ export class Replay extends Component<Props, State> {
             {analysis && !race.categories && menuItem('Judge the moves', () => this.setState({ overlay: 'judge', playing: false }), 'M3 17l6-6 4 4 8-8M15 7h6v6')}
             {typeof this.props.onScout === 'function' && menuItem('Scout the teams', this.props.onScout, 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5')}
             {this.props.source && menuItem('Share', () => this.setState({ overlay: 'share', playing: false }), 'M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0z')}
-            {analysis && (st.moves === 'model' || this.canReview()) && menuItem(st.moves === 'model' ? "Wattson's moves" : 'Move model', () => this.switchMoves(), 'M4 6h16M4 12h10M4 18h13')}
-            {analysis && st.moves === 'model' && menuItem('Review the moves', () => this.toggleReview(), 'M3 17l6-6 4 4 8-8')}
             {menuItem(st.draftMap ? 'Hide the draft' : 'Show the draft', () => this.setState({ draftMap: !st.draftMap }), 'M3 12h4M9 8l12-4v16L9 16z')}
             {st.gist && menuItem('Notes', () => this.setState({ overlay: 'notes', playing: false }), 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')}
           </nav>

@@ -5,7 +5,7 @@ import { parseZpResults } from './rider';
 import { zpPath } from './routes';
 
 // Every race a rider rode on ZwiftPower (not only the ladder's) as power curves: the scouting
-// page's 90-day bests and the move model's CP take them beside the ladder races. Fetched through a
+// page's 90-day bests and a replay's W′ and CP take them beside the ladder races. Fetched through a
 // ZwiftPower tab, then kept in this browser for a month, so a replay opened later reads them from
 // the cache; scouting a race still to come wants them no older than a day.
 

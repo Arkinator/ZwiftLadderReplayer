@@ -156,7 +156,7 @@ export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c,
       <div>
         <button class="pl-disc" aria-expanded={oppOpen} onClick={() => setOppOpen(!oppOpen)}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style={{ transform: oppOpen ? 'rotate(90deg)' : 'none' }}><path d="M9 6l6 6-6 6" /></svg>
-          Race assumptions <span class="mono pl-disc-sum">{teamStyle === 'realistic' ? '' : `us ${teamStyle} · `}{reaction} · ± {Math.round(spread * 100)}%</span>
+          Race assumptions <span class="mono pl-disc-sum">{teamStyle === 'realistic' ? '' : `own ${teamStyle} · `}{reaction} · ± {Math.round(spread * 100)}%</span>
         </button>
         {oppOpen && (
           <div class="pl-field" style={{ paddingTop: '6px' }}>

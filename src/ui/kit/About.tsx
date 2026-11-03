@@ -52,11 +52,11 @@ export function AboutWindow({ onClose }: { onClose(): void }) {
       <div class="lbl about-sub">GitHub token</div>
       {me ? (
         <>
-          <p class="hint" style={{ margin: '4px 0 0' }}>Saved: sharing races and scouting reports, notes, reviews and the move model are on.</p>
+          <p class="hint" style={{ margin: '4px 0 0' }}>Saved: sharing races and scouting reports, and notes, are on.</p>
           <Who l={me} onLogout={() => {}} />
         </>
       ) : (
-        <TokenForm why="Sharing, notes, reviews or the move model" onLogin={() => {}} />
+        <TokenForm why="Sharing or notes" onLogin={() => {}} />
       )}
       <p class="mono" style={{ fontSize: '10px', color: '#5F7290', margin: '14px 0 0' }}>build {BUILD} · bookmarklet {BOOKMARKLET_ID}</p>
     </Modal>

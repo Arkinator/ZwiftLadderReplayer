@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { login, NEW_TOKEN_URL, saveLogin, type GitHubLogin } from '../../kernel/share/gist';
 import { changed } from './settings';
 
-// This browser's GitHub login: the token sharing, notes and the move model need (kernel/share/gist.ts).
+// This browser's GitHub login: the token sharing and notes need (kernel/share/gist.ts).
 
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

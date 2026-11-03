@@ -37,7 +37,7 @@ export interface Shown {
   zwift?: Pages;
   /** A ladder race: where its pages came from, for rider pages opened from it (shell/relay.ts). */
   pages?: Pages;
-  /** The riders' ZwiftPower races this browser has (a scouting fetched them), for the move model's CP. */
+  /** The riders' ZwiftPower races this browser has (a scouting fetched them), for W′ and CP. */
   zp?: Map<number, PowerRace[]>;
 }
 

@@ -24,7 +24,7 @@ export async function loadZp(pages: Pages, id: number): Promise<{ rider: ZpRider
     }
   };
   const [races, rivals, info, power] = await Promise.all([
-    // Kept a month for replays' move model (history.ts), but no older than a day here.
+    // Kept a month for replays' W′ and CP (history.ts), but no older than a day here.
     get(zpPath.results(id), ZP_HISTORY_TTL, parseZpResults, ZP_FRESH),
     get(zpPath.rivals(id), ZP_TTL, parseZpRivals),
     get(zpPath.profile(id), ZP_TTL, (s) => {

@@ -2,8 +2,7 @@ import { useState } from 'preact/hooks';
 import { interp } from '../../kernel/model/course';
 import type { RaceData } from '../../kernel/model/types';
 import type { ColorOf } from '../../ui/kit/theme';
-import { ACTION_STYLE, MODEL_KINDS, WATTSON_KINDS, type Action } from './actions';
-import { FORM_SHORT } from './moveActions';
+import { ACTION_STYLE, WATTSON_KINDS, type Action } from './actions';
 import { MinButton, titleCase } from './Card';
 import * as fmt from '../../ui/kit/format';
 import type { Note } from '../../kernel/share/gist';
@@ -151,26 +150,17 @@ interface Props {
   onSprint(): void;
   onAnalysis(): void;
   onJudge(): void;
-  /** In the move model's mode the Moves button opens the move review window instead. */
-  reviewOpen: boolean;
-  onReview(): void;
   onToggle(): void;
   onToggleLanes(): void;
   /** The draft drawn on the map. */
   draftMap: boolean;
   onDraftMap(): void;
-  /** Whose moves are shown, the move model's version (null until it has read the race, or when it can't), and the switch (M). */
-  moves: 'wattson' | 'model';
-  model: string | null;
-  /** The Wattson | Model switch: only for those reviewing moves (a GitHub token saved). */
-  canModel: boolean;
-  onMoves(): void;
 }
 
 /** The action colours: a small chip that opens on hover, or on a click (which keeps it open). */
-function Key({ model }: { model: boolean }) {
+function Key() {
   const [open, setOpen] = useState(false);
-  const kinds = model ? MODEL_KINDS : WATTSON_KINDS;
+  const kinds = WATTSON_KINDS;
   return (
     <div class={'key' + (open ? ' open' : '')}>
       <button class="btn keybtn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Key to the action colours" title="What the colours mean">
@@ -179,7 +169,6 @@ function Key({ model }: { model: boolean }) {
       </button>
       <div class="keypop panel" role="list" aria-label="Action types">
         {kinds.map((k) => <span key={k} role="listitem"><i class={`lg-${k}`} />{ACTION_STYLE[k].label}</span>)}
-        {model && <span role="listitem" class="key-forms">Form: {Object.entries(FORM_SHORT).filter(([f]) => f !== 'steady').map(([f, k]) => `${k} ${f}`).join(' · ')}; fainter: less sure</span>}
         <span role="listitem"><i class="lg-shel2" />Leading</span>
       </div>
     </div>
@@ -218,14 +207,7 @@ export function Timeline(p: Props) {
           <button onClick={() => p.onZoom(1.4)} aria-label="Zoom in"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
         </div>
         <div class="tlright" style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-          {p.canModel && <div class="seg" role="group" aria-label="Whose moves">
-            <button class={p.moves === 'wattson' ? 'on' : ''} aria-pressed={p.moves === 'wattson'} onClick={() => p.moves !== 'wattson' && p.onMoves()} title="Wattson's readings of the moves (M switches)">Wattson</button>
-            <button class={p.moves === 'model' ? 'on' : ''} aria-pressed={p.moves === 'model'} onClick={() => p.moves !== 'model' && p.onMoves()}
-              title={p.moves === 'model' ? `Ladder Buddy's learned move model, ${p.model}: click a move to review it (M switches)` : "Ladder Buddy's learned move model; it reads riders with a CP from their ladder races (M switches)"}>
-              Model{p.moves === 'model' && p.model ? <span class="mono mm-ver">{p.model.replace(/^classifier-/, '')}</span> : ''}
-            </button>
-          </div>}
-          <Key model={p.moves === 'model'} />
+          <Key />
           <button class={'btn' + (p.draftMap ? ' on' : '')} onClick={p.onDraftMap} aria-pressed={p.draftMap}
             title="The draft on the map: how much less air drag a rider would have on each patch of road behind the riders, from the riders ahead (Zwift's draft, as much of it as shows in the speed)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3FD7FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4M9 8l12-4v16L9 16z" /></svg>
@@ -241,13 +223,7 @@ export function Timeline(p: Props) {
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
                 Analysis
               </button>
-              {p.moves === 'model' ? (
-                <button class={'btn' + (p.reviewOpen ? ' on' : '')} onClick={p.onReview} aria-pressed={p.reviewOpen}
-                  title="Review the move model's moves: every rider's power side by side, the moves under it, the review beside it (R)">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M3 21h18" /></svg>
-                  Review
-                </button>
-              ) : p.judgeOpen !== null && (
+              {p.judgeOpen !== null && (
                 <button class={'btn' + (p.judgeOpen ? ' on' : '')} onClick={p.onJudge} aria-pressed={p.judgeOpen}
                   title="Every attack judged: the win chance just before it and after it, and what it was worth (the race as it stood ridden on to the line many times)">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6" /></svg>
@@ -300,13 +276,12 @@ export function TimelineBody(p: BodyProps) {
       <button
         key={a.id}
         class={`bar ${a.type}${a.id === p.selAct ? ' on' : ''}`}
-        // The move model's: as sure as it is of the tactic.
-        style={{ left: `${(x0 * 100).toFixed(3)}%`, width: `${Math.max(0.35, w).toFixed(3)}%`, ...(a.move ? { opacity: (0.35 + 0.65 * a.move.tacticP).toFixed(2) } : {}) }}
+        style={{ left: `${(x0 * 100).toFixed(3)}%`, width: `${Math.max(0.35, w).toFixed(3)}%` }}
         onClick={() => p.onJump(a)}
         aria-label={`${st.label}, ${r?.name ?? a.rider}, km ${(at(a.t0) / 1000).toFixed(1)}`}
         title={`${st.label} · ${r?.name ?? ''} · km ${(at(a.t0) / 1000).toFixed(1)}–${(at(a.t1) / 1000).toFixed(1)} · ${fmt.clock(a.t0)}\n${a.note}`}
       >
-        {withText && a.type !== 'move' ? (w > 5 ? st.label.toUpperCase() : w > 1.8 ? st.short : '') + (a.move && w > 1.8 ? ` ${FORM_SHORT[a.move.form] ?? ''}` : '') : ''}
+        {withText ? (w > 5 ? st.label.toUpperCase() : w > 1.8 ? st.short : '') : ''}
       </button>
     );
   };
