@@ -101,10 +101,21 @@ export function withReaction(b: Behaviour, level: Reaction): Behaviour {
   return { ...b, follow: Math.min(0.95, b.follow * k), chase: b.chase * k };
 }
 
-/** Each rider's behaviour, rivals' scaled by the reaction level (`rivals`: their side; null = both teams). */
-export function behaviours(riders: { id: number; side: Side }[], digests: RaceDigest[], level: Reaction = 'realistic', rivals: Side | null = null): Behaviour[] {
+/** A team's own racing, for the plan's team: its attacks (besides the plan's) scaled by this, and its readiness to follow and chase as REACTION. */
+export const STYLE_ATTACKS: Record<Reaction, number> = { passive: 0.25, realistic: 1, aggressive: 1.5 };
+
+/** The behaviour for a team's style: passive attacks rarely and seldom follows or chases (defensive), aggressive the other way. */
+export function withStyle(b: Behaviour, level: Reaction): Behaviour {
+  return { ...withReaction(b, level), attackPerKm: b.attackPerKm * STYLE_ATTACKS[level] };
+}
+
+/**
+ * Each rider's behaviour, rivals' scaled by the reaction level (`rivals`: their side; null = both
+ * teams); with `rivals`, the other team's (the plan's) by their style `ours`.
+ */
+export function behaviours(riders: { id: number; side: Side }[], digests: RaceDigest[], level: Reaction = 'realistic', rivals: Side | null = null, ours: Reaction = 'realistic'): Behaviour[] {
   return riders.map((r) => {
     const b = behaviourOf(r.id, digests);
-    return rivals === null || r.side === rivals ? withReaction(b, level) : b;
+    return rivals === null || r.side === rivals ? withReaction(b, level) : ours === 'realistic' ? b : withStyle(b, ours);
   });
 }

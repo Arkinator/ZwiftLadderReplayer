@@ -1292,6 +1292,8 @@ a.btn { text-decoration: none; }
 .pl-chip { height: 30px; padding: 0 11px; border: 1px solid var(--pl-line); border-radius: 15px; background: transparent; color: var(--pl-tx2); font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .04em; cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .pl-chip[aria-pressed="true"] { border-color: var(--pl-A); color: var(--pl-hi); background: rgba(252,103,25,.14); }
 .pl-chip:hover { color: var(--pl-hi); }
+.pl-after { margin: 2px 0 10px; gap: 6px; align-items: center; }
+.pl-after .lbl { margin-right: 2px; }
 
 .pl-planbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; }
 .pl-plan-wrap { display: inline-flex; align-items: center; }

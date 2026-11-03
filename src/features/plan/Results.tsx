@@ -9,7 +9,7 @@ import type { RaceCourse } from '../../kernel/scout/course';
 import { chasersOf, failText, flows, km, other, outcomeText, pct, reactionText, short, signed, trend, where } from './planText';
 
 // The plan's results against the baseline: the headline (verdict, win chance, points), the groups
-// the first attack makes and how they end, why it fails, and how the rivals react.
+// an attack makes (the first, or the one picked) and how they end, why it fails, and how the rivals react.
 
 const arrow = (v: number, eps: number) => (v > eps ? '▲ ' : v < -eps ? '▼ ' : '');
 const VERDICT: Record<PlanResult['verdict'], [string, string]> = { worth: ['Worth it', 'v-do'], marginal: ['Marginal', 'v-mid'], dont: ['Don\'t', 'v-no'] };
@@ -134,7 +134,20 @@ export function Headline({ r, hasMoves, against, onlyTests, name, planName, team
 /** A grouping's name in the Sankey: short enough for its column. */
 const skLabel = (t: string) => { const x = t.replace(' clear', '').replace(/:.*$/, ''); return x.length > 26 ? `${x.slice(0, 25)}…` : x; };
 
-export function Groups({ r, c, name }: { r: PlanResult; c: RaceCourse; name(id: number): string }) {
+/** The plan's attacks the groups can be read after, in course order: one picked. */
+export interface GroupsAfter { moves: { id: number; label: string; title: string }[]; on: number | null; onPick(id: number): void }
+
+function AfterPick({ a }: { a: GroupsAfter }) {
+  if (a.moves.length < 2) return null;
+  return (
+    <div class="pl-frow pl-after" role="group" aria-label="Groups after which attack">
+      <span class="lbl">After</span>
+      {a.moves.map((m) => <button key={m.id} class="pl-chip" aria-pressed={m.id === a.on} onClick={() => a.onPick(m.id)} title={m.title}>{m.label}</button>)}
+    </div>
+  );
+}
+
+export function Groups({ r, c, name, after }: { r: PlanResult; c: RaceCourse; name(id: number): string; after?: GroupsAfter }) {
   const [hov, setHov] = useState<number | null>(null);
   if (r.keyM === null) {
     return (
@@ -170,6 +183,7 @@ export function Groups({ r, c, name }: { r: PlanResult; c: RaceCourse; name(id: 
   return (
     <section class="pl-card" aria-label="Groups after the move" data-tab="groups">
       <div class="pl-chd"><h2 class="pl-h2">Groups after the move</h2><span class="pl-note" style={{ marginLeft: 'auto' }}>km {km(r.keyM)} · {where(c, r.keyM - 50)}</span></div>
+      {after && <AfterPick a={after} />}
       <div class="pl-obar" role="img" aria-label="Share of runs per grouping">
         {r.outcomes.map((o, i) => <i key={i} style={{ width: pct(o.share), background: COLORS[i], color: ink[i] }}>{o.share >= 0.08 ? (o.kind === 'split' ? (o.front.length || '') : o.kind === 'together' ? 'all' : '') : ''}</i>)}
       </div>

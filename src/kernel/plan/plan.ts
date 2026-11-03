@@ -49,6 +49,8 @@ export interface Plan {
   moves: Move[];
   /** The rider the plan is for, if any: their points are the headline's third number. */
   focus?: number | null;
+  /** The move (index in `moves`, an attack of the plan's own) whose end is the key point; else its first attack. */
+  key?: number | null;
 }
 
 /** Groups at the key point: who is in the front group (ids), how often, and what came of it. */
@@ -129,7 +131,7 @@ export interface PlanResult {
   dPoints: number;
   dPointsSe: number;
   verdict: Verdict;
-  /** Where the groups are read: the end of the first attack (m), else null (no attack: the finish). */
+  /** Where the groups are read: the end of the key attack (the plan's pick, else its first; m), else null (no attack: the finish). */
   keyM: number | null;
   /** Most frequent groupings there, most first (at most 5; the rest summed into the last). */
   outcomes: Outcome[];
@@ -167,7 +169,8 @@ export function compile(plan: Plan, riders: SimRider[], lineM: number): RunPlan 
   const idx = new Map(riders.map((r, i) => [r.id, i]));
   const at = (id: number) => { const i = idx.get(id); if (i === undefined) throw new Error(`rider ${id} is not in the race`); return i; };
   const out: RunPlan = { side: plan.side, attacks: [], orders: riders.map(() => null), sprint: null, key: -1 };
-  for (const m of plan.moves) {
+  let keyed: RunPlan['attacks'][number] | null = null;
+  for (const [mi, m] of plan.moves.entries()) {
     if (m.type === 'attack') {
       const ids = m.riders.map(at);
       if (ids.some((i) => (riders[i].side === plan.side) === !!m.rival)) throw new Error(m.rival ? "the other team's attack has a rider of the plan's team" : 'an attack of the plan has a rider of the other team');
@@ -189,6 +192,7 @@ export function compile(plan: Plan, riders: SimRider[], lineM: number): RunPlan 
         untilM: 'm' in m.until ? Math.min(lineM, m.until.m) : null,
         durS: 's' in m.until ? m.until.s : null,
       });
+      if (mi === plan.key && !m.rival) keyed = out.attacks[out.attacks.length - 1];
     } else if (m.type === 'orders') {
       for (const o of m.orders) {
         const order = o.order.kind === 'protect' || o.order.kind === 'chase' ? { ...o.order, rider: at(o.order.rider) } : o.order;
@@ -196,9 +200,9 @@ export function compile(plan: Plan, riders: SimRider[], lineM: number): RunPlan 
       }
     } else out.sprint = { sprinter: at(m.sprinter), leadOut: m.leadOut.map(at), launchM: m.launchM };
   }
-  // In order along the course, so a rider in several rides them one after the other; the key: the plan's own first.
+  // In order along the course, so a rider in several rides them one after the other; the key: the one picked, else the plan's own first.
   out.attacks.sort((a, b) => a.fromM - b.fromM);
-  out.key = out.attacks.findIndex((a) => !a.rival);
+  out.key = keyed ? out.attacks.indexOf(keyed) : out.attacks.findIndex((a) => !a.rival);
   return out;
 }
 
@@ -225,7 +229,7 @@ function timeline(runs: Run[], lineM: number, riders: SimRider[], side: Side): T
   return { atM, groups, gap, front };
 }
 
-/** Where a plan's groups are read: the end of its first attack; null without one. */
+/** Where a plan's groups are read: the end of its key attack (Plan.key, else its first); null without one. */
 export function keyOf(plan: Plan, riders: SimRider[], lineM: number): number | null {
   const rp = compile(plan, riders, lineM), first = rp.attacks[rp.key];
   return first ? Math.min(lineM, first.untilM ?? first.fromM + (first.durS ?? 0) * ATTACK_V) : null;

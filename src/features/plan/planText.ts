@@ -21,6 +21,8 @@ export interface UiPlan {
   name: string;
   side: Side;
   moves: UiMove[];
+  /** The attack (its id) the groups are read after; none, or gone: the first. */
+  groupsAfter?: number | null;
 }
 
 /** What a click on the profile picked: a climb, a km range, or the finish. */
@@ -71,14 +73,18 @@ export function toPlan(p: UiPlan, lineM: number): Plan {
     if (m.type === 'orders') for (const o of m.orders) if (o.order.kind !== 'free') roled.add(o.rider);
     if (m.type === 'sprint') for (const r of [m.sprinter, ...m.leadOut]) roled.add(r);
   }
-  return {
-    side: p.side,
-    focus: focusOf(moves),
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    moves: moves.flatMap(({ id, ...m }): Move[] => (m.type === 'rivals'
-      ? m.at.map(([a, b]) => ({ type: 'attack', riders: m.riders, fromM: a, intensity: { flat: true }, shape: 'steady', until: { m: b }, followers: [], rival: true }))
-      : [(m.type === 'attack' && m.followers ? { ...m, followers: m.followers.filter((r) => !roled.has(r) && !m.riders.includes(r)) } : m) as Move])),
-  };
+  let key: number | null = null;
+  const out: Move[] = [];
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  for (const { id, ...m } of moves) {
+    if (m.type === 'rivals') {
+      out.push(...m.at.map(([a, b]): Move => ({ type: 'attack', riders: m.riders, fromM: a, intensity: { flat: true }, shape: 'steady', until: { m: b }, followers: [], rival: true })));
+      continue;
+    }
+    if (id === p.groupsAfter && m.type === 'attack') key = out.length;
+    out.push((m.type === 'attack' && m.followers ? { ...m, followers: m.followers.filter((r) => !roled.has(r) && !m.riders.includes(r)) } : m) as Move);
+  }
+  return { side: p.side, focus: focusOf(moves), moves: out, ...(key !== null ? { key } : {}) };
 }
 
 /** Altitude at a km, m: the profile, interpolated. */

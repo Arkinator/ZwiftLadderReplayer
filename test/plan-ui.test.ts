@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { typicalBehaviour } from '../src/kernel/plan/behaviour';
+import { compile, keyOf } from '../src/kernel/plan/plan';
 import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
 import type { RaceCourse } from '../src/kernel/scout/course';
 import { bunchPace, failText, flows, newMove, ordersOf, outcomeText, reactionText, short, toPlan, where, type UiPlan } from '../src/features/plan/planText';
@@ -34,6 +35,19 @@ describe('plan tab: the plan as the sim takes it', () => {
     expect('id' in plan.moves[0]).toBe(false);
     expect(ordersOf(p, name).get(2)).toEqual(['Sprint', 'from 300 m']);
     expect(ordersOf(p, name).get(1)![0]).toBe('Attack');
+  });
+
+  it('reads the groups after the attack picked: its place among the moves, past the other team\'s tactics; else the first', () => {
+    const atk = (id: number, fromM: number) => ({ id, type: 'attack' as const, riders: [1], fromM, intensity: { cp: 1.5 }, shape: 'steady' as const, until: { s: 30 } });
+    const p: UiPlan = { key: 'A', name: 'A', side: 'home', moves: [atk(5, 8000), { id: 6, type: 'rivals', riders: [3], at: [[1000, 2000], [6000, 7000]], fromM: 1000 }, atk(4, 3000)] };
+    expect(toPlan(p, 10000).key).toBeUndefined();
+    const plan = toPlan({ ...p, groupsAfter: 5 }, 10000);
+    expect(plan.moves[plan.key!]).toMatchObject({ type: 'attack', fromM: 8000, riders: [1] });
+    expect(compile(plan, riders, 10000).attacks[compile(plan, riders, 10000).key].fromM).toBe(8000);
+    expect(keyOf(plan, riders, 10000)).toBeCloseTo(8000 + 30 * 11, 5);
+    expect(keyOf(toPlan(p, 10000), riders, 10000)).toBeCloseTo(3000 + 30 * 11, 5);
+    // A move no longer there: the first.
+    expect(toPlan({ ...p, groupsAfter: 99 }, 10000).key).toBeUndefined();
   });
 
   it('new moves: an attack well above the bunch up the climb, to its top; the sprint from where the sprinter goes', () => {

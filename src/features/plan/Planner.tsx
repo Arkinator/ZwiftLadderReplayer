@@ -18,9 +18,9 @@ import { tipHandlers } from '../../ui/kit/Info';
 import { scaledRuns, useSettings } from '../../ui/kit/settings';
 import { Builder } from './Builder';
 import { climbPick, CoursePanel, finishPick, type Mode } from './Course';
-import { Fails, Groups, Headline, Rivals, typicalText } from './Results';
+import { Fails, Groups, Headline, Rivals, typicalText, type GroupsAfter } from './Results';
 import { Riders } from './Riders';
-import { altAt, bunchPace, chasersOf, climbAt, climbsText, clock, failText, km, moveText, newMove, teamFlatOut, ordersOf, other, pct, short, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
+import { altAt, bunchPace, chasersOf, climbAt, climbsText, clock, failText, inOrder, km, moveText, newMove, teamFlatOut, ordersOf, other, pct, short, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
 import { SimClient } from './simClient';
 
 // The race planner, opened from a fixture's scouting. A plan is a few moves for one team (attacks,
@@ -115,9 +115,11 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   const [sel, setSel] = useState<number | null>(null);
 
   const [reaction, setReaction] = useState<Reaction>('realistic');
+  // How the plan's own team races besides its moves: as usual, or passive (defensive) or aggressive.
+  const [style, setStyle] = useState<Reaction>('realistic');
   const [spread, setSpread] = useState(RACE_SPREAD);
   const rivals = other(plan.side);
-  const bs = useMemo(() => behaviours(sim.riders, digests, reaction, rivals), [sim, digests, reaction, rivals]);
+  const bs = useMemo(() => behaviours(sim.riders, digests, reaction, rivals, style), [sim, digests, reaction, rivals, style]);
   const elo = useMemo(() => {
     const at = before ? `${before}T00:00:00Z` : new Date().toISOString();
     return forecast(riders.map((r) => {
@@ -143,6 +145,13 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   }, [client, sim, bs]);
 
   const simPlan = useMemo(() => toPlan(plan, L), [plan, L]);
+  // The plan's own attacks, in course order: the groups are read after the one picked, else the first.
+  const attacks = inOrder(plan.moves, L).filter((m): m is Extract<UiMove, { type: 'attack' }> => m.type === 'attack' && !m.rival && m.riders.length > 0);
+  const after: GroupsAfter = {
+    moves: attacks.map((m, i) => { const t = moveText(m, name, course); return { id: m.id, label: `${i + 1} · ${t.at}`, title: `${t.title} · ${t.sub}` }; }),
+    on: (attacks.find((m) => m.id === plan.groupsAfter) ?? attacks[0])?.id ?? null,
+    onPick: (id) => setPlan({ ...plan, groupsAfter: id === attacks[0]?.id ? null : id }),
+  };
   const hasMoves = ownMoves(simPlan);
   // The other team's tactics, as this plan expects them: its baseline rides them too.
   const theirs = plan.moves.find((m) => m.type === 'rivals' && m.riders.length && m.at.length) as Extract<UiMove, { type: 'rivals' }> | undefined;
@@ -365,7 +374,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
 
         <div class="pl-main">
           <Builder plan={plan} onPlan={setPlan} sideFixed={mine} teams={teams} riders={sim.riders} bs={bs} course={course} flat={flat} pick={pick}
-            sel={sel} onSel={setSel} nextId={() => ids.current++} reaction={reaction} onReaction={setReaction} spread={spread} onSpread={setSpread} name={name} />
+            sel={sel} onSel={setSel} nextId={() => ids.current++} reaction={reaction} onReaction={setReaction} teamStyle={style} onTeamStyle={setStyle} spread={spread} onSpread={setSpread} name={name} />
 
           <div class="pl-results">
             {running && (
@@ -402,7 +411,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
                 <div class="pl-r2">
                   <Headline r={r} hasMoves={hasMoves} against={against} onlyTests={plan.moves.some((m) => m.type === 'test')} name={name} planName={plan.name} teams={teams} elo={elo} mainFail={mainFail} onWatch={watch} running={running} />
                   {watchMsg && <p class="pl-watch-msg" role="status">{watchMsg}</p>}
-                  {hasMoves && <Groups r={r} c={course} name={name} />}
+                  {hasMoves && <Groups r={r} c={course} name={name} after={after} />}
                 </div>
                 {hasMoves && (
                   <div class="pl-r2">
@@ -428,7 +437,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
 
         <footer class="pl-conf">
           <span><b>{(r?.runs ?? runs).toLocaleString('en')}</b> runs, each with the plan and without it on the same draw</span>
-          <span>Rivals <b>{reaction}</b> · form on the day <b>± {Math.round(spread * 100)}%</b></span>
+          <span>Rivals <b>{reaction}</b>{style !== 'realistic' && <> · {teams[plan.side]} <b>{style}</b></>} · form on the day <b>± {Math.round(spread * 100)}%</b></span>
           {guessed.length > 0 && <span>Guessed (under {GUESS_RACES} scouted races): <b>{guessed.length === sim.riders.length ? 'everyone' : guessed.map((x) => x.name).join(', ')}</b></span>}
           <span style={{ marginLeft: 'auto' }}>A model of likely outcomes, not a prediction.</span>
         </footer>

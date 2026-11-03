@@ -56,6 +56,17 @@ describe('plan: how riders race', () => {
     expect(away.follow).toBeCloseTo(TYPICAL.follow / 2, 5);
   });
 
+  it('races the plan’s team passive (defensive) or aggressive: its attacks and its readiness to follow and chase', () => {
+    const team = [{ id: 1, side: 'home' as const }, { id: 2, side: 'away' as const }];
+    const [home, away] = behaviours(team, [], 'realistic', 'away', 'passive');
+    expect(home.attackPerKm).toBeCloseTo(TYPICAL.attackPerKm / 4, 5);
+    expect(home.follow).toBeCloseTo(TYPICAL.follow / 2, 5);
+    expect(home.chase).toBeCloseTo(0.5, 5);
+    expect(away).toEqual(behaviourOf(2, []));
+    expect(behaviours(team, [], 'realistic', 'away', 'aggressive')[0].attackPerKm).toBeCloseTo(TYPICAL.attackPerKm * 1.5, 5);
+    expect(behaviours(team, [], 'realistic', 'away')[0]).toEqual(behaviourOf(1, []));
+  });
+
   it('lets an attack late in a flat race stay away when no one goes with it or chases, and not when they do', () => {
     // Four equals; R0 attacks hard in the last third; the others only differ in their readiness.
     const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'away'), rider(3, 'away')];

@@ -19,7 +19,7 @@ export const TYPES: UiMove['type'][] = ['attack', 'orders', 'sprint', 'test', 'r
 const TYPE_LABEL: Record<UiMove['type'], string> = { attack: 'Attack', orders: 'Team orders', sprint: 'Sprint plan', test: 'Hard test', rivals: 'Their tactics' };
 type Rivals = Extract<UiMove, { type: 'rivals' }>;
 
-export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c, flat, pick, sel, onSel, nextId, reaction, onReaction, spread, onSpread, name }: {
+export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c, flat, pick, sel, onSel, nextId, reaction, onReaction, teamStyle, onTeamStyle, spread, onSpread, name }: {
   plan: UiPlan;
   onPlan(p: UiPlan): void;
   /** The user's team: the plan is theirs. Null: either team's, picked here. */
@@ -35,6 +35,9 @@ export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c,
   nextId(): number;
   reaction: Reaction;
   onReaction(r: Reaction): void;
+  /** How the plan's own team races besides its moves. */
+  teamStyle: Reaction;
+  onTeamStyle(r: Reaction): void;
   spread: number;
   onSpread(v: number): void;
   name(id: number): string;
@@ -153,10 +156,18 @@ export function Builder({ plan, onPlan, sideFixed, teams, riders, bs, course: c,
       <div>
         <button class="pl-disc" aria-expanded={oppOpen} onClick={() => setOppOpen(!oppOpen)}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style={{ transform: oppOpen ? 'rotate(90deg)' : 'none' }}><path d="M9 6l6 6-6 6" /></svg>
-          Opponent assumptions <span class="mono pl-disc-sum">{reaction} · ± {Math.round(spread * 100)}%</span>
+          Race assumptions <span class="mono pl-disc-sum">{teamStyle === 'realistic' ? '' : `us ${teamStyle} · `}{reaction} · ± {Math.round(spread * 100)}%</span>
         </button>
         {oppOpen && (
           <div class="pl-field" style={{ paddingTop: '6px' }}>
+            <span class="lbl">How {teams[plan.side]} race, besides the plan</span>
+            <div class="pl-seg" role="group" aria-label="Your team's racing">
+              {(['passive', 'realistic', 'aggressive'] as Reaction[]).map((k) => (
+                <button key={k} aria-pressed={k === teamStyle} onClick={() => onTeamStyle(k)}
+                  title={k === 'passive' ? 'Defensive: a quarter of their usual attacks, half as ready to follow attacks and chase' : k === 'aggressive' ? 'Half as many attacks again, half as ready again to follow and chase' : 'As they have raced'}>{k === 'realistic' ? 'As usual' : k[0].toUpperCase() + k.slice(1)}</button>
+              ))}
+            </div>
+            <span class="pl-note" style={{ marginBottom: '8px' }}>The moves of the plan are ridden as set; the rest of the race, and the baseline, the way picked here.</span>
             <span class="lbl">How readily {teams[rivals]} react</span>
             <div class="pl-seg" role="group" aria-label="Rivals' reaction">
               {(['passive', 'realistic', 'aggressive'] as Reaction[]).map((k) => (
