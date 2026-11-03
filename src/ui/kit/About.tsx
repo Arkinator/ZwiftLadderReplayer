@@ -2,11 +2,12 @@ import { useEffect } from 'preact/hooks';
 import { savedLogin } from '../../kernel/share/gist';
 import { Choice, Modal } from './Dialog';
 import { TokenForm, Who } from './GitHub';
-import { RUN_SCALES, setRunScale, setTheme, useSettings, type RunScale, type Theme } from './settings';
+import { RUN_SCALES, setRunScale, setTheme, setZpExplain, useSettings, type RunScale, type Theme } from './settings';
 import { BOOKMARKLET_ID, BUILD } from '../../kernel/version';
 
 // What the logo opens, on every page: what Wattson is, how to get a race into it, the bookmarklet's
-// install page, and this browser's settings (settings.ts): the colours, the simulations' runs and the GitHub token.
+// install page, and this browser's settings (settings.ts): the colours, the simulations' runs, the
+// ZwiftPower button's explanation and the GitHub token.
 
 /** The simulations' usual runs (Planner.tsx UI_RUNS, Judge.tsx RUNS), for the menu's words. */
 const PLAN_RUNS = 1000, JUDGE_RUNS = 200;
@@ -14,7 +15,7 @@ const PLAN_RUNS = 1000, JUDGE_RUNS = 200;
 const SCALE_TEXT: Record<RunScale, string> = { 0.25: '¼×', 0.5: '½×', 1: '1×', 2: '2×', 4: '4×' };
 
 export function AboutWindow({ onClose }: { onClose(): void }) {
-  const { theme, runScale } = useSettings();
+  const { theme, runScale, zpExplain } = useSettings();
   const me = savedLogin();
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
@@ -44,6 +45,10 @@ export function AboutWindow({ onClose }: { onClose(): void }) {
         The race planner rides {Math.round(PLAN_RUNS * runScale).toLocaleString('en')} runs per plan, the replay's judge {Math.round(JUDGE_RUNS * runScale).toLocaleString('en')} from every moment.
         More: steadier numbers, slower.
       </p>
+      <label class="hint about-check">
+        <input type="checkbox" checked={zpExplain} onChange={(e) => setZpExplain((e.currentTarget as HTMLInputElement).checked)} />
+        Explain the scouting page's ZwiftPower button before it opens ZwiftPower
+      </label>
       <div class="lbl about-sub">GitHub token</div>
       {me ? (
         <>

@@ -4,12 +4,12 @@ import { AboutWindow } from './About';
 
 // Bits of chrome every page shares: the logo and the file picker.
 
-/** The logo, a button opening what Wattson is and the bookmarklet's install link; `onClick` where the page opens that itself (the replay, to pause). */
+/** The logo, a button opening what Wattson is, the bookmarklet's install link and the settings; `onClick` where the page opens that itself (the replay, to pause). */
 export function Logo({ onClick }: { onClick?(): void } = {}) {
   const [about, setAbout] = useState(false);
   return (
     <>
-      <button type="button" class="logobtn" onClick={onClick ?? (() => setAbout(!about))} aria-label="About Wattson" title="About Wattson">
+      <button type="button" class="logobtn" onClick={onClick ?? (() => setAbout(!about))} aria-label="Wattson: about and settings" title="About Wattson, and settings">
         <LogoMark />
       </button>
       {/* On the page's body: a header's blur would hold a fixed window inside the header. */}

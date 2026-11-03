@@ -396,6 +396,19 @@ a:hover { color: #FF8A4A; }
 .scout-update .btn { width: auto; margin: 0; }
 .found-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .found-acts .btn { width: auto; margin: 0; }
+/* The scouting page's ZwiftPower button and its windows: what it does, then how far it is. */
+.zpbtn { --zp-glass-ground: #0C1322; }
+.modal-panel.zp-panel { width: min(520px, 100%); }
+.zp-steps { margin: 8px 0; padding-left: 20px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.zp-steps li { margin: 3px 0; }
+.zp-off { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.zp-run { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; font-size: 13px; color: var(--muted); }
+.zp-run li { display: flex; align-items: center; gap: 10px; }
+.zp-run li.on { color: var(--ink); }
+.zp-run li.ok { color: var(--ink-3); }
+.zp-n { flex: 0 0 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 50%; font-size: 11px; }
+.zp-run li.on .zp-n { border-color: var(--accent); color: var(--accent); }
+.zp-run li.ok .zp-n { border-color: #4ADE80; color: #4ADE80; }
 .scout-team { display: flex; flex-direction: column; gap: 10px; }
 .scout-strip { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: baseline; font-size: 13px; color: var(--ink-2); }
 .scout-strip > span { display: inline-flex; align-items: baseline; gap: 8px; }
@@ -1701,6 +1714,7 @@ a.btn { text-decoration: none; }
 .about-h { margin: 20px 0 0; padding-top: 14px; border-top: 1px solid rgba(110,160,210,.15); }
 .about-sub { margin: 14px 0 0; }
 .about-note { margin: 4px 0 0; font-size: 12px; }
+.about-check { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; cursor: pointer; }
 .about-set { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 10px; }
 
 /* Races from before Zwift's drafting update of Nov 2025: the header chip, and the note in physics-based windows. */

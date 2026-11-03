@@ -15,6 +15,7 @@ import { RIDING_COLOR, RIDING_INFO, TEAM_COLOR } from '../../ui/kit/theme';
 import { TurnoutLine } from './Roster';
 import { DAY, cardId, genderOf } from './common';
 import { OPENER_TAB, riderLink } from '../../shell/start';
+import { ZpMark } from '../../ui/kit/ZpMark';
 
 /** The timeline's colours, so a mark means the same in both views. */
 export const MARK = { attack: '#FF4D6D', follow: '#C4B5FD', sprint: '#B8F23A', dropped: '#8EA0BA' } as const;
@@ -463,11 +464,7 @@ export function ProfileLinks({ id, name, vs, riderPage = true }: { id: number; n
         </svg>
       </a>
       <a class="extlink zp" href={`https://zwiftpower.com/profile.php?z=${id}`} target="_blank" rel="noopener" title={`${name} on ZwiftPower`} aria-label={`${name} on ZwiftPower`}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
-          <path d="M4.2 17.5a9 9 0 1 1 15.6 0" />
-          <path d="M12 13.5l4.5-5" />
-          <circle cx="12" cy="13.5" r="1.6" fill="currentColor" stroke="none" />
-        </svg>
+        <ZpMark />
       </a>
     </span>
   );
