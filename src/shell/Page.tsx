@@ -8,6 +8,7 @@ import type { PageKind } from '../kernel/ladder/routes';
 import { kindOfPage } from '../kernel/ladder/sniff';
 import { FileButton, Logo } from '../ui/kit/Chrome';
 import { TooltipLayer } from '../ui/kit/Info';
+import { useSettings } from '../ui/kit/settings';
 import '../ui/kit/styles.css';
 import { BOOKMARKLET_ID, BUILD } from '../kernel/version';
 import { bookmarklet, expectsInput, handOver, localPages, waitForInput, type Input, type Progress } from './start';
@@ -78,6 +79,8 @@ function paint(): Promise<void> {
 }
 
 function Page<T>({ feature }: { feature: Feature<T> | null }) {
+  // The menu's settings: the whole page is drawn again in the new colours.
+  useSettings();
   const [data, setData] = useState<T | null>(null);
   const [toast, setToast] = useState('');
   const [dragging, setDragging] = useState(false);

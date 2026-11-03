@@ -5,6 +5,7 @@ import { behaviours } from '../../kernel/plan/behaviour';
 import { RACE_SPREAD } from '../../kernel/plan/hardtest';
 import { AFTER_S, chanceOf, livePlan, pairedOf, simOfRace, strideOf, type Chance, type Move } from '../../kernel/plan/live';
 import * as fmt from '../../ui/kit/format';
+import { scaledRuns } from '../../ui/kit/settings';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { SimClient } from '../plan/simClient';
 
@@ -13,7 +14,7 @@ import { SimClient } from '../plan/simClient';
 // attack: the attacking team's chance just before it against just after (what it did), and the
 // same moment ridden with the attack against without (what the model says it was worth).
 
-/** Runs from every moment: enough for a few points of win chance, a few seconds in all. */
+/** Runs from every moment: enough for a few points of win chance, a few seconds in all. Scaled by the menu's setting. */
 const RUNS = 200;
 /** Points on the curve. */
 const CURVE = 48;
@@ -26,8 +27,8 @@ interface Judged {
   kg: Map<number, number>;
 }
 
-/** Judged races, kept while the page is open: reopening the panel doesn't ride it all again. */
-const kept = new Map<number, Judged>();
+/** Judged races, by event and runs, kept while the page is open: reopening the panel doesn't ride it all again. */
+const kept = new Map<string, Judged>();
 
 type Sort = 'time' | 'swing';
 
@@ -45,7 +46,9 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
   onPick(t: number, rider: number): void;
   onClose(): void;
 }) {
-  const [judged, setJudged] = useState<Judged | null>(() => kept.get(race.eventId) ?? null);
+  // The runs as the menu has them when the panel opens.
+  const [runs] = useState(() => scaledRuns(RUNS));
+  const [judged, setJudged] = useState<Judged | null>(() => kept.get(`${race.eventId}|${runs}`) ?? null);
   const [progress, setProgress] = useState<{ done: number; runs: number } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>('time');
@@ -58,27 +61,27 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
     const lp = livePlan(race, analysis, sim.riders, sim.course.lengthM, CURVE);
     const client = new SimClient();
     client.race(sim.course, sim.riders, behaviours(sim.riders, []));
-    setProgress({ done: 0, runs: lp.jobs.length * RUNS });
+    setProgress({ done: 0, runs: lp.jobs.length * runs });
     let live = true;
-    client.live(lp.starts, lp.jobs, RUNS, RACE_SPREAD, 1, (done, runs) => { if (live) setProgress({ done, runs }); })
+    client.live(lp.starts, lp.jobs, runs, RACE_SPREAD, 1, (done, of) => { if (live) setProgress({ done, runs: of }); })
       .then((d) => {
         if (!d || !live) return;
         const pts = d.result, S = strideOf(sim.riders.length);
         const j: Judged = {
-          curve: lp.curve.map((c) => ({ t: c.t, home: chanceOf(pts, S, c.job, RUNS, 'home') })),
+          curve: lp.curve.map((c) => ({ t: c.t, home: chanceOf(pts, S, c.job, runs, 'home') })),
           moves: lp.moves.map((m) => {
             // The rider's own points, and their team's chance.
             const i = sim.riders.findIndex((r) => r.id === m.move.rider);
             return {
               move: m.move,
-              before: chanceOf(pts, S, m.before, RUNS, m.move.side, i),
-              after: chanceOf(pts, S, m.after, RUNS, m.move.side, i),
-              worth: pairedOf(pts, S, m.forced, m.before, RUNS, m.move.side, i),
+              before: chanceOf(pts, S, m.before, runs, m.move.side, i),
+              after: chanceOf(pts, S, m.after, runs, m.move.side, i),
+              worth: pairedOf(pts, S, m.forced, m.before, runs, m.move.side, i),
             };
           }),
-          runs: RUNS, ms: d.ms, kg: new Map(sim.riders.map((r) => [r.id, r.weightKg])),
+          runs, ms: d.ms, kg: new Map(sim.riders.map((r) => [r.id, r.weightKg])),
         };
-        kept.set(race.eventId, j);
+        kept.set(`${race.eventId}|${runs}`, j);
         setJudged(j);
         setProgress(null);
       })
@@ -102,7 +105,7 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
           </div>
         )}
         <span class="mono jd-status" role="status">
-          {progress ? `Riding on from ${Math.round(progress.runs / RUNS)} moments · ${Math.round((progress.done / progress.runs) * 100)}%` : judged ? `${judged.runs} runs from every moment` : ''}
+          {progress ? `Riding on from ${Math.round(progress.runs / runs)} moments · ${Math.round((progress.done / progress.runs) * 100)}%` : judged ? `${judged.runs} runs from every moment` : ''}
         </span>
         <button class="btn" onClick={onClose} aria-label="Close" style={{ marginLeft: 'auto' }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -113,7 +116,7 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
       {failed && <p class="hint">Couldn't judge the race: {failed}</p>}
       {!judged && !failed && (
         <p class="hint">
-          At points through the race, and just before and after every attack, the race as it stood (where everyone was, the groups, the W′ each had left from their power so far) is ridden on to the line {RUNS} times by the race planner's model.
+          At points through the race, and just before and after every attack, the race as it stood (where everyone was, the groups, the W′ each had left from their power so far) is ridden on to the line {runs} times by the race planner's model.
         </p>
       )}
 

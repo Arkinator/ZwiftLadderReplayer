@@ -30,6 +30,8 @@ import { bundledRoute, worldMap, worldRoads, type RouteMeta } from '../../kernel
 import { courseOfRace, type RaceCourse } from '../../kernel/scout/course';
 import { RouteName } from '../scout/RouteInfo';
 import type { PowerRace } from '../../kernel/zwiftpower/history';
+import { getTheme, type Theme } from '../../ui/kit/settings';
+import { lightColor } from '../../ui/kit/tone';
 import { buildAxis, MODES, SPEEDS, timelineHeight, Timeline, TimelineBody, type Axis, type Mode } from './Timeline';
 
 const ACCENT = TEAM_COLOR.home;
@@ -44,8 +46,11 @@ const ROAD_M = 10, ROAD_MIN_PX = 3;
  * The race's route, bright in a dark casing and a faint glow; the world's other rideable roads
  * thinner and dim, so the route stands out from the roads it doesn't take.
  */
-const ROUTE_FILL = '#9FB6D0', ROUTE_EDGE = '#03060C', ROUTE_GLOW = '#8CC4FF';
-const ROADS_FILL = '#243A55', ROADS_EDGE = '#070D18';
+const ROAD_COLORS = {
+  dark: { routeFill: '#9FB6D0', routeEdge: '#03060C', routeGlow: '#8CC4FF', roadsFill: '#243A55', roadsEdge: '#070D18' },
+  // Light: a white road in a slate casing, as on a paper map; not the dark ones made light (ui/kit/tone.ts), which turn it dark.
+  light: { routeFill: '#FFFFFF', routeEdge: '#5A6E8A', routeGlow: '#3B82C4', roadsFill: '#F4F7FB', roadsEdge: '#B4C2D4' },
+} as const;
 /** Other roads' width, as a share of the route's. */
 const ROADS_SHARE = 0.56;
 /** Around the route the world's roads are hidden this many route widths wide: theirs and the route's data can be metres apart. */
@@ -62,10 +67,12 @@ const FINISH_CHECKS = 6, FINISH_ROWS = 2;
  * over the map from ZwiftMap's road network instead.
  */
 const WORLD_MASKS = '-3 0 3 0 -0.6  0.4677 1.5734 0.1588 0 -0.99  -1.667 -1.667 -1.667 0 2  0 0 0 1 0';
-const WORLD_TINT = (() => {
-  const land = [15, 30, 50], water = [6, 11, 22], light = [58, 88, 122], dark = [15, 30, 50];
+/** The tint, in the page's colours: the light theme's are the dark ones made light (ui/kit/tone.ts). */
+function worldTint(theme: Theme): string {
+  const rgb = (c: string) => (theme === 'light' ? lightColor(c) : c).match(/[0-9A-F]{2}/gi)!.map((x) => parseInt(x, 16));
+  const land = rgb('#0F1E32'), water = rgb('#060B16'), light = rgb('#3A587A'), dark = land;
   return [0, 1, 2].map((i) => `${(water[i] - land[i]) / 255} ${(light[i] - land[i]) / 255} ${(dark[i] - land[i]) / 255} 0 ${land[i] / 255}`).join('  ') + '  0 0 0 1 0';
-})();
+}
 
 const GROUP_COLOR: Record<GroupKind, string> = {
   lead: '#FFD166', solo: '#FFD166', break: '#FFD166', peloton: '#E6EEF8', chase: '#A3B3C8', dropped: '#7C8AA3', finished: ACCENT, out: '#6B7A90',
@@ -603,6 +610,7 @@ export class Replay extends Component<Props, State> {
     // The route as wide as Zwift's road, and never thinner than a few pixels when zoomed out.
     const roadW = Math.max(ROAD_M * geo.perM, ROAD_MIN_PX * u);
     const roadsW = roadW * ROADS_SHARE;
+    const road = ROAD_COLORS[getTheme()];
     const live = (id: number, at: number) => liveAction(this.actions, id, at);
 
     // Map overlays
@@ -697,13 +705,13 @@ export class Replay extends Component<Props, State> {
             <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#10283F" stroke-width={u.toFixed(4)} />
           </pattern>
           <mask id="rr-offroute" maskUnits="userSpaceOnUse" x="-3000" y="-3000" width="8000" height="7000">
-            <rect x="-3000" y="-3000" width="8000" height="7000" fill="#fff" />
-            <path d={geo.routeD} fill="none" stroke="#000" stroke-width={(roadW * ROUTE_CLEAR + 14 * u).toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />
+            <rect x="-3000" y="-3000" width="8000" height="7000" fill="#fff" data-tone="keep" />
+            <path d={geo.routeD} fill="none" stroke="#000" data-tone="keep" stroke-width={(roadW * ROUTE_CLEAR + 14 * u).toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />
           </mask>
           <filter id="rr-world" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
             <feColorMatrix type="matrix" values={WORLD_MASKS} />
             <feComponentTransfer><feFuncG type="gamma" amplitude="1" exponent="2" offset="0" /></feComponentTransfer>
-            <feColorMatrix type="matrix" values={WORLD_TINT} />
+            <feColorMatrix type="matrix" values={worldTint(getTheme())} />
           </filter>
         </defs>
         <rect x="-3000" y="-3000" width="8000" height="7000" fill="#05080F" />
@@ -720,13 +728,13 @@ export class Replay extends Component<Props, State> {
         {/* The two road networks don't quite line up: hide the world's roads along the route, where they'd peek out beside it. */}
         {geo.roadsD && (
           <g mask="url(#rr-offroute)">
-            <path d={geo.roadsD} fill="none" stroke={ROADS_EDGE} stroke-width={(roadsW + 2.5 * u).toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />
-            <path d={geo.roadsD} fill="none" stroke={ROADS_FILL} stroke-width={roadsW.toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />
+            <path d={geo.roadsD} fill="none" stroke={road.roadsEdge} data-tone="keep" stroke-width={(roadsW + 2.5 * u).toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />
+            <path d={geo.roadsD} fill="none" stroke={road.roadsFill} data-tone="keep" stroke-width={roadsW.toFixed(4)} stroke-linejoin="round" stroke-linecap="round" />
           </g>
         )}
-        <path d={geo.routeD} fill="none" stroke={ROUTE_GLOW} stroke-opacity="0.09" stroke-width={(roadW + 14 * u).toFixed(4)} stroke-linejoin="round" />
-        <path d={geo.routeD} fill="none" stroke={ROUTE_EDGE} stroke-width={(roadW + 5 * u).toFixed(4)} stroke-linejoin="round" />
-        <path d={geo.routeD} fill="none" stroke={ROUTE_FILL} stroke-width={roadW.toFixed(4)} stroke-linejoin="round" />
+        <path d={geo.routeD} fill="none" stroke={road.routeGlow} data-tone="keep" stroke-opacity="0.09" stroke-width={(roadW + 14 * u).toFixed(4)} stroke-linejoin="round" />
+        <path d={geo.routeD} fill="none" stroke={road.routeEdge} data-tone="keep" stroke-width={(roadW + 5 * u).toFixed(4)} stroke-linejoin="round" />
+        <path d={geo.routeD} fill="none" stroke={road.routeFill} data-tone="keep" stroke-width={roadW.toFixed(4)} stroke-linejoin="round" />
         {geo.stretches.map((x, i) => <path key={i} d={x.d} fill="none" stroke={x.color} stroke-width={roadW.toFixed(4)} stroke-linecap="round" />)}
         {/* The finish line on the road: chequers across it, a little wider than the road. */}
         <g transform={`translate(${geo.finish.x.toFixed(1)} ${geo.finish.y.toFixed(1)}) rotate(${geo.finish.deg.toFixed(1)})`}>

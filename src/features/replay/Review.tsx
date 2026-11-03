@@ -4,7 +4,7 @@ import type { RaceData } from '../../kernel/model/types';
 import { addNote, editNote, savedLogin, type GistRef, type Note } from '../../kernel/share/gist';
 import * as fmt from '../../ui/kit/format';
 import { ACTION_STYLE, type Action, type ActionType } from './actions';
-import { TokenForm, Who, errText } from './Share';
+import { TokenForm, Who, errText } from '../../ui/kit/GitHub';
 
 // Review (TASK-19, first part): who read the move right, the model or Wattson, or neither (and then
 // what it was, from the whole vocabulary), or unsure, with a note. Saved as a comment on the race's

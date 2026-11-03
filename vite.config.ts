@@ -3,9 +3,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import postcss, { type Rule } from 'postcss';
 import { parseProfile } from './src/kernel/ladder/profile';
 import { ladderPath, PAGE_SOURCE, VIEWER_PAGES } from './src/kernel/ladder/routes';
 import { devZwiftFile, ZWIFT_API_PATH } from './src/kernel/zwift/routes';
+import { COLOR_RE, lightValue } from './src/ui/kit/tone';
 // @ts-expect-error plain JS helper shared with the CLI
 import { bookmarkletId, installPage } from './scripts/bookmarklet-page.mjs';
 
@@ -180,6 +182,40 @@ function bookmarkletPage(): Plugin {
   };
 }
 
+/**
+ * The light theme (src/ui/kit/settings.ts): after each stylesheet rule with colours in it, the same
+ * rule for html[data-theme=light] with those colours light (src/ui/kit/tone.ts), at the same
+ * specificity (:where), so the cascade is the dark one's. Left out: rules the planner has its own
+ * light palette for (pl-light, its --pl- tokens) and keyframes.
+ */
+function lightTheme(): Plugin {
+  const L = ':where([data-theme="light"])';
+  const scoped = (sel: string) => (/^(:root|html)\b/.test(sel) ? sel.replace(/^(:root|html)/, `$1${L}`) : `${L} ${sel}`);
+  const hasColor = (v: string) => { COLOR_RE.lastIndex = 0; return COLOR_RE.test(v); };
+  return {
+    name: 'light-theme',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.endsWith('/src/ui/kit/styles.css')) return null;
+      const root = postcss.parse(code, { from: id });
+      const rules: Rule[] = [];
+      root.walkRules((rule: Rule) => { rules.push(rule); });
+      for (const rule of rules) {
+        if (rule.selector.includes('pl-light') || rule.parent?.type === 'atrule' && /keyframes$/.test((rule.parent as { name: string }).name)) continue;
+        const light = rule.clone({ nodes: [] });
+        rule.each((n) => {
+          if (n.type !== 'decl' || n.prop.startsWith('--pl-') || !hasColor(n.value)) return;
+          light.append(n.clone({ value: lightValue(n.value, /^(box-shadow|filter)$/.test(n.prop)) }));
+        });
+        if (!light.nodes.length) continue;
+        light.selectors = rule.selectors.map(scoped);
+        rule.after(light);
+      }
+      return { code: root.toString(), map: null };
+    },
+  };
+}
+
 // Builds one viewer page into one self-contained file in dist/; scripts/build.mjs runs it for each
 // page (Rolldown can't inline several inputs at once), and the start page brings
 // dist/bookmarklet.html along. Upload dist/ to any folder of any web host; all links are relative.
@@ -187,7 +223,7 @@ export default defineConfig({
   base: './',
   // The build and the bookmarklet it expects (src/kernel/version.ts).
   define: { __BUILD__: JSON.stringify(BUILD), __BOOKMARKLET_ID__: JSON.stringify(BOOKMARKLET) },
-  plugins: [riderProfiles(), devLadder(), devZwift(), bookmarkletPage(), viteSingleFile()],
+  plugins: [lightTheme(), riderProfiles(), devLadder(), devZwift(), bookmarkletPage(), viteSingleFile()],
   test: {
     environment: 'node',
   },

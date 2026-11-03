@@ -1,61 +1,18 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RaceData } from '../../kernel/model/types';
 import {
-  addNote, deleteNote, deleteShare, gistPage, listShares, NEW_TOKEN_URL, login, saveLogin, savedLogin, shareLink, shareRace, slimReplay, SHARE_VERSION,
+  addNote, deleteNote, deleteShare, gistPage, listShares, savedLogin, shareLink, shareRace, slimReplay, SHARE_VERSION,
   type GistRef, type GitHubLogin, type MyShare, type Note,
 } from '../../kernel/share/gist';
 import { Modal } from '../../ui/kit/Dialog';
 import * as fmt from '../../ui/kit/format';
+import { errText, TokenForm, Who } from '../../ui/kit/GitHub';
 import { savedCorrections } from './corrections';
 import { raceName, type RaceSource } from './load';
 
 // Sharing a race as a link, and notes on it: both through GitHub gists (kernel/share/gist.ts).
 
-
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-
-export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** Asks for a GitHub token, checks it and keeps it in this browser. */
-export function TokenForm({ why, onLogin }: { why: string; onLogin(l: GitHubLogin): void }) {
-  const [token, setToken] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const submit = async (e: Event) => {
-    e.preventDefault();
-    setBusy(true);
-    setErr('');
-    try {
-      const l = await login(token.trim());
-      saveLogin(l);
-      onLogin(l);
-    } catch (x) {
-      setErr(errText(x));
-    }
-    setBusy(false);
-  };
-  return (
-    <form class="share-login" onSubmit={(e) => void submit(e)}>
-      <p class="hint">
-        {why} needs a GitHub token that may write gists. <a class="linkbtn" href={NEW_TOKEN_URL} target="_blank" rel="noopener">Make one on GitHub</a>:
-        it's filled in already (gists only, for a year), so just generate it and paste it here. It stays in this browser and is only sent to GitHub.
-      </p>
-      <div class="share-row">
-        <input class="mono share-input" type="password" autocomplete="off" spellcheck={false} placeholder="github_pat_…" value={token} onInput={(e) => setToken((e.currentTarget as HTMLInputElement).value)} aria-label="GitHub token" />
-        <button class="btn" type="submit" disabled={busy || !token.trim()}>{busy ? 'Checking…' : 'Log in'}</button>
-      </div>
-      {err && <p class="hint share-err" role="alert">{err}</p>}
-    </form>
-  );
-}
-
-export function Who({ l, onLogout }: { l: GitHubLogin; onLogout(): void }) {
-  return (
-    <span class="mono dim share-who">
-      GitHub: {l.login} · <button class="linkbtn" onClick={() => { saveLogin(null); onLogout(); }}>log out</button>
-    </span>
-  );
-}
 
 /** A link with Copy: the button turns into "Copied…" for a moment. */
 function LinkBox({ link }: { link: string }) {

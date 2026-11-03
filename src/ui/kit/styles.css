@@ -370,6 +370,8 @@ a:hover { color: #FF8A4A; }
 .scout { position: absolute; inset: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #24405F transparent; }
 .scout[hidden] { display: none; }
 .scout .backdrop { position: fixed; pointer-events: none; } /* decoration only: the wheel and touch go to the page underneath */
+/* Light colours (ui/kit/settings.ts): the grid's lines, made dark, would be loud on white. */
+:root[data-theme="light"] .backdrop { opacity: .12; }
 .scout-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 20px; background: rgba(7,11,20,.96); border-bottom: 1px solid rgba(110,160,210,.18); box-shadow: inset 0 -1.5px 0 rgba(252,103,25,.35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .scout-top .ttl { margin: 0; font-family: 'Chakra Petch', sans-serif; font-size: 20px; font-weight: 700; letter-spacing: .05em; line-height: 1.15; text-transform: uppercase; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scout-top .ttl .vs { font-size: 13px; color: var(--muted); text-transform: none; }
@@ -1696,6 +1698,10 @@ a.btn { text-decoration: none; }
 .about-panel ol { margin: 8px 0; padding-left: 20px; }
 .about-panel li { margin: 4px 0; }
 .about-panel .btn.primary { text-decoration: none; }
+.about-h { margin: 20px 0 0; padding-top: 14px; border-top: 1px solid rgba(110,160,210,.15); }
+.about-sub { margin: 14px 0 0; }
+.about-note { margin: 4px 0 0; font-size: 12px; }
+.about-set { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 10px; }
 
 /* Races from before Zwift's drafting update of Nov 2025: the header chip, and the note in physics-based windows. */
 .era-chip { color: #F2B630; border-bottom: 1px dotted rgba(242,182,48,.6); cursor: help; }

@@ -15,6 +15,7 @@ import { simRider, type SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
 import { Logo } from '../../ui/kit/Chrome';
 import { tipHandlers } from '../../ui/kit/Info';
+import { scaledRuns, useSettings } from '../../ui/kit/settings';
 import { Builder } from './Builder';
 import { climbPick, CoursePanel, finishPick, type Mode } from './Course';
 import { Fails, Groups, Headline, Rivals, typicalText } from './Results';
@@ -29,21 +30,16 @@ import { SimClient } from './simClient';
 // the move, why it fails, the rivals), every rider's places and reserve. The hard test (everyone
 // flat out up a climb) is a move of its own, outside the plan's runs.
 
-/** Runs per plan, each paired with a baseline run: 1,000 take a second or two in the worker. */
+/** Runs per plan, each paired with a baseline run: 1,000 take a second or two in the worker. Scaled by the menu's setting. */
 export const UI_RUNS = 1000;
 /** A pause after an edit before the plan is run again: sliders and typing settle first. */
 const SETTLE_MS = 250;
-const THEME_KEY = 'zra-plan-theme';
 
 const PLAN_KEYS = 'ABCDEFGH';
 
 /** No altitude profile: the course as flat, at its distance. */
 export function flatCourse(distanceKm: number): RaceCourse {
   return { km: [0, distanceKm], alt: [0, 0], distanceKm, climbM: 0, leadInKm: 0, lapKm: 0, laps: 1, partialKm: 0, climbs: [], steepest: null };
-}
-
-function readTheme(): 'dark' | 'light' {
-  try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { return 'dark'; }
 }
 
 /** What the scouting page's plan card shows: the plans with moves and their last results, the run under way. */
@@ -102,8 +98,9 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   const nameOf = useMemo(() => new Map(sim.riders.map((r) => [r.id, r.name])), [sim]);
   const name = (id: number) => nameOf.get(id) ?? `#${id}`;
 
-  const [theme, setTheme] = useState(readTheme);
-  const flip = () => { const t = theme === 'dark' ? 'light' : 'dark'; setTheme(t); try { localStorage.setItem(THEME_KEY, t); } catch { /* private window */ } };
+  // The colours and how many runs: the logo's menu (ui/kit/settings.ts).
+  const { theme } = useSettings();
+  const runs = scaledRuns(UI_RUNS);
   const [tab, setTab] = useState<'result' | 'groups' | 'riders' | 'plan'>('result');
 
   // The place picked on the course: the last climb (where races are often decided), else the finish.
@@ -150,16 +147,16 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   // The other team's tactics, as this plan expects them: its baseline rides them too.
   const theirs = plan.moves.find((m) => m.type === 'rivals' && m.riders.length && m.at.length) as Extract<UiMove, { type: 'rivals' }> | undefined;
   const against = theirs ? `${teams[other(plan.side)]} flat out up ${climbsText(course, theirs.at)}` : null;
-  const sig = `${race}|${spread}|${JSON.stringify(simPlan)}`;
+  const sig = `${race}|${spread}|${runs}|${JSON.stringify(simPlan)}`;
   useEffect(() => {
     if (!race) return;
     const have = results.current.get(sig);
     if (have) { setShown((s) => ({ ...s, [plan.key]: { sig, r: have } })); setProgress(null); return; }
     let live = true;
     const t = window.setTimeout(() => {
-      setProgress({ done: 0, runs: UI_RUNS });
+      setProgress({ done: 0, runs });
       setFailed(null);
-      client.plan(simPlan, UI_RUNS, spread, 1, (done, runs) => { if (live) setProgress({ done, runs }); })
+      client.plan(simPlan, runs, spread, 1, (done, runs) => { if (live) setProgress({ done, runs }); })
         .then((d) => {
           if (!d) return;
           results.current.set(sig, d.result);
@@ -313,7 +310,6 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
           <div class="lbl" style={{ color: 'var(--pl-B)' }}>Race planner</div>
           <h1 class="ttl"><span class="pl-c-home">{teams.home}</span> <span class="mono vs">vs</span> <span class="pl-c-away">{teams.away}</span></h1>
         </div>
-        <button class="btn" onClick={flip} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} colours`} title={`${theme === 'dark' ? 'Light' : 'Dark'} colours`}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
         <button class="btn" onClick={onBack} title="Back to the scouting (Esc)">Scouting</button>
       </header>
       <main class="pl-wrap">
@@ -418,7 +414,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
             )}
             {!r && (
               <div class="pl-card pl-wait" data-tab="result">
-                <p class="pl-note" style={{ margin: 0 }}>Riding the race with no plan, {UI_RUNS.toLocaleString('en')} times: everyone as they have raced, their form on the day a little up or down…</p>
+                <p class="pl-note" style={{ margin: 0 }}>Riding the race with no plan, {runs.toLocaleString('en')} times: everyone as they have raced, their form on the day a little up or down…</p>
               </div>
             )}
           </div>
@@ -431,7 +427,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
         )}
 
         <footer class="pl-conf">
-          <span><b>{(r?.runs ?? UI_RUNS).toLocaleString('en')}</b> runs, each with the plan and without it on the same draw</span>
+          <span><b>{(r?.runs ?? runs).toLocaleString('en')}</b> runs, each with the plan and without it on the same draw</span>
           <span>Rivals <b>{reaction}</b> · form on the day <b>± {Math.round(spread * 100)}%</b></span>
           {guessed.length > 0 && <span>Guessed (under {GUESS_RACES} scouted races): <b>{guessed.length === sim.riders.length ? 'everyone' : guessed.map((x) => x.name).join(', ')}</b></span>}
           <span style={{ marginLeft: 'auto' }}>A model of likely outcomes, not a prediction.</span>
