@@ -3,7 +3,8 @@ import { POWER_AVG_S, type Frame, type RiderFrame } from '../../kernel/model/fra
 import { averagePower, normalizedPower, smoothness, smoothPct } from '../../kernel/model/power';
 import { Info, INFO } from '../../ui/kit/Info';
 import type { Course, RaceData, Rider } from '../../kernel/model/types';
-import { zoneThreshold } from '../../kernel/model/wbal';
+import { shownBattery, zoneThreshold } from '../../kernel/model/wbal';
+import { batteryOptions } from '../../kernel/model/battery';
 import { valueAt } from '../../kernel/ladder/profile';
 import { ACTION_STYLE, type Action } from './actions';
 import * as fmt from '../../ui/kit/format';
@@ -17,10 +18,12 @@ const POWER_WINDOW_S = 150;
 /** Power chart top in W/kg (or W without a weight). */
 const WKG_TOP = 9;
 const BATTERY_CELLS = 10;
-/** W' trend is measured over this many seconds. */
+/** The battery's trend is measured over this many seconds. */
 const WBAL_RATE_S = 8;
 /** W' trend below this reads as steady, J/s. */
 const WBAL_STEADY = 30;
+/** Effort battery trend below this reads as steady, share of the tank per second. */
+const EFFORT_STEADY = 0.005;
 
 interface Props {
   race: RaceData;
@@ -204,25 +207,36 @@ function ActionBox({ action: a, selected, next, t, rider, onClear }: { action: A
 
 function Energy({ frame, t, open }: { frame: RiderFrame; t: number; open: boolean }) {
   const e = frame.rider.energy, s = frame.rider.stream!;
+  const effort = batteryOptions().display === 'effort';
+  const name = effort ? 'Effort' : 'W′';
   if (!e) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px' }}>
-        <span class="lbl" style={{ color: '#E6EEF8' }}>W′</span>
+        <span class="lbl" style={{ color: '#E6EEF8' }}>{name}</span>
         <span class="mono" style={{ fontSize: '11px', color: '#6F819B' }}>no estimate · {open && frame.rider.profile ? 'no ZwiftPower efforts before this race' : 'needs their recent races: ZwiftPower in the top bar'}</span>
       </div>
     );
   }
-  const bal = (tt: number) => Math.max(0, interp(s.t, e.balance, Math.max(0, tt)));
-  const now = bal(t);
-  const pct = Math.round((now / e.wPrime) * 100);
+  const shown = shownBattery(e);
+  const frac = (tt: number) => interp(s.t, shown, Math.max(0, tt));
+  const now = frac(t);
+  const pct = Math.round(now * 100);
   const color = pct > 50 ? '#4ADE80' : pct > 25 ? '#F2B630' : '#FF3B5C';
-  const rate = (now - bal(t - WBAL_RATE_S)) / WBAL_RATE_S;
-  const [trend, trendColor] = rate < -WBAL_STEADY ? ['▼ draining', '#FF7A2F'] : rate > WBAL_STEADY ? ['▲ recharging', '#4ADE80'] : pct >= 99 ? ['■ full', '#8EA0BA'] : ['■ steady', '#8EA0BA'];
+  // Share of the battery per second; W' keeps its old steady band of 30 J/s.
+  const rate = (now - frac(t - WBAL_RATE_S)) / WBAL_RATE_S;
+  const steady = effort ? EFFORT_STEADY : WBAL_STEADY / e.wPrime;
+  const [trend, trendColor] = rate < -steady ? ['▼ draining', '#FF7A2F'] : rate > steady ? ['▲ recharging', '#4ADE80'] : pct >= 99 ? ['■ full', '#8EA0BA'] : ['■ steady', '#8EA0BA'];
+  const b = e.battery;
+  const earlier = `${e.history.length} earlier races${e.zpRaces ? ` (${e.zpRaces} of them on ZwiftPower)` : ''}`;
+  const title = effort
+    ? `Effort battery: a ${(b.capacityJ / 1000).toFixed(1)} kJ tank that drains with the work above ${Math.round(b.thresholdW)} W (CP ${Math.round(b.cp0)} W scouted from ${b.scoutedFrom === 'history' ? earlier : `this race and ${earlier}`}, scaled) and refills fast below it, half back in about 26 s. It reads high, and is not a drop or blow-up prediction.`
+    : `Estimated from this race and ${earlier}; CP ${Math.round(e.cp)} W is set so the hardest moment of the race empties W'.`;
+  const left = effort ? Math.max(0, interp(s.t, b.fuel, t)) : Math.max(0, interp(s.t, e.balance, t));
   return (
-    <div title={`Estimated from this race and ${e.history.length} earlier races${e.zpRaces ? ` (${e.zpRaces} of them on ZwiftPower)` : ''}; CP ${Math.round(e.cp)} W is set so the hardest moment of the race empties W'.`}>
+    <div title={title}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px' }}>
-        <span class="lbl" style={{ color: '#E6EEF8', whiteSpace: 'nowrap' }}>W′<Info title="W′ balance" text={INFO.wprime} /></span>
-        <div class="cbatt" role="meter" aria-label="W prime balance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <span class="lbl" style={{ color: '#E6EEF8', whiteSpace: 'nowrap' }}>{name}<Info title={effort ? 'Effort battery' : 'W′ balance'} text={effort ? INFO.effort : INFO.wprime} /></span>
+        <div class="cbatt" role="meter" aria-label={effort ? 'Effort battery' : 'W prime balance'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
           {Array.from({ length: BATTERY_CELLS }, (_, k) => {
             const fill = Math.max(0, Math.min(1, pct / 10 - k));
             return <span key={k} class="cell" style={{ background: fill > 0 ? color : '#16253A', opacity: fill > 0 ? (0.35 + 0.65 * fill).toFixed(2) : 1 }} />;
@@ -232,7 +246,11 @@ function Energy({ frame, t, open }: { frame: RiderFrame; t: number; open: boolea
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '3px' }}>
         <span class="mono" style={{ fontSize: '10px', color: trendColor }}>{trend}</span>
-        <span class="mono" style={{ fontSize: '10px', color: '#8EA0BA' }}>{(now / 1000).toFixed(1)} / {(e.wPrime / 1000).toFixed(1)} kJ · CP {Math.round(e.cp)} W</span>
+        <span class="mono" style={{ fontSize: '10px', color: '#8EA0BA' }}>
+          {effort
+            ? `${(left / 1000).toFixed(1)} / ${(b.capacityJ / 1000).toFixed(1)} kJ · above ${Math.round(b.thresholdW)} W`
+            : `${(left / 1000).toFixed(1)} / ${(e.wPrime / 1000).toFixed(1)} kJ · CP ${Math.round(e.cp)} W`}
+        </span>
       </div>
     </div>
   );

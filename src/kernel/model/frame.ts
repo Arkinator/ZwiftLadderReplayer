@@ -1,5 +1,6 @@
 import { interp } from './course';
 import type { RaceData, Rider, Side, Stream } from './types';
+import { shownBattery } from './wbal';
 
 /** A time gap above this between consecutive riders splits them into separate groups. */
 export const GROUP_GAP_S = 2;
@@ -21,7 +22,7 @@ export interface RiderFrame {
   speed: number; // m/s
   hr: number;
   cad: number;
-  /** W' left, 0–1; null without an estimate. */
+  /** The battery shown, 0–1 (the effort battery, or W' left behind the switch: battery.ts); null without an estimate. */
   wbal: number | null;
   pos: number; // 1-based among riders with data
   points: number; // ladder points if the order held; DQ'd riders take no place and score 0
@@ -121,7 +122,7 @@ export function computeFrame(race: RaceData, t: number): Frame {
       speed: state === 'racing' ? s.speed[i] : 0,
       hr: s.hr[i],
       cad: state === 'racing' ? s.cad[i] : 0,
-      wbal: rider.energy ? Math.max(0, interp(s.t, rider.energy.balance, t)) / rider.energy.wPrime : null,
+      wbal: rider.energy ? interp(s.t, shownBattery(rider.energy), t) : null,
       pos: 0,
       points: 0,
       gapLeader: 0,

@@ -8,6 +8,7 @@ import type { Analysis, StateRun } from '../../kernel/analysis';
 import { interp, makeProjection, pathBetween, pointAt } from '../../kernel/model/course';
 import { computeFrame, raceDuration, topPoints, type Frame, type GroupKind, type RiderFrame } from '../../kernel/model/frame';
 import type { Course, RaceData } from '../../kernel/model/types';
+import { batteryOptions } from '../../kernel/model/battery';
 import { ACTION_STYLE, buildActions, liveAction, type Action } from './actions';
 import { buildModelActions, type ModelActions } from './moveActions';
 import { ReviewPanel } from './Review';
@@ -846,7 +847,7 @@ export class Replay extends Component<Props, State> {
           <span class="lbl" style={{ textAlign: 'right' }}>#</span>
           <span class="lbl">Rider</span>
           <span class="lbl" style={{ textAlign: 'right' }}>W/kg</span>
-          <span class="lbl" style={{ textAlign: 'right' }} title="Estimated W' left">W'</span>
+          <span class="lbl" style={{ textAlign: 'right' }} title={batteryLabel().title}>{batteryLabel().short}</span>
           <span class="lbl" style={{ textAlign: 'right' }}>Gap</span>
         </div>
         <div class="rlist">
@@ -1388,7 +1389,7 @@ export class Replay extends Component<Props, State> {
               <span class="acttype" style={{ fontSize: '10px', color: act ? act.color : '#8EA0BA' }}>{act ? act.label.toUpperCase() : v.stateNow ? STATE_WORDS[v.stateNow].toUpperCase() : tr.state === 'finished' ? 'FINISHED' : 'RIDING'}</span>
             </span>
             <span class="mpk-s"><span class="mpk-v">{tr.state === 'racing' && tr.wkg !== null ? tr.wkg.toFixed(1) : '—'}</span><span class="slbl">W/kg</span></span>
-            {wb !== null && <span class="mpk-s"><span class="mpk-v" style={{ color: wbColor }}>{Math.round(wb * 100)}%</span><span class="slbl">W′</span></span>}
+            {wb !== null && <span class="mpk-s"><span class="mpk-v" style={{ color: wbColor }}>{Math.round(wb * 100)}%</span><span class="slbl">{batteryLabel().short}</span></span>}
             <span class="mpk-p">P{tr.pos}</span>
           </button>
         )}
@@ -1516,14 +1517,21 @@ export class Replay extends Component<Props, State> {
   }
 }
 
-/** Small W' battery with its percentage; blank without an estimate. */
+/** The battery column's name and tooltip: the effort battery, or W' behind the switch (battery.ts). */
+function batteryLabel(): { short: string; title: string } {
+  return batteryOptions().display === 'effort'
+    ? { short: 'EFF', title: 'Effort battery: drains with the work above CP, refills fast below it (half back in about 26 s). It reads high and is not a drop or blow-up prediction' }
+    : { short: "W'", title: "Estimated W' left" };
+}
+
+/** Small battery with its percentage; blank without an estimate. */
 function Battery({ frac, racing }: { frac: number | null; racing: boolean }) {
   if (frac === null) return <span />;
   if (!racing) return <span class="c-num" style={{ fontWeight: 400, color: '#8EA0BA' }}>—</span>;
   const pct = Math.round(frac * 100);
   const color = frac > 0.5 ? '#4ADE80' : frac > 0.25 ? '#F2B630' : '#FF3B5C';
   return (
-    <span class="c-batt" title={`Estimated W' left: ${pct}%`}>
+    <span class="c-batt" title={`${batteryLabel().title}: ${pct}%`}>
       <span class="mbatt"><i style={{ width: `${pct}%`, background: color }} /></span>
       <span class="mono">{pct}</span>
     </span>
