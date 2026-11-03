@@ -67,8 +67,8 @@ const UNIT_KEY = 'zra-radar-unit';
 
 /** How the riders are ordered (and so paired up in the head to head); remembered in this browser. */
 const SORT_KEY = 'zra-scout-sort';
-type SortBy = 'turnout' | 'velo' | 'ftp' | 'weight' | 'b60' | 'b120' | 'b300' | 'b1200';
-const SORTS: [SortBy, string][] = [['turnout', 'Turnout'], ['velo', 'vELO'], ['ftp', 'FTP'], ['weight', 'Weight'], ['b60', '1 min power'], ['b120', '2 min power'], ['b300', '5 min power'], ['b1200', '20 min power']];
+type SortBy = 'turnout' | 'sim' | 'velo' | 'ftp' | 'weight' | 'b60' | 'b120' | 'b300' | 'b1200';
+const SORTS: [SortBy, string][] = [['turnout', 'Turnout'], ['sim', 'Expected points'], ['velo', 'vELO'], ['ftp', 'FTP'], ['weight', 'Weight'], ['b60', '1 min power'], ['b120', '2 min power'], ['b300', '5 min power'], ['b1200', '20 min power']];
 
 /** Head to head as one card per pairing, or the two riders' cards side by side; remembered in this browser. */
 const MERGED_KEY = 'zra-scout-merged';
@@ -405,11 +405,18 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     const fr = lineup.riders.find((r) => r.id === id);
     return fr ? [fr.bests.d90, fr.bests.d30] : [];
   })), [scouted, lineup]);
-  // Turnout only where there is one (team pages), and their default; 5 min power elsewhere.
-  const sortBy: SortBy = sortPick === 'turnout' && !turnouts ? 'b300' : sortPick ?? (turnouts ? 'turnout' : 'b300');
+  const [planCard, setPlanCard] = useState<PlanCardData | null>(null);
+  // Expected points: the planner's race with no plan (its baseline), once it has run; riders it
+  // doesn't race (not racing, or not scouted) last.
+  const simPoints = useMemo(() => (planCard?.r ? new Map(planCard.r.riders.map((r) => [r.id, r.basePoints])) : null), [planCard?.r]);
+  // Turnout only where there is one (team pages), and their default; 5 min power elsewhere, and
+  // until the simulation is in where expected points are picked.
+  const fallback: SortBy = turnouts ? 'turnout' : 'b300';
+  const sortBy: SortBy = (sortPick === 'turnout' && !turnouts) || (sortPick === 'sim' && !simPoints) ? fallback : sortPick ?? fallback;
   const sortValue = (id: number): number => {
     const fr = lineup.riders.find((r) => r.id === id), p = profiles.get(id);
     const v = sortBy === 'turnout' ? turnouts?.get(id)?.pct
+      : sortBy === 'sim' ? simPoints?.get(id)
       : sortBy === 'velo' ? eloOf(p)
       : sortBy === 'ftp' ? ftpNow(p, unit)
       : sortBy === 'weight' ? (p ? valueAt(p.weightKg, new Date().toISOString()) : null)
@@ -427,15 +434,16 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   // Both teams scouted: compared side by side on every screen; the cards in pairs only where two fit.
   const compare = !isTeam && sections.length === 2;
   // The planner races the scouted riders who are racing, with their bests.
-  const racingKey = sections.flatMap((x) => x.ids).join(',');
+  // In id order, not the page's: sorted by the planner's expected points, the order would change the race it rides.
+  const racingIds = sections.flatMap((x) => x.ids).sort((a, b) => a - b);
+  const racingKey = racingIds.join(',');
   // The race's length for the planner: the profile's, else the fixture's distance, else the route's (lead-in and laps); the course then taken as flat.
   const planKm = course?.distanceKm ?? (lineup.distanceM ? lineup.distanceM / 1000 : routeInfo ? routeInfo.leadInKm + routeInfo.distanceKm * (lineup.laps ?? 1) : 0);
-  const racing = useMemo(() => sections.flatMap((x) => x.ids).map((id) => lineup.riders.find((r) => r.id === id)!).filter((r) => r && !r.notRacing), [racingKey, lineup]);
+  const racing = useMemo(() => racingIds.map((id) => lineup.riders.find((r) => r.id === id)!).filter((r) => r && !r.notRacing), [racingKey, lineup]);
   // The planner rides the race with no plan in the background once the scouting is in, for the plan
   // card; once started it stays, its plans kept, while the scouting shows.
   const planWhy = !planKm ? 'The planner needs the race distance or the route profile: open the fixture from the ladder, with the bookmarklet.' : racing.length < 2 ? 'The planner needs riders on both teams: pick them in Setup.' : null;
   const [planGo, setPlanGo] = useState<PlanGo | null>(null);
-  const [planCard, setPlanCard] = useState<PlanCardData | null>(null);
   const [planOn, setPlanOn] = useState(false);
   useEffect(() => { if (compare && !planWhy && !running && !dialog && sections.every((x) => x.ids.length)) setPlanOn(true); }, [compare, planWhy, running, dialog, racingKey]);
   const planTeams = useMemo(() => ({ home: lineup.teams.home.name, away: lineup.teams.away.name }), [lineup.teams.home.name, lineup.teams.away.name]);
@@ -630,8 +638,8 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
         </div>
         {sections.some((x) => x.ids.length > 1) && (
           <div class="selwrap">
-            <select class="sel" aria-label="Sort riders by" title="Order of the riders (and the pairings in a head to head): strongest, or heaviest, first" value={sortBy} onChange={(e) => setSort((e.currentTarget as HTMLSelectElement).value as SortBy)}>
-              {SORTS.filter(([k]) => k !== 'turnout' || turnouts).map(([k, label]) => <option key={k} value={k}>Sort: {label}</option>)}
+            <select class="sel" aria-label="Sort riders by" title="Order of the riders (and the pairings in a head to head): strongest, or heaviest, first" value={sortPick === 'sim' ? 'sim' : sortBy} onChange={(e) => setSort((e.currentTarget as HTMLSelectElement).value as SortBy)}>
+              {SORTS.filter(([k]) => (k !== 'turnout' || turnouts) && (k !== 'sim' || compare)).map(([k, label]) => <option key={k} value={k}>Sort: {label}{k === 'sim' && !simPoints ? ' (simulating…)' : ''}</option>)}
             </select>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
           </div>
