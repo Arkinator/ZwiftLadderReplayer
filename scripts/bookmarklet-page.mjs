@@ -98,6 +98,13 @@ td:first-child{width:46%;padding-right:16px}
 td:last-child{color:var(--ink-3)}
 td b{color:var(--ink);font-weight:600}
 .warn{background:rgba(252,103,25,.12);border:1px solid rgba(252,103,25,.5);padding:12px 16px;border-radius:4px;color:#FFD9C2}
+.copyrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:12px}
+button.copy{padding:11px 18px;background:transparent;color:var(--ink);border:1px solid var(--accent);border-radius:3px;font:700 13px 'Chakra Petch',sans-serif;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+button.copy:hover{background:rgba(252,103,25,.15)}
+textarea{width:100%;margin:0 0 12px;background:#0B1626;color:var(--ink-3);border:1px solid var(--line);border-radius:3px;font:12px 'JetBrains Mono',monospace;padding:8px}
+ol.phone{margin:0;padding-left:22px;color:var(--ink-3);font-size:15px}
+ol.phone li{margin:6px 0}
+ol.phone b{color:var(--ink);font-weight:600}
 footer{margin-top:48px;font-size:14px;color:var(--muted)}
 @media (max-width:560px){main{padding-top:32px}h1{font-size:28px}td,td:first-child{display:block;width:auto;padding:0}tr{display:block;border-top:1px solid var(--line);padding:9px 0}td{border:0}td:last-child{margin-top:2px}}
 </style></head>
@@ -109,6 +116,19 @@ footer{margin-top:48px;font-size:14px;color:var(--muted)}
 <div class="panel install">
   <a class="bm" id="bm" href="#"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5 28 9.25v13.5L16 29.5 4 22.75V9.25z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M11.5 11.5h9l-9 9h9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Wattson</a>
   <p>Drag this button to your bookmarks bar.<br><span class="small">Safari: right-click it, <em>Copy Link</em>, and paste that as a new bookmark's address.</span></p>
+</div>
+
+<h2 id="phone">On a phone</h2>
+<div class="panel">
+  <p style="margin:0 0 12px;color:var(--ink-3)">Phones can't drag a bookmark: copy its code and save it as a bookmark by hand. Chrome on Android:</p>
+  <div class="copyrow"><button class="copy" id="copy" type="button">Copy the bookmark's code</button><span class="small" id="copied" role="status"></span></div>
+  <textarea id="code" readonly rows="2" aria-label="The bookmark's code" hidden></textarea>
+  <ol class="phone">
+    <li>Bookmark this page: <b>⋮</b> menu, then the <b>☆</b> star.</li>
+    <li>Edit it: <b>⋮ → Bookmarks</b>, the new bookmark's <b>⋮ → Edit</b>. Name it <b>wattson</b>, and replace its URL with the copied code (long-press the URL field, select all, paste).</li>
+    <li>On a ladder, zwift.com or ZwiftPower page, tap the <b>address bar</b>, type <b>wattson</b> and tap the bookmark in the suggestions (the one with the star). Opening it from the bookmarks list doesn't run it: Chrome only runs it from the address bar.</li>
+  </ol>
+  <p class="small" style="margin:10px 0 0">Firefox on Android runs it from the bookmarks list too. Safari on iPhone: bookmark this page, then edit the bookmark and paste the code as its address; run it from the bookmarks.</p>
 </div>
 
 <h2>How to</h2>
@@ -160,6 +180,21 @@ const FIXED = ${scriptJson(fixedViewer)};
 const viewer = FIXED || new URL('index.html', location.href).href;
 document.getElementById('viewer').textContent = viewer;
 document.getElementById('bm').href = 'javascript:' + encodeURIComponent(SOURCE.split('__VIEWER_URL__').join(viewer));
+// On a phone: the code to paste as a bookmark's address; shown to select by hand where copying isn't allowed.
+document.getElementById('copy').onclick = async () => {
+  const code = document.getElementById('bm').href, box = document.getElementById('code'), said = document.getElementById('copied');
+  try {
+    await navigator.clipboard.writeText(code);
+    said.textContent = 'Copied: now steps 1 and 2.';
+  } catch {
+    box.value = code;
+    box.hidden = false;
+    box.select();
+    said.textContent = "Copying isn't allowed here: long-press the code below, Select all, Copy.";
+  }
+};
+// Opened on a phone: its section first.
+if (matchMedia('(pointer: coarse)').matches && !location.hash) document.getElementById('phone').scrollIntoView();
 // Bookmarks file (Netscape format) with the icon as a PNG: browsers fetch no favicon for a
 // javascript: bookmark, but take the ICON of an imported one.
 const esc = (v) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
