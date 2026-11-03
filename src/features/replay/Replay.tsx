@@ -25,7 +25,7 @@ import { groupLabel, MinButton, RiderCard } from './Card';
 import * as fmt from '../../ui/kit/format';
 import { SprintPanel, SprintSheet } from './SprintPanel';
 import { Tally } from './Tally';
-import { colorOf, tagOf, TEAM_COLOR, type ColorOf } from '../../ui/kit/theme';
+import { CATEGORY_COLOR, colorOf, tagOf, TEAM_COLOR, type ColorOf } from '../../ui/kit/theme';
 import { bundledRoute, worldMap, worldRoads, type RouteMeta } from '../../kernel/zwift/routeData';
 import { courseOfRace, type RaceCourse } from '../../kernel/scout/course';
 import { RouteName } from '../scout/RouteInfo';
@@ -134,6 +134,9 @@ interface Props {
   onZwiftPower?(at: Start): void;
   /** The riders' ZwiftPower races this browser has, for the move model's CP. */
   zp?: Map<number, PowerRace[]>;
+  /** An open race's categories left out of the replay (their riders aren't in `race`), and to change them, reopening here. */
+  hiddenCategories?: string[];
+  onCategories?(hidden: string[], at: Start): void;
   /** Back to the page it was opened from: scouting, or a rider page. */
   onBack?(): void;
   /** What onBack goes back to, for its button. */
@@ -250,8 +253,9 @@ export class Replay extends Component<Props, State> {
     const resumeReview = !!session?.open && this.canReview();
     const moves = resumeReview || (savedMoves() === 'model' && this.canReview()) ? 'model' : 'wattson';
     this.useActions(moves);
-    const start = props.start && race.riders.some((r) => r.id === props.start!.rider && r.stream) ? props.start : null;
-    const first = (start && race.riders.find((r) => r.id === start.rider)) ?? race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);
+    // Reopened where it was (resume) holds its time even when its rider is gone (their category hidden); the viewer is followed then.
+    const start = props.start && (props.start.resume || race.riders.some((r) => r.id === props.start!.rider && r.stream)) ? props.start : null;
+    const first = (start && race.riders.find((r) => r.id === start.rider && r.stream)) ?? race.riders.find((r) => r.isViewer && r.stream) ?? race.riders.find((r) => r.stream);
     this.state = {
       // A few seconds of run-up before the moment to watch.
       t: start ? Math.max(0, Math.min(this.T, start.resume ? start.t : start.t - 8)) : 0, playing: start?.resume?.playing ?? true, speed: start?.resume?.speed ?? (start ? 1 : 5), zoom: 3.4, bias: 1, mode: 'group', tracked: first?.id ?? 0, selAct: null,
@@ -1052,7 +1056,7 @@ export class Replay extends Component<Props, State> {
               </div>
           </div>
 
-          {race.categories ? <CategoryScore race={race} fp={fp} color={color} allFin={allFin} anyFin={anyFin} /> : <div class="scorebox" aria-label="Ladder live score">
+          {race.categories ? <CategoryScore race={race} fp={fp} color={color} allFin={allFin} anyFin={anyFin} hidden={this.props.hiddenCategories ?? []} onToggle={this.props.onCategories ? (k) => this.toggleCategory(k) : undefined} /> : <div class="scorebox" aria-label="Ladder live score">
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
               <span class="tname" style={{ color: TEAM_COLOR.home }} title={race.teams.home.name}>{race.teams.home.tag}</span>
               <span class="mono tscore" style={{ color: diff >= 0 ? '#FFFFFF' : '#6B7A90' }}>{fp.score.home}</span>
@@ -1236,6 +1240,13 @@ export class Replay extends Component<Props, State> {
     this.props.onZwiftPower?.(at);
   }
 
+  /** Shows or hides a category's riders (an open race's header); one stays shown (one with ride data: ReplayPage). */
+  toggleCategory(k: string) {
+    const { race, hiddenCategories: hidden = [], onCategories } = this.props;
+    const next = hidden.includes(k) ? hidden.filter((x) => x !== k) : [...hidden, k];
+    if (onCategories && next.length < (race.categories ?? []).length) onCategories(next, this.here());
+  }
+
   /** Where the replay is, to reopen it right here. */
   here(): Start {
     const st = this.state;
@@ -1279,8 +1290,13 @@ export class Replay extends Component<Props, State> {
               {race.categories ? (
                 <>
                   {race.categories.map((k) => {
-                    const rows = fp.rows.filter((r) => r.rider.category === k);
-                    return <span key={k} class="mtag" style={{ color: rows[0] ? color(rows[0].rider) : undefined }} title={`${k}: ${rows.filter((r) => r.state === 'finished').length} of ${rows.length} home`}>{k}<span class="mono" style={{ color: '#8EA0BA', marginLeft: '3px', fontWeight: 400 }}>{rows.length}</span></span>;
+                    const rows = fp.rows.filter((r) => r.rider.category === k), off = (this.props.hiddenCategories ?? []).includes(k);
+                    return (
+                      <button key={k} type="button" class={`mtag cattoggle${off ? ' off' : ''}`} style={{ color: CATEGORY_COLOR[k] ?? (rows[0] ? color(rows[0].rider) : undefined) }} aria-pressed={!off}
+                        disabled={!this.props.onCategories} onClick={() => this.toggleCategory(k)} title={off ? `${k}: hidden; tap to show` : `${k}: ${rows.filter((r) => r.state === 'finished').length} of ${rows.length} home; tap to hide`}>
+                        {k}{!off && <span class="mono" style={{ color: '#8EA0BA', marginLeft: '3px', fontWeight: 400 }}>{rows.length}</span>}
+                      </button>
+                    );
                   })}
                   <span class="lbl" style={{ fontSize: '9px', color: v.allFin ? ACCENT : '#8EA0BA' }}>{v.allFin ? 'FINAL' : v.anyFin ? 'FINISHING' : 'LIVE'}</span>
                 </>
@@ -1644,19 +1660,20 @@ function buildGeometry(race: RaceData): Geometry {
   return { toView, routeD, stretches, marks, world, perM: k, roadsD, chevrons, finish };
 }
 
-/** An open race's header: each category with how many of its riders are home, over the same pips. */
-function CategoryScore({ race, fp, color, allFin, anyFin }: { race: RaceData; fp: Frame; color: ColorOf; allFin: boolean; anyFin: boolean }) {
+/** An open race's header: each category with how many of its riders are home, over the same pips; a click hides or shows it. */
+function CategoryScore({ race, fp, color, allFin, anyFin, hidden, onToggle }: { race: RaceData; fp: Frame; color: ColorOf; allFin: boolean; anyFin: boolean; hidden: string[]; onToggle?(k: string): void }) {
   return (
     <div class="scorebox" aria-label="Riders home by category">
       <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
         {(race.categories ?? []).map((k) => {
-          const rows = fp.rows.filter((r) => r.rider.category === k);
+          const rows = fp.rows.filter((r) => r.rider.category === k), off = hidden.includes(k);
           const home = rows.filter((r) => r.state === 'finished').length;
           return (
-            <span key={k} class="catscore" title={`${k}: ${home} of ${rows.length} riders home`}>
-              <span class="tname" style={{ color: rows[0] ? color(rows[0].rider) : undefined }}>{k}</span>
-              <span class="mono">{home}<span style={{ color: '#6B7A90' }}>/{rows.length}</span></span>
-            </span>
+            <button key={k} type="button" class={`catscore cattoggle${off ? ' off' : ''}`} aria-pressed={!off} disabled={!onToggle} onClick={() => onToggle?.(k)}
+              title={off ? `${k}: hidden. Click to show its riders` : `${k}: ${home} of ${rows.length} riders home. Click to hide its riders`}>
+              <span class="tname" style={{ color: CATEGORY_COLOR[k] ?? (rows[0] ? color(rows[0].rider) : undefined) }}>{k}</span>
+              {off ? <span class="mono">–</span> : <span class="mono">{home}<span style={{ color: '#6B7A90' }}>/{rows.length}</span></span>}
+            </button>
           );
         })}
         <span class="lbl" style={{ fontSize: '9px', color: allFin ? ACCENT : '#8EA0BA' }}>{allFin ? 'FINAL' : anyFin ? 'FINISHING' : 'LIVE'}</span>

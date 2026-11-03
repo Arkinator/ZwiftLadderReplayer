@@ -29,6 +29,8 @@ export interface OpenVar {
 
 /** The DNF placeholder position the ladder uses. */
 const DNF = 999;
+/** A rider's activity starting this many seconds after their category's start is a late join; less is Zwift's timestamps. */
+const LATE_JOIN_S = 15;
 
 export function toReplayPage(z: ZwiftRace): string {
   const { event, groups, rides, route } = z;
@@ -51,8 +53,15 @@ export function toReplayPage(z: ZwiftRace): string {
       categories[id] = sg.subgroupLabel;
       ids.push(id);
       const ms = e.activityData?.durationInMilliseconds;
+      // On the clock from the first start: their category's start (a staggered start sends each
+      // category off a minute or so apart), and later if they joined late. Riders in the pen early
+      // ride from their category's start; Zwift's activity start can come a few seconds after it
+      // without them being late, so only a join well after it counts.
+      const sgStart = Date.parse(sg.eventSubgroupStart);
+      const own = Number.isFinite(sgStart) && Number.isFinite(t0) ? Math.max(0, Math.round((sgStart - t0) / 1000)) : 0;
       const start = Date.parse(z.starts[id] ?? '') || (e.activityData?.endDate && ms ? Date.parse(e.activityData.endDate) - ms : NaN);
-      const offset = Number.isFinite(start) && Number.isFinite(t0) ? Math.max(0, Math.round((start - t0) / 1000)) : 0;
+      const late = Number.isFinite(start) && Number.isFinite(sgStart) ? Math.round((start - sgStart) / 1000) : 0;
+      const offset = own + (late > LATE_JOIN_S ? late : 0);
       const name = [e.profileData?.firstName, e.profileData?.lastName].filter(Boolean).join(' ').trim() || String(id);
       scored.push({ home: 'home', zwiftId: id, ZPName: name, position: ms ? e.rank : DNF, raceTime: ms ? offset + ms / 1000 : 0, score: 0 });
       const ride = rides[id];

@@ -1017,6 +1017,13 @@ a:hover { color: #FF8A4A; }
 
 /* Open races (zwift.com): categories in place of the team score */
 .catscore{display:flex;align-items:baseline;gap:6px}
+/* An open race's categories in the header: a click hides or shows each one's riders. */
+.cattoggle { padding: 2px 4px; margin: -2px -4px; border: 0; border-radius: 3px; background: transparent; font: inherit; cursor: pointer; }
+.cattoggle:hover:not(:disabled) { background: rgba(255,255,255,.06); }
+.cattoggle:disabled { cursor: default; }
+.cattoggle.off { opacity: .45; }
+.cattoggle.off .tname { text-decoration: line-through; }
+.cattoggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .catscore .mono{font-size:15px;font-weight:700;color:#fff}
 .catchips{display:flex;align-items:baseline;gap:12px}
 .catchip{display:flex;align-items:baseline;gap:4px}

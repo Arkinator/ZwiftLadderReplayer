@@ -105,6 +105,35 @@ describe('a zwift.com race as a replay page', () => {
   });
 });
 
+describe('a staggered start', () => {
+  // B goes a minute after A. Its riders joined the pen early (their activities start before B's
+  // start); one A rider's activity is stamped 3 s after A's start (Zwift's timestamps), another
+  // joined 40 s late.
+  const B = '2026-10-06T13:16:00.000Z';
+  const race = parseReplay(toReplayPage({
+    event: { id: 43, name: 'Staggered', eventStart: START },
+    groups: [
+      { sg: sg(1, 'A'), entries: [entry(11, 1, 300), entry(12, 2, 300), entry(13, 3, 300)] },
+      { sg: sg(2, 'B', B), entries: [entry(21, 1, 300, B), entry(22, 2, 300, B)] },
+    ],
+    rides: { 11: ride(320), 12: ride(320), 13: ride(320), 21: ride(320), 22: ride(320) },
+    starts: { 11: '2026-10-06T13:10:00.000Z', 12: '2026-10-06T13:15:03.000Z', 13: '2026-10-06T13:15:40.000Z', 21: '2026-10-06T13:12:00.000Z', 22: '2026-10-06T13:15:30.000Z' },
+    route: { name: 'Flat Road', world: 'Watopia', distanceKm: 2.5, leadInKm: 0.5, segments: [] },
+  }));
+  const t0 = (id: number) => race.riders.find((r) => r.id === id)!.stream!.t[0];
+
+  it("starts each category's riders at its own start, however early they joined the pen", () => {
+    expect(t0(21)).toBe(60);
+    expect(t0(22)).toBe(60);
+    expect(t0(11)).toBe(0);
+  });
+
+  it('takes a join well after the start as late, a few seconds as Zwift\'s timestamps', () => {
+    expect(t0(12)).toBe(0);
+    expect(t0(13)).toBe(40);
+  });
+});
+
 describe('the route from a ride', () => {
   it('cuts the lead-in off at its length and stops after the lap', () => {
     const r = routeFrom(ride(400), { name: 'x', world: 'w', distanceKm: 2, leadInKm: 0.5, segments: [] });

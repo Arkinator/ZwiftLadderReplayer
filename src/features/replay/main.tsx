@@ -27,8 +27,18 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
   // Reading the riders' power history from Zwift, in the background.
   const [reading, setReading] = useState(false);
   useEffect(() => setShown(first), [first]);
+  // An open race's categories hidden from the header: the replay shows the race without their
+  // riders (map, groups, standings, timeline, analysis), reopened where it was.
+  // Where it was when they changed counts for the race shown then; a race loaded again starts where it says.
+  const [hidden, setHidden] = useState<{ cats: string[]; at?: Start; of?: Shown }>({ cats: [] });
+  const seen = useMemo(() => {
+    const start = hidden.of === shown && hidden.at ? hidden.at : shown.start;
+    if (!hidden.cats.length) return { race: shown.race, analysis: shown.analysis, start };
+    const race = { ...shown.race, riders: shown.race.riders.filter((r) => !hidden.cats.includes(r.category ?? '')) };
+    return { race, analysis: shown.analysis && analyseRace(race), start };
+  }, [shown, hidden]);
   // A new load starts the replay over, even of the same race.
-  const key = useMemo(() => ++loads, [shown]);
+  const key = useMemo(() => ++loads, [shown, hidden]);
   useEffect(() => { document.title = raceTitle(shown.race); }, [shown]);
   // Rider pages opened from here fetch through this tab: the ladder tab behind it, or the cache.
   useEffect(() => serveTabs(first.pages ?? localPages()), [first]);
@@ -126,10 +136,15 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
     <Replay
       ref={view}
       key={key}
-      race={shown.race}
-      analysis={shown.analysis}
+      race={seen.race}
+      analysis={seen.analysis}
       onFile={ui.openFile}
-      start={shown.start}
+      start={seen.start}
+      hiddenCategories={hidden.cats}
+      onCategories={shown.race.categories ? (cats, at) => {
+        // Some rider with ride data stays shown.
+        if (shown.race.riders.some((r) => r.stream && !cats.includes(r.category ?? ''))) setHidden({ cats, at, of: now.current });
+      } : undefined}
       source={shown.source}
       zp={shown.zp}
       onZwiftPower={!reading ? zwiftPower : undefined}
