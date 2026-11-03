@@ -2,6 +2,7 @@ import type { Bests, Dated, RiderProfile, Side } from '../model/types';
 import type { LineupRider } from '../model/lineup';
 import { fitCriticalPower } from '../model/wbal';
 import { gaussian, type Random } from './random';
+import { simOptions } from './options';
 
 // A rider as the race simulation sees them: CP and W′ (the anaerobic reserve) fitted from their
 // power bests, their sprint, weight and drag. Riders without bests: Zwift's estimates on their
@@ -95,7 +96,8 @@ export function simRider(r: LineupRider, p?: RiderProfile, before?: string): Sim
   // The fit leans on the longer efforts and overstates W′ for a minute or so: no faster over 60 s than their best.
   const p60 = wattsAt(b, 60, kg);
   const wPrime = p60 > fit.cp ? Math.min(fit.wPrime, Math.max(W_PRIME_MIN, (p60 - fit.cp) * 60)) : fit.wPrime;
-  return { ...base, cp: fit.cp, wPrime, p5, p15, from: 'bests', noData: false };
+  const o = simOptions();
+  return { ...base, cp: fit.cp * (o.cpScale ?? 1), wPrime: wPrime * (o.wPrimeScale ?? 1), p5, p15, from: 'bests', noData: false };
 }
 
 /** The riders on the day: CP, W′ and sprint each a few % up or down (`spread`, one standard deviation). */

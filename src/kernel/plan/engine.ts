@@ -2,6 +2,7 @@ import type { SimCourse } from './course';
 import { gradeAt } from './course';
 import { draftNet, groupShare } from '../model/draft';
 import type { SimRider } from './rider';
+import { aeroFitted } from './options';
 
 // The race, a second at a time. Riders ride in groups: a group shares one position and speed. Its
 // pace is set by whoever wants to go fastest; the others pay what that pace costs them, sitting in
@@ -56,7 +57,7 @@ const V_MIN = 1, A_MAX = 1.5;
  * front: Zwift's draft by place in the group, as much of it as shows in the speed (model/draft.ts;
  * planned races are all in the current era). About 12 % off in a group of eight on the flat.
  */
-export const aeroShare = (n: number, grade = 0) => 1 - groupShare(n) * draftNet('current', grade * 100);
+export const aeroShare = (n: number, grade = 0) => aeroFitted(n, grade) ?? 1 - groupShare(n) * draftNet('current', grade * 100);
 
 /** Gravity and rolling resistance per kg on a grade, N/kg. */
 const slopeForce = (grade: number) => { const th = Math.atan(grade); return G * (Math.sin(th) + CRR * Math.cos(th)); };
@@ -98,8 +99,8 @@ export function startRace(course: SimCourse, riders: SimRider[], at = 0, v = 10)
 /** Scratch for step(): what each member of a group will pay to hold the pace. */
 let holdBuf = new Float64Array(64);
 
-/** One second of the race. */
-export function step(race: Race, policy: Policy): void {
+/** One second of the race (or `dt` of one: a sub-step, options.ts subSteps). */
+export function step(race: Race, policy: Policy, dt = 1): void {
   const { riders, course } = race;
   const moved: Group[] = [], queue = race.groups.slice();
   // Groups dropped riders form go on the end of the queue, and are stepped this second too (policies see race.groups as it was).
@@ -115,39 +116,39 @@ export function step(race: Race, policy: Policy): void {
       const want = Math.min(it.power, cap);
       hold[k] = Math.min(it.hold, cap);
       const a = Math.min(A_MAX, (want / v - force(r, v, slope, aero)) / (r.weightKg + BIKE_KG));
-      const vk = Math.max(V_MIN, v + a);
+      const vk = Math.max(V_MIN, v + a * dt);
       if (vk > v1 || setter < 0) { v1 = vk; setter = k; }
     }
     // What the pace costs each member; who can't pay it drops.
-    const vm = (v + v1) / 2, acc = v1 - v, stay: number[] = [];
+    const vm = (v + v1) / 2, acc = (v1 - v) / dt, stay: number[] = [];
     let drop: number[] | null = null;
     for (let k = 0; k < n; k++) {
       const i = g.members[k], r = riders[i];
       const p = Math.max(0, (force(r, vm, slope, aero) + (r.weightKg + BIKE_KG) * acc) * vm);
       if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); continue; }
       stay.push(i);
-      spend(race, i, p);
+      spend(race, i, p, dt);
     }
     if (drop) queue.push({ pos: g.pos, v: g.v, members: drop });
     const from = g.pos;
     g.from = from;
     g.members = stay;
     g.v = v1;
-    g.pos += vm;
+    g.pos += vm * dt;
     if (g.pos >= course.lengthM) {
       for (const i of stay) race.finish[i] = race.t + (course.lengthM - from) / vm;
     } else moved.push(g);
   }
-  race.t += 1;
+  race.t += dt;
   race.groups = merge(moved);
 }
 
-/** Skiba's balance over one second at power p. */
-function spend(race: Race, i: number, p: number) {
+/** Skiba's balance over one second (or dt) at power p. */
+function spend(race: Race, i: number, p: number, dt = 1) {
   const r = race.riders[i];
   race.power[i] = p;
   const bal = race.wbal[i];
-  race.wbal[i] = p > r.cp ? Math.max(0, bal - (p - r.cp)) : bal + ((r.cp - p) * (r.wPrime - bal)) / r.wPrime;
+  race.wbal[i] = p > r.cp ? Math.max(0, bal - (p - r.cp) * dt) : bal + ((r.cp - p) * dt * (r.wPrime - bal)) / r.wPrime;
 }
 
 /** Front first, a group that has caught the one ahead joined to it (or been passed by it: its riders jump on, for as long as they can hold it). */

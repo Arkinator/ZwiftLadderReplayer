@@ -5,6 +5,7 @@ import { startRace, step, type Group, type Policy, type Race } from './engine';
 import { gaussian, mulberry32, type Random } from './random';
 import { onTheDay, type SimRider } from './rider';
 import type { Behaviour } from './behaviour';
+import { lookup, simOptions } from './options';
 
 // One race over the whole course, as the baseline and the plans ride it. Everyone rides at their race
 // pace (PACE of CP), harder up the climbs and easier down, and holds the wheel ahead as long as their
@@ -114,10 +115,17 @@ export interface Run {
 export const paceOnGrade = (grade: number) => PACE * Math.min(GRADE_MAX, Math.max(GRADE_MIN, 1 + GRADE_K * grade));
 
 /** How hard a rider rides on a grade, against their pace on the flat: harder up, easier down, the extra above CP as far as W′ lasts. */
-const onGrade = (r: SimRider, wbal: number, grade: number) => {
+const onGrade = (r: SimRider, wbal: number, grade: number, at?: { prog: number; n: number }) => {
+  const t = simOptions().paceTable;
+  if (t && at) {
+    // W1.1: the fitted pace, power ÷ CP; above CP only as far as W′ lasts.
+    const f = lookup(t, [grade, at.prog, at.n]);
+    return f > 1 ? r.cp + (f - 1) * r.cp * (wbal / r.wPrime) : r.cp * f;
+  }
   const flat = r.cp * PACE, f = Math.min(GRADE_MAX, Math.max(GRADE_MIN, 1 + GRADE_K * grade));
   return f > 1 ? flat + (f - 1) * flat * (wbal / r.wPrime) : flat * f;
 };
+const where = (race: Race, g: Group) => ({ prog: g.pos / race.course.lengthM, n: g.members.length });
 
 /** Where a rider attacks in one run, m from the start: as many as their rate gives (Poisson), placed by where and on what they attack. */
 function attackPlan(course: SimCourse, b: Behaviour, rnd: Random): number[] {
@@ -303,7 +311,7 @@ const groupOf = (race: Race, i: number) => race.groups.findIndex((h) => h.member
 
 /** A rider's pace in their group, and whether they sit in (not setting its pace), by their behaviour and orders. */
 function paceIn(race: Race, i: number, g: Group, grade: number, s: State | null): { p: number; sits: boolean; chases: boolean } {
-  if (!s?.bs) return { p: onGrade(race.riders[i], race.wbal[i], grade), sits: false, chases: false };
+  if (!s?.bs) return { p: onGrade(race.riders[i], race.wbal[i], grade, where(race, g)), sits: false, chases: false };
   // The same this second for every member asking, until the rider rides in another group.
   if (s.paceT[i] === race.t && s.paceG[i] === g) return s.pace[i];
   const q = paceOf(race, i, g, grade, s);
@@ -312,7 +320,7 @@ function paceIn(race: Race, i: number, g: Group, grade: number, s: State | null)
 }
 
 function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: number; sits: boolean; chases: boolean } {
-  const r = race.riders[i], p = onGrade(r, race.wbal[i], grade);
+  const r = race.riders[i], p = onGrade(r, race.wbal[i], grade, where(race, g));
   if (!s.bs) return { p, sits: false, chases: false };
   const o = orderOf(s, i, g.pos);
   if (o?.kind === 'sitIn') return { p: p * SIT_IN, sits: true, chases: false };
@@ -453,10 +461,15 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
       rec.keyW![i] = race.wbal[i] / race.riders[i].wPrime;
     }
   };
+  const sub = simOptions().subSteps ?? 1, subM = simOptions().subStepM ?? 0;
   while (race.groups.length && race.t < 6 * 3600) {
     const t0 = race.t;
     prev.set(pos);
-    step(race, pol);
+    // W1.6: near the line, the second in sub-steps (the 1 s step overshoots a sprint).
+    if (sub > 1 && race.groups.some((g) => course.lengthM - g.pos < subM)) {
+      for (let k = 0; k < sub && race.groups.length; k++) step(race, pol, 1 / sub);
+      race.t = t0 + 1;
+    } else step(race, pol);
     onStep?.(race);
     for (const g of race.groups) for (const i of g.members) pos[i] = g.pos;
     for (let i = 0; i < n; i++) {

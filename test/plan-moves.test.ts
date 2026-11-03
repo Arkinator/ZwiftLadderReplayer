@@ -1,3 +1,5 @@
+import { setSimOptions } from '../src/kernel/plan/options';
+import { W1 } from '../src/kernel/plan/w1';
 import { describe, expect, it } from 'vitest';
 import { typicalBehaviour, type Behaviour } from '../src/kernel/plan/behaviour';
 import { stretches } from '../src/kernel/plan/course';
@@ -99,9 +101,17 @@ describe('plan: moves', () => {
     const chaser = chase.riders.find((x) => x.id === 1)!;
     expect(chaser.wSprint).toBeLessThan(chaser.baseWSprint);
     expect(chase.reactions.length).toBe(2);
-    const sit = runPlan(course, riders, quiet(riders), { side: 'home', moves: [{ type: 'orders', fromM: 0, orders: [{ rider: 3, order: { kind: 'sitIn' } }] }] }, 60);
-    const sitter = sit.riders.find((x) => x.id === 3)!;
-    expect(sitter.wSprint).toBeGreaterThan(sitter.baseWSprint + 0.05);
+    // Sitting in, on W0's pace (PACE × (1 + 10 · grade)): with W1's fitted pace table this group rides
+    // easier and reaches the line fresh either way (W′ at the sprint 0.66 sitting in v 0.68 without, 3 Nov),
+    // so the order has nothing to save; the check is of the order's mechanics.
+    setSimOptions({ raceSpread: W1.raceSpread });
+    try {
+      const sit = runPlan(course, riders, quiet(riders), { side: 'home', moves: [{ type: 'orders', fromM: 0, orders: [{ rider: 3, order: { kind: 'sitIn' } }] }] }, 60);
+      const sitter = sit.riders.find((x) => x.id === 3)!;
+      expect(sitter.wSprint).toBeGreaterThan(sitter.baseWSprint + 0.05);
+    } finally {
+      setSimOptions(W1);
+    }
   });
 
   it('sprint: launched far too early, the sprinter fades; the lead-out pays', () => {

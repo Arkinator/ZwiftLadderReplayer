@@ -1,5 +1,6 @@
 import type { Side } from '../model/types';
 import type { RaceDigest } from '../scout/digest';
+import { simOptions } from './options';
 
 // How a rider races, from their past races' digests: how often and where they attack, how hard and
 // for how long, how often they go with an opponent's attack, how readily they close a gap, and
@@ -49,6 +50,8 @@ export const TYPICAL = {
   sprintM: 290,
 };
 
+const TYPICAL_SHIPPED = TYPICAL;
+
 /** How many races', attacks', chances' or sprints' worth of the typical value a rider's own numbers are mixed with. */
 const PRIOR = { races: 3, attacks: 3, chances: 6, sprints: 2 };
 
@@ -61,6 +64,7 @@ const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); retu
 
 /** A rider's behaviour from their digests (any riders' digests may be passed; only theirs count). */
 export function behaviourOf(id: number, digests: RaceDigest[]): Behaviour {
+  const TYPICAL = { ...TYPICAL_SHIPPED, ...(simOptions().typical as Partial<typeof TYPICAL_SHIPPED> | undefined) };
   const races = digests.filter((d) => d.rider === id && !d.dq);
   const n = races.length, km = races.reduce((s, d) => s + d.distanceM / 1000, 0);
   const atk = races.flatMap((d) => d.attacks);
