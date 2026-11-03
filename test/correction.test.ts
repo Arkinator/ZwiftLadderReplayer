@@ -6,6 +6,7 @@ import { BAR_S, BARS, correctionModel, distanceAt, positions, standingWith, WIND
 import { computeFrame, raceDuration } from '../src/kernel/model/frame';
 import type { RaceData, Rider, Side, Stream } from '../src/kernel/model/types';
 import { withEnergy } from '../src/kernel/model/wbal';
+import { effortBattery } from '../src/kernel/model/battery';
 
 // A 10 km course, flat but for a 5 % climb from 4 to 6 km.
 const TOTAL = 10000;
@@ -30,7 +31,7 @@ function rider(id: number, side: Side, speed: number, ahead: number, watts: numb
   return {
     id, name: `R${id}`, fullName: `R${id}`, side, isViewer: false, gender: 'MALE', weightKg: 70, heightCm: 180, finishPos: null, finishTime: finishTime ?? (line === null ? null : line + 20), lineTime: line,
     dq: false, points: 0, critical: null, avgWatts: null, avgHr: null, racingScore: null, powerType: null, ftp: null, profile: null,
-    energy: { cp: 240, wPrime: 15000, cpRaised: false, history: [], zpRaces: 0, balance: new Float64Array(n) }, stream,
+    energy: { cp: 240, wPrime: 15000, cpRaised: false, history: [], zpRaces: 0, balance: new Float64Array(n), battery: { ...effortBattery(stream, 240, 15000), scoutedFrom: 'history' } }, stream,
   };
 }
 

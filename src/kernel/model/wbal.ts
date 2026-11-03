@@ -1,5 +1,6 @@
 import type { PowerRace } from '../zwiftpower/history';
 import type { ProfileRace, Rider, Stream } from './types';
+import { batteryOptions, effortBattery, type EffortBattery } from './battery';
 
 // W' balance: how much of a rider's anaerobic work capacity (W', J) above Critical Power (CP, W)
 // is left at each second. Both are estimated, so this is a guess, not a measurement.
@@ -25,6 +26,8 @@ export interface Energy {
   zpRaces: number;
   /** W' balance at each stream sample, J. */
   balance: Float64Array;
+  /** The replay's effort battery (battery.ts), on the scouted CP / W′ without the raise. */
+  battery: EffortBattery;
 }
 
 /** Best average power for each duration within the stream, W. */
@@ -78,20 +81,12 @@ export function estimateEnergy(rider: Rider, raceDate: string, more: PowerRace[]
   const recent = (rider.profile?.races ?? []).filter((r) => inWindow(r, raceDate)).sort((a, b) => a.date.localeCompare(b.date));
   const zp = more.filter((r) => inWindow(r, raceDate)).sort((a, b) => a.date.localeCompare(b.date));
   if (!s || !(recent.length + zp.length)) return null;
-  const best = meanMaxPower(s, FIT_DURATIONS);
-  for (const r of recent) for (const d of FIT_DURATIONS) if (r.curveW[d]) best[d] = Math.max(best[d] ?? 0, r.curveW[d]);
   const kg = rider.weightKg ?? latestKg(rider);
-  for (const r of zp) {
-    for (const d of FIT_DURATIONS) {
-      const w = r.curveW[d] > 0 ? r.curveW[d] : r.curveWkg[d] > 0 && kg ? r.curveWkg[d] * kg : 0;
-      if (w) best[d] = Math.max(best[d] ?? 0, w);
-    }
-  }
-  // ZwiftPower has no 10 min best: one from the race or the ladder under their ZwiftPower 20 min
-  // would bend the curve the wrong way (and fail the fit), so a best below a longer one's is left out.
-  const pts = FIT_DURATIONS.filter((d, k) => best[d] && !(zp.length && FIT_DURATIONS.slice(k + 1).some((u) => best[u] > best[d])));
-  const fit = fitCriticalPower(pts.map((d) => ({ t: d, p: best[d] })));
+  const fit = fitBests(meanMaxPower(s, FIT_DURATIONS), recent, zp, kg);
   if (!fit) return null;
+  // The effort battery runs on CP / W′ as scouted before the race (the earlier races alone, as the
+  // Ladder HUD's race.json), else on this fit.
+  const scouted = fitBests({}, recent, zp, kg);
 
   // Race bests aren't all-out efforts, so the fitted CP is a lower bound: with it, riders sit
   // above CP for a third of a race and overdraw W' many times over. Raise CP until the hardest
@@ -109,7 +104,35 @@ export function estimateEnergy(rider: Rider, raceDate: string, more: PowerRace[]
     cp = hi;
   }
   const history = [...recent.map((r) => ({ date: r.date, eventId: r.eventId })), ...zp.map((r) => ({ date: r.date, eventId: null }))].sort((a, b) => a.date.localeCompare(b.date));
-  return { cp, wPrime: fit.wPrime, cpRaised: cp > fit.cp, history, zpRaces: zp.length, balance: wPrimeBalance(s, cp, fit.wPrime, until) };
+  const base = scouted ?? fit;
+  const battery = { ...effortBattery(s, base.cp, base.wPrime, until), scoutedFrom: scouted ? 'history' as const : 'race' as const };
+  return { cp, wPrime: fit.wPrime, cpRaised: cp > fit.cp, history, zpRaces: zp.length, balance: wPrimeBalance(s, cp, fit.wPrime, until), battery };
+}
+
+/** CP / W′ fitted on the best powers of `best` (this race's, or none) and the earlier races'. */
+function fitBests(best: Record<number, number>, recent: ProfileRace[], zp: PowerRace[], kg: number | null): { cp: number; wPrime: number } | null {
+  best = { ...best };
+  for (const r of recent) for (const d of FIT_DURATIONS) if (r.curveW[d]) best[d] = Math.max(best[d] ?? 0, r.curveW[d]);
+  for (const r of zp) {
+    for (const d of FIT_DURATIONS) {
+      const w = r.curveW[d] > 0 ? r.curveW[d] : r.curveWkg[d] > 0 && kg ? r.curveWkg[d] * kg : 0;
+      if (w) best[d] = Math.max(best[d] ?? 0, w);
+    }
+  }
+  // ZwiftPower has no 10 min best: one from the race or the ladder under their ZwiftPower 20 min
+  // would bend the curve the wrong way (and fail the fit), so a best below a longer one's is left out.
+  const pts = FIT_DURATIONS.filter((d, k) => best[d] && !(zp.length && FIT_DURATIONS.slice(k + 1).some((u) => best[u] > best[d])));
+  return fitCriticalPower(pts.map((d) => ({ t: d, p: best[d] })));
+}
+
+const skibaFrac = new WeakMap<Energy, Float64Array>();
+
+/** The battery the replay shows, 0–1 at each stream sample: the effort battery, or Skiba's W′ balance behind the switch (battery.ts). */
+export function shownBattery(e: Energy): Float64Array {
+  if (batteryOptions().display === 'effort') return e.battery.frac;
+  let f = skibaFrac.get(e);
+  if (!f) { f = Float64Array.from(e.balance, (b) => Math.max(0, Math.min(1, b / e.wPrime))); skibaFrac.set(e, f); }
+  return f;
 }
 
 /** What power zones are measured against, and where it came from. */
