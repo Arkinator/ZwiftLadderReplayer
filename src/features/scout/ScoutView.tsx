@@ -33,6 +33,7 @@ import { Planner, type PlanCardData, type PlanGo } from '../plan/Planner';
 import { PlanRow } from './PlanRow';
 import { Modal } from '../../ui/kit/Dialog';
 import { getZpExplain, setZpExplain } from '../../ui/kit/settings';
+import { ZpExplain } from '../../ui/kit/ZpExplain';
 import { ZpSearchMark } from '../../ui/kit/ZpMark';
 import { fetchNotes, fetchScout, findScoutShare, linkScoutShare, myScoutShare, savedLogin, shareLink, shareScout, type GistRef, type Note, type SharedScout } from '../../kernel/share/gist';
 import { NotesPanel, ShareWindow } from '../replay/Share';
@@ -792,7 +793,11 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
       {exported !== null && <ExportDialog text={exported} name={lineup.kind === 'team' ? lineup.teams.home.name : `${lineup.teams.home.name} vs ${lineup.teams.away.name}`} onClose={() => setExported(null)} />}
 
       {foundDialog}
-      {zpAsk && <ZpExplain onGo={(off) => { setZpAsk(false); if (off) setZpExplain(false); fetchZp(); }} onClose={() => setZpAsk(false)} />}
+      {zpAsk && (
+        <ZpExplain onGo={(off) => { setZpAsk(false); if (off) setZpExplain(false); fetchZp(); }} onClose={() => setZpAsk(false)}
+          why="The fixture page only has the riders' ladder races. Most of them race far more than that, so their bests from all their races on ZwiftPower show better what they can do: on the cards, in the planner and in the move model."
+          kept="Their races are kept in this browser for a month. A report you shared on this fixture gets them at once." />
+      )}
       {dialog && !found && (
         <Setup
           lineup={lineup}
@@ -865,26 +870,5 @@ function TeamStrip({ lineup, scouts, profiles }: { lineup: Lineup; scouts: Rider
       {sprinter && <span><span class="lbl">Sprinter</span>{name(sprinter.rider)}<span class="mono dim">won {sprinter.sprint.won} of {sprinter.sprint.n}</span></span>}
       {marker && <span><span class="lbl">Marks attacks</span>{name(marker.rider)}<span class="mono dim">goes with {Math.round(marker.follows.responsePct.value!)} %</span></span>}
     </div>
-  );
-}
-
-/** What the ZwiftPower button does, before it opens ZwiftPower; `off`: not explained again. */
-function ZpExplain({ onGo, onClose }: { onGo(off: boolean): void; onClose(): void }) {
-  const [off, setOff] = useState(false);
-  return (
-    <Modal title="Their races on ZwiftPower" onClose={onClose} class="zp-panel">
-      <p class="hint">The fixture page only has the riders' ladder races. Most of them race far more than that, so their bests from all their races on ZwiftPower show better what they can do: on the cards, in the planner and in the move model.</p>
-      <ol class="zp-steps">
-        <li>ZwiftPower opens in a new tab.</li>
-        <li>There, log in if you need to, then click the Wattson bookmark.</li>
-        <li>Wattson reads each rider's races there, one at a time, showing how far it is in that tab, then closes it.</li>
-      </ol>
-      <p class="hint">Their races are kept in this browser for a month. A report you shared on this fixture gets them at once.</p>
-      <label class="hint zp-off"><input type="checkbox" checked={off} onChange={(e) => setOff((e.currentTarget as HTMLInputElement).checked)} /> Don't explain this again (it can be turned back on in the menu behind the logo)</label>
-      <div class="found-acts">
-        <button class="btn primary" onClick={() => onGo(off)}>Go to ZwiftPower ↗</button>
-        <button class="btn" onClick={onClose}>Cancel</button>
-      </div>
-    </Modal>
   );
 }

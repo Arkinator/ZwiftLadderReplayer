@@ -30,7 +30,9 @@ import { bundledRoute, worldMap, worldRoads, type RouteMeta } from '../../kernel
 import { courseOfRace, type RaceCourse } from '../../kernel/scout/course';
 import { RouteName } from '../scout/RouteInfo';
 import type { PowerRace } from '../../kernel/zwiftpower/history';
-import { getTheme, type Theme } from '../../ui/kit/settings';
+import { getTheme, getZpExplain, setZpExplain, type Theme } from '../../ui/kit/settings';
+import { ZpExplain } from '../../ui/kit/ZpExplain';
+import { ZpSearchMark } from '../../ui/kit/ZpMark';
 import { lightColor } from '../../ui/kit/tone';
 import { buildAxis, MODES, SPEEDS, timelineHeight, Timeline, TimelineBody, type Axis, type Mode } from './Timeline';
 
@@ -169,7 +171,7 @@ interface State {
   tracked: number; // rider id
   selAct: string | null;
   open: Record<PanelKey, boolean>;
-  overlay: 'none' | 'sprint' | 'analysis' | 'judge' | 'tally' | 'share' | 'notes' | 'correct' | 'gear' | 'about' | 'review' | 'moves';
+  overlay: 'none' | 'sprint' | 'analysis' | 'judge' | 'tally' | 'share' | 'notes' | 'correct' | 'gear' | 'about' | 'review' | 'moves' | 'zp';
   /** The move review window steps past moves already reviewed. */
   skipReviewed: boolean;
   /** Whose moves the timeline and map show: Wattson's readings or the move model's (M switches). */
@@ -310,7 +312,7 @@ export class Replay extends Component<Props, State> {
     // Escape closes the open window even while typing in it (the notes' box has the focus).
     if (typing && !(e.key === 'Escape' && this.state.overlay !== 'none')) return;
     // Sharing, notes and the power correction work on the stopped replay: only Escape, to close them.
-    if ((this.state.overlay === 'share' || this.state.overlay === 'notes' || this.state.overlay === 'correct' || this.state.overlay === 'gear') && e.key !== 'Escape') return;
+    if ((this.state.overlay === 'share' || this.state.overlay === 'notes' || this.state.overlay === 'correct' || this.state.overlay === 'gear' || this.state.overlay === 'zp') && e.key !== 'Escape') return;
     // Reviewing a move: its panel takes the letters and numbers; play, skip, M and Escape still work.
     if (this.state.overlay === 'review' && ![' ', 'ArrowLeft', 'ArrowRight', 'Escape', 'm', 'M', 'n', 'N', 'r', 'R'].includes(e.key)) return;
     // The move review window: , and . step through the moves, S skips the reviewed ones (keys its review form didn't take).
@@ -985,6 +987,11 @@ export class Replay extends Component<Props, State> {
         )}
 
         {st.overlay === 'about' && <AboutWindow onClose={() => this.setState({ overlay: 'none' })} />}
+        {st.overlay === 'zp' && (
+          <ZpExplain onGo={(off) => { if (off) setZpExplain(false); this.setState({ overlay: 'none' }); this.zwiftPower(); }} onClose={() => this.setState({ overlay: 'none' })}
+            why="The ladder only has the riders' ladder races, and a zwift.com race their public rides. Their best power from all their races on ZwiftPower in the 90 days before this race gives a closer CP and W′: in the rider card, the W′ bars, the analysis and the move model."
+            kept="Their races are kept in this browser for a month: this race and others with the same riders use them when opened." />
+        )}
         {st.overlay === 'gear' && trackedP && (
           <GearWindow race={race} rider={trackedP.rider.id} onClose={() => this.setState({ overlay: 'none' })} />
         )}
@@ -1096,9 +1103,9 @@ export class Replay extends Component<Props, State> {
               </button>
             )}
             {this.zpWanted() && (
-              <button class="btn" onClick={() => this.zwiftPower()} title="Riders' power from ZwiftPower: in an open race their power profiles, for W′ and CP; their races there, for the move model's CP. Opens the race on zwiftpower.com, then click the Wattson bookmark there">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>
-                ZwiftPower
+              <button class="btn sq36 zpbtn" onClick={() => this.zpClick()} aria-label="Their races on ZwiftPower"
+                title="Their races on ZwiftPower: their best power there in the 90 days before this race, for W′ and CP (the card, the W′ bars, the analysis and the move model); in an open race their power profiles too">
+                <ZpSearchMark />
               </button>
             )}
             {analysis && (
@@ -1225,12 +1232,17 @@ export class Replay extends Component<Props, State> {
 
   private routeCourse() { return this.routeInfo().course; }
 
-  /** An open race's riders without power profiles, or (where the move model shows) riders whose ZwiftPower races this browser hasn't read. */
+  /** An open race's riders without power profiles, or riders whose ZwiftPower races this browser hasn't read. */
   private zpWanted(): boolean {
-    const { race, onZwiftPower, zp, analysis } = this.props;
+    const { race, onZwiftPower, zp } = this.props;
     if (!onZwiftPower) return false;
-    return (!!race.categories && race.riders.some((r) => r.stream && !r.profile))
-      || (!!analysis && !!savedLogin() && race.riders.some((r) => r.stream && !zp?.has(r.id)));
+    return (!!race.categories && race.riders.some((r) => r.stream && !r.profile)) || race.riders.some((r) => r.stream && !zp?.has(r.id));
+  }
+
+  /** The ZwiftPower button: what it does first (unless switched off), else straight there. */
+  private zpClick() {
+    if (getZpExplain()) this.setState({ overlay: 'zp', playing: false });
+    else this.zwiftPower();
   }
 
   /** Off to ZwiftPower; the race comes back with profiles, opened where it is now. Must run in the click, for the tab. */
@@ -1335,7 +1347,7 @@ export class Replay extends Component<Props, State> {
         {st.menu && (
           <nav class="panel mmenu" aria-label="More views">
             {analysis && menuItem('Results', () => { this.tallyShown = true; this.setState({ overlay: 'tally' }); }, 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3')}
-            {this.zpWanted() && menuItem('ZwiftPower', () => this.zwiftPower(), 'M13 2 4 14h7l-1 8 9-12h-7z')}
+            {this.zpWanted() && menuItem('ZwiftPower', () => this.zpClick(), 'M13 2 4 14h7l-1 8 9-12h-7z')}
             {analysis && menuItem('Analysis', () => this.setState({ overlay: 'analysis' }), 'M4 20V10M10 20V4M16 20v-7M22 20H2')}
             {analysis && !race.categories && menuItem('Judge the moves', () => this.setState({ overlay: 'judge', playing: false }), 'M3 17l6-6 4 4 8-8M15 7h6v6')}
             {typeof this.props.onScout === 'function' && menuItem('Scout the teams', this.props.onScout, 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5')}

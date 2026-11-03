@@ -5,7 +5,7 @@ import { isResultPage, replayOfResult } from '../../kernel/ladder/result';
 import { ladderPath } from '../../kernel/ladder/routes';
 import type { RaceData, RiderProfile } from '../../kernel/model/types';
 import { replayTtl, TTL, type Pages } from '../../kernel/pages/pages';
-import { analyseRace, readProfiles, readRace, type RawProfile } from '../../kernel/race';
+import { analyseRace, readProfiles, readRace, withZp, type RawProfile } from '../../kernel/race';
 import { cachedZpHistories, type PowerRace } from '../../kernel/zwiftpower/history';
 import { fetchShare, savedLogin, type GistRef } from '../../kernel/share/gist';
 import { fetchZwiftRace } from '../../kernel/zwift/fetch';
@@ -179,12 +179,16 @@ export async function openAnyRace(pages: Pages, eventId: number, ladderFirst: bo
 
 async function show(html: string, profiles: RiderProfile[], skipped: number, ui: PageUi, quiet = false, gist: GistRef | null = null, extra = ''): Promise<Shown> {
   await ui.step('Reading the race', 0.84);
-  const race = readRace(html, profiles);
+  let race = readRace(html, profiles);
+  // The riders' ZwiftPower races this browser has kept: W′ and CP from them too.
+  const zp = await cachedZpHistories(race.riders.filter((r) => r.stream).map((r) => r.id));
+  if (zp.size) {
+    log(`ZwiftPower races of ${zp.size} riders from the cache`);
+    race = withZp(race, zp);
+  }
   logRace(race);
   await ui.step('Analysing tactics', 0.95);
   const analysis = analyseRace(race);
-  const zp = await cachedZpHistories(race.riders.filter((r) => r.stream).map((r) => r.id));
-  if (zp.size) log(`ZwiftPower races of ${zp.size} riders from the cache`);
   const matched = race.riders.filter((r) => r.profile).length;
   const note = profiles.length || skipped ? ` · ${matched} of ${race.riders.length} rider profiles` : '';
   if (!quiet) ui.toast(`Loaded ${raceName(race)}${race.categories ? ` · ${race.riders.length} riders in ${race.categories.join(', ')}` : ''}${note}${extra ? ` · ${extra}` : ''}`);

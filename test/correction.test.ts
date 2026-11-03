@@ -30,7 +30,7 @@ function rider(id: number, side: Side, speed: number, ahead: number, watts: numb
   return {
     id, name: `R${id}`, fullName: `R${id}`, side, isViewer: false, gender: 'MALE', weightKg: 70, heightCm: 180, finishPos: null, finishTime: finishTime ?? (line === null ? null : line + 20), lineTime: line,
     dq: false, points: 0, critical: null, avgWatts: null, avgHr: null, racingScore: null, powerType: null, ftp: null, profile: null,
-    energy: { cp: 240, wPrime: 15000, cpRaised: false, history: [], balance: new Float64Array(n) }, stream,
+    energy: { cp: 240, wPrime: 15000, cpRaised: false, history: [], zpRaces: 0, balance: new Float64Array(n) }, stream,
   };
 }
 

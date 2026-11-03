@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { log } from '../../kernel/debug';
 import type { RiderProfile } from '../../kernel/model/types';
-import { analyseRace, readRace } from '../../kernel/race';
+import { analyseRace, readRace, withZp } from '../../kernel/race';
 import { zwiftHistory } from '../../kernel/zwift/history';
 import { mountPage, type PageUi } from '../../shell/Page';
 import { serveTabs } from '../../shell/relay';
@@ -10,7 +10,6 @@ import { loadReplay, raceTitle, type Shown, type Start } from './load';
 import { Replay } from './Replay';
 import { closeZpTab, connectZwiftPower, zpStatus, zwiftPowerProfiles } from './zwiftpower';
 import { zpHistories, type PowerRace } from '../../kernel/zwiftpower/history';
-import { savedLogin } from '../../kernel/share/gist';
 import { lineupOfRace } from '../../kernel/scout/fromRace';
 import { handOver, localPages } from '../../shell/start';
 
@@ -56,7 +55,7 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
     const { source } = now.current;
     const ids = new Set(got.map((p) => p.id));
     const profiles = [...source.profiles.filter((p) => !ids.has(p.id)), ...got];
-    const next = readRace(source.html, profiles);
+    const next = readRace(source.html, profiles, zp);
     const withW = next.riders.filter((r) => r.energy).length;
     log(`${from}: W' for ${withW} of ${next.riders.length} riders`);
     setShown({ ...now.current, race: next, analysis: analyseRace(next), source: { ...source, profiles }, start: at, zp });
@@ -97,8 +96,8 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
           ui.progress(`Fetching power profiles from ZwiftPower · ${done} / ${of}`, of ? (done / of) * 0.6 : null);
           zpStatus(tab, 'Their power profiles, rider by rider', done, of);
         }) : [];
-        // Where the move model shows (a GitHub login): every rider's races there, for its CP; one at a time, as ZwiftPower wants.
-        const ids = savedLogin() ? race.riders.filter((r) => r.stream && !now.current.zp?.has(r.id)).map((r) => r.id) : [];
+        // Every rider's races there, for W′ and CP (and the move model's CP); one at a time, as ZwiftPower wants.
+        const ids = race.riders.filter((r) => r.stream && !now.current.zp?.has(r.id)).map((r) => r.id);
         pages.pace = { parallel: 1, gapMs: 0 };
         const races = ids.length ? await zpHistories(pages, ids, Infinity, (done, of) => {
           ui.progress(`Their races on ZwiftPower · ${done} / ${of}`, of ? (open ? 0.6 : 0) + (done / of) * (open ? 0.3 : 0.9) : null);
@@ -112,8 +111,9 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
           ui.progress("Estimating W'", 0.95);
           withProfiles(got, at, 'ZwiftPower', zp);
         } else {
-          setShown({ ...now.current, start: at, zp });
-          ui.toast(`ZwiftPower: the races of ${races.size} of ${ids.length} riders, for the move model's CP`);
+          const next = withZp(now.current.race, zp);
+          setShown({ ...now.current, race: next, analysis: analyseRace(next), start: at, zp });
+          ui.toast(`ZwiftPower: the races of ${races.size} of ${ids.length} riders · W′ and CP for ${next.riders.filter((r) => r.energy).length} of ${next.riders.filter((r) => r.stream).length}`);
         }
         ui.done();
       } catch (e) {

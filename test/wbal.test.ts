@@ -42,4 +42,26 @@ describe('estimateEnergy history', () => {
   it('gives no estimate without earlier races', () => {
     expect(estimateEnergy(rider([race('2026-10-02', 400)]), '2026-10-02T18:30:00.000Z')).toBeNull();
   });
+
+  // ZwiftPower: 2, 5 and 20 min bests, no 10 min; in W, or W/kg where it has no watts.
+  const zp = (date: string, w: Record<number, number>, wkg: Record<number, number> = {}) => ({ date, curveW: w, curveWkg: wkg });
+  const DAY = '2026-10-02T18:30:00.000Z';
+
+  it('fits on their ZwiftPower races without a ladder profile, of the 90 days before only', () => {
+    const r = { stream: stream(Array(1500).fill(200)), finishTime: 1500, lineTime: 1500, weightKg: 75, profile: null } as unknown as Rider;
+    const ideal = (t: number) => 250 + 12000 / t;
+    const e = estimateEnergy(r, DAY, [zp('2026-09-20', { 120: ideal(120), 300: ideal(300), 1200: ideal(1200) }), zp('2026-10-02', { 120: 900 }), zp('2026-05-01', { 120: 900 })])!;
+    expect(e.zpRaces).toBe(1);
+    expect(e.wPrime).toBeCloseTo(12000, -2);
+    expect(e.cp).toBeGreaterThanOrEqual(249);
+    // The race's own 10 min best (200 W) is under their ZwiftPower 20 min: left out, or CP would fall far below 250.
+    expect(e.cp).toBeLessThan(260);
+  });
+
+  it('takes W/kg times their weight where ZwiftPower has no watts', () => {
+    const r = { stream: stream(Array(1500).fill(200)), finishTime: 1500, lineTime: 1500, weightKg: 80, profile: null } as unknown as Rider;
+    const e = estimateEnergy(r, DAY, [zp('2026-09-20', {}, { 120: 4, 300: 3.5, 1200: 3.2 })])!;
+    expect(e.cp).toBeGreaterThan(3 * 80);
+    expect(e.history).toEqual([{ date: '2026-09-20', eventId: null }]);
+  });
 });

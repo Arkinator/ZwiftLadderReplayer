@@ -1,3 +1,4 @@
+import type { PowerRace } from '../zwiftpower/history';
 import type { ProfileRace, Rider, Stream } from './types';
 
 // W' balance: how much of a rider's anaerobic work capacity (W', J) above Critical Power (CP, W)
@@ -20,6 +21,8 @@ export interface Energy {
   cpRaised: boolean;
   /** Earlier races the fit drew on, oldest first. */
   history: { date: string; eventId: number | null }[];
+  /** Of those, how many were the rider's ZwiftPower races (beside the profile's). */
+  zpRaces: number;
   /** W' balance at each stream sample, J. */
   balance: Float64Array;
 }
@@ -66,16 +69,28 @@ export function wPrimeBalance(s: Stream, cp: number, wPrime: number, until = Inf
 }
 
 /**
- * CP, W' and the W' balance through the race. Needs the rider's profile with recent races: from
- * this race alone the estimate is too much of a guess to show, so those riders get null.
+ * CP, W' and the W' balance through the race. Needs the rider's profile with recent races, or their
+ * ZwiftPower races (`more`) of the 90 days before: from this race alone the estimate is too much of
+ * a guess to show, so those riders get null.
  */
-export function estimateEnergy(rider: Rider, raceDate: string): Energy | null {
+export function estimateEnergy(rider: Rider, raceDate: string, more: PowerRace[] = []): Energy | null {
   const s = rider.stream;
   const recent = (rider.profile?.races ?? []).filter((r) => inWindow(r, raceDate)).sort((a, b) => a.date.localeCompare(b.date));
-  if (!s || !recent.length) return null;
+  const zp = more.filter((r) => inWindow(r, raceDate)).sort((a, b) => a.date.localeCompare(b.date));
+  if (!s || !(recent.length + zp.length)) return null;
   const best = meanMaxPower(s, FIT_DURATIONS);
   for (const r of recent) for (const d of FIT_DURATIONS) if (r.curveW[d]) best[d] = Math.max(best[d] ?? 0, r.curveW[d]);
-  const fit = fitCriticalPower(FIT_DURATIONS.filter((d) => best[d]).map((d) => ({ t: d, p: best[d] })));
+  const kg = rider.weightKg ?? latestKg(rider);
+  for (const r of zp) {
+    for (const d of FIT_DURATIONS) {
+      const w = r.curveW[d] > 0 ? r.curveW[d] : r.curveWkg[d] > 0 && kg ? r.curveWkg[d] * kg : 0;
+      if (w) best[d] = Math.max(best[d] ?? 0, w);
+    }
+  }
+  // ZwiftPower has no 10 min best: one from the race or the ladder under their ZwiftPower 20 min
+  // would bend the curve the wrong way (and fail the fit), so a best below a longer one's is left out.
+  const pts = FIT_DURATIONS.filter((d, k) => best[d] && !(zp.length && FIT_DURATIONS.slice(k + 1).some((u) => best[u] > best[d])));
+  const fit = fitCriticalPower(pts.map((d) => ({ t: d, p: best[d] })));
   if (!fit) return null;
 
   // Race bests aren't all-out efforts, so the fitted CP is a lower bound: with it, riders sit
@@ -93,8 +108,8 @@ export function estimateEnergy(rider: Rider, raceDate: string): Energy | null {
     }
     cp = hi;
   }
-  const history = recent.map((r) => ({ date: r.date, eventId: r.eventId }));
-  return { cp, wPrime: fit.wPrime, cpRaised: cp > fit.cp, history, balance: wPrimeBalance(s, cp, fit.wPrime, until) };
+  const history = [...recent.map((r) => ({ date: r.date, eventId: r.eventId })), ...zp.map((r) => ({ date: r.date, eventId: null }))].sort((a, b) => a.date.localeCompare(b.date));
+  return { cp, wPrime: fit.wPrime, cpRaised: cp > fit.cp, history, zpRaces: zp.length, balance: wPrimeBalance(s, cp, fit.wPrime, until) };
 }
 
 /** What power zones are measured against, and where it came from. */
@@ -135,9 +150,9 @@ export function zoneThreshold(rider: Rider): Threshold | null {
   return w ? { w, from: 'race' } : null;
 }
 
-/** Riders with their W' estimate attached; run after profiles are attached so their history counts. */
-export function withEnergy(riders: Rider[], raceDate: string): Rider[] {
-  return riders.map((r) => ({ ...r, energy: estimateEnergy(r, raceDate) }));
+/** Riders with their W' estimate attached; run after profiles are attached so their history counts. `zp`: their ZwiftPower races, by Zwift id. */
+export function withEnergy(riders: Rider[], raceDate: string, zp?: Map<number, PowerRace[]>): Rider[] {
+  return riders.map((r) => ({ ...r, energy: estimateEnergy(r, raceDate, zp?.get(r.id)) }));
 }
 
 /**
@@ -145,7 +160,13 @@ export function withEnergy(riders: Rider[], raceDate: string): Rider[] {
  * which must not leak into an old race. Profile dates are bare days, so compare whole days and
  * leave out the race day itself (this race counts through its own stream).
  */
-function inWindow(r: ProfileRace, raceDate: string): boolean {
+/** The rider's latest profile weight, kg. */
+function latestKg(r: Rider): number | null {
+  const h = r.profile?.weightKg;
+  return h?.length ? h.reduce((a, b) => (a.date >= b.date ? a : b)).value : null;
+}
+
+function inWindow(r: Pick<ProfileRace, 'date'>, raceDate: string): boolean {
   const days = (Date.parse(raceDate.slice(0, 10)) - Date.parse(r.date)) / 86_400_000;
   return days >= 1 && days <= HISTORY_DAYS;
 }

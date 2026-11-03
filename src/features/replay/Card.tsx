@@ -208,7 +208,7 @@ function Energy({ frame, t, open }: { frame: RiderFrame; t: number; open: boolea
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px' }}>
         <span class="lbl" style={{ color: '#E6EEF8' }}>W′</span>
-        <span class="mono" style={{ fontSize: '11px', color: '#6F819B' }}>no estimate · {open ? (frame.rider.profile ? 'no ZwiftPower efforts before this race' : 'needs a power profile: ZwiftPower in the top bar') : 'needs recent profile races'}</span>
+        <span class="mono" style={{ fontSize: '11px', color: '#6F819B' }}>no estimate · {open && frame.rider.profile ? 'no ZwiftPower efforts before this race' : 'needs their recent races: ZwiftPower in the top bar'}</span>
       </div>
     );
   }
@@ -219,7 +219,7 @@ function Energy({ frame, t, open }: { frame: RiderFrame; t: number; open: boolea
   const rate = (now - bal(t - WBAL_RATE_S)) / WBAL_RATE_S;
   const [trend, trendColor] = rate < -WBAL_STEADY ? ['▼ draining', '#FF7A2F'] : rate > WBAL_STEADY ? ['▲ recharging', '#4ADE80'] : pct >= 99 ? ['■ full', '#8EA0BA'] : ['■ steady', '#8EA0BA'];
   return (
-    <div title={`Estimated from this race and ${e.history.length} earlier races; CP ${Math.round(e.cp)} W is set so the hardest moment of the race empties W'.`}>
+    <div title={`Estimated from this race and ${e.history.length} earlier races${e.zpRaces ? ` (${e.zpRaces} of them on ZwiftPower)` : ''}; CP ${Math.round(e.cp)} W is set so the hardest moment of the race empties W'.`}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px' }}>
         <span class="lbl" style={{ color: '#E6EEF8', whiteSpace: 'nowrap' }}>W′<Info title="W′ balance" text={INFO.wprime} /></span>
         <div class="cbatt" role="meter" aria-label="W prime balance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>

@@ -47,7 +47,7 @@ export function AboutWindow({ onClose }: { onClose(): void }) {
       </p>
       <label class="hint about-check">
         <input type="checkbox" checked={zpExplain} onChange={(e) => setZpExplain((e.currentTarget as HTMLInputElement).checked)} />
-        Explain the scouting page's ZwiftPower button before it opens ZwiftPower
+        Explain the ZwiftPower button (scouting, replays) before it opens ZwiftPower
       </label>
       <div class="lbl about-sub">GitHub token</div>
       {me ? (

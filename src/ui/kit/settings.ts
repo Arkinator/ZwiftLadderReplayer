@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { lightValue } from './tone';
 
 // This browser's settings, from the logo's menu (About.tsx): light or dark colours, and how many
-// runs the simulations ride, and whether the scouting page's ZwiftPower button explains itself first. The page frame (shell/Page.tsx) draws itself again when one changes.
+// runs the simulations ride, and whether the ZwiftPower buttons explain themselves first. The page frame (shell/Page.tsx) draws itself again when one changes.
 // Light colours: the stylesheet has its light rules from the build (vite.config.ts lightTheme), and
 // the colours the pages set inline (SVG fills and strokes, styles) are turned light here as they're drawn.
 
@@ -30,7 +30,7 @@ const listeners = new Set<() => void>();
 
 export const getTheme = () => theme;
 export const getRunScale = () => runScale;
-/** The scouting page's ZwiftPower button shows what it does before it opens ZwiftPower. */
+/** The ZwiftPower buttons (scouting, replays) show what they do before they open ZwiftPower. */
 export const getZpExplain = () => zpExplain;
 /** A simulation's usual run count, scaled. */
 export const scaledRuns = (usual: number) => Math.max(10, Math.round(usual * runScale));
