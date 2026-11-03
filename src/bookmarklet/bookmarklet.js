@@ -2,14 +2,15 @@
 // a zwift.com event or activity, while you're logged in: opens the viewer and then fetches for it
 // (ladder pages with your cookies; Zwift's API with the login zwift.com put in its page), so the
 // viewer can use its own cache and only ask for what it doesn't have yet. On zwiftpower.com it opens
-// nothing: it serves the replay that opened that tab (its ZwiftPower button), with riders' power profiles.
+// nothing: it serves the replay or scouting page that opened that tab (its ZwiftPower button), with the
+// riders' power profiles and races, and shows there how far that page is.
 // It only fetches the pages and API paths the viewer may ask for, a few at a time, and only for
 // the viewer window it opened. Nothing leaves your browser.
 // Built into a javascript: URL by scripts/bookmarklet-page.mjs, which fills in the paths and the viewer URL.
 (() => {
   // Its version, by hand, and the fingerprint of this very source as built (scripts/bookmarklet-page.mjs):
   // the viewer compares the fingerprint with its own build's and asks for a reinstall when they differ.
-  const VERSION = 8;
+  const VERSION = 9;
   const BUILD = '__BOOKMARKLET_ID__';
   const VIEWER = '__VIEWER_URL__';
   const LADDER = 'https://ladder.cycleracing.club';
@@ -134,6 +135,23 @@
     }
   };
 
+  // The progress window on ZwiftPower: the viewer's words, a bar and the count (none for 0 of 0: waiting, or what went wrong).
+  let box = null;
+  const status = (d) => {
+    if (!box) {
+      box = document.createElement('div');
+      box.style.cssText = 'position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:2147483647;width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:16px 18px;background:#0B1220;color:#E6EEF8;border:1px solid rgba(110,160,210,.3);border-top:2px solid #FC6719;border-radius:6px;box-shadow:0 12px 40px rgba(0,0,0,.45);font:13px/1.45 system-ui,sans-serif;text-align:left';
+      box.innerHTML = '<div style="font:700 11px/1 system-ui,sans-serif;letter-spacing:.16em;color:#FC6719;margin-bottom:8px">WATTSON</div><div></div><div style="height:4px;margin:10px 0 6px;background:#1A2A42;border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:0;background:#FC6719;transition:width .2s"></i></div><div style="font:12px ui-monospace,monospace;color:#8EA0BA"></div>';
+      document.body.appendChild(box);
+    }
+    const [, text, bar, count] = box.children;
+    const total = Number(d.total) || 0, done = Math.min(Number(d.done) || 0, total);
+    text.textContent = d.label;
+    bar.style.display = total ? '' : 'none';
+    bar.firstChild.style.width = (total ? (done / total) * 100 : 0) + '%';
+    count.textContent = total > 1 ? done + ' / ' + total : '';
+  };
+
   const allowed = site === 'ladder' ? PAGE : site === 'zwift' ? ZWIFT_PATH : ZP_PATH;
   // What this bookmarklet is and what it fetches for the viewer: the viewer refuses at once what it won't.
   const hello = () => ({ type: 'zra-hello', version: VERSION, build: BUILD, allowed: allowed.source, page });
@@ -150,10 +168,15 @@
     } else if (d.type === 'zra-fetch' && typeof d.id === 'number' && typeof d.path === 'string' && allowed.test(d.path)) {
       queue.push({ id: d.id, path: d.path });
       pump();
+    } else if (d.type === 'zra-status' && site === 'zwiftpower' && typeof d.label === 'string') {
+      status(d);
     } else if (d.type === 'zra-stop') {
       queue.length = 0;
     }
   });
-  // The replay is already waiting for this tab.
-  if (serveOpener) viewer.postMessage(hello(), viewerOrigin);
+  // The replay is already waiting for this tab: a small window here shows how far it is, from its zra-status messages.
+  if (serveOpener) {
+    viewer.postMessage(hello(), viewerOrigin);
+    status({ label: 'Connected to Wattson: reading their races…', done: 0, total: 0 });
+  }
 })();

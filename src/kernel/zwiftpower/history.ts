@@ -41,7 +41,7 @@ export async function zpHistories(pages: Pages, ids: number[], maxAgeMs = Infini
       try {
         races = powerRaces(html);
       } catch {
-        throw new Error('ZwiftPower did not answer with data: log in on zwiftpower.com, reload that tab and click the bookmarklet again');
+        throw new Error("ZwiftPower did not answer with data: log in on zwiftpower.com in that tab, then click Wattson's ZwiftPower button again");
       }
       if (races.length) out.set(id, races);
     } catch (e) {

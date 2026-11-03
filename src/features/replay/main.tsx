@@ -8,7 +8,7 @@ import { serveTabs } from '../../shell/relay';
 import { preload, PRELOAD_RACES, racesOf, replayPaths } from '../../kernel/pages/preload';
 import { loadReplay, raceTitle, type Shown, type Start } from './load';
 import { Replay } from './Replay';
-import { connectZwiftPower, zwiftPowerProfiles } from './zwiftpower';
+import { closeZpTab, connectZwiftPower, zpStatus, zwiftPowerProfiles } from './zwiftpower';
 import { zpHistories, type PowerRace } from '../../kernel/zwiftpower/history';
 import { savedLogin } from '../../kernel/share/gist';
 import { lineupOfRace } from '../../kernel/scout/fromRace';
@@ -83,13 +83,18 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
       try {
         const pages = await ready;
         const open = !!race.categories && race.riders.some((r) => r.stream && !r.profile);
-        const got = open ? await zwiftPowerProfiles(pages, race, (done, of) => ui.progress(`Fetching power profiles from ZwiftPower · ${done} / ${of}`, of ? (done / of) * 0.6 : null)) : [];
+        const got = open ? await zwiftPowerProfiles(pages, race, (done, of) => {
+          ui.progress(`Fetching power profiles from ZwiftPower · ${done} / ${of}`, of ? (done / of) * 0.6 : null);
+          zpStatus(tab, 'Their power profiles, rider by rider', done, of);
+        }) : [];
         // Where the move model shows (a GitHub login): every rider's races there, for its CP; one at a time, as ZwiftPower wants.
         const ids = savedLogin() ? race.riders.filter((r) => r.stream && !now.current.zp?.has(r.id)).map((r) => r.id) : [];
         pages.pace = { parallel: 1, gapMs: 0 };
-        const races = ids.length ? await zpHistories(pages, ids, Infinity, (done, of) => ui.progress(`Their races on ZwiftPower · ${done} / ${of}`, of ? (open ? 0.6 : 0) + (done / of) * (open ? 0.3 : 0.9) : null)) : new Map<number, PowerRace[]>();
-        // Done with it: closing the tab it opened brings the browser back here.
-        tab?.close();
+        const races = ids.length ? await zpHistories(pages, ids, Infinity, (done, of) => {
+          ui.progress(`Their races on ZwiftPower · ${done} / ${of}`, of ? (open ? 0.6 : 0) + (done / of) * (open ? 0.3 : 0.9) : null);
+          zpStatus(tab, 'Their races, rider by rider', done, of);
+        }) : new Map<number, PowerRace[]>();
+        closeZpTab(tab, 'Done: back to the replay');
         // Riders ZwiftPower has no races for count as read, so the button goes.
         const zp = new Map([...(now.current.zp ?? []), ...ids.map((id) => [id, races.get(id) ?? []] as const)]);
         if (open) {
@@ -102,6 +107,7 @@ function ReplayPage({ shown: first, ui }: { shown: Shown; ui: PageUi }) {
         }
         ui.done();
       } catch (e) {
+        zpStatus(tab, `It didn't work: ${e instanceof Error ? e.message : String(e)}`, 0, 0);
         ui.done();
         ui.fail('the power profiles', e);
       }

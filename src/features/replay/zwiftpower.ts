@@ -8,6 +8,19 @@ import { ZP_ORIGIN, zpPath } from '../../kernel/zwiftpower/routes';
 // Power profiles for an open race's riders from ZwiftPower, which only answers its own pages: the
 // replay opens the race on zwiftpower.com, the bookmarklet clicked there finds the replay as the
 // tab that opened it and fetches for it, like the zwift.com tab does. Cached like ladder profiles.
+// While it fetches, the bookmarklet shows there how far it is (zpStatus): that's where the user is.
+
+/** The fetch's progress, shown by the bookmarklet in the ZwiftPower tab (version 9 on; older ones ignore it). */
+export function zpStatus(tab: Window | null, label: string, done: number, total: number) {
+  try { tab?.postMessage({ type: 'zra-status', label, done, total }, ZP_ORIGIN); } catch { /* the tab is gone */ }
+}
+
+/** Done with the ZwiftPower tab: how it went, shown there for a moment, then the tab closed, which brings the browser back to the page. */
+export function closeZpTab(tab: Window | null, label: string) {
+  zpStatus(tab, label, 1, 1);
+  setTimeout(() => tab?.close(), CLOSE_MS);
+}
+const CLOSE_MS = 1500;
 
 /** Opens the race (else ZwiftPower's front page); resolves with a page source once the bookmarklet there says hello. */
 export function connectZwiftPower(eventId: number | null): { tab: Window | null; ready: Promise<Pages> } {
@@ -49,7 +62,7 @@ export async function zwiftPowerProfiles(pages: Pages, race: RaceData, progress:
       try {
         zp = JSON.parse(text) as ZpPowerProfile;
       } catch {
-        throw new Error('ZwiftPower did not answer with data: log in on zwiftpower.com, reload that tab and click the bookmarklet again');
+        throw new Error("ZwiftPower did not answer with data: log in on zwiftpower.com in that tab, then click Wattson's ZwiftPower button again");
       }
       return zpProfile(r.id, r.name, zp);
     } catch (e) {

@@ -23,7 +23,7 @@ import { bundledRoute, routeMeta, type RouteMeta } from '../../kernel/zwift/rout
 import { RouteName } from './RouteInfo';
 import { withBests } from '../../kernel/scout/bests';
 import { cachedZpHistories, ZP_FRESH, zpHistories, type PowerRace } from '../../kernel/zwiftpower/history';
-import { connectZwiftPower } from '../replay/zwiftpower';
+import { closeZpTab, connectZwiftPower, zpStatus } from '../replay/zwiftpower';
 import { changed, lineupChange, ridersToUpdate, updatedLineup, type LineupChange } from '../../kernel/scout/update';
 import { pairingMarkdown, scoutMarkdown } from '../../kernel/scout/export';
 import { FileButton, Logo } from '../../ui/kit/Chrome';
@@ -194,11 +194,8 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   // browser's cache as the riders come in; fetched anew through a ZwiftPower tab (the button).
   const [zp, setZp] = useState<Map<number, PowerRace[]>>(new Map());
   const [zpBusy, setZpBusy] = useState(false);
-  // The fetch through the ZwiftPower tab, step by step, in a window over the page; and the window
-  // explaining it before the tab opens (unless switched off, here or in the logo's menu).
-  const [zpRun, setZpRun] = useState<ZpRun | null>(null);
+  // What the button does, in a window before the ZwiftPower tab opens (unless switched off, there or in the logo's menu).
   const [zpAsk, setZpAsk] = useState(false);
-  const zpCancel = useRef<(() => void) | null>(null);
   const lineup = useMemo(() => ({ ...lineup0, riders: lineup0.riders.map((r) => withBests(r, profiles.get(r.id), Date.now(), past, zp.get(r.id))) }), [lineup0, profiles, zp]);
   const [digests, setDigests] = useState<RaceDigest[]>(snap?.digests ?? []);
   const [scouted, setScouted] = useState<number[]>(snap?.scouted ?? []);
@@ -354,14 +351,13 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (zpAsk) setZpAsk(false);
-      else if (zpRun && (zpRun.stage === 'done' || zpRun.stage === 'failed')) setZpRun(null);
       else if (overlay !== 'none') setOverlay('none');
       else if (exported !== null) setExported(null);
       else if (dialog && (scouted.length || turnouts)) setDialog(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [hidden, planning, dialog, exported, scouted.length, turnouts, overlay, zpAsk, zpRun]);
+  }, [hidden, planning, dialog, exported, scouted.length, turnouts, overlay, zpAsk]);
 
   useEffect(() => {
     const ids = scouted.filter((id) => !zp.has(id));
@@ -378,42 +374,38 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   const fetchZp = () => {
     const ids = [...scouted];
     const { tab, ready } = connectZwiftPower(null);
-    let cancelled = false;
-    zpCancel.current = () => { cancelled = true; tab?.close(); setZpRun(null); };
     setZpBusy(true);
-    setZpRun({ stage: 'connect', done: 0, total: ids.length });
+    setProgress({ label: 'In the ZwiftPower tab: log in if needed, then click the Wattson bookmark', done: 0, total: 0 });
     void (async () => {
       try {
         const zpPages = await ready;
-        zpCancel.current = null;
-        setZpRun({ stage: 'fetch', done: 0, total: ids.length });
         // One at a time: ZwiftPower answers two at once with 429s.
         zpPages.pace = { parallel: 1, gapMs: 0 };
-        const got = await zpHistories(zpPages, ids, ZP_FRESH, (done, total) => setZpRun({ stage: 'fetch', done, total }));
-        tab?.close();
+        // How far it is shows in the ZwiftPower tab, where the user is, and in the bar here.
+        const got = await zpHistories(zpPages, ids, ZP_FRESH, (done, total) => {
+          setProgress({ label: 'Their races on ZwiftPower', done, total });
+          zpStatus(tab, 'Their races, rider by rider', done, total);
+        });
+        closeZpTab(tab, 'Done: back to the scouting');
         setZp((m) => new Map([...m, ...got]));
-        const text = `The races of ${got.size} of ${ids.length} riders: their bests count beside the fixture page's, on the cards, in the planner and the move model.`;
         setNotes((n) => [...n, `ZwiftPower: the races of ${got.size} of ${ids.length} riders, their bests beside the fixture page's.`]);
         // A report on this fixture shared from here, or opened from the user's own link: its link gets
         // their bests at once. Someone else's link stays as they shared it (sharing it would fork it).
         const linked = snap ? shared!.gist.owner === savedLogin()?.login : before || myScoutShare(lineup.kind, lineup.id);
-        const share = !!(got.size && linked);
-        if (share) {
+        if (got.size && linked) {
           sharedNow.current = 'The shared report is up to date: its link shows their bests with their ZwiftPower races.';
           setUpdated('');
           setUpdating('share');
         }
-        setZpRun({ stage: 'done', done: got.size, total: ids.length, text: share ? `${text} The shared report's link is updated with them.` : text });
       } catch (e) {
-        tab?.close();
-        if (cancelled) return;
-        logError('ZwiftPower races', e);
         const text = e instanceof Error ? e.message : String(e);
+        // Left open with what went wrong: a ZwiftPower tab that isn't logged in, say.
+        zpStatus(tab, `It didn't work: ${text}`, 0, 0);
+        logError('ZwiftPower races', e);
         setNotes((n) => [...n, `ZwiftPower: ${text}.`]);
-        setZpRun({ stage: 'failed', done: 0, total: ids.length, text: text[0].toUpperCase() + text.slice(1) + '.' });
       } finally {
-        zpCancel.current = null;
         setZpBusy(false);
+        setProgress(null);
       }
     })();
   };
@@ -801,7 +793,6 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
 
       {foundDialog}
       {zpAsk && <ZpExplain onGo={(off) => { setZpAsk(false); if (off) setZpExplain(false); fetchZp(); }} onClose={() => setZpAsk(false)} />}
-      {zpRun && <ZpProgress run={zpRun} onCancel={zpCancel.current} onClose={() => setZpRun(null)} onRetry={fetchZp} />}
       {dialog && !found && (
         <Setup
           lineup={lineup}
@@ -877,9 +868,6 @@ function TeamStrip({ lineup, scouts, profiles }: { lineup: Lineup; scouts: Rider
   );
 }
 
-/** The fetch through the ZwiftPower tab: waiting for the bookmark there, the riders' races, then how it went. */
-interface ZpRun { stage: 'connect' | 'fetch' | 'done' | 'failed'; done: number; total: number; text?: string }
-
 /** What the ZwiftPower button does, before it opens ZwiftPower; `off`: not explained again. */
 function ZpExplain({ onGo, onClose }: { onGo(off: boolean): void; onClose(): void }) {
   const [off, setOff] = useState(false);
@@ -889,43 +877,13 @@ function ZpExplain({ onGo, onClose }: { onGo(off: boolean): void; onClose(): voi
       <ol class="zp-steps">
         <li>ZwiftPower opens in a new tab.</li>
         <li>There, log in if you need to, then click the Wattson bookmark.</li>
-        <li>Wattson reads each rider's races there, one at a time, then closes the tab. This page shows how far it is.</li>
+        <li>Wattson reads each rider's races there, one at a time, showing how far it is in that tab, then closes it.</li>
       </ol>
       <p class="hint">Their races are kept in this browser for a month. A report you shared on this fixture gets them at once.</p>
       <label class="hint zp-off"><input type="checkbox" checked={off} onChange={(e) => setOff((e.currentTarget as HTMLInputElement).checked)} /> Don't explain this again (it can be turned back on in the menu behind the logo)</label>
       <div class="found-acts">
         <button class="btn primary" onClick={() => onGo(off)}>Go to ZwiftPower ↗</button>
         <button class="btn" onClick={onClose}>Cancel</button>
-      </div>
-    </Modal>
-  );
-}
-
-/** The fetch's steps over the page, the current one lit, with the riders done so far. */
-function ZpProgress({ run, onCancel, onClose, onRetry }: { run: ZpRun; onCancel: (() => void) | null; onClose(): void; onRetry(): void }) {
-  const step = (n: number, text: string, on: boolean, ok: boolean) => (
-    <li class={on ? 'on' : ok ? 'ok' : ''}><span class="mono zp-n">{ok ? '✓' : n}</span>{text}</li>
-  );
-  const at = { connect: 1, fetch: 2, done: 3, failed: 0 }[run.stage];
-  const end = run.stage === 'done' || run.stage === 'failed';
-  return (
-    <Modal title="ZwiftPower" onClose={end ? onClose : undefined} class="zp-panel">
-      {run.stage !== 'failed' && (
-        <ol class="zp-run">
-          {step(1, at === 1 ? 'In the ZwiftPower tab: log in if needed, then click the Wattson bookmark. Waiting for it…' : 'ZwiftPower tab connected', at === 1, at > 1)}
-          {step(2, at < 2 ? 'Their races, rider by rider' : `Their races, rider by rider: ${run.done} / ${run.total}`, at === 2, at > 2)}
-        </ol>
-      )}
-      {run.stage === 'fetch' && (
-        <div class="loadbar" role="progressbar" aria-label="Their races on ZwiftPower" aria-valuemin={0} aria-valuemax={run.total} aria-valuenow={run.done}>
-          <i style={{ width: `${run.total ? (run.done / run.total) * 100 : 0}%` }} />
-        </div>
-      )}
-      {end && <p class={run.stage === 'failed' ? 'hint share-err' : 'hint'} role="status">{run.text}</p>}
-      <div class="found-acts">
-        {run.stage === 'connect' && onCancel && <button class="btn" onClick={onCancel}>Cancel</button>}
-        {run.stage === 'failed' && <button class="btn primary" onClick={onRetry}>Try again ↗</button>}
-        {end && <button class={run.stage === 'done' ? 'btn primary' : 'btn'} onClick={onClose}>{run.stage === 'done' ? 'Done' : 'Close'}</button>}
       </div>
     </Modal>
   );
