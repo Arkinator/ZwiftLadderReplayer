@@ -16,9 +16,9 @@ Each step below says what it measures, against which real data, and the switch i
 ## What we know is off
 | | Evidence | Size |
 |---|---|---|
-| **Very long moves** (2 min or more) stay away too rarely | attack-replay, 151 moves on unseen races: clear at +60 s, real 0.22 against sim 0.06 | large, but few moves |
-| **Very hard moves** (above 180 % of reference power) stay away too often | clear at +180 s, real 0.05 against sim 0.11 (202 moves) | the search likes these |
-| **The start's win chance** got worse with R1 | bench Brier at the start 0.165 against W2's 0.155; 0.158 with W3's own vELO weight (step 1) | +0.010, now +0.004 |
+| **Very long moves** (2 min or more) stay away too rarely | attack-replay, 151 moves on unseen races: clear at +60 s, real 0.22 against sim 0.06 (R2: 0.15) | large, but few moves; R2 halves it |
+| **Very hard moves** (above 180 % of reference power) stay away too often | clear at +180 s, real 0.05 against sim 0.11 (202 moves; R2: 0.03) | fixed by regroup |
+| **The start's win chance** got worse with R1 | bench Brier at the start 0.165 against W2's 0.155; 0.158 with W3's own vELO weight (step 1), 0.157 with R2 (step 3) | +0.010, now +0.003 |
 | **How far the race breaks up** | the sim splits too early and never regroups (step 2): 4.2 groups at halfway against a real 2.5 | large |
 | **The riders' own attacks** may cost the sim's riders too much | a plan that only silenced the team's attacks gained up to +15 points (since fixed for followers, still true for the plan's own attackers and sprinter) | unknown |
 | **Plan effects** have no real-race check, only correlation | underdogs with a hard early attack beat their vELO forecast by +7 points (±6); the sim gives such plans +9–12 | only the direction and size agree |
@@ -126,6 +126,52 @@ gradient-free search, like Nelder–Mead, about 30 evaluations of 4 minutes each
 - Targets: the two residuals in the table above.
 - Check: the 248 unseen races, by bucket.
 - Add the line as a fourth horizon, and counter-attacks: a rider who caught a move goes again.
+
+**Done (TASK-25, 4 Nov): R2, now W3's default with regroup.** What was tried, in order:
+- **The fight for the wheel fading with the move's age** (`react.fightS`). It works as meant (a minute
+  into a 2-minute move at 160 % of CP the attacker leads by 8 s instead of 4, the rivals keep 98 % of
+  their W′ instead of 68 %), but on its own it moves neither yardstick.
+- **Closing more slowly on a group with a move under way.** It did nothing. Regroup's target speed is
+  the group ahead's speed plus the closing; while a move is on, that is the attacker's speed, which a
+  group in the draft can hold. So it held every move, however slowly it closed.
+- **Without regroup, long moves match real ones** (2 min+, clear at +60 s: 0.21 against a real 0.23)
+  and short ones stick far too often. **With it, long ones die** (0.04).
+- So **`regroup.letMovesGo`**: no regrouping with a group that has a move under way in it. The move
+  is chased as usual and regrouped with once it is over: a short one ends close and is brought back,
+  a long one ends out of reach.
+
+Grid with `letMovesGo` (fit races and training races):
+
+| Setting | Attack-replay | Long moves +60 s (real 0.23) | Regroup error | Groups real − sim | Front | Line |
+|---|---|---|---|---|---|---|
+| W3 as first shipped (R1) | 0.177 | 0.06 | 0.122 | −1.19 | +0.06 | −0.72 |
+| E (step 2) | 0.159 | 0.04 | 0.066 | +0.37 | −0.20 | +1.11 |
+| letGo 0.3 | 0.165 | 0.19 | 0.129 | +0.39 | −0.16 | +1.25 |
+| **letGo 1, fightS 30 (R2)** | **0.159** | **0.13** | **0.072** | **−0.23** | **−0.09** | **+0.50** |
+| letGo 1.5, fightS 20 | 0.158 | 0.12 | 0.078 | −0.38 | −0.08 | +0.35 |
+| letGo 1, fightS 30, bridge ×1.5 | 0.159 | 0.08 | 0.072 | −0.23 | −0.10 | +0.49 |
+
+**Checked on races not fitted on.**
+- Attack-replay, 250 check races: summed Brier 0.195 → 0.171. Long moves at +60 s 0.06 → 0.15
+  (real 0.22); moves above 180 % at +180 s 0.11 → 0.03 (real 0.05).
+- Groups, held races: regroup error 0.132 → 0.070; groups real − sim −1.17 → −0.22; line −0.67 →
+  +0.53; the front group's share 0.05 too small → 0.11 too big.
+- Bench, held races, with its own vELO weight (60 / 36 / 21 / 8 / 2 / 2 %): mean Brier 0.1231
+  against W3 as first shipped 0.1233 (paired −0.0002 [−0.0033, +0.0026]) and W2 0.1221 (+0.0010
+  [−0.0024, +0.0043]). Level.
+
+**Find a plan on the 8 real fixtures** (doc-4's setup), best plan against no plan, re-ridden: 0 to
++9.3 points (W3 as first shipped: 0 to +12.5). Part of it is the larger vELO share (step 1, about
+×0.65), the rest R2: with regroup an early move no longer leaves the race in pieces. The winner is
+still an early short flat-out attack with the team on the wheel. In real races underdogs with a hard
+early attack beat their forecast by +7 points (±6).
+
+**Still off.**
+- Long moves stay away 10 s+ at +180 s too rarely (2 min+: real 0.19, sim 0.07).
+- Short moves stick a little too often while they last (all moves at +60 s: real 0.056, sim 0.073).
+- The finale's splits are missing (pairs splitting at 65–85 %: real 0.03–0.05, sim 0.015–0.03),
+  so the front group is too big late. A fatigue effect over the race (riders fading with the work
+  already done) is the likely missing piece: a step of its own.
 
 **4. The riders' own attacks: what they cost and what they win (a day).**
 Real races can't say what a rider would have done without attacking, but they can say what

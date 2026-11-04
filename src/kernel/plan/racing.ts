@@ -356,10 +356,10 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
   const rg = simOptions().regroup;
   if (rg && next) {
     const gapM = next.pos - g.pos;
-    if (gapM / Math.max(1, g.v) <= rg.reachS) {
-      // R2: a group with a move under way in it is closed on in onMoveS instead.
-      const moving = rg.onMoveS !== undefined && next.members.some((j) => race.t < s.until[j]);
-      const v = next.v + gapM / (moving ? rg.onMoveS! : rg.closeS);
+    // R2: not up to a group with a move under way in it (holding its speed would hold any move): the move is chased as usual, and regrouped with once over.
+    const moving = !!rg.letMovesGo && next.members.some((j) => race.t < s.until[j]);
+    if (!moving && gapM / Math.max(1, g.v) <= rg.reachS) {
+      const v = next.v + gapM / rg.closeS;
       q = Math.max(q, resistance(r, v, grade, aeroShare(g.members.length, grade)) * v);
     }
   }

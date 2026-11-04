@@ -1,7 +1,8 @@
 // Switches for the sim's experiments, scored on the yardstick (scripts/sim-yardstick.ts) and the
 // win-chance bench (scripts/winchance-bench.py, backlog doc-3). The default is W3 (4 Nov): W1's pace
 // table and form spread (w1.ts) with the Ladder HUD's drop and sprint models deciding the climbs and
-// the sprints (w2.ts), and rivals answering moves as fitted to real ones (R1); { ...W1, w2: true } is
+// the sprints (w2.ts), rivals answering moves as fitted to real ones (R2) and groups within reach
+// riding back up to the one ahead (regroup); W3_R1 is W3 as first shipped, { ...W1, w2: true } is
 // W2, { ...W1 } is W1, {} is W0. Set once, before riding.
 
 /** A table over bins: value at [i0][i1]… flattened, row-major, with each axis's bin edges (a value below edge 0 is bin 0). */
@@ -43,9 +44,10 @@ export interface SimOptions {
   /**
    * Regroup (TASK-24): a group within reachS seconds of the one ahead rides at the speed that closes
    * the gap in closeS seconds, as far as W′ lets it (riders sitting in for a teammate ahead don't).
-   * R2 (TASK-25): onMoveS, the closing time instead when a move is under way in the group ahead.
+   * R2 (TASK-25): letMovesGo, not up to a group with a move under way in it (it is chased as usual,
+   * and regrouped with once the move is over).
    */
-  regroup?: { reachS: number; closeS: number; onMoveS?: number };
+  regroup?: { reachS: number; closeS: number; letMovesGo?: boolean };
 }
 
 import { W1 } from './w1';
@@ -59,15 +61,38 @@ import { W1 } from './w1';
 export const R1: NonNullable<SimOptions['react']> = { letGo: 1, bridgeS: 20, bridge: 1.5 };
 
 /**
- * W3's share of runs in vELO's order, refitted on its own runs (TASK-23): the weight with the
- * smallest Brier of (1 − w) · W3 alone + w · vELO's forecast per checkpoint on the training races
- * (scripts/winchance-bench.py w3-velo-weight). Higher than W2's (0.38 at the start): W3 alone ranks
- * the teams less well at the start (AUC 0.79 against W2's 0.83), and a wider form spread doesn't help.
+ * W3 with R1's share of runs in vELO's order, refitted on its own runs (TASK-23): the weight with
+ * the smallest Brier of (1 − w) · the sim alone + w · vELO's forecast per checkpoint on the training
+ * races (scripts/winchance-bench.py *-velo-weight). Higher than W2's (0.38 at the start): with R1 the
+ * sim alone ranks the teams less well at the start (AUC 0.79 against W2's 0.83).
  */
-export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.62], [0.25, 0.41], [0.5, 0.24], [0.75, 0.1], [0.9, 0.02], [1, 0.02]];
+export const W3_R1_VELO_WEIGHT: [number, number][] = [[0, 0.62], [0.25, 0.41], [0.5, 0.24], [0.75, 0.1], [0.9, 0.02], [1, 0.02]];
 
-/** W3: W2 with R1, and its own vELO weight. */
-export const W3: SimOptions = { ...W1, w2: true, react: R1, veloWeight: W3_VELO_WEIGHT };
+/** W3 as first shipped (4 Nov): W2 with R1, and its own vELO weight. */
+export const W3_R1: SimOptions = { ...W1, w2: true, react: R1, veloWeight: W3_R1_VELO_WEIGHT };
+
+/**
+ * R2 (TASK-25, doc-5 step 3): rivals let a long move go. They fight for the attacker's wheel as R1
+ * does at first, but less the longer the move goes on (fightS); no bridging bonus.
+ */
+export const R2: NonNullable<SimOptions['react']> = { letGo: 1, fightS: 30 };
+
+/**
+ * Regroup (TASK-24): a group within 20 s of the one ahead rides it down in about a minute, but not
+ * while a move is under way in it (R2). Fitted with R2 on attack-replay (150 races) and the group
+ * yardstick (scripts/group-yardstick.ts, 2,458 training races).
+ */
+export const REGROUP: NonNullable<SimOptions['regroup']> = { reachS: 20, closeS: 60, letMovesGo: true };
+
+/** R2's share of runs in vELO's order, fitted as W3_R1's on its own runs. */
+export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.6], [0.25, 0.36], [0.5, 0.21], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
+
+/**
+ * W3 (since 4 Nov evening): W2 with R2 and regroup, and its own vELO weight. Against W3_R1: real moves
+ * ridden again (250 check races) summed Brier 0.195 → 0.171; groups on held races, real − sim, 1.17
+ * → 0.22 too many; the win-chance bench level (mean Brier 0.1227 against 0.1228).
+ */
+export const W3: SimOptions = { ...W1, w2: true, react: R2, regroup: REGROUP, veloWeight: W3_VELO_WEIGHT };
 
 let opts: SimOptions = { ...W3 };
 

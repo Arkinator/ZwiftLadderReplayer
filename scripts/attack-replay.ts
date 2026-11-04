@@ -46,6 +46,16 @@ function clearAt(me: ArrayLike<number>, them: ArrayLike<number>[], t0: number, T
   return them.every((p) => timeAt(p, t0, x) - T >= GROUP_GAP_S);
 }
 
+/** The lead at T, s: the least time any of them takes to reach where `me` is (null: no data at T). */
+function leadAt(me: ArrayLike<number>, them: ArrayLike<number>[], t0: number, T: number): number | null {
+  const k = Math.round(T - t0);
+  if (k >= me.length) return null;
+  const x = me[k];
+  return Math.min(...them.map((p) => timeAt(p, t0, x) - T));
+}
+/** Leads the sim's shares are kept for, s. */
+const LEADS = [2, 5, 10];
+
 async function one(id: string) {
   const f = `${env.SHARES}/${id}.zra`;
   if (!existsSync(f)) return { race: id, error: 'no share' };
@@ -87,6 +97,7 @@ async function one(id: string) {
     // Real.
     const rp = realPos(me, t0), op = opp.map((x) => realPos(x, t0));
     const realClear = HS.map((h) => clearAt(rp, op, t0, t0 + h));
+    const realLead = HS.map((h) => { const x = leadAt(rp, op, t0, t0 + h); return x === null ? null : +Math.min(999, x).toFixed(1); });
     const myLine = lineOf.get(me);
     const realLine = myLine == null ? null : opp.every((x) => { const l = lineOf.get(x); return l == null || l - myLine >= GROUP_GAP_S; });
     // Sim: from the race as it stood, the same move.
@@ -95,7 +106,7 @@ async function one(id: string) {
     if (!g) continue;
     const plan: Plan = { side: side.get(me)!, moves: [{ type: 'attack', riders: [me], fromM: g.pos, intensity: { wkg: e.power.avg / riders[idx.get(me)!].weightKg }, shape: 'steady', until: { s: dur } }] };
     const rplan = compile(plan, riders, course.lengthM), master = masterOf(riders, 1 + t0);
-    const simClear = HS.map(() => 0), simN = HS.map(() => 0);
+    const simClear = HS.map(() => 0), simN = HS.map(() => 0), simLead = HS.map(() => LEADS.map(() => 0));
     let simLine = 0, launched = 0;
     for (let k = 0; k < RUNS; k++) {
       const pos: number[][] = riders.map(() => []);
@@ -108,7 +119,12 @@ async function one(id: string) {
       if (run.rec.startGroup) launched++;
       const P = (i: number) => [g.pos, ...pos[i].map((x) => x ?? NaN)];
       const mp = P(idx.get(me)!), ops = opp.map((x) => P(idx.get(x)!));
-      HS.forEach((h, j) => { const c = clearAt(mp, ops, t0, t0 + h); if (c !== null) { simN[j]++; if (c) simClear[j]++; } });
+      HS.forEach((h, j) => {
+        const c = clearAt(mp, ops, t0, t0 + h);
+        if (c !== null) { simN[j]++; if (c) simClear[j]++; }
+        const x = leadAt(mp, ops, t0, t0 + h);
+        if (x !== null) LEADS.forEach((l, q) => { if (x >= l) simLead[j][q]++; });
+      });
       const ml = run.finish[idx.get(me)!];
       if (opp.every((x) => { const l = run.finish[idx.get(x)!]; return Number.isNaN(l) || l - ml >= GROUP_GAP_S; }) && !Number.isNaN(ml)) simLine++;
     }
@@ -116,6 +132,7 @@ async function one(id: string) {
       t0, dur, km: +(e.routeKm).toFixed(2), frac: +(e.routeKm * 1000 / L).toFixed(3), grade: e.gradePct, pct: e.power.avgPctRef, wkg: +(e.power.avg / riders[idx.get(me)!].weightKg).toFixed(2),
       group: e.groupBefore!.size, opp: opp.length, reading: reading.get(e.id),
       real: realClear, realLine, sim: simClear.map((c, j) => (simN[j] ? c / simN[j] : null)), simLine: simLine / RUNS,
+      realLead, simLead: simLead.map((xs, j) => xs.map((c) => (simN[j] ? +(c / simN[j]).toFixed(3) : null))),
     });
   }
   return { race: id, n: riders.length, moves: out };

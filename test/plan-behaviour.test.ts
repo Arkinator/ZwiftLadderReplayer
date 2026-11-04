@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { baseline } from '../src/kernel/plan/baseline';
-import { setSimOptions, simOptions, W3 } from '../src/kernel/plan/options';
+import { baseline, masterOf } from '../src/kernel/plan/baseline';
+import { drawRun, raceRun } from '../src/kernel/plan/racing';
+import { R1, setSimOptions, W3, W3_R1, type SimOptions } from '../src/kernel/plan/options';
 import { behaviourOf, behaviours, GUESS_RACES, TYPICAL, typicalBehaviour, withReaction, type Behaviour } from '../src/kernel/plan/behaviour';
 import { stretches } from '../src/kernel/plan/course';
 import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
@@ -76,7 +77,7 @@ describe('plan: how riders race', () => {
     const course = stretches([[12000, 0]]);
     const wins = (follow: number, chase: number) => baseline(course, riders, 60, 0.03, 1, [attacker, ...others(follow, chase)]).riders[0].places[0];
     // As before R1 (letting it go: their own pace, no more), so readiness alone decides.
-    setSimOptions({ ...W3, react: undefined });
+    setSimOptions({ ...W3, react: undefined, regroup: undefined });
     try {
       const passive = wins(0, 0), keen = wins(0.95, 2);
       expect(passive).toBeGreaterThan(keen + 0.2);
@@ -90,19 +91,53 @@ describe('plan: how riders race', () => {
   it('R1: a rider who lets a move go still fights for its wheel, as hard as their team reacts', () => {
     // As the late flat attack above, rivals who never go with it: with R1 it mostly comes back (real
     // moves are clear of the group a minute on in about 6 % of cases); passive rivals fight less for the wheel.
-    expect(simOptions().react).toEqual(W3.react);
+    // W3 as first shipped (R1, no regroup).
+    expect(W3_R1.react).toEqual(R1);
     const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'away'), rider(3, 'away')];
     const attacker: Behaviour = { ...typicalBehaviour(0), attackPerKm: 0.5, attackWhere: [0, 0, 1, 0], attackS: 60, attackPower: 1.5 };
     const others = (fight: number) => [1, 2, 3].map((id) => ({ ...typicalBehaviour(id), attackPerKm: 0, follow: 0, fight }));
     const course = stretches([[12000, 0]]);
-    const wins = (fight: number) => baseline(course, riders, 60, 0.03, 1, [attacker, ...others(fight)]).riders[0].places[0];
-    setSimOptions({ ...W3, react: undefined });
-    let before: number;
-    try { before = wins(1); } finally { setSimOptions(W3); }
+    const wins = (fight: number, o: SimOptions = W3_R1) => {
+      setSimOptions(o);
+      try { return baseline(course, riders, 60, 0.03, 1, [attacker, ...others(fight)]).riders[0].places[0]; } finally { setSimOptions(W3); }
+    };
+    const before = wins(1, { ...W3_R1, react: undefined });
     const r1 = wins(1), passive = wins(0.5);
     expect(r1).toBeLessThan(before - 0.2);
     expect(passive).toBeGreaterThan(r1);
     expect(withReaction(typicalBehaviour(1), 'passive').fight).toBe(0.5);
+  });
+
+  it('R2: rivals fight less for the wheel as a move drags on, and don’t regroup with a move under way', () => {
+    // A 2-minute move at 160 % of CP on the flat, rivals never going with it: the attacker's lead and the rivals' W′ a minute in.
+    const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'away'), rider(3, 'away')];
+    const course = stretches([[12000, 0]]);
+    const attacker: Behaviour = { ...typicalBehaviour(0), attackPerKm: 0.5, attackWhere: [0, 0, 1, 0], attackS: 120, attackPower: 1.6 };
+    const bs = [attacker, ...[1, 2, 3].map((id) => ({ ...typicalBehaviour(id), attackPerKm: 0, follow: 0 }))];
+    const minuteIn = (o: object) => {
+      setSimOptions({ ...W3, ...o });
+      try {
+        const master = masterOf(riders, 1);
+        let lead = 0, wbal = 0, n = 0;
+        for (let k = 0; k < 20; k++) {
+          let t0 = -1;
+          raceRun(course, drawRun(course, riders, bs, 0.03, master), bs, null, null, null, (rc) => {
+            const a = rc.groups.find((g) => g.members.includes(0)), b = rc.groups.find((g) => g.members.includes(1));
+            if (!a || !b) return;
+            if (t0 < 0 && rc.power[0] > 1.5 * riders[0].cp) t0 = rc.t;
+            if (t0 >= 0 && rc.t === t0 + 60) { lead += (a.pos - b.pos) / b.v; wbal += rc.wbal[1] / riders[1].wPrime; n++; }
+          });
+        }
+        return { lead: lead / n, wbal: wbal / n };
+      } finally { setSimOptions(W3); }
+    };
+    const fights = minuteIn({ react: { letGo: 1 } }), fades = minuteIn({ react: { letGo: 1, fightS: 20 } });
+    expect(fades.lead).toBeGreaterThan(fights.lead + 2);
+    expect(fades.wbal).toBeGreaterThan(fights.wbal + 0.1);
+    const regroup = { reachS: 20, closeS: 60 };
+    // Regrouping holds the attacker's speed and so holds the move; letting moves go, it gets away as without regroup.
+    const closes = minuteIn({ react: { letGo: 0 }, regroup }), lets = minuteIn({ react: { letGo: 0 }, regroup: { ...regroup, letMovesGo: true } });
+    expect(lets.lead).toBeGreaterThan(closes.lead + 4);
   });
 
   it('regroup: a rider dropped on a climb rides back up to the group within reach on the flat after it', () => {
@@ -110,7 +145,9 @@ describe('plan: how riders race', () => {
     const course = stretches([[2000, 0], [1500, 0.05], [6000, 0]]);
     const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
     const gap = () => baseline(course, riders, 40, 0.01, 1, quiet).riders[3].gapS;
-    const without = gap();
+    setSimOptions({ ...W3, regroup: undefined });
+    let without: number;
+    try { without = gap(); } finally { setSimOptions(W3); }
     setSimOptions({ ...W3, regroup: { reachS: 30, closeS: 60 } });
     let withRegroup: number;
     try { withRegroup = gap(); } finally { setSimOptions(W3); }
