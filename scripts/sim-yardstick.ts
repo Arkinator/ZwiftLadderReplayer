@@ -11,7 +11,7 @@
 // Run (bundled with rolldown, as the Ladder HUD bundles Wattson):
 //   node_modules/.bin/rolldown scripts/sim-yardstick.ts --platform node --format esm --file /tmp/x/yardstick.mjs
 //   RACES=held.txt SHARES=…/shares-crawled OUT=out.jsonl RUNS=200 LIVE_RUNS=100 SLICE=0/3 OPTS='{"…"}' node /tmp/x/yardstick.mjs
-// OPTS: the W1 switches (src/kernel/plan/options.ts); none: the engine as it ships.
+// OPTS: the sim's switches (src/kernel/plan/options.ts); none: the engine as it ships (W2).
 // DIGESTS: a folder of <race id>.json, that race's riders' digests (scripts/winchance-bench.py prep): each rider races with
 // the behaviour of those digests, as the planner does from the scouting; none: typical behaviour.
 // Each line also has `velo`: the scouting page's forecast (kernel/scout/forecast.ts) from vELO
@@ -26,6 +26,7 @@ import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
 import { masterOf, result } from '../src/kernel/plan/baseline';
 import { RACE_SPREAD } from '../src/kernel/plan/hardtest';
 import { simOptions, setSimOptions } from '../src/kernel/plan/options';
+import { W1 } from '../src/kernel/plan/w1';
 import { forecast } from '../src/kernel/scout/forecast';
 import type { RaceDigest } from '../src/kernel/scout/digest';
 import type { RaceData } from '../src/kernel/model/types';
@@ -40,6 +41,9 @@ const RUNS = Number(env.RUNS ?? 200), LIVE_RUNS = Number(env.LIVE_RUNS ?? 100), 
 const [SL, SN] = (env.SLICE ?? '0/1').split('/').map(Number);
 const SEED = Number(env.SEED ?? 1);
 if (env.OPTS) setSimOptions(JSON.parse(env.OPTS));
+// W2 is the default (w2.ts). W1=1: the engine before it; W2=1 with W2OPTS: W2's switches.
+if (env.W1) setSimOptions({ ...W1 });
+if (env.W2) setSimOptions({ ...simOptions(), w2: true, ...(env.W2OPTS ? JSON.parse(env.W2OPTS) : {}) });
 const digestsOf = (id: string): RaceDigest[] => (env.DIGESTS && existsSync(`${env.DIGESTS}/${id}.json`) ? JSON.parse(readFileSync(`${env.DIGESTS}/${id}.json`, 'utf8')) : []);
 const SPREAD = simOptions().raceSpread ?? RACE_SPREAD;
 const MARKS = [0.25, 0.5, 0.75, 0.9], LAST_M = 1500;
@@ -117,7 +121,7 @@ async function one(id: string) {
     let t = -1;
     for (let u = 1; u < ds[0]?.length && t < 0; u++) if (ds.some((d) => d[u] !== null && d[u]! >= m)) t = u;
     if (t < 0) return { cp: ci + 1, t: null };
-    const st = startAt(race, riders, course.lengthM, t);
+    const st = startAt(race, riders, course.lengthM, t, course);
     const ms = masterOf(riders, SEED);
     let w = 0, dr = 0, hp = 0;
     const lostN = HS.map(() => new Float64Array(n)), kSum = new Float64Array(n), kN = new Float64Array(n);

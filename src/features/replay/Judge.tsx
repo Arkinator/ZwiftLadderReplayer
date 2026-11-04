@@ -58,7 +58,7 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
     if (judged) return;
     const sim = simOfRace(race);
     if (!sim) { setFailed('No course profile in this replay: nothing to ride on.'); return; }
-    const lp = livePlan(race, analysis, sim.riders, sim.course.lengthM, CURVE);
+    const lp = livePlan(race, analysis, sim.riders, sim.course.lengthM, CURVE, sim.course);
     const client = new SimClient();
     client.race(sim.course, sim.riders, behaviours(sim.riders, []));
     setProgress({ done: 0, runs: lp.jobs.length * runs });

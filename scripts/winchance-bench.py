@@ -51,7 +51,12 @@ WATTSON = {
     "w1-scouted": ("Wattson as shipped (W1, riders' own digests)", 300, 200),
     "w1-typical": ("Wattson W1, typical behaviour", 300, 200),
     "w0-typical": ("Wattson W0 (before 3 Nov), typical behaviour", 300, 200),
+    "w2-typical": ("Wattson W2 first cut (models up the climbs only, no HR)", 300, 200),
+    "w2-all": ("Wattson W2, the sim alone (no vELO runs)", 300, 200),
+    "w2": ("Wattson W2 as built (with its vELO runs)", 300, 200),
 }
+W2_RAW = "w2-all"
+
 NPZ = {
     "hud_deployed_weights": "HUD mix as deployed (models + vELO)",
     "hud_fitted_weights": "HUD mix, fitted weights",
@@ -223,8 +228,33 @@ def derived(P, Y, train, held):
         "hud+w1-scouted+velo": ("HUD mix + Wattson as shipped + vELO forecast (stack)", [CHAMP, SHIPPED, "velo-forecast@0"]),
         "hud-recal": ("HUD mix, recalibrated (control)", [CHAMP]),
     }
+    if W2_RAW in P:
+        specs.update({
+            "w2-recal": ("Wattson W2 (sim alone), recalibrated", [W2_RAW]),
+            "w2+velo": ("Wattson W2 + vELO forecast (stack)", [W2_RAW, "velo-forecast@0"]),
+            "hud+w2+velo": ("HUD mix + Wattson W2 + vELO forecast (stack)", [CHAMP, W2_RAW, "velo-forecast@0"]),
+        })
     out, fits = {}, {}
+    if W2_RAW in P:
+        # W2's vELO weight per checkpoint, as the HUD fits its own (ml/live.py fit_velo_weight): the
+        # weight w in steps of 0.01 with the smallest Brier of (1 − w) · W2 + w · forecast on the training races.
+        name = "w2-velo-weight"
+        out[name] = {}
+        grid = np.round(np.arange(0, 1.0001, 0.01), 2)
+        for c in range(6):
+            rows = [r for r in train if r in Y and (r, c) in P[W2_RAW] and (r, 0) in P["velo-forecast"]]
+            if len(rows) < 100:
+                continue
+            y = np.array([Y[r] for r in rows]); a = np.array([P[W2_RAW][(r, c)] for r in rows]); v = np.array([P["velo-forecast"][(r, 0)] for r in rows])
+            w = float(grid[np.argmin([np.mean(((1 - g) * a + g * v - y) ** 2) for g in grid])])
+            fits[f"{name} {CPS[c]}"] = {"n_train": len(rows), "w": [w]}
+            for r in held:
+                if (r, c) in P[W2_RAW] and (r, 0) in P["velo-forecast"]:
+                    out[name][(r, c)] = (1 - w) * P[W2_RAW][(r, c)] + w * P["velo-forecast"][(r, 0)]
+        specs[name] = ("Wattson W2 + vELO, fitted weight (the engine's vELO runs)", None)
     for name, (_, srcs) in specs.items():
+        if srcs is None:
+            continue
         out[name] = {}
         for c in range(6):
             def col(s, r):

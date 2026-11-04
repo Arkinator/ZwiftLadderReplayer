@@ -80,11 +80,12 @@ export function result(riders: SimRider[], finish: Float64Array) {
  */
 export function typicalRuns(riders: SimRider[], runs: Run[]): Typical[] {
   const n = riders.length;
+  // Only the sim's own runs are watched: a vELO run's order at the line isn't the one it rode (W2).
   const rs = runs.map((run, k) => {
     const { order, team } = result(riders, run.finish), place = new Float64Array(n);
     order.forEach((i, at) => { place[i] = at; });
     return { k, team, place, res: Math.sign(team.home - team.away) };
-  });
+  }).filter((x, _, all) => !runs[x.k].velo || all.every((y) => runs[y.k].velo));
   const out: Typical[] = [];
   for (const res of [1, 0, -1]) {
     const these = rs.filter((x) => x.res === res);
@@ -98,7 +99,7 @@ export function typicalRuns(riders: SimRider[], runs: Run[]): Typical[] {
       return s + 0.01 * (Math.abs(x.team.home - home) + Math.abs(x.team.away - away));
     };
     const best = these.reduce((a, b) => (off(b) < off(a) ? b : a));
-    out.push({ k: best.k, points: { ...best.team }, share: these.length / runs.length });
+    out.push({ k: best.k, points: { ...best.team }, share: these.length / rs.length });
   }
   return out.sort((a, b) => b.share - a.share);
 }

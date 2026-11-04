@@ -94,7 +94,8 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   const flat = !course0;
   const course = useMemo(() => course0 ?? flatCourse(distanceKm), [course0, distanceKm]);
   const L = course.distanceKm * 1000;
-  const sim = useMemo(() => ({ course: simCourse(course), riders: riders.map((r) => simRider(r, profiles.get(r.id), before)) }), [course, riders, profiles, before]);
+  const day = before ?? about?.date?.slice(0, 10) ?? undefined, route = about?.route ?? null;
+  const sim = useMemo(() => ({ course: simCourse(course, route), riders: riders.map((r) => simRider(r, profiles.get(r.id), before, day)) }), [course, route, riders, profiles, before, day]);
   const nameOf = useMemo(() => new Map(sim.riders.map((r) => [r.id, r.name])), [sim]);
   const name = (id: number) => nameOf.get(id) ?? `#${id}`;
 

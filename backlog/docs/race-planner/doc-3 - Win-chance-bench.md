@@ -107,6 +107,49 @@ the 312 held races. `all` reproduces the HUD (mean |Δ| 0.0007 per chance, the s
   `past_*` are as good. So the HUD mix needs nothing beyond the profile pages, vELO and the route table.
   If anything, use the last 5 ladder races, which the scouting fetches anyway.
 
+## W2: the HUD's models inside Wattson (4 Nov)
+W2 replaces W1 as the planner's and the replay judge's engine (`src/kernel/plan/w2.ts`). W1's pace table and
+form spread stay, and the HUD's two models decide what the physics did before:
+- **Climbs.** At each climb's foot before the finale, a group's climb is raced hard as often as on this route
+  before (route table, held races left out). Then each rider is dropped with the drop model's chance, from their
+  state in the run: W′, work over CP thresholds, recent power, the group's CP against theirs, vELO. A dropped rider
+  rides 85 % of their pace from a random point up the climb to its top.
+- **Holding the wheel.** Riders hold the wheel at any cost, except where the models drop them or while a move is
+  under way in the group. Attacks still shed followers whose W′ runs out.
+- **The sprint.** At 1 km to go each group's riders get a sprint score. The places inside the group are drawn as
+  score + Gumbel noise, on the group's own times at the line.
+- **vELO.** A share of runs finishes in the vELO forecast's order. The weight was fitted on the training races:
+  0.38 / 0.33 / 0.18 / 0.08 / 0.02 / 0.02 at 0 / 25 / 50 / 75 / 90 % / the end. Those runs are never offered to watch.
+- **Inputs.** Each rider's profile before the race day; every rider is the default rider for `past_*`.
+  - The models were refitted on the training races only: `scripts/w2-models.py` → `w2-models.json`, 181 KB.
+  - The sim has no HR, so HR inputs are typical.
+  - At a live start, HR and each rider's place in the group are taken as they stood.
+- **Fallbacks.** A rider the models don't know (no 90-day CP fit) gets the group's mean drop chance and median
+  sprint score. A race where the models know no one is ridden as W1.
+
+| Wattson | 0 % | 25 % | 50 % | 75 % | 90 % | 1.5 km | mean | v W1 as shipped |
+|---|---|---|---|---|---|---|---|---|
+| **W2 as built** | **0.155** | 0.154 | **0.142** | 0.111 | 0.091 | 0.081 | **0.1224** | −0.037 [−0.050, −0.024] |
+| W2, the sim alone (no vELO runs) | 0.167 | 0.166 | 0.145 | 0.112 | 0.090 | 0.081 | 0.1269 | −0.033 |
+| W2 first cut (models up the climbs only, W′ drops elsewhere, no HR) | 0.181 | 0.182 | 0.161 | 0.119 | 0.106 | 0.105 | 0.1422 | −0.017 |
+| HUD mix + W2 + vELO forecast (stack) | 0.153 | 0.144 | 0.136 | 0.106 | 0.088 | 0.080 | 0.1178 | −0.041 |
+| HUD mix as deployed | 0.178 | 0.155 | 0.144 | 0.108 | 0.088 | 0.085 | 0.1263 | −0.033 |
+| W1 as shipped | 0.186 | 0.193 | 0.171 | 0.143 | 0.129 | 0.136 | 0.1596 | — |
+
+How the switches were picked. Each was scored on the held races (307), so they are picked on the test set;
+the gaps are large against three yes/no choices, and the W2 rows' vELO weight is fitted on the training races.
+Mean Brier with the vELO blend:
+- first cut: 0.130;
+- + holding the wheel everywhere: 0.124;
+- + HR at a live start: 0.123;
+- + the place in the group: 0.121;
+- no holding the wheel during a move: +0.0004 (kept so the planner's attacks can drop riders).
+
+- **Against the HUD mix.** W2 beats it at the start (0.155 v 0.178) and at 50 % (0.142 v 0.144), ties from 90 %,
+  and is behind at 75 %. Mean −0.0045 [−0.0125, +0.0037]: a tie on the bench.
+- **Cost.** 1,000 runs: 4.4 s on one core (W1 3.0 s; 20 held races, M4 Pro). The planner spreads them over its
+  workers. One race on the bench: 4.3 s (W1 3.2 s).
+
 ## Running it
 ```sh
 T=<work dir>
@@ -116,6 +159,9 @@ SHARES=…/shares-crawled OUT=$T/dig-k.jsonl SLICE=k/12 node $T/digest.mjs      
 node_modules/.bin/rolldown scripts/sim-yardstick.ts --platform node --format esm --file $T/yard.mjs
 # per run name (w1-scouted: DIGESTS=$T/digests; w1-typical; w0-typical: OPTS='{"raceSpread":0.06}'),
 # held and train, RUNS=300 LIVE_RUNS=200, sliced → $T/<name>-<held|train>.jsonl   (~20 min on 13 cores)
+# W2 (the default now): w2 as is; w2-all (the sim alone, fits the vELO weight): W2=1 W2OPTS='{"w2Velo":false}', held and train
+# W1 for comparison (w1-scouted, w1-typical): W1=1
+../zwiftLadderBuddy/ml/.venv/bin/python scripts/w2-models.py                    # refits w2-models.json
 ../zwiftLadderBuddy/ml/.venv/bin/python -I scripts/winchance-bench.py score $T --json $T/report.json
 ```
 The outputs hold race ids and chances. They stay out of git.

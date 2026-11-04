@@ -17,6 +17,8 @@ import { aeroFitted } from './options';
 export interface Intent {
   power: number;
   hold: number;
+  /** W2: keeps the wheel whatever it costs (W′ run dry or not): the models say they survive the climb. */
+  glue?: boolean;
 }
 
 export interface Group {
@@ -114,7 +116,7 @@ export function step(race: Race, policy: Policy, dt = 1): void {
     for (let k = 0; k < n; k++) {
       const i = g.members[k], r = riders[i], cap = capacity(race, i), it = policy(race, i, g);
       const want = Math.min(it.power, cap);
-      hold[k] = Math.min(it.hold, cap);
+      hold[k] = it.glue ? Infinity : Math.min(it.hold, cap);
       const a = Math.min(A_MAX, (want / v - force(r, v, slope, aero)) / (r.weightKg + BIKE_KG));
       const vk = Math.max(V_MIN, v + a * dt);
       if (vk > v1 || setter < 0) { v1 = vk; setter = k; }

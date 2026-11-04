@@ -8,6 +8,7 @@ import { lineupOfRace } from '../scout/fromRace';
 import { masterOf, result } from './baseline';
 import { drawRun, GROUP_GAP_S, raceRun, type RunPlan, type Start } from './racing';
 import { simRider, type SimRider } from './rider';
+import { hrRow, newTracker, push, w2Climbs, type Row, type Tracker, type W2Start } from './w2';
 
 // A race already ridden, judged as it went: at any second of the replay, the race as it stood
 // (where everyone was, in which groups, with how much W′ left from their power so far) is ridden on
@@ -29,7 +30,7 @@ export function simOfRace(race: RaceData): { course: SimCourse; riders: SimRider
   const profile = (id: number) => race.riders.find((r) => r.id === id)?.profile ?? undefined;
   // Zwift's estimates and weight dated the day before: a value of the race day itself can be from after the race.
   const prior = new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
-  return { course: simCourse(lineup.course), riders: lineup.riders.map((r) => simRider(withBests(r, profile(r.id), Date.now(), day), profile(r.id), prior)), day };
+  return { course: simCourse(lineup.course, lineup.route), riders: lineup.riders.map((r) => simRider(withBests(r, profile(r.id), Date.now(), day), profile(r.id), prior, day)), day };
 }
 
 /** Index of the last sample at or before t (−1: none). */
@@ -48,7 +49,7 @@ function at(ts: Float64Array, t: number): number {
  * the sim course's length. A rider over the line keeps their line time; one whose data stops
  * before t (out of the race) is in no group and scores nothing.
  */
-export function startAt(race: RaceData, riders: SimRider[], lengthM: number, t: number): Start {
+export function startAt(race: RaceData, riders: SimRider[], lengthM: number, t: number, course?: SimCourse): Start {
   const n = riders.length, scale = lengthM / (race.course.total || lengthM);
   const wbal = new Float64Array(n).fill(1), finish = new Float64Array(n).fill(NaN);
   const live: { i: number; pos: number; v: number }[] = [];
@@ -79,7 +80,91 @@ export function startAt(race: RaceData, riders: SimRider[], lengthM: number, t: 
     cur.push(x);
   }
   close();
-  return { t, groups, wbal, finish };
+  const start: Start = { t, groups, wbal, finish };
+  if (course && riders.some((r) => r.ml)) start.ml = w2Start(race, riders, course, start);
+  return start;
+}
+
+/** A sample stands for this long (the HUD's): after it, no power. */
+const HOLD_S = 5;
+/** A climb's riders' power so far counts from this many seconds on it. */
+const SOFAR_MIN_S = 5;
+
+/**
+ * W2's start (w2.ts): each rider's state from their power so far, second by second as the HUD
+ * feeds it, and for each group on a climb how it is going (ml-live.js #steps): how long since its
+ * first rider reached the foot, how far up it is, the others' power on it against the rider's CP,
+ * the rider's gap to the group's middle; raced hard so far if the group's middle rode at CP or more.
+ */
+export function w2Start(race: RaceData, riders: SimRider[], course: SimCourse, start: Start): W2Start {
+  const t = start.t, scale = course.lengthM / (race.course.total || course.lengthM);
+  const P: Float64Array[] = [], D: Float64Array[] = [], hr: (Row | null)[] = riders.map(() => null);
+  const trackers: (Tracker | null)[] = riders.map((sr, i) => {
+    const s = race.riders.find((x) => x.id === sr.id)?.stream;
+    const p = new Float64Array(t), d = new Float64Array(t).fill(NaN);
+    let k = -1;
+    for (let u = 0; u < t; u++) {
+      while (s && k + 1 < s.t.length && s.t[k + 1] <= u) k++;
+      if (s && k >= 0 && u - s.t[k] < HOLD_S) { p[u] = s.power[k] || 0; d[u] = s.d[k] * scale; } else d[u] = u ? d[u - 1] : NaN;
+    }
+    P[i] = p; D[i] = d;
+    if (s && sr.ml) {
+      const h = new Float64Array(t);
+      let q = -1;
+      for (let u = 0; u < t; u++) {
+        while (q + 1 < s.t.length && s.t[q + 1] <= u) q++;
+        if (q >= 0 && u - s.t[q] < HOLD_S) h[u] = s.hr[q] || 0;
+      }
+      hr[i] = hrRow(p, h, t, sr.ml);
+    }
+    if (!sr.ml) return null;
+    const x = newTracker(sr.ml);
+    for (let u = 0; u < t; u++) push(x, sr.ml, p[u]);
+    return x;
+  });
+  const climbs = w2Climbs(course), on: W2Start['on'] = [];
+  const med = (a: number[]) => { const q = a.filter(Number.isFinite).sort((x, y) => x - y); return q.length ? (q.length % 2 ? q[q.length >> 1] : (q[q.length / 2 - 1] + q[q.length / 2]) / 2) : NaN; };
+  for (const g of start.groups) {
+    if (g.members.length < 2) continue;
+    const at = (i: number, u: number) => (u >= 0 && u < t ? D[i][u] : NaN);
+    const dMed = med(g.members.map((i) => at(i, t - 1)));
+    const k = climbs.findIndex((c) => dMed >= c.fromM && dMed < c.toM);
+    if (k < 0) continue;
+    const c = climbs[k];
+    const v0 = Math.max(1, med(g.members.map((i) => (at(i, t - 1) - at(i, t - 31)) / 30)) || 1);
+    const arrive = (i: number) => { let a = NaN; for (let u = t - 1; u >= 0 && at(i, u) >= c.fromM; u--) a = u; return a; };
+    const arr = g.members.map(arrive);
+    const first = Math.min(...arr.filter(Number.isFinite));
+    const so = g.members.map((i, j) => { const a = arr[j], b = riders[i].ml; return b && Number.isFinite(a) && t - a >= SOFAR_MIN_S ? P[i].slice(a, t).reduce((x, y) => x + y, 0) / (t - a) / b.kg : NaN; });
+    const steps: Row[] = g.members.map((i, j) => {
+      const b = riders[i].ml, sofar = med(so.filter((_, m) => m !== j));
+      return {
+        climb_s: Number.isFinite(first) ? t - first : 0, climb_done: (dMed - c.fromM) / (c.toM - c.fromM),
+        sofar_wkg: Number.isFinite(sofar) ? sofar : null, sofar_ratio: Number.isFinite(sofar) && b ? sofar / (b.cp0 / b.kg) : null,
+        gap_med_s: Number.isFinite(at(i, t - 1)) ? (dMed - at(i, t - 1)) / v0 : 0,
+      };
+    });
+    const hard = med(g.members.map((i, j) => { const b = riders[i].ml; return b ? so[j] / (b.cp0 / b.kg) : NaN; }));
+    on.push({ climb: k, members: [...g.members], steps, hardSoFar: hard >= 1 });
+  }
+  {
+    // The place in the group over the last 30 s (ml-live.js #group): the gap to its front, s, and the share of seconds among its first three.
+    for (const g of start.groups) {
+      if (g.members.length < 2) continue;
+      const at = (i: number, u: number) => (u >= 0 && u < t ? D[i][u] : NaN);
+      const v0 = Math.max(1, med(g.members.map((i) => (at(i, t - 1) - at(i, t - 31)) / 30)) || 1);
+      const gap = g.members.map(() => [] as number[]), front = g.members.map(() => [] as number[]);
+      for (let u = t - 30; u < t; u++) {
+        const here = g.members.map((i, j) => [j, at(i, u)] as const).filter(([, d]) => Number.isFinite(d));
+        if (here.length < 2) continue;
+        const ds = here.map(([, d]) => d).sort((a, b) => b - a), third = ds[Math.min(3, ds.length) - 1];
+        for (const [j, d] of here) { gap[j].push((ds[0] - d) / v0); front[j].push(d >= third ? 1 : 0); }
+      }
+      const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+      g.members.forEach((i, j) => { hr[i] = { ...(hr[i] ?? {}), gap_front_30s: mean(gap[j]), front3_30s: mean(front[j]) }; });
+    }
+  }
+  return { trackers, on, hr };
 }
 
 /** One thing to ride on from: a start (index into the starts sent) and a plan forced on it, or none. */
@@ -200,11 +285,11 @@ export interface LivePlan {
   moves: { move: Move; before: number; after: number; forced: number }[];
 }
 
-export function livePlan(race: RaceData, a: Analysis, riders: SimRider[], lengthM: number, points = 40): LivePlan {
+export function livePlan(race: RaceData, a: Analysis, riders: SimRider[], lengthM: number, points = 40, course?: SimCourse): LivePlan {
   const starts: Start[] = [], jobs: LiveJob[] = [];
   const end = Math.min(...race.riders.map((r) => r.lineTime ?? Infinity));
   const add = (t: number, plan: ((s: Start) => RunPlan) | null = null) => {
-    const s = startAt(race, riders, lengthM, t);
+    const s = startAt(race, riders, lengthM, t, course);
     starts.push(s);
     jobs.push({ start: starts.length - 1, plan: plan ? plan(s) : null });
     return jobs.length - 1;

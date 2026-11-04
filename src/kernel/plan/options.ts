@@ -1,5 +1,7 @@
-// Switches for the sim's W1 experiments (2 Nov), scored on the yardstick (scripts/sim-yardstick.ts).
-// The default is W1 (w1.ts: the pace table and the fitted form spread); {} is W0. Set once, before riding.
+// Switches for the sim's experiments, scored on the yardstick (scripts/sim-yardstick.ts) and the
+// win-chance bench (scripts/winchance-bench.py, backlog doc-3). The default is W2 (4 Nov): W1's pace
+// table and form spread (w1.ts) with the Ladder HUD's drop and sprint models deciding the climbs and
+// the sprints (w2.ts); { ...W1 } is W1, {} is W0. Set once, before riding.
 
 /** A table over bins: value at [i0][i1]… flattened, row-major, with each axis's bin edges (a value below edge 0 is bin 0). */
 export interface BinTable {
@@ -22,11 +24,15 @@ export interface SimOptions {
   /** W1.6: with any group this close to the line, m, each second is ridden in this many steps. */
   subStepM?: number;
   subSteps?: number;
+  /** W2: the Ladder HUD's drop and sprint models decide the climbs and the sprints (w2.ts). */
+  w2?: boolean;
+  /** W2: false rides the sim alone, without its share of runs in vELO's order (for the bench). */
+  w2Velo?: boolean;
 }
 
 import { W1 } from './w1';
 
-let opts: SimOptions = { ...W1 };
+let opts: SimOptions = { ...W1, w2: true };
 
 export const simOptions = (): SimOptions => opts;
 export function setSimOptions(o: SimOptions): void { opts = { ...o }; }

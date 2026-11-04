@@ -10,18 +10,21 @@ export interface SimCourse {
   stepM: number;
   /** Grade as a fraction (0.05 = 5 %) over each step. */
   grade: Float64Array;
+  /** The climbs, m from the start, and the route's name (W2's models: how often each is raced hard there). */
+  climbs?: { fromM: number; toM: number }[];
+  route?: string | null;
 }
 
 const STEP_M = 25;
 
-export function simCourse(c: Pick<RaceCourse, 'km' | 'alt' | 'distanceKm'>): SimCourse {
+export function simCourse(c: Pick<RaceCourse, 'km' | 'alt' | 'distanceKm'> & Partial<Pick<RaceCourse, 'climbs'>>, route: string | null = null): SimCourse {
   const lengthM = c.distanceKm * 1000, n = Math.max(1, Math.ceil(lengthM / STEP_M));
   const xs = c.km.map((k) => k * 1000), grade = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const a = i * STEP_M, b = Math.min(lengthM, a + STEP_M);
     grade[i] = b > a ? (interp(xs, c.alt, b) - interp(xs, c.alt, a)) / (b - a) : 0;
   }
-  return { lengthM, stepM: STEP_M, grade };
+  return { lengthM, stepM: STEP_M, grade, climbs: (c.climbs ?? []).map((x) => ({ fromM: x.fromKm * 1000, toM: x.toKm * 1000 })), route };
 }
 
 /** A flat course of the given length, or one built from (length m, grade) stretches; for tests and courses without a profile. */

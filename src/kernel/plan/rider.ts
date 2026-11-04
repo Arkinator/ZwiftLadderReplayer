@@ -3,6 +3,7 @@ import type { LineupRider } from '../model/lineup';
 import { fitCriticalPower } from '../model/wbal';
 import { gaussian, type Random } from './random';
 import { simOptions } from './options';
+import { mlBasis, veloOf, type MlBasis } from './w2';
 
 // A rider as the race simulation sees them: CP and W′ (the anaerobic reserve) fitted from their
 // power bests, their sprint, weight and drag. Riders without bests: Zwift's estimates on their
@@ -25,6 +26,10 @@ export interface SimRider {
   from: 'bests' | 'zwift' | 'typical';
   /** No power data at all: the category's typical numbers stand in. */
   noData: boolean;
+  /** W2: what its models know of the rider before the race (null: no 90-day CP fit, the models leave them out). */
+  ml?: MlBasis | null;
+  /** vELO before the race day (W2: a share of runs is ridden in vELO's order). */
+  velo?: number | null;
 }
 
 const FIT_DURATIONS = [60, 120, 300, 600, 1200];
@@ -70,8 +75,17 @@ function weightOf(r: LineupRider, p?: RiderProfile, before?: string): number | n
   return at(p?.weightKg, before);
 }
 
-/** The rider for the simulation, from their bests; else from their profile (as it stood `before` a race already ridden). */
-export function simRider(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
+/**
+ * The rider for the simulation, from their bests; else from their profile (as it stood `before` a
+ * race already ridden). `raceDay` (ISO date, default today): what W2's models know of them is from
+ * the races before it.
+ */
+export function simRider(r: LineupRider, p?: RiderProfile, before?: string, raceDay = new Date().toISOString().slice(0, 10)): SimRider {
+  const s = bare(r, p, before);
+  return { ...s, ml: mlBasis(p, raceDay, s.weightKg), velo: veloOf(p, raceDay) };
+}
+
+function bare(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
   const kg = weightOf(r, p, before) ?? DEFAULT_KG;
   const base = { id: r.id, name: r.name, side: r.side, weightKg: kg, cda: cdaOf(kg, p?.heightCm) };
   const b = has(r.bests.d90) ? r.bests.d90 : r.bests.all;
