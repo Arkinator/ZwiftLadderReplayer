@@ -513,7 +513,7 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
   w2Finish(w2, race.finish);
   // A share of runs in vELO's order: by how far the leader is into the race.
   const share = from ? Math.max(0, ...from.groups.map((g) => g.pos), ...[...from.finish].map((f) => (Number.isNaN(f) ? 0 : course.lengthM))) / course.lengthM : 0;
-  const velo = simOptions().w2Velo !== false && w2VeloRated(d.day) && d.w2.veloU < w2VeloWeight(share);
+  const velo = simOptions().w2Velo !== false && w2VeloRated(d.day) && d.w2.veloU < w2VeloWeight(share, simOptions().veloWeight);
   if (velo) w2VeloOrder(d.day, race.finish, d.w2, from?.finish ?? null);
   return { finish: race.finish, rec, velo };
 }

@@ -29,6 +29,8 @@ export interface SimOptions {
   w2?: boolean;
   /** W2: false rides the sim alone, without its share of runs in vELO's order (for the bench). */
   w2Velo?: boolean;
+  /** W2: that share by race share, [share, weight] points (default W2_VELO_WEIGHT, w2.ts). */
+  veloWeight?: [number, number][];
   /**
    * R1: how rivals answer a move, fitted to real moves ridden again in the sim (scripts/attack-replay.ts).
    * letGo: a rider letting a move go still pays up to this share above their own pace for the wheel
@@ -49,8 +51,16 @@ import { W1 } from './w1';
  */
 export const R1: NonNullable<SimOptions['react']> = { letGo: 1, bridgeS: 20, bridge: 1.5 };
 
-/** W3: W2 with R1. */
-export const W3: SimOptions = { ...W1, w2: true, react: R1 };
+/**
+ * W3's share of runs in vELO's order, refitted on its own runs (TASK-23): the weight with the
+ * smallest Brier of (1 − w) · W3 alone + w · vELO's forecast per checkpoint on the training races
+ * (scripts/winchance-bench.py w3-velo-weight). Higher than W2's (0.38 at the start): W3 alone ranks
+ * the teams less well at the start (AUC 0.79 against W2's 0.83), and a wider form spread doesn't help.
+ */
+export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.62], [0.25, 0.41], [0.5, 0.24], [0.75, 0.1], [0.9, 0.02], [1, 0.02]];
+
+/** W3: W2 with R1, and its own vELO weight. */
+export const W3: SimOptions = { ...W1, w2: true, react: R1, veloWeight: W3_VELO_WEIGHT };
 
 let opts: SimOptions = { ...W3 };
 

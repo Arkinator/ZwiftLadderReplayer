@@ -117,7 +117,8 @@ async function one(id: string) {
   const lineEnd = Math.max(...race.riders.map((r) => (r.stream?.t.length ? r.stream.t[r.stream.t.length - 1] : 0)));
   const ds = riders.map((r) => { const s = streams.get(r.id); return s ? bySecond(s.t, s.d, Math.ceil(lineEnd) + 1) : []; });
   const marks = [...MARKS.map((m) => m * L), L - LAST_M];
-  const live = marks.map((m, ci) => {
+  // LIVE_RUNS=0: the start only.
+  const live = (LIVE_RUNS ? marks : []).map((m, ci) => {
     let t = -1;
     for (let u = 1; u < ds[0]?.length && t < 0; u++) if (ds.some((d) => d[u] !== null && d[u]! >= m)) t = u;
     if (t < 0) return { cp: ci + 1, t: null };

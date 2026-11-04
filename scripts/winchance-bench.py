@@ -55,8 +55,12 @@ WATTSON = {
     "w2-all": ("Wattson W2, the sim alone (no vELO runs)", 300, 200),
     "w2": ("Wattson W2 as built (with its vELO runs)", 300, 200),
     "w3": ("Wattson W3: W2 with rivals answering moves as real ones (R1)", 300, 200),
+    "w3-all": ("Wattson W3, the sim alone (no vELO runs)", 300, 200),
+    "w3v": ("Wattson W3 with its own vELO weight (TASK-23)", 300, 200),
 }
 W2_RAW = "w2-all"
+# The sim alone, per engine: its vELO weight is fitted from it (the engine's W*_VELO_WEIGHT).
+RAW = {"w2": "w2-all", "w3": "w3-all"}
 
 NPZ = {
     "hud_deployed_weights": "HUD mix as deployed (models + vELO)",
@@ -236,23 +240,25 @@ def derived(P, Y, train, held):
             "hud+w2+velo": ("HUD mix + Wattson W2 + vELO forecast (stack)", [CHAMP, W2_RAW, "velo-forecast@0"]),
         })
     out, fits = {}, {}
-    if W2_RAW in P:
-        # W2's vELO weight per checkpoint, as the HUD fits its own (ml/live.py fit_velo_weight): the
-        # weight w in steps of 0.01 with the smallest Brier of (1 − w) · W2 + w · forecast on the training races.
-        name = "w2-velo-weight"
+    for eng, raw in RAW.items():
+        if raw not in P:
+            continue
+        # The engine's vELO weight per checkpoint, as the HUD fits its own (ml/live.py fit_velo_weight):
+        # the weight w in steps of 0.01 with the smallest Brier of (1 − w) · sim + w · forecast on the training races.
+        name = f"{eng}-velo-weight"
         out[name] = {}
         grid = np.round(np.arange(0, 1.0001, 0.01), 2)
         for c in range(6):
-            rows = [r for r in train if r in Y and (r, c) in P[W2_RAW] and (r, 0) in P["velo-forecast"]]
+            rows = [r for r in train if r in Y and (r, c) in P[raw] and (r, 0) in P["velo-forecast"]]
             if len(rows) < 100:
                 continue
-            y = np.array([Y[r] for r in rows]); a = np.array([P[W2_RAW][(r, c)] for r in rows]); v = np.array([P["velo-forecast"][(r, 0)] for r in rows])
+            y = np.array([Y[r] for r in rows]); a = np.array([P[raw][(r, c)] for r in rows]); v = np.array([P["velo-forecast"][(r, 0)] for r in rows])
             w = float(grid[np.argmin([np.mean(((1 - g) * a + g * v - y) ** 2) for g in grid])])
             fits[f"{name} {CPS[c]}"] = {"n_train": len(rows), "w": [w]}
             for r in held:
-                if (r, c) in P[W2_RAW] and (r, 0) in P["velo-forecast"]:
-                    out[name][(r, c)] = (1 - w) * P[W2_RAW][(r, c)] + w * P["velo-forecast"][(r, 0)]
-        specs[name] = ("Wattson W2 + vELO, fitted weight (the engine's vELO runs)", None)
+                if (r, c) in P[raw] and (r, 0) in P["velo-forecast"]:
+                    out[name][(r, c)] = (1 - w) * P[raw][(r, c)] + w * P["velo-forecast"][(r, 0)]
+        specs[name] = (f"Wattson {eng.upper()} + vELO, fitted weight (the engine's vELO runs)", None)
     for name, (_, srcs) in specs.items():
         if srcs is None:
             continue

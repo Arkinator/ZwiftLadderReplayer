@@ -576,8 +576,8 @@ export function w2Finish(st: W2Run, finish: Float64Array): void {
  */
 export const W2_VELO_WEIGHT: [number, number][] = [[0, 0.38], [0.25, 0.33], [0.5, 0.18], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
 
-export function w2VeloWeight(share: number): number {
-  const pts = W2_VELO_WEIGHT, f = Math.min(1, Math.max(0, share));
+export function w2VeloWeight(share: number, pts: [number, number][] = W2_VELO_WEIGHT): number {
+  const f = Math.min(1, Math.max(0, share));
   for (let k = 1; k < pts.length; k++) {
     const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
     if (f <= x1) return y0 + ((y1 - y0) * (f - x0)) / (x1 - x0);
