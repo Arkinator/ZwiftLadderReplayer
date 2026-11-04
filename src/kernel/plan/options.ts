@@ -48,6 +48,8 @@ export interface SimOptions {
    * and regrouped with once the move is over).
    */
   regroup?: { reachS: number; closeS: number; letMovesGo?: boolean };
+  /** Diagnostic (TASK-26): riders with a role in the plan still make their own attacks (what silencing them is worth). */
+  roledAttack?: boolean;
 }
 
 import { W1 } from './w1';

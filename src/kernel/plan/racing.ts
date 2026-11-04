@@ -233,7 +233,7 @@ function naturalAttack(race: Race, i: number, g: Group, lineM: number, sprintAt:
   const at = d.attacks[i], r = race.riders[i];
   if (s.next[i] >= at.length || g.pos < at[s.next[i]]) return;
   while (s.next[i] < at.length && at[s.next[i]] <= g.pos) s.next[i]++;
-  if (!s.bs || s.roled[i] || g.members.length < 2 || race.t < s.until[i] || race.wbal[i] < ATTACK_WBAL * r.wPrime || lineM - g.pos < sprintAt + ATTACK_CLEAR_M) return;
+  if (!s.bs || (s.roled[i] && !simOptions().roledAttack) || g.members.length < 2 || race.t < s.until[i] || race.wbal[i] < ATTACK_WBAL * r.wPrime || lineM - g.pos < sprintAt + ATTACK_CLEAR_M) return;
   const b = s.bs[i];
   s.since[i] = race.t;
   s.until[i] = race.t + b.attackS;

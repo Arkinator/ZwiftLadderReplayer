@@ -21,6 +21,7 @@ import { masterOf } from '../src/kernel/plan/baseline';
 import { RACE_SPREAD } from '../src/kernel/plan/hardtest';
 import { setSimOptions, simOptions } from '../src/kernel/plan/options';
 import type { RaceDigest } from '../src/kernel/scout/digest';
+import { wPrimeBalance } from '../src/kernel/model/wbal';
 
 const env = process.env;
 const RACES = readFileSync(env.RACES!, 'utf8').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -29,6 +30,17 @@ const RUNS = Number(env.RUNS ?? 20);
 if (env.OPTS) setSimOptions({ ...simOptions(), ...JSON.parse(env.OPTS) });
 const digestsOf = (id: string): RaceDigest[] => (env.DIGESTS && existsSync(`${env.DIGESTS}/${id}.json`) ? JSON.parse(readFileSync(`${env.DIGESTS}/${id}.json`, 'utf8')) : []);
 const HS = [60, 180, 300], LAST_M = 1500, MIN_S = 8, MIN_PCT = 115;
+/** What the attack cost (TASK-26): the attacker's W′ this long after it, s, and their place at the line; the sim also without the move. */
+const AFTER_S = 120;
+
+/** Place at the line among those who finished, 0 (first) to 1 (last); null: not finished. */
+function placeOf(finish: ArrayLike<number>, i: number): number | null {
+  const me = finish[i];
+  if (!Number.isFinite(me)) return null;
+  let ahead = 0, n = 0;
+  for (let j = 0; j < finish.length; j++) if (Number.isFinite(finish[j])) { n++; if (j !== i && finish[j] < me) ahead++; }
+  return n > 1 ? ahead / (n - 1) : 0;
+}
 
 /** When a series of (second → distance) first reaches x, s (interpolated); Infinity: never. */
 function timeAt(pos: ArrayLike<number>, t0: number, x: number): number {
@@ -97,6 +109,17 @@ async function one(id: string) {
     // Real.
     const rp = realPos(me, t0), op = opp.map((x) => realPos(x, t0));
     const realClear = HS.map((h) => clearAt(rp, op, t0, t0 + h));
+    // Real: W′ left AFTER_S after the move (the scouted CP and W′, as the sim starts from), place at the line.
+    const mi = idx.get(me)!, tW = t0 + dur + AFTER_S, ms = streams.get(me);
+    let realW: number | null = null;
+    if (ms && ms.t.length && ms.t[ms.t.length - 1] >= tW) {
+      const wb = wPrimeBalance(ms, riders[mi].cp, riders[mi].wPrime, tW);
+      let k = 0;
+      while (k + 1 < ms.t.length && ms.t[k + 1] <= tW) k++;
+      realW = +(wb[k] / riders[mi].wPrime).toFixed(3);
+    }
+    const realFinish = riders.map((sr) => { const r = real.riders.find((x) => x.id === sr.id); return r && r.lineTime != null && !r.dq ? r.lineTime : NaN; });
+    const realPlace = placeOf(realFinish, mi);
     const realLead = HS.map((h) => { const x = leadAt(rp, op, t0, t0 + h); return x === null ? null : +Math.min(999, x).toFixed(1); });
     const myLine = lineOf.get(me);
     const realLine = myLine == null ? null : opp.every((x) => { const l = lineOf.get(x); return l == null || l - myLine >= GROUP_GAP_S; });
@@ -108,15 +131,23 @@ async function one(id: string) {
     const rplan = compile(plan, riders, course.lengthM), master = masterOf(riders, 1 + t0);
     const simClear = HS.map(() => 0), simN = HS.map(() => 0), simLead = HS.map(() => LEADS.map(() => 0));
     let simLine = 0, launched = 0;
+    const cost = { w: [] as number[], place: [] as number[], w0: [] as number[], place0: [] as number[] };
+    // The control: the others in the attacker's group, without the move (their real place against the sim's).
+    const mates = g.members.filter((i) => i !== mi), mates0 = mates.map(() => [] as number[]);
+    const wAt = (into: number[]) => (rc: { t: number; wbal: Float64Array }) => { if (Math.round(rc.t) === tW) into.push(rc.wbal[mi] / riders[mi].wPrime); };
     for (let k = 0; k < RUNS; k++) {
       const pos: number[][] = riders.map(() => []);
       const d = drawRun(course, riders, bs, simOptions().raceSpread ?? RACE_SPREAD, master);
+      const wMe = wAt(cost.w);
       const run = raceRun(course, d, bs, rplan, null, st, (rc) => {
+        wMe(rc);
         if (rc.t - t0 > Math.max(...HS) + 1) return;
         for (const gg of rc.groups) for (const i of gg.members) pos[i][Math.round(rc.t - t0) - 1] = gg.pos;
         for (let i = 0; i < riders.length; i++) if (!Number.isNaN(rc.finish[i]) && pos[i][Math.round(rc.t - t0) - 1] === undefined) pos[i][Math.round(rc.t - t0) - 1] = course.lengthM + (rc.t - rc.finish[i]) * 12;
       });
       if (run.rec.startGroup) launched++;
+      const pl = placeOf(run.finish, mi);
+      if (pl !== null) cost.place.push(pl);
       const P = (i: number) => [g.pos, ...pos[i].map((x) => x ?? NaN)];
       const mp = P(idx.get(me)!), ops = opp.map((x) => P(idx.get(x)!));
       HS.forEach((h, j) => {
@@ -128,10 +159,26 @@ async function one(id: string) {
       const ml = run.finish[idx.get(me)!];
       if (opp.every((x) => { const l = run.finish[idx.get(x)!]; return Number.isNaN(l) || l - ml >= GROUP_GAP_S; }) && !Number.isNaN(ml)) simLine++;
     }
+    // The sim without the move, on the same draws.
+    if (!env.NO_BASE) {
+      const m0 = masterOf(riders, 1 + t0);
+      for (let k = 0; k < RUNS; k++) {
+        const d = drawRun(course, riders, bs, simOptions().raceSpread ?? RACE_SPREAD, m0);
+        const run = raceRun(course, d, bs, null, null, st, wAt(cost.w0));
+        const pl = placeOf(run.finish, mi);
+        if (pl !== null) cost.place0.push(pl);
+        mates.forEach((i, q) => { const x = placeOf(run.finish, i); if (x !== null) mates0[q].push(x); });
+      }
+    }
+    const mean = (xs: number[]) => (xs.length ? +(xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(3) : null);
+    const ctrl = mates.map((i, q) => { const r = placeOf(realFinish, i), b = mean(mates0[q]); return r === null || b === null ? null : r - b; }).filter((x): x is number => x !== null);
     out.push({
       t0, dur, km: +(e.routeKm).toFixed(2), frac: +(e.routeKm * 1000 / L).toFixed(3), grade: e.gradePct, pct: e.power.avgPctRef, wkg: +(e.power.avg / riders[idx.get(me)!].weightKg).toFixed(2),
       group: e.groupBefore!.size, opp: opp.length, reading: reading.get(e.id),
       real: realClear, realLine, sim: simClear.map((c, j) => (simN[j] ? c / simN[j] : null)), simLine: simLine / RUNS,
+      w0: +st.wbal[mi].toFixed(3), realW, realPlace: realPlace === null ? null : +realPlace.toFixed(3),
+      simW: mean(cost.w), simPlace: mean(cost.place), baseW: mean(cost.w0), basePlace: mean(cost.place0),
+      ctrl: mean(ctrl), ctrlN: ctrl.length,
       realLead, simLead: simLead.map((xs, j) => xs.map((c) => (simN[j] ? +(c / simN[j]).toFixed(3) : null))),
     });
   }
