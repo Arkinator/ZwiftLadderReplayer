@@ -85,6 +85,28 @@ before any result was read.
 | Stack: HUD + Wattson + vELO | **0.118** | all three above | all three on the 2,458 training races + results | Wattson on the training races: 1.7 core-h measured (≈ 10 min on 13 cores); the fit itself < 1 s | sum of the three; the stack is 4 numbers per checkpoint |
 | Rider model v5a / v9 / v10 | 0.214–0.219 | 1 Hz state of all riders; v9 the Rider Dossier, v10 the capacity inputs; weights 1 MB (v5a) to 50 MB (v10) | ~4,810 races' 1 Hz streams (~100M rider-seconds; caches 3–19 GB) | GPU: 1.3–3.4 h per model (8,016 steps, MPS), v9 1.9 h × 3 seeds | measured 23–53 s per race for the six checkpoints (32 rollouts) |
 
+## The HUD mix without its rider-history table (past_*)
+The HUD's drop and sprint models also read `past_*`: each rider's climb drop rate, sprint place and HR
+recovery from all their earlier ladder races, baked into `live-models.json` for 2,797 riders. That table
+can't ship on the site. `scripts/past-variants.py` rebuilds it from less history, refits the models out of
+fold exactly as the HUD's `live.py --compare` does (its code, imported read-only) and scores the HUD mix on
+the 312 held races. `all` reproduces the HUD (mean |Δ| 0.0007 per chance, the same Brier per checkpoint).
+
+| Variant | History (climbs per rider) | 0 % | 50 % | 1.5 km | Mean | v all |
+|---|---|---|---|---|---|---|
+| all earlier ladder races (deployed) | 16.8 | 0.1771 | 0.1443 | 0.0848 | 0.1256 | — |
+| last 5 ladder races | 7.0 | 0.1755 | 0.1435 | 0.0828 | 0.1241 | −0.0015 [−0.0031, +0.0001] |
+| last 5 ladder, padded with the default rider | 7.0 | 0.1757 | 0.1435 | 0.0828 | 0.1241 | −0.0015 [−0.0032, +0.0001] |
+| last 5 ladder + last 5 ZP races | 11.1 | 0.1760 | 0.1437 | 0.0835 | 0.1245 | −0.0011 [−0.0029, +0.0007] |
+| last 5 ladder + 5 ZP, padded | 11.1 | 0.1762 | 0.1440 | 0.0839 | 0.1248 | −0.0008 [−0.0026, +0.0011] |
+| none: every rider the default | 0 | 0.1762 | 0.1438 | 0.0836 | 0.1250 | −0.0006 [−0.0029, +0.0016] |
+
+- A ZP race counts as one drop event: dropped = more than 10 s behind the category's winner. ZP results have no
+  field size (no sprint place) and no HR recovery. 82 % of the held riders have ZP races before the race day.
+- **No variant differs from the full history, not even no history at all.** The models refitted without
+  `past_*` are as good. So the HUD mix needs nothing beyond the profile pages, vELO and the route table.
+  If anything, use the last 5 ladder races, which the scouting fetches anyway.
+
 ## Running it
 ```sh
 T=<work dir>
