@@ -37,8 +37,15 @@ export interface SimOptions {
    * (0: their pace and no more); chase: how much harder a group chases opponents up the road (default
    * 0.15); bridge: with the group ahead this close, s, they chase this much harder instead (chase and
    * bridge times the rider's readiness to close gaps, letGo times the team's reaction level only).
+   * R2 (TASK-25): fightS, the fight for the wheel falls by e every fightS seconds of the move.
    */
-  react?: { letGo?: number; chase?: number; bridgeS?: number; bridge?: number };
+  react?: { letGo?: number; chase?: number; bridgeS?: number; bridge?: number; fightS?: number };
+  /**
+   * Regroup (TASK-24): a group within reachS seconds of the one ahead rides at the speed that closes
+   * the gap in closeS seconds, as far as W′ lets it (riders sitting in for a teammate ahead don't).
+   * R2 (TASK-25): onMoveS, the closing time instead when a move is under way in the group ahead.
+   */
+  regroup?: { reachS: number; closeS: number; onMoveS?: number };
 }
 
 import { W1 } from './w1';

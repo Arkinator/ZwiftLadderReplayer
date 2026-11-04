@@ -105,6 +105,19 @@ describe('plan: how riders race', () => {
     expect(withReaction(typicalBehaviour(1), 'passive').fight).toBe(0.5);
   });
 
+  it('regroup: a rider dropped on a climb rides back up to the group within reach on the flat after it', () => {
+    const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'home'), { ...rider(3, 'away'), cp: 3 * 75 }];
+    const course = stretches([[2000, 0], [1500, 0.05], [6000, 0]]);
+    const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
+    const gap = () => baseline(course, riders, 40, 0.01, 1, quiet).riders[3].gapS;
+    const without = gap();
+    setSimOptions({ ...W3, regroup: { reachS: 30, closeS: 60 } });
+    let withRegroup: number;
+    try { withRegroup = gap(); } finally { setSimOptions(W3); }
+    expect(without).toBeGreaterThan(40);
+    expect(withRegroup).toBeLessThan(without - 10);
+  });
+
   it('keeps a group closer on a climb when no one attacks', () => {
     // Without behaviour everyone climbs at their own pace and the strongest rides clear; racing, the group rides it together until it can't.
     const riders = [rider(0, 'home'), { ...rider(1, 'away'), cp: 4 * 75 }, rider(2, 'home'), rider(3, 'away')];

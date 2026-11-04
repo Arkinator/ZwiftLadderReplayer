@@ -57,10 +57,13 @@ WATTSON = {
     "w3": ("Wattson W3: W2 with rivals answering moves as real ones (R1)", 300, 200),
     "w3-all": ("Wattson W3, the sim alone (no vELO runs)", 300, 200),
     "w3v": ("Wattson W3 with its own vELO weight (TASK-23)", 300, 200),
+    "w3a-all": ("W3 + regroup 20 s / 60 s, the sim alone (TASK-24)", 300, 200),
+    "w3b-all": ("W3 + regroup, letGo 0.5, the sim alone (TASK-24)", 300, 200),
+    "w3e-all": ("W3 + regroup, letGo 0.3, no bridge, the sim alone (TASK-24)", 300, 200),
 }
 W2_RAW = "w2-all"
 # The sim alone, per engine: its vELO weight is fitted from it (the engine's W*_VELO_WEIGHT).
-RAW = {"w2": "w2-all", "w3": "w3-all"}
+RAW = {"w2": "w2-all", "w3": "w3-all", "w3a": "w3a-all", "w3b": "w3b-all", "w3e": "w3e-all"}
 
 NPZ = {
     "hud_deployed_weights": "HUD mix as deployed (models + vELO)",

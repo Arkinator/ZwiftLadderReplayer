@@ -19,7 +19,7 @@ Each step below says what it measures, against which real data, and the switch i
 | **Very long moves** (2 min or more) stay away too rarely | attack-replay, 151 moves on unseen races: clear at +60 s, real 0.22 against sim 0.06 | large, but few moves |
 | **Very hard moves** (above 180 % of reference power) stay away too often | clear at +180 s, real 0.05 against sim 0.11 (202 moves) | the search likes these |
 | **The start's win chance** got worse with R1 | bench Brier at the start 0.165 against W2's 0.155; 0.158 with W3's own vELO weight (step 1) | +0.010, now +0.004 |
-| **How far the race breaks up** is never checked | runs inspected for the found plans show 5–8 groups in 10-rider races. The search's main lever (an early move by the underdog) works by reshuffling those groups | unknown |
+| **How far the race breaks up** | the sim splits too early and never regroups (step 2): 4.2 groups at halfway against a real 2.5 | large |
 | **The riders' own attacks** may cost the sim's riders too much | a plan that only silenced the team's attacks gained up to +15 points (since fixed for followers, still true for the plan's own attackers and sprinter) | unknown |
 | **Plan effects** have no real-race check, only correlation | underdogs with a hard early attack beat their vELO forecast by +7 points (±6); the sim gives such plans +9–12 | only the direction and size agree |
 
@@ -69,6 +69,54 @@ sim breaks up too much, the remedy is in how groups catch each other (`MERGE_M`,
 group's pace) or in the pace table by group size. This is the check the "underdog: make the race
 chaotic" plans stand or fall on.
 - Switch: `regroup` (a group within reach rides to the one ahead).
+
+**Done (TASK-24, 4 Nov): the yardstick and `regroup`, off by default.** `scripts/group-yardstick.ts`
+reads real and sim groups the same way (2 s at the group's speed) at every 5 % of the race, from the
+start, without the vELO runs (they reorder the line by rating). Training races (2,458), W3, real / sim:
+
+| | 10 % | 25 % | 50 % | 75 % | 90 % | Line |
+|---|---|---|---|---|---|---|
+| Groups | 1.33 / 1.43 | 1.75 / 2.64 | 2.54 / 4.15 | 3.34 / 4.95 | 3.84 / 5.16 | 5.19 / 5.91 |
+| Front group's share | 0.86 / 0.90 | 0.74 / 0.70 | 0.60 / 0.48 | 0.47 / 0.38 | 0.40 / 0.36 | |
+| Pairs together → 10 s+ apart 5 % on | 0.014 / 0.032 | 0.019 / 0.043 | 0.027 / 0.041 | 0.033 / 0.025 | 0.042 / 0.010 | |
+
+Neighbouring groups together again 5 % on, real / sim, first quarter: 2–5 s apart 0.44 / 0.15, 5–10 s
+0.24 / 0.04, 10–20 s 0.065 / 0.006; about the same through the race. W2 and W1 look alike.
+
+- **The sim breaks up too early and never comes back together**, and doesn't break up late (the
+  finale's splits).
+- **The riders' own attacks do it.** Without them the sim has too few groups everywhere (2.7 against
+  3.8 at 90 %).
+- **R1 adds to it.** letGo 1 keeps the whole group on an attacker's wheel at up to 2× its pace; that
+  drains W′, so riders are dropped later and can't come back.
+
+`regroup: {reachS, closeS}`: a group within reachS of the one ahead rides at the speed that closes
+the gap in closeS, as far as its W′ lets it. Fitted together with R1 on attack-replay (150 fit
+races, summed Brier) and the group yardstick (training races; regroup error: RMS of the table above
+by phase and gap, weighted by real pairs):
+
+| Setting | Attack-replay | Regroup error | Groups real − sim | Front real − sim | Line groups |
+|---|---|---|---|---|---|
+| W3 (R1) | 0.177 | 0.122 | −1.19 | +0.06 | −0.72 |
+| A: R1 + regroup 20 s / 60 s | 0.159 | 0.108 | −0.68 | −0.03 | +0.08 |
+| B: + letGo 0.5 | 0.159 | 0.075 | +0.01 | −0.14 | +0.69 |
+| E: + letGo 0.3, no bridge | 0.159 | 0.066 | +0.37 | −0.20 | +1.11 |
+| letGo 0, no bridge | 0.156 | 0.067 | +0.59 | −0.24 | +1.40 |
+
+Reach 10–40 s and closing 30–120 s change little. Bench (held races, each with its own vELO weight,
+fitted on training races):
+
+| | Start | 25 % | 50 % | Mean | vELO share at the start |
+|---|---|---|---|---|---|
+| W2 | 0.155 | 0.155 | 0.142 | 0.1224 | 38 % |
+| W3 (step 1) | 0.158 | 0.156 | 0.142 | 0.1236 | 62 % |
+| A | 0.157 | 0.154 | 0.144 | 0.1241 | 63 % |
+| B | 0.156 | 0.150 | 0.139 | 0.1220 | 56 % |
+| E | 0.156 | 0.149 | 0.139 | 0.1215 | 51 % |
+
+E alone ranks teams better at the start (Brier 0.179 against W3's 0.190), so it needs less vELO.
+Not shipped yet: the front group is too big late and the line has too few groups (the finale's
+splits are missing), and R2 (step 3) refits the same parameters. E is where step 3 starts.
 
 **3. R2: rivals' answer by how long and how hard the move is (a day).**
 Make `letGo` and `bridge` depend on how hard the move is against the chaser's own power, and on
