@@ -73,6 +73,18 @@ before any result was read.
 - **The riders' own digests change nothing** against typical behaviour: −0.0001 [−0.0027, +0.0025].
 - **The rider models are the worst** of the real candidates, even with the run noise taken off.
 
+## Data and compute per candidate
+"Measured" is from this bench or Ladder Buddy's saved timings (M4 Pro). "Est." is worked out from those.
+
+| Candidate | Mean Brier | Data to run it | Data to fit it | Fit cost | Cost per race |
+|---|---|---|---|---|---|
+| vELO forecast (Wattson) | start only, 0.161 | each rider's vELO (profile page, 1 per rider) | none | none | 4,000 Elo draws, a few ms |
+| HUD mix | 0.126 | scouted CP, W′, 15 s sprint, weight; vELO; route table (243 KB); live: 1 Hz position, power, HR of all riders; models 1.7 MB | 2,775 crawled races, 1 Hz for all ten riders (replays 20 GB, profiles 1.4 GB raw) | logistic + trees, minutes (est.) | 2,000 runs per call; runs live in the HUD (plain JS, ml-live.js) |
+| Wattson sim as shipped | 0.160 | profile pages (earlier races' power curves, zFTP, zMAP, weight); the route; live: the race's streams | W1 pace table and spread: 2,458 training races' streams | one pass over the races, minutes (est.) | measured 2.5 s for 300 + 5 × 200 runs (1 core); the planner's 1,000 runs 2.7 s |
+| + riders' own digests | no gain | + up to 5 replays per rider (≤ 50 pages a race) | — | — | + the scouting's replay fetches |
+| Stack: HUD + Wattson + vELO | **0.118** | all three above | all three on the 2,458 training races + results | Wattson on the training races: 1.7 core-h measured (≈ 10 min on 13 cores); the fit itself < 1 s | sum of the three; the stack is 4 numbers per checkpoint |
+| Rider model v5a / v9 / v10 | 0.214–0.219 | 1 Hz state of all riders; v9 the Rider Dossier, v10 the capacity inputs; weights 1 MB (v5a) to 50 MB (v10) | ~4,810 races' 1 Hz streams (~100M rider-seconds; caches 3–19 GB) | GPU: 1.3–3.4 h per model (8,016 steps, MPS), v9 1.9 h × 3 seeds | measured 23–53 s per race for the six checkpoints (32 rollouts) |
+
 ## Running it
 ```sh
 T=<work dir>
