@@ -27,7 +27,9 @@ export function simOfRace(race: RaceData): { course: SimCourse; riders: SimRider
   const lineup = lineupOfRace(race), day = lineup.date ?? race.date.slice(0, 10);
   if (!lineup.course) return null;
   const profile = (id: number) => race.riders.find((r) => r.id === id)?.profile ?? undefined;
-  return { course: simCourse(lineup.course), riders: lineup.riders.map((r) => simRider(withBests(r, profile(r.id), Date.now(), day), profile(r.id), day)), day };
+  // Zwift's estimates and weight dated the day before: a value of the race day itself can be from after the race.
+  const prior = new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
+  return { course: simCourse(lineup.course), riders: lineup.riders.map((r) => simRider(withBests(r, profile(r.id), Date.now(), day), profile(r.id), prior)), day };
 }
 
 /** Index of the last sample at or before t (−1: none). */

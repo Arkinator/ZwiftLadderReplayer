@@ -12,6 +12,10 @@
 //   node_modules/.bin/rolldown scripts/sim-yardstick.ts --platform node --format esm --file /tmp/x/yardstick.mjs
 //   RACES=held.txt SHARES=…/shares-crawled OUT=out.jsonl RUNS=200 LIVE_RUNS=100 SLICE=0/3 OPTS='{"…"}' node /tmp/x/yardstick.mjs
 // OPTS: the W1 switches (src/kernel/plan/options.ts); none: the engine as it ships.
+// DIGESTS: a folder of <race id>.json, that race's riders' digests (scripts/winchance-bench.py prep): each rider races with
+// the behaviour of those digests, as the planner does from the scouting; none: typical behaviour.
+// Each line also has `velo`: the scouting page's forecast (kernel/scout/forecast.ts) from vELO
+// dated before the race day.
 
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { parseReplay } from '../src/kernel/ladder/replay';
@@ -22,6 +26,8 @@ import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
 import { masterOf, result } from '../src/kernel/plan/baseline';
 import { RACE_SPREAD } from '../src/kernel/plan/hardtest';
 import { simOptions, setSimOptions } from '../src/kernel/plan/options';
+import { forecast } from '../src/kernel/scout/forecast';
+import type { RaceDigest } from '../src/kernel/scout/digest';
 import type { RaceData } from '../src/kernel/model/types';
 import type { SimRider } from '../src/kernel/plan/rider';
 // @ts-expect-error plain JS, the Ladder HUD's one lost rule
@@ -34,6 +40,7 @@ const RUNS = Number(env.RUNS ?? 200), LIVE_RUNS = Number(env.LIVE_RUNS ?? 100), 
 const [SL, SN] = (env.SLICE ?? '0/1').split('/').map(Number);
 const SEED = Number(env.SEED ?? 1);
 if (env.OPTS) setSimOptions(JSON.parse(env.OPTS));
+const digestsOf = (id: string): RaceDigest[] => (env.DIGESTS && existsSync(`${env.DIGESTS}/${id}.json`) ? JSON.parse(readFileSync(`${env.DIGESTS}/${id}.json`, 'utf8')) : []);
 const SPREAD = simOptions().raceSpread ?? RACE_SPREAD;
 const MARKS = [0.25, 0.5, 0.75, 0.9], LAST_M = 1500;
 const HS = [30, 60, 180], STAY = 60, MAXH = Math.max(...HS);
@@ -76,8 +83,16 @@ async function one(id: string) {
   for (const r of race.riders) r.profile = shared.profiles.find((p) => p.id === r.id) ?? null;
   const sim = simOfRace(race);
   if (!sim) return { race: id, error: 'no course' };
-  const { course, riders } = sim, n = riders.length, bs = behaviours(riders, []);
+  const { course, riders } = sim, n = riders.length, bs = behaviours(riders, digestsOf(id));
   const real = realResult(race, riders);
+  // vELO as it stood before the race day (the latest value dated before it; none: the team's average).
+  const day = Date.parse(race.date.slice(0, 10));
+  const veloOf = (id: number) => {
+    const xs = (race.riders.find((r) => r.id === id)?.profile?.velo1 ?? []).filter((e) => Date.parse(e.date) < day);
+    return xs.length ? xs.reduce((a, b) => (Date.parse(b.date) > Date.parse(a.date) ? b : a)).value || null : null;
+  };
+  const fc = forecast(riders.map((r) => ({ id: r.id, side: r.side === 'home' ? 0 : 1, rating: veloOf(r.id) })));
+  const velo = fc ? { pWin: fc.win, pDraw: fc.draw, rated: fc.riders.filter((r) => !r.guessed).length } : null;
   const L = race.course.total || course.lengthM, scale = course.lengthM / L;
 
   // The whole race from the start.
@@ -149,7 +164,7 @@ async function one(id: string) {
   });
   return {
     race: id, n, lengthM: course.lengthM, scaleD: scale, from: riders.map((r) => r.from[0]).join(''),
-    real, base, live, opts: simOptions(),
+    digests: bs.map((b) => b.races), real, base, live, velo, opts: simOptions(),
   };
 }
 
