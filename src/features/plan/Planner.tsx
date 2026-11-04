@@ -22,6 +22,8 @@ import { Fails, Groups, Headline, Rivals, typicalText, type GroupsAfter } from '
 import { Riders } from './Riders';
 import { altAt, bunchPace, chasersOf, climbAt, climbsText, clock, failText, inOrder, km, moveText, newMove, teamFlatOut, ordersOf, other, pct, short, signed, toPlan, trend, type Pick, type UiMove, type UiPlan } from './planText';
 import { SimClient } from './simClient';
+import { SearchWindow, useSearch } from './Search';
+import type { Plan } from '../../kernel/plan/plan';
 
 // The race planner, opened from a fixture's scouting. A plan is a few moves for one team (attacks,
 // team orders, a sprint plan); each is ridden many times against the race with no plan on the same
@@ -146,6 +148,19 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   }, [client, sim, bs]);
 
   const simPlan = useMemo(() => toPlan(plan, L), [plan, L]);
+  // Find a plan: its own worker, running on with the window closed.
+  const search = useSearch(sim.course, sim.riders, bs);
+  const [finding, setFinding] = useState(false);
+  /** A plan the search found, as a new plan (with this plan's view of the other team's tactics). */
+  const openFound = (found: Plan, label: string) => {
+    const key = [...PLAN_KEYS].find((k) => !plans.some((p) => p.key === k));
+    if (!key) { window.alert('Eight plans already: delete one to open another.'); return; }
+    const theirs = plan.moves.filter((m) => m.type === 'rivals').map((m) => ({ ...m, id: ids.current++ }));
+    const moves = [...found.moves.map((m) => ({ ...m, id: ids.current++ }) as UiMove), ...theirs];
+    setPlans((ps) => [...ps, { key, name: label, side: plan.side, moves }]);
+    setActive(key);
+    setSel(null);
+  };
   // The plan's own attacks, in course order: the groups are read after the one picked, else the first.
   const attacks = inOrder(plan.moves, L).filter((m): m is Extract<UiMove, { type: 'attack' }> => m.type === 'attack' && !m.rival && m.riders.length > 0);
   const after: GroupsAfter = {
@@ -355,6 +370,9 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
               </div>
             );
           })()}
+          <button class={`btn pl-find${search.busy ? ' on' : ''}`} onClick={() => setFinding(true)} title="Search plans for the win chance (a genetic search)">
+            {search.busy ? <><i class="pl-find-dot" />{search.view.status === 'checking' ? 'Checking…' : `Searching${search.view.last ? ` · ${signed(search.view.last.best.dWin * 100, 0)}` : '…'}`}</> : search.view.status === 'done' ? 'Found plans' : 'Find a plan'}
+          </button>
           <span class="pl-spacer" />
           <span class="pl-status mono" role="status">
             {progress ? `Running ${progress.done.toLocaleString('en')} / ${progress.runs.toLocaleString('en')}` : running ? 'Running…' : r ? `${r.runs.toLocaleString('en')} runs` : ''}
@@ -365,7 +383,12 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
           sel={sel} onSel={(id) => { setSel(id); setTab('plan'); }} result={r}
           onPut={(m) => setPlan({ ...plan, moves: plan.moves.map((x) => (x.id === m.id ? m : x)) })}
           onRemove={(id) => { setPlan({ ...plan, moves: plan.moves.filter((x) => x.id !== id) }); if (sel === id) setSel(null); }} hasMoves={hasMoves} running={running} name={name}
-          ours={sim.riders.filter((x) => x.side === plan.side)} side={plan.side} teams={teams} onAdd={addAt} />
+          ours={sim.riders.filter((x) => x.side === plan.side)} side={plan.side} teams={teams} onAdd={addAt} ghosts={search.ghosts} />
+
+        {finding && (
+          <SearchWindow s={search} side={plan.side} team={sim.riders.filter((x) => x.side === plan.side).map((x) => x.id)} teams={teams} course={course} sim={sim.course}
+            plan={simPlan} spread={spread} name={name} onClose={() => setFinding(false)} onOpen={openFound} />
+        )}
 
         <nav class="pl-tabs" aria-label="Planner sections">
           {([['result', 'Result'], ['groups', 'Groups'], ['riders', 'Riders'], ['plan', 'Plan']] as const).map(([k, l]) => (

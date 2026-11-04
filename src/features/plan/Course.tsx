@@ -64,7 +64,7 @@ const nearest = (t: Timeline, m: number) => {
   return best;
 };
 
-export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves, sel, onSel, onPut, onRemove, result, hasMoves, running, name, ours, side, teams, onAdd }: {
+export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves, sel, onSel, onPut, onRemove, result, hasMoves, running, name, ours, side, teams, onAdd, ghosts = [] }: {
   course: RaceCourse;
   /** No altitude profile: the course is taken as flat. */
   flat: boolean;
@@ -88,6 +88,8 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
   teams: Record<Side, string>;
   /** Adds a move at a point of the course, m (an attack by `rider`, solo or with the team following); over a stretch to `toM`, dragged. */
   onAdd(type: UiMove['type'], m: number, rider?: number, team?: boolean, toM?: number, flat?: boolean): void;
+  /** Find a plan, searching: its best attacks (rank 0 best), glowing on the profile. */
+  ghosts?: { fromM: number; toM: number; rank: number }[];
 }) {
   const L = c.distanceKm * 1000;
   const lo = Math.min(...c.alt), hi = Math.max(...c.alt), span = Math.max(hi - lo, 40);
@@ -263,6 +265,7 @@ export function CoursePanel({ course: c, flat, pick, onPick, mode, onMode, moves
               <line key={k} x1={x(k * 1000)} x2={x(k * 1000)} y1={0} y2={PH} class="pl-lap" vector-effect="non-scaling-stroke" />
             ))}
             <rect x={x(pick.fromM)} y={1} width={Math.max(2, x(pick.toM) - x(pick.fromM))} height={PH - 2} class="pl-sel" vector-effect="non-scaling-stroke" />
+            {ghosts.map((g, i) => <rect key={`g${i}`} x={x(g.fromM)} y={0} width={Math.max(3, x(g.toM) - x(g.fromM))} height={PH} class="pl-ghost" style={{ opacity: (0.3 * (1 - g.rank * 0.7)).toFixed(2), animationDelay: `${(i % 5) * 0.3}s` }} />)}
           </svg>
           {pins.map((m) => {
             const at = startM(m, L), n = moves.indexOf(m) + 1;

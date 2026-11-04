@@ -94,6 +94,8 @@ export interface GenReport {
   plans: number;
   runs: number;
   counted: number;
+  /** No plan's win chance on the runs ridden so far (the search's draws). */
+  baseWin: number;
   /** The best (by the paired gain), the median of the population. */
   best: Spot;
   median: number;
@@ -359,12 +361,21 @@ export function cross(s: Space, a: Plan, b: Plan, rnd: Random): Plan {
 
 export const sigOf = (p: Plan) => JSON.stringify(p.moves);
 
-/** Plans that would ride much the same: attacks within 500 m and 0.1 of CP, the sprint within 100 m, the same orders. */
+/**
+ * The kind of plan, for one of each among the contenders and the population: the same riders
+ * attacking in the same km, about as hard (flat out, or CP in steps of 20 %) and about as long (to
+ * the top; under a minute, to three, longer), with or without the team; the same sprinter; the same
+ * orders.
+ */
 export function nearOf(p: Plan): string {
   return JSON.stringify(p.moves.map((m) => {
-    if (m.type === 'attack') return ['a', m.riders, Math.round(m.fromM / 500), 'flat' in m.intensity ? 'f' : 'cp' in m.intensity ? Math.round(m.intensity.cp * 10) : Math.round(m.intensity.wkg * 2), m.shape, 'm' in m.until ? 'top' : Math.round(m.until.s / 60), (m.followers ?? []).length > 0];
-    if (m.type === 'sprint') return ['s', m.sprinter, m.leadOut, Math.round(m.launchM / 100)];
-    return ['o', Math.round(m.fromM / 500), m.orders.filter((o) => o.order.kind !== 'free').map((o) => [o.rider, o.order.kind])];
+    if (m.type === 'attack') {
+      const hard = 'flat' in m.intensity ? 'f' : 'cp' in m.intensity ? Math.round(m.intensity.cp * 5) : Math.round(m.intensity.wkg);
+      const long = 'm' in m.until ? 'top' : m.until.s < 60 ? 's' : m.until.s < 180 ? 'm' : 'l';
+      return ['a', [...m.riders].sort((a, b) => a - b), Math.round(m.fromM / 1000), hard, long, (m.followers ?? []).length > 0];
+    }
+    if (m.type === 'sprint') return ['s', m.sprinter];
+    return ['o', m.orders.filter((o) => o.order.kind !== 'free').map((o) => [o.rider, o.order.kind]).sort()];
   }));
 }
 
@@ -493,7 +504,7 @@ export async function search(cfg: SearchConfig, s: Space, current: Plan, h: Sear
     }
     const ds = sorted.map(dWinOf);
     h.onGen?.({
-      gen, ms: now() - t0, plans: all.size, runs, counted, best: spot(sorted[0]), median: ds[ds.length >> 1] ?? 0,
+      gen, ms: now() - t0, plans: all.size, runs, counted, baseWin: base.out.reduce((a, x) => a + (x > 0 ? 1 : 0), 0) / Math.max(1, base.out.length), best: spot(sorted[0]), median: ds[ds.length >> 1] ?? 0,
       novelty, mutation: rate, pop: sorted.map(spot), leaders,
     });
   };
