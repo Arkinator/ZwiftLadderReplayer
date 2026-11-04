@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LineupRider } from '../src/kernel/model/lineup';
 import type { RiderProfile } from '../src/kernel/model/types';
 import { simCourse, stretches } from '../src/kernel/plan/course';
@@ -6,6 +6,7 @@ import { aeroShare, rideTo, speedAt, startRace, type Policy } from '../src/kerne
 import { CDA_75, onTheDay, simRider, type SimRider } from '../src/kernel/plan/rider';
 import { mulberry32 } from '../src/kernel/plan/random';
 import { GROUP_GAP_S, hardTest } from '../src/kernel/plan/hardtest';
+import { setSimOptions, simOptions } from '../src/kernel/plan/options';
 
 const rider = (id: number, kg: number, cpWkg: number, wPrime = 18000): SimRider => ({
   id, name: `R${id}`, side: id % 2 ? 'away' : 'home', weightKg: kg, cp: cpWkg * kg, wPrime,
@@ -26,6 +27,11 @@ const lineupRider = (bests: Partial<LineupRider['bests']['d90']>, extra: Partial
 });
 
 describe('plan: riders', () => {
+  // The scouted numbers, without W3's CP and W′ scales.
+  const before = simOptions();
+  beforeEach(() => setSimOptions({ ...before, cpScale: undefined, wPrimeScale: undefined }));
+  afterEach(() => setSimOptions(before));
+
   it('fits CP and W′ from the 90-day bests, with the weight from W over W/kg', () => {
     const r = simRider(lineupRider({
       w: { 5: 1000, 15: 800, 120: 400, 300: 330, 600: 300, 1200: 285 },
@@ -54,6 +60,16 @@ describe('plan: riders', () => {
     const none = simRider(lineupRider({}), { ...p, zftp: [], zmap: [] }, '2026-10-10');
     expect(none).toMatchObject({ from: 'typical', noData: true });
     expect(none.cp / 70).toBeCloseTo(2.3, 5);
+  });
+
+  it('scales CP and W′ for every rider, however scouted (W1.4)', () => {
+    const d = (date: string, value: number) => ({ date, value });
+    const p = { id: 1, category: 'D', weightKg: [d('2026-09-01', 70)], zftp: [d('2026-09-01', 180)], zmap: [d('2026-09-01', 215)] } as unknown as RiderProfile;
+    const fitted = () => lineupRider({ w: { 5: 1000, 15: 800, 120: 400, 300: 330, 600: 300, 1200: 285 }, wkg: { 5: 12.5, 15: 10, 120: 5, 300: 4.125, 600: 3.75, 1200: 3.5625 } });
+    const all = () => [simRider(fitted()), simRider(lineupRider({}), p, '2026-10-10'), simRider(lineupRider({}, { roster: { category: 'C', weightKg: 70 } as LineupRider['roster'] }))];
+    const plain = all();
+    setSimOptions({ ...before, cpScale: 1.1, wPrimeScale: 1.2 });
+    all().forEach((r, k) => { expect(r.cp).toBeCloseTo(plain[k].cp * 1.1, 6); expect(r.wPrime).toBeCloseTo(plain[k].wPrime * 1.2, 6); });
   });
 
   it('holds W′ to what the 1-minute best allows', () => {

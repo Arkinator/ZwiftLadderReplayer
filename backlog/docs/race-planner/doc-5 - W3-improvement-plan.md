@@ -184,6 +184,52 @@ afterwards. If the sim's attacker pays more, reduce the cost (the jump to the wh
 recovery) or how often attacks happen (`attackPerKm`). Then a plan's "don't attack" stops being
 free points.
 
+**Done (TASK-26, 4 Nov): CP and W′ × 1.065, now W3's default (W3 before it is `W3_R2`).**
+attack-replay now records, for each real first move, the attacker's W′ 2 minutes after it (real:
+Skiba's balance from the power stream with the scouted CP and W′) and their place at the line, real
+and sim, each against the sim ridden from the same second without the move (paired draws). The
+attacker's group-mates, real against the same no-move runs, are the control.
+
+What the move cost the attacker, place as a share of the field (0 first, 1 last), 150 fit races:
+
+| | W′ 2 min after, real | W′, sim | Real − no move | Mates (control) | Sim − no move |
+|---|---|---|---|---|---|
+| W3_R2, all moves | 0.15 | 0.27 | −0.011 ±0.009 | −0.005 ±0.002 | **+0.017** ±0.003 |
+| W3_R2, 2 min+ | −0.18 | 0.27 | −0.075 | +0.010 | +0.045 |
+| × 1.065, all moves | 0.41 | 0.35 | −0.011 | −0.005 | **+0.006** ±0.002 |
+| × 1.065, 45–120 s | 0.32 | 0.31 | | | +0.007 |
+| × 1.065, 2 min+ | 0.22 | 0.21 | | | +0.024 |
+
+- **Real attacks cost nothing measurable; the sim's cost 0.2 places in 10.** With the scouted
+  numbers real riders are below zero W′ after long moves and race on; in the sim a rider at 0 holds
+  CP and no more. The scouted CP and W′ are a little low for race day.
+- **× 1.065 makes real and sim W′ after the move agree** in every duration bucket.
+  - W′ alone × 1.3 does less (cost +0.013).
+  - × 1.10 cuts the cost about as much (+0.005), but the bench is worse.
+- **A bug on the way:** the scales reached only riders with power bests, not those from zFTP or the
+  category's typical numbers. That shifted strengths within the field, and the sim alone ranked
+  teams worse (paired +0.0034 [+0.0004, +0.0066]). Fixed: every rider is scaled.
+
+Checks, × 1.065 against W3_R2:
+- **Attack-replay**, summed Brier: 0.159 → 0.153 on the fit races; 0.171 → 0.161 on the 250 check
+  races (cost there +0.017 → +0.008, real −0.027, mates −0.001).
+- **Groups** (training races): about the same. Regroup error 0.072 / 0.073, groups real − sim −0.23
+  → −0.17, line +0.50 → +0.63.
+- **Bench**, held races:
+  - sim alone 0.1318 → 0.1321, paired +0.0003 [−0.0009, +0.0015];
+  - with its own vELO weight (61 / 37 / 23 / 9 / 2 / 2 %), 0.1227 → 0.1228. Level.
+- **The 8 fixtures:**
+  - letting the riders with roles still attack costs a found plan +0.41 points on average (W3_R2
+    +0.74). For 5728115's sprint plan that is still +2.3: all of its gain.
+  - A do-nothing plan (one easy 10 s at CP): −2.0 to +0.6 points, mean −0.4 (W3_R2 −0.9).
+
+**Still off.**
+- Long moves are caught more often (2 min+, clear at +60 s: real 0.23, W3_R2 0.13, now 0.06;
+  check races 0.22 / 0.15 / 0.07). Stronger chasers close faster. The next thing to fit is R2's
+  `fightS`, on top of the new strengths.
+- Part of the cost is left (+0.006 to +0.008, real about 0). So silencing riders with roles is
+  still worth a little, and a sprint plan still gains from it.
+
 **5. A real-race check of plan effects (a day).**
 Find the moves the search recommends in real races: an underdog's hard attack in the first 15 %
 with teammates on the wheel, or flat out up a climb with the team. Compare races where a team

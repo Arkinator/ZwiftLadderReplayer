@@ -93,6 +93,8 @@ function bare(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
   const fit = fitCriticalPower(points);
   const category = (r.roster?.category ?? p?.category ?? 'B').charAt(0).toUpperCase();
   const t = TYPICAL[category] ?? TYPICAL.B;
+  // W1.4's scales, on every rider however they are scouted.
+  const o = simOptions(), cs = o.cpScale ?? 1, ws = o.wPrimeScale ?? 1;
   if (!fit) {
     const ftp = at(p?.zftp, before), map = at(p?.zmap, before);
     if (ftp) {
@@ -100,9 +102,9 @@ function bare(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
       const wPrime = map && map > ftp ? Math.min(t.wPrime * kg, W_PRIME_MAX, Math.max(W_PRIME_MIN, (map - ftp) * MAP_S)) : t.wPrime * kg;
       // The sprint: the category's, scaled by how this rider's CP compares with the category's.
       const k = ftp / (t.cp * kg);
-      return { ...base, cp: ftp, wPrime, p5: t.p5 * kg * k, p15: t.p15 * kg * k, from: 'zwift', noData: false };
+      return { ...base, cp: ftp * cs, wPrime: wPrime * ws, p5: t.p5 * kg * k, p15: t.p15 * kg * k, from: 'zwift', noData: false };
     }
-    return { ...base, cp: t.cp * kg, wPrime: t.wPrime * kg, p5: t.p5 * kg, p15: t.p15 * kg, from: 'typical', noData: true };
+    return { ...base, cp: t.cp * kg * cs, wPrime: t.wPrime * kg * ws, p5: t.p5 * kg, p15: t.p15 * kg, from: 'typical', noData: true };
   }
   // Short bests can be missing; then a sprint in line with the rider's CP.
   const p15 = wattsAt(b, 15, kg) || Math.max(wattsAt(b, 30, kg), fit.cp * 2.2);
@@ -110,8 +112,7 @@ function bare(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
   // The fit leans on the longer efforts and overstates W′ for a minute or so: no faster over 60 s than their best.
   const p60 = wattsAt(b, 60, kg);
   const wPrime = p60 > fit.cp ? Math.min(fit.wPrime, Math.max(W_PRIME_MIN, (p60 - fit.cp) * 60)) : fit.wPrime;
-  const o = simOptions();
-  return { ...base, cp: fit.cp * (o.cpScale ?? 1), wPrime: wPrime * (o.wPrimeScale ?? 1), p5, p15, from: 'bests', noData: false };
+  return { ...base, cp: fit.cp * cs, wPrime: wPrime * ws, p5, p15, from: 'bests', noData: false };
 }
 
 /** The riders on the day: CP, W′ and sprint each a few % up or down (`spread`, one standard deviation). */

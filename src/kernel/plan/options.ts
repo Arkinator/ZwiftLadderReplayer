@@ -2,8 +2,9 @@
 // win-chance bench (scripts/winchance-bench.py, backlog doc-3). The default is W3 (4 Nov): W1's pace
 // table and form spread (w1.ts) with the Ladder HUD's drop and sprint models deciding the climbs and
 // the sprints (w2.ts), rivals answering moves as fitted to real ones (R2) and groups within reach
-// riding back up to the one ahead (regroup); W3_R1 is W3 as first shipped, { ...W1, w2: true } is
-// W2, { ...W1 } is W1, {} is W0. Set once, before riding.
+// riding back up to the one ahead (regroup), riders 6.5 % stronger than scouted (TASK-26); W3_R2 is
+// W3 before that, W3_R1 as first shipped, { ...W1, w2: true } is W2, { ...W1 } is W1, {} is W0. Set
+// once, before riding (riders are built with the options of the moment).
 
 /** A table over bins: value at [i0][i1]… flattened, row-major, with each axis's bin edges (a value below edge 0 is bin 0). */
 export interface BinTable {
@@ -87,14 +88,27 @@ export const R2: NonNullable<SimOptions['react']> = { letGo: 1, fightS: 30 };
 export const REGROUP: NonNullable<SimOptions['regroup']> = { reachS: 20, closeS: 60, letMovesGo: true };
 
 /** R2's share of runs in vELO's order, fitted as W3_R1's on its own runs. */
-export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.6], [0.25, 0.36], [0.5, 0.21], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
+export const W3_R2_VELO_WEIGHT: [number, number][] = [[0, 0.6], [0.25, 0.36], [0.5, 0.21], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
 
 /**
- * W3 (since 4 Nov evening): W2 with R2 and regroup, and its own vELO weight. Against W3_R1: real moves
- * ridden again (250 check races) summed Brier 0.195 → 0.171; groups on held races, real − sim, 1.17
- * → 0.22 too many; the win-chance bench level (mean Brier 0.1227 against 0.1228).
+ * W3 with R2 and regroup (4 Nov evening), and its own vELO weight. Against W3_R1: real moves ridden
+ * again (250 check races) summed Brier 0.195 → 0.171; groups on held races, real − sim, 1.17 → 0.22
+ * too many; the win-chance bench level (mean Brier 0.1227 against 0.1228).
  */
-export const W3: SimOptions = { ...W1, w2: true, react: R2, regroup: REGROUP, veloWeight: W3_VELO_WEIGHT };
+export const W3_R2: SimOptions = { ...W1, w2: true, react: R2, regroup: REGROUP, veloWeight: W3_R2_VELO_WEIGHT };
+
+/** W3's share of runs in vELO's order, fitted as W3_R1's on its own runs. */
+export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.37], [0.5, 0.23], [0.75, 0.09], [0.9, 0.02], [1, 0.02]];
+
+/**
+ * W3 (TASK-26, doc-5 step 4): W3_R2 with CP and W′ 6.5 % above the scouted numbers. Real riders go
+ * on after a long move with less W′ left than the scouted numbers allow (−0.18 of W′ 2 minutes after
+ * moves of 2 min+), the sim's at 0 can only hold CP, so the sim's attacks cost the attacker places
+ * real ones don't. With ×1.065 real and sim W′ after the move agree (0.21 / 0.22 after 2 min+
+ * moves), the cost drops from +0.017 to +0.006 of the field; attack-replay 0.159 → 0.153; groups and
+ * the bench level (mean Brier 0.1228 against 0.1227).
+ */
+export const W3: SimOptions = { ...W3_R2, cpScale: 1.065, wPrimeScale: 1.065, veloWeight: W3_VELO_WEIGHT };
 
 let opts: SimOptions = { ...W3 };
 

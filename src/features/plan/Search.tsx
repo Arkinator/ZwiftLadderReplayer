@@ -248,7 +248,7 @@ export function SearchWindow({ s, side, team, teams, course, sim, plan, spread, 
             {!view.gens.length && !busy && !view.error && (
               <div class="pl-srch-empty">
                 <p>Plans breed here: two plans make a child (the first's moves before a point of the course, the second's after it), changed a little; the ones that win more often stay. Every plan is ridden on the same draws as the race with no plan, so their gains compare on the same luck.</p>
-                <p class="pl-note">A plan found is the sim's answer to the race as it models it: rivals answering moves and groups coming back together as in real races (fitted to them), no more. Read the contenders' error bars, then try them in the builder.</p>
+                <p class="pl-note">A plan found is the sim's answer to the race as it models it: rivals answering moves, groups coming back together and what an attack costs the attacker as in real races (fitted to them), no more. Read the contenders' error bars, then try them in the builder.</p>
               </div>
             )}
             {(view.gens.length > 0 || busy) && (
