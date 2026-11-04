@@ -5,6 +5,7 @@ import type { Plan, PlanResult } from '../../kernel/plan/plan';
 import type { LiveJob } from '../../kernel/plan/live';
 import type { Start } from '../../kernel/plan/racing';
 import type { SimRider } from '../../kernel/plan/rider';
+import type { GenReport, SearchConfig, SearchResult } from '../../kernel/plan/search';
 import { helpersFor, serve, type Link, type SimReply, type SimRequest } from '../../kernel/plan/runner';
 import SimWorker from './sim.worker?worker&inline';
 
@@ -80,7 +81,7 @@ export interface Done<T> {
   reused: boolean;
 }
 
-type Pending = { resolve: (d: Done<never> | null) => void; reject: (e: Error) => void; onProgress?: (done: number, runs: number) => void };
+type Pending = { resolve: (d: Done<never> | null) => void; reject: (e: Error) => void; onProgress?: (done: number, runs: number) => void; onGen?: (r: GenReport) => void };
 
 export class SimClient {
   private port: Port;
@@ -112,6 +113,25 @@ export class SimClient {
     return this.ask({ type: 'live', id: 0, ctx: this.ctx, starts, jobs, runs, spread, seed }, onProgress);
   }
 
+  /**
+   * Find a plan (kernel/plan/search.ts) from the plan in the builder: a report after every
+   * generation, progress while the contenders are ridden again at the end. Runs until stopSearch()
+   * (or its time is up); cancel() gives up with no result.
+   */
+  search(plan: Plan, cfg: SearchConfig, onGen?: (r: GenReport) => void, onCheck?: Pending['onProgress']): Promise<Done<SearchResult> | null> {
+    this.cancel();
+    const id = ++this.id;
+    return new Promise<Done<SearchResult> | null>((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, onProgress: onCheck, onGen });
+      this.port.postMessage({ type: 'search', id, ctx: this.ctx, cfg, plan });
+    });
+  }
+
+  /** Stops the search running: it rides its contenders again and resolves with them. */
+  stopSearch() {
+    for (const id of this.pending.keys()) this.port.postMessage({ type: 'searchStop', id });
+  }
+
   /** Stops the request running, if any; its promise resolves to null. */
   cancel() {
     for (const [id, p] of this.pending) {
@@ -138,11 +158,13 @@ export class SimClient {
   private reply(r: SimReply) {
     const p = this.pending.get(r.id);
     if (!p) return;
-    if (r.type === 'rode' || r.type === 'lived') return;
+    if (r.type === 'rode' || r.type === 'lived' || r.type === 'scored') return;
     if (r.type === 'progress') { p.onProgress?.(r.done, r.runs); return; }
+    if (r.type === 'searchGen') { p.onGen?.(r.report); return; }
     this.pending.delete(r.id);
     if (r.type === 'error') p.reject(new Error(r.message));
     else if (r.type === 'live') p.resolve({ result: r.pts as never, ms: r.ms, reused: false });
+    else if (r.type === 'searchDone') p.resolve({ result: r.result as never, ms: r.ms, reused: false });
     else p.resolve({ result: r.result as never, ms: r.ms, reused: r.reused });
   }
 }
