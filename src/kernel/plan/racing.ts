@@ -342,7 +342,12 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
   }
   const { mate, opp } = ahead(race, g, r.side);
   if (mate && !opp) return { p: p * SIT_IN, sits: true, chases: false };
-  if (opp && !mate) return { p: p * (1 + CHASE * s.bs[i].chase), sits: false, chases: true };
+  if (opp && !mate) {
+    // R1: harder with the group ahead within reach.
+    const rc = simOptions().react, k = race.groups.indexOf(g), next = k > 0 ? race.groups[k - 1] : null;
+    const near = !!rc?.bridgeS && !!next && (next.pos - g.pos) / Math.max(1, g.v) <= rc.bridgeS;
+    return { p: p * (1 + (near ? rc!.bridge ?? 0 : rc?.chase ?? CHASE) * s.bs[i].chase), sits: false, chases: true };
+  }
   return { p, sits: false, chases: false };
 }
 
@@ -401,7 +406,9 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2R
     const waiting = o?.kind === 'protect' && groupOf(race, o.rider) > race.groups.indexOf(g);
     // W2: on the wheel whatever it costs where the models say so, but not while a move is under way in the group: then legs decide.
     const glue = !!w2 && !waiting && !letting && w2Glued(w2, i, g.pos) && !(s && attackIn(race, s, g));
-    return { power, hold: waiting ? 0 : letting ? power : Infinity, glue };
+    // R1: letting it go still fights for the wheel: everyone alike (the riders' own readiness to close gaps predicts no better), scaled by the team's reaction level.
+    const fight = letting ? (simOptions().react?.letGo ?? 0) * (s!.bs?.[i].fight ?? 1) : 0;
+    return { power, hold: waiting ? 0 : letting ? power * (1 + fight) : Infinity, glue };
   }
   if (Number.isNaN(rec.wSprint[i])) rec.wSprint[i] = race.wbal[i] / r.wPrime;
   return { power: d.sprint[i].power, hold: 0 };
@@ -444,7 +451,8 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     // The plan's riders do its attacks instead of their own; the other team's, as the plan expects them, race as they do besides.
     plan.attacks.forEach((a, k) => {
       a.riders.forEach((i) => { inAttack[i].push(k); if (!a.rival) roled[i] = 1; });
-      a.with.forEach((i) => { if (!a.riders.includes(i)) inOn[i].push(k); roled[i] = 1; });
+      // Teammates in on it go with it, and otherwise race as they do (their own attacks too): only a job of their own changes that.
+      a.with.forEach((i) => { if (!a.riders.includes(i)) inOn[i].push(k); });
     });
     plan.orders.forEach((o, i) => { if (o && o.order.kind !== 'free') roled[i] = 1; if (o?.order.kind === 'protect') prot[o.order.rider] = 1; });
     if (plan.sprint) for (const i of [plan.sprint.sprinter, ...plan.sprint.leadOut]) roled[i] = 1;

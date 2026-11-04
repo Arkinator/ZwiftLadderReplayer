@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseline } from '../src/kernel/plan/baseline';
+import { setSimOptions, simOptions, W3 } from '../src/kernel/plan/options';
 import { behaviourOf, behaviours, GUESS_RACES, TYPICAL, typicalBehaviour, withReaction, type Behaviour } from '../src/kernel/plan/behaviour';
 import { stretches } from '../src/kernel/plan/course';
 import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
@@ -62,7 +63,7 @@ describe('plan: how riders race', () => {
     expect(home.attackPerKm).toBeCloseTo(TYPICAL.attackPerKm / 4, 5);
     expect(home.follow).toBeCloseTo(TYPICAL.follow / 2, 5);
     expect(home.chase).toBeCloseTo(0.5, 5);
-    expect(away).toEqual(behaviourOf(2, []));
+    expect(away).toEqual({ ...behaviourOf(2, []), fight: 1 });
     expect(behaviours(team, [], 'realistic', 'away', 'aggressive')[0].attackPerKm).toBeCloseTo(TYPICAL.attackPerKm * 1.5, 5);
     expect(behaviours(team, [], 'realistic', 'away')[0]).toEqual(behaviourOf(1, []));
   });
@@ -74,10 +75,34 @@ describe('plan: how riders race', () => {
     const others = (follow: number, chase: number) => [1, 2, 3].map((id) => ({ ...typicalBehaviour(id), attackPerKm: 0, follow, chase }));
     const course = stretches([[12000, 0]]);
     const wins = (follow: number, chase: number) => baseline(course, riders, 60, 0.03, 1, [attacker, ...others(follow, chase)]).riders[0].places[0];
-    const passive = wins(0, 0), keen = wins(0.95, 2);
-    expect(passive).toBeGreaterThan(keen + 0.2);
-    // Without behaviour no one attacks: the sprint decides, each wins about a quarter.
-    expect(baseline(course, riders, 60).riders[0].places[0]).toBeLessThan(passive);
+    // As before R1 (letting it go: their own pace, no more), so readiness alone decides.
+    setSimOptions({ ...W3, react: undefined });
+    try {
+      const passive = wins(0, 0), keen = wins(0.95, 2);
+      expect(passive).toBeGreaterThan(keen + 0.2);
+      // Without behaviour no one attacks: the sprint decides, each wins about a quarter.
+      expect(baseline(course, riders, 60).riders[0].places[0]).toBeLessThan(passive);
+    } finally {
+      setSimOptions(W3);
+    }
+  });
+
+  it('R1: a rider who lets a move go still fights for its wheel, as hard as their team reacts', () => {
+    // As the late flat attack above, rivals who never go with it: with R1 it mostly comes back (real
+    // moves are clear of the group a minute on in about 6 % of cases); passive rivals fight less for the wheel.
+    expect(simOptions().react).toEqual(W3.react);
+    const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'away'), rider(3, 'away')];
+    const attacker: Behaviour = { ...typicalBehaviour(0), attackPerKm: 0.5, attackWhere: [0, 0, 1, 0], attackS: 60, attackPower: 1.5 };
+    const others = (fight: number) => [1, 2, 3].map((id) => ({ ...typicalBehaviour(id), attackPerKm: 0, follow: 0, fight }));
+    const course = stretches([[12000, 0]]);
+    const wins = (fight: number) => baseline(course, riders, 60, 0.03, 1, [attacker, ...others(fight)]).riders[0].places[0];
+    setSimOptions({ ...W3, react: undefined });
+    let before: number;
+    try { before = wins(1); } finally { setSimOptions(W3); }
+    const r1 = wins(1), passive = wins(0.5);
+    expect(r1).toBeLessThan(before - 0.2);
+    expect(passive).toBeGreaterThan(r1);
+    expect(withReaction(typicalBehaviour(1), 'passive').fight).toBe(0.5);
   });
 
   it('keeps a group closer on a climb when no one attacks', () => {

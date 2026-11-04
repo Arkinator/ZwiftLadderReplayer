@@ -29,6 +29,8 @@ export interface Behaviour {
   chase: number;
   /** Where they launch their sprint, m before the line. */
   sprintM: number;
+  /** How hard they fight for the wheel of a move they let go (R1, options.ts), against everyone's (1): the team's reaction level. */
+  fight?: number;
 }
 
 /** Below this many races a rider's behaviour is mostly the field's: GUESSED. */
@@ -98,7 +100,7 @@ export const typicalBehaviour = (id: number): Behaviour => behaviourOf(id, []);
 /** The behaviour scaled for a team's reaction level: follow and chase readiness. */
 export function withReaction(b: Behaviour, level: Reaction): Behaviour {
   const k = REACTION[level];
-  return { ...b, follow: Math.min(0.95, b.follow * k), chase: b.chase * k };
+  return { ...b, follow: Math.min(0.95, b.follow * k), chase: b.chase * k, fight: k };
 }
 
 /** A team's own racing, for the plan's team: its attacks (besides the plan's) scaled by this, and its readiness to follow and chase as REACTION. */

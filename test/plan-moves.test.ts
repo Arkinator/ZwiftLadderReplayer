@@ -1,6 +1,6 @@
-import { setSimOptions } from '../src/kernel/plan/options';
+import { setSimOptions, W3 } from '../src/kernel/plan/options';
 import { W1 } from '../src/kernel/plan/w1';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { typicalBehaviour, type Behaviour } from '../src/kernel/plan/behaviour';
 import { stretches } from '../src/kernel/plan/course';
 import { baseRuns, keyOf, runPlan, verdictOf, type Plan } from '../src/kernel/plan/plan';
@@ -11,6 +11,12 @@ const rider = (id: number, side: 'home' | 'away', cp = 3.6, p15 = 9.3): SimRider
 });
 /** Riders who never attack on their own, and go with an attack this often. */
 const quiet = (riders: SimRider[], follow = 0.36): Behaviour[] => riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0, follow }));
+
+// The moves' mechanics on their own: rivals answer as before R1 (a rider letting a move go holds their
+// own pace and no more), so going with it or not decides; R1's fight for the wheel has its own tests
+// (plan-behaviour.test.ts).
+beforeAll(() => setSimOptions({ ...W3, react: undefined }));
+afterAll(() => setSimOptions(W3));
 
 // 6 km flat, 700 m at 4 %, 2 km to the line. Home's 1 is the climber; away's 2 and 4 the sprinters.
 const course = stretches([[6000, 0], [700, 0.04], [2000, 0]]);
@@ -110,7 +116,7 @@ describe('plan: moves', () => {
       const sitter = sit.riders.find((x) => x.id === 3)!;
       expect(sitter.wSprint).toBeGreaterThan(sitter.baseWSprint + 0.05);
     } finally {
-      setSimOptions(W1);
+      setSimOptions({ ...W3, react: undefined });
     }
   });
 

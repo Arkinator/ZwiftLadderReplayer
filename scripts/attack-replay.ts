@@ -1,0 +1,129 @@
+// Real attacks ridden again in the sim (W2, 4 Nov): does the sim let a move go the way real races do?
+// For each first move in a real race (a surge by a rider answering no one's, not the whole group going,
+// from a group of three or more with opponents in it, before the last 1.5 km; picked by power and
+// timing only, not by how it ended), the sim starts from the race as it stood that second (live.ts
+// startAt) and the rider rides the same move: the same watts for as long. Then, real and sim alike:
+// is the rider still clear (GROUP_GAP_S or more) of every opponent from that group 60, 180 and 300 s
+// after it started, and at the line? One JSON line per race; outputs hold other riders' data.
+//
+//   node_modules/.bin/rolldown scripts/attack-replay.ts --platform node --format esm --file /tmp/x/attack-replay.mjs
+//   RACES=ids.txt SHARES=…/shares-crawled DIGESTS=…/digests OUT=out.jsonl RUNS=20 SLICE=0/8 OPTS='{…}' node /tmp/x/attack-replay.mjs
+
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { unpackShare } from '../src/kernel/share/gist';
+import { analyseReplay } from '../src/kernel/scout/digest';
+import { parseReplay } from '../src/kernel/ladder/replay';
+import { simOfRace, startAt } from '../src/kernel/plan/live';
+import { behaviours } from '../src/kernel/plan/behaviour';
+import { compile, type Plan } from '../src/kernel/plan/plan';
+import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
+import { masterOf } from '../src/kernel/plan/baseline';
+import { RACE_SPREAD } from '../src/kernel/plan/hardtest';
+import { setSimOptions, simOptions } from '../src/kernel/plan/options';
+import type { RaceDigest } from '../src/kernel/scout/digest';
+
+const env = process.env;
+const RACES = readFileSync(env.RACES!, 'utf8').split('\n').map((x) => x.trim()).filter(Boolean);
+const [SL, SN] = (env.SLICE ?? '0/1').split('/').map(Number);
+const RUNS = Number(env.RUNS ?? 20);
+if (env.OPTS) setSimOptions({ ...simOptions(), ...JSON.parse(env.OPTS) });
+const digestsOf = (id: string): RaceDigest[] => (env.DIGESTS && existsSync(`${env.DIGESTS}/${id}.json`) ? JSON.parse(readFileSync(`${env.DIGESTS}/${id}.json`, 'utf8')) : []);
+const HS = [60, 180, 300], LAST_M = 1500, MIN_S = 8, MIN_PCT = 115;
+
+/** When a series of (second → distance) first reaches x, s (interpolated); Infinity: never. */
+function timeAt(pos: ArrayLike<number>, t0: number, x: number): number {
+  for (let k = 1; k < pos.length; k++) {
+    if (pos[k] >= x) { const a = pos[k - 1], b = pos[k]; return t0 + k - 1 + (b > a ? (x - a) / (b - a) : 1); }
+  }
+  return pos.length && pos[0] >= x ? t0 : Infinity;
+}
+
+/** Clear of every opponent at horizon h: each reaches where the rider was then GROUP_GAP_S or more later. */
+function clearAt(me: ArrayLike<number>, them: ArrayLike<number>[], t0: number, T: number): boolean | null {
+  const k = Math.round(T - t0);
+  if (k >= me.length) return null;
+  const x = me[k];
+  return them.every((p) => timeAt(p, t0, x) - T >= GROUP_GAP_S);
+}
+
+async function one(id: string) {
+  const f = `${env.SHARES}/${id}.zra`;
+  if (!existsSync(f)) return { race: id, error: 'no share' };
+  const shared = await unpackShare(readFileSync(f, 'utf8'));
+  const { race: real, analysis } = analyseReplay(shared.replay, shared.profiles);
+  const race = parseReplay(shared.replay);
+  for (const r of race.riders) r.profile = shared.profiles.find((p) => p.id === r.id) ?? null;
+  const sim = simOfRace(race);
+  if (!sim) return { race: id, error: 'no course' };
+  const { course, riders } = sim, bs = behaviours(riders, digestsOf(id));
+  const idx = new Map(riders.map((r, i) => [r.id, i])), side = new Map(real.riders.map((r) => [r.id, r.side]));
+  const L = real.course.total, scale = course.lengthM / L;
+  const reading = new Map(analysis.interpretations.map((i) => [i.events[0], i.type]));
+  const streams = new Map(real.riders.map((r) => [r.id, r.stream]));
+  const lineOf = new Map(real.riders.map((r) => [r.id, r.lineTime]));
+  /** A real rider's distance by the second from t0 on (sim metres). */
+  const realPos = (rid: number, t0: number) => {
+    const s = streams.get(rid);
+    if (!s || !s.t.length) return new Float64Array(0);
+    const end = Math.floor(s.t[s.t.length - 1]), out = new Float64Array(Math.max(0, end - t0 + 1));
+    let k = 0;
+    for (let u = t0; u <= end; u++) {
+      while (k + 1 < s.t.length && s.t[k + 1] <= u) k++;
+      out[u - t0] = (k + 1 < s.t.length && s.t[k] < u ? s.d[k] + ((s.d[k + 1] - s.d[k]) * (u - s.t[k])) / Math.max(1e-9, s.t[k + 1] - s.t[k]) : s.d[k]) * scale;
+    }
+    return out;
+  };
+  const moves = analysis.events.filter((e) => {
+    if (e.type !== 'surge' || !e.groupBefore || e.groupBefore.size < 3) return false;
+    const r = reading.get(e.id);
+    if (r !== 'attack' && r !== 'hold') return false;
+    if (e.t1 - e.t0 + 1 < MIN_S || e.power.avgPctRef < MIN_PCT || e.routeKm * 1000 > L - LAST_M) return false;
+    return idx.has(e.rider) && e.groupBefore.riders.some((x) => side.get(x) !== side.get(e.rider) && idx.has(x));
+  });
+  const out = [];
+  for (const e of moves) {
+    const me = e.rider, opp = e.groupBefore!.riders.filter((x) => side.get(x) !== side.get(me) && idx.has(x));
+    const t0 = e.t0, dur = e.t1 - e.t0 + 1;
+    // Real.
+    const rp = realPos(me, t0), op = opp.map((x) => realPos(x, t0));
+    const realClear = HS.map((h) => clearAt(rp, op, t0, t0 + h));
+    const myLine = lineOf.get(me);
+    const realLine = myLine == null ? null : opp.every((x) => { const l = lineOf.get(x); return l == null || l - myLine >= GROUP_GAP_S; });
+    // Sim: from the race as it stood, the same move.
+    const st = startAt(race, riders, course.lengthM, t0, course);
+    const g = st.groups.find((x) => x.members.includes(idx.get(me)!));
+    if (!g) continue;
+    const plan: Plan = { side: side.get(me)!, moves: [{ type: 'attack', riders: [me], fromM: g.pos, intensity: { wkg: e.power.avg / riders[idx.get(me)!].weightKg }, shape: 'steady', until: { s: dur } }] };
+    const rplan = compile(plan, riders, course.lengthM), master = masterOf(riders, 1 + t0);
+    const simClear = HS.map(() => 0), simN = HS.map(() => 0);
+    let simLine = 0, launched = 0;
+    for (let k = 0; k < RUNS; k++) {
+      const pos: number[][] = riders.map(() => []);
+      const d = drawRun(course, riders, bs, simOptions().raceSpread ?? RACE_SPREAD, master);
+      const run = raceRun(course, d, bs, rplan, null, st, (rc) => {
+        if (rc.t - t0 > Math.max(...HS) + 1) return;
+        for (const gg of rc.groups) for (const i of gg.members) pos[i][Math.round(rc.t - t0) - 1] = gg.pos;
+        for (let i = 0; i < riders.length; i++) if (!Number.isNaN(rc.finish[i]) && pos[i][Math.round(rc.t - t0) - 1] === undefined) pos[i][Math.round(rc.t - t0) - 1] = course.lengthM + (rc.t - rc.finish[i]) * 12;
+      });
+      if (run.rec.startGroup) launched++;
+      const P = (i: number) => [g.pos, ...pos[i].map((x) => x ?? NaN)];
+      const mp = P(idx.get(me)!), ops = opp.map((x) => P(idx.get(x)!));
+      HS.forEach((h, j) => { const c = clearAt(mp, ops, t0, t0 + h); if (c !== null) { simN[j]++; if (c) simClear[j]++; } });
+      const ml = run.finish[idx.get(me)!];
+      if (opp.every((x) => { const l = run.finish[idx.get(x)!]; return Number.isNaN(l) || l - ml >= GROUP_GAP_S; }) && !Number.isNaN(ml)) simLine++;
+    }
+    out.push({
+      t0, dur, km: +(e.routeKm).toFixed(2), frac: +(e.routeKm * 1000 / L).toFixed(3), grade: e.gradePct, pct: e.power.avgPctRef, wkg: +(e.power.avg / riders[idx.get(me)!].weightKg).toFixed(2),
+      group: e.groupBefore!.size, opp: opp.length, reading: reading.get(e.id),
+      real: realClear, realLine, sim: simClear.map((c, j) => (simN[j] ? c / simN[j] : null)), simLine: simLine / RUNS,
+    });
+  }
+  return { race: id, n: riders.length, moves: out };
+}
+
+const mine = RACES.filter((_, k) => k % SN === SL);
+for (const id of mine) {
+  let row: unknown;
+  try { row = await one(id); } catch (e) { row = { race: id, error: String(e instanceof Error ? e.stack : e) }; }
+  appendFileSync(env.OUT!, `${JSON.stringify(row)}\n`);
+}

@@ -1,7 +1,8 @@
 // Switches for the sim's experiments, scored on the yardstick (scripts/sim-yardstick.ts) and the
-// win-chance bench (scripts/winchance-bench.py, backlog doc-3). The default is W2 (4 Nov): W1's pace
+// win-chance bench (scripts/winchance-bench.py, backlog doc-3). The default is W3 (4 Nov): W1's pace
 // table and form spread (w1.ts) with the Ladder HUD's drop and sprint models deciding the climbs and
-// the sprints (w2.ts); { ...W1 } is W1, {} is W0. Set once, before riding.
+// the sprints (w2.ts), and rivals answering moves as fitted to real ones (R1); { ...W1, w2: true } is
+// W2, { ...W1 } is W1, {} is W0. Set once, before riding.
 
 /** A table over bins: value at [i0][i1]… flattened, row-major, with each axis's bin edges (a value below edge 0 is bin 0). */
 export interface BinTable {
@@ -28,11 +29,30 @@ export interface SimOptions {
   w2?: boolean;
   /** W2: false rides the sim alone, without its share of runs in vELO's order (for the bench). */
   w2Velo?: boolean;
+  /**
+   * R1: how rivals answer a move, fitted to real moves ridden again in the sim (scripts/attack-replay.ts).
+   * letGo: a rider letting a move go still pays up to this share above their own pace for the wheel
+   * (0: their pace and no more); chase: how much harder a group chases opponents up the road (default
+   * 0.15); bridge: with the group ahead this close, s, they chase this much harder instead (chase and
+   * bridge times the rider's readiness to close gaps, letGo times the team's reaction level only).
+   */
+  react?: { letGo?: number; chase?: number; bridgeS?: number; bridge?: number };
 }
 
 import { W1 } from './w1';
 
-let opts: SimOptions = { ...W1, w2: true };
+/**
+ * R1 (4 Nov): rivals answer moves as real races do. Real first moves ridden again from the race as
+ * it stood (scripts/attack-replay.ts, 150 training races): clear of every opponent from the group
+ * at +60 / +180 / +300 s in 5.6 / 5.5 / 5.4 % of them, the sim with W2's reactions 15.7 / 11.9 /
+ * 10.3 %, with these 5.8 / 6.2 / 5.9 % (250 other races: real 6.2 / 5.6 / 6.0 %, these 6.4 / 6.6 / 6.3 %).
+ */
+export const R1: NonNullable<SimOptions['react']> = { letGo: 1, bridgeS: 20, bridge: 1.5 };
+
+/** W3: W2 with R1. */
+export const W3: SimOptions = { ...W1, w2: true, react: R1 };
+
+let opts: SimOptions = { ...W3 };
 
 export const simOptions = (): SimOptions => opts;
 export function setSimOptions(o: SimOptions): void { opts = { ...o }; }

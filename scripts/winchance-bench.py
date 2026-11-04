@@ -54,6 +54,7 @@ WATTSON = {
     "w2-typical": ("Wattson W2 first cut (models up the climbs only, no HR)", 300, 200),
     "w2-all": ("Wattson W2, the sim alone (no vELO runs)", 300, 200),
     "w2": ("Wattson W2 as built (with its vELO runs)", 300, 200),
+    "w3": ("Wattson W3: W2 with rivals answering moves as real ones (R1)", 300, 200),
 }
 W2_RAW = "w2-all"
 

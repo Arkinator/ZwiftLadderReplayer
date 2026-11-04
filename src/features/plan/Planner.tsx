@@ -443,7 +443,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
           <span style={{ marginLeft: 'auto' }}>A model of likely outcomes, not a prediction.</span>
         </footer>
         <p class="hint pl-foot">
-          Everyone races as they have raced: at their own pace, harder up the climbs and easier down, in a group that rides together; each attacks as often and where they do, goes with an opponent's attack as often as they do, and sprints where they usually do.
+          Everyone races as they have raced: at their own pace, harder up the climbs and easier down, in a group that rides together; each attacks as often and where they do, goes with an opponent's attack as often as they do (and, letting it go, still fights for its wheel and chases hard while it's close, as riders do in real races), and sprints where they usually do.
           With only teammates up the road a rider sits in; with only opponents, they chase.
           CP and W′ come from each rider's 90-day power bests{before ? ' before the race' : ''}, held to their 1-minute best.
           {zwift.length > 0 && <> No bests for {zwift.map((x) => x.name).join(', ')}: Zwift's estimates on their profile (zFTP, zMAP) stand in.</>}
