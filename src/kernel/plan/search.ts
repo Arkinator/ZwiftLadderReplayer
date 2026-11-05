@@ -177,7 +177,7 @@ export function scoreRange(course: SimCourse, riders: SimRider[], bs: Behaviour[
   for (let k = 0; k < n; k++) {
     const d = drawRun(course, riders, bs, j.spread, master);
     if (j.velo?.[k]) { out[k] = j.base![k]; continue; }
-    const run = raceRun(course, d, bs, rp, null);
+    const run = raceRun(course, d, bs, rp, null, null, undefined, true);
     rode++;
     const t = result(riders, run.finish).team;
     out[k] = Math.sign(t[j.side] - t[them]);

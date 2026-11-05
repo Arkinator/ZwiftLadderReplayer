@@ -383,6 +383,24 @@ So:
 them. A light record (finish times only) and fewer allocations should give 20–30 % more runs per
 second: more generations, or a deeper search in the same time.
 
+**Done (TASK-31, 5 Nov): 21 % more runs per second, the same results.**
+`scripts/search-bench.ts` times the search's scoring (`scoreRange`) on the 8 fixtures, with no plan
+and with each race's found plan, 200 runs each, and prints a checksum of every run's result.
+Before: 214 runs/s. After: 260 runs/s. The checksum is unchanged (612085459).
+
+The checkpoint record the plan blamed cost little (about 2 %). A profile showed where the time went:
+- **W2's tracker** (`push`, 12 % → 6 %): 20 decays per rider and second, now unrolled. The same
+  arithmetic, since a fade of 1 is a plain sum.
+- **The pace table** (`lookup`, 4 %): looked up once per group and second (`paceF`), not once per
+  rider. Grade, race share and group size are the group's.
+- **"A move under way in the group"** (`attackIn`): once per group and second, worked out again when a
+  move starts or ends (`movesChanged`).
+- **Light runs** for the search (`raceRun(…, light)`): no checkpoints, no per-rider crossing calls.
+  A test checks they finish exactly as full runs do.
+- **"Who's up the road"** (`ahead`) as bits, without an object per call.
+
+What's left is the engine's physics (`step`, 13 %) and the riders' policy (17 %).
+
 ## What would be W4
 Steps 1–4 change the sim: refit vELO's share, add `regroup` and R2, and change what attacks cost.
 Steps 5–7 are checks and speed. W4 ships when:

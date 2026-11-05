@@ -215,6 +215,9 @@ const TAUS = [15, 60, 300, Infinity];
 const BUCKETS = THR.flatMap((thr) => TAUS.map((tau) => ({ name: `b${thr}_${Number.isFinite(tau) ? tau : 'inf'}`, thr, fade: Number.isFinite(tau) ? Math.exp(-1 / tau) : 1 })));
 const FADES = TAUS.map((tau) => (Number.isFinite(tau) ? Math.exp(-1 / tau) : 1));
 const RING = 300;
+/** The fades unrolled in push() (TASK-31): 15, 60 and 300 s, and none (TAUS' last). */
+const [F15, F60, F300] = FADES;
+const UNROLLED = TAUS.length === 4 && FADES[3] === 1;
 const DAY_FROM_S = 60, DAY_MIN_S = 300;
 
 /** A rider's state, one second at a time: push(power) adds second t. Plain data (it is copied into every run). */
@@ -239,9 +242,18 @@ export function push(x: Tracker, b: MlBasis, p: number): void {
   x.kj += p;
   if (t >= DAY_FROM_S) { x.dayP += p; x.dayN++; }
   // Work over each threshold, fading at each speed (BUCKETS: threshold-major).
-  const acc = x.acc, nt = TAUS.length;
-  for (let j = 0; j < THR.length; j++) {
-    const ex = p > b.thrW[j] ? p - b.thrW[j] : 0, o = j * nt;
+  const acc = x.acc, nt = TAUS.length, thr = b.thrW;
+  if (UNROLLED) {
+    // The same arithmetic as below, unrolled (a fade of 1 is a plain sum): the search's hottest loop.
+    for (let j = 0, o = 0; j < thr.length; j++, o += 4) {
+      const ex = p > thr[j] ? p - thr[j] : 0;
+      acc[o] = acc[o] * F15 + ex;
+      acc[o + 1] = acc[o + 1] * F60 + ex;
+      acc[o + 2] = acc[o + 2] * F300 + ex;
+      acc[o + 3] = acc[o + 3] + ex;
+    }
+  } else for (let j = 0; j < THR.length; j++) {
+    const ex = p > thr[j] ? p - thr[j] : 0, o = j * nt;
     for (let k = 0; k < nt; k++) acc[o + k] = acc[o + k] * FADES[k] + ex;
   }
   // Skiba's balance with the scouted CP and W′ (the HUD's WBalance, without its CP raise); the first second only starts it.
@@ -541,7 +553,8 @@ export function w2Second(st: W2Run, groups: Who[], power: Float64Array, prev: Fl
   for (const g of groups) {
     let lo = Infinity;
     for (const i of g.members) lo = Math.min(lo, prev[i]);
-    st.climbs.forEach((c, k) => { if (lo < c.fromM && c.fromM <= g.pos) decide(st, k, g.members, c.fromM, false); });
+    // A plain loop, in climb order (the search's hottest path: a closure per climb, group and second cost 5 %).
+    for (let k = 0; k < st.climbs.length; k++) { const c = st.climbs[k]; if (lo < c.fromM && c.fromM <= g.pos) decide(st, k, g.members, c.fromM, false); }
     if (lo < sprintM && sprintM <= g.pos) sprintBlock(st, g.members.filter((i) => st.block[i] < 0), g.v);
   }
 }
