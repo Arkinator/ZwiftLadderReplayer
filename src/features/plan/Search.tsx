@@ -207,7 +207,7 @@ export function SearchWindow({ s, side, team, teams, course, sim, plan, spread, 
               <div class="pl-frow">
                 <button class="pl-chip" aria-pressed={cfg.maxAttacks > 0} disabled={busy} onClick={() => set({ maxAttacks: cfg.maxAttacks ? 0 : 2 })}>Attacks</button>
                 <button class="pl-chip" aria-pressed={cfg.orders} disabled={busy} onClick={() => set({ orders: !cfg.orders })}>Team orders</button>
-                <button class="pl-chip" aria-pressed={cfg.sprint} disabled={busy} onClick={() => set({ sprint: !cfg.sprint })}>Sprint plan</button>
+                <button class="pl-chip" aria-pressed={cfg.sprint} disabled={busy} onClick={() => set({ sprint: !cfg.sprint })} title="Off by default: in real ladder races, launching earlier or later or a lead-out made no difference to places, and the sim's sprint doesn't use them either">Sprint plan</button>
               </div>
             </div>
             <div class="pl-field">
@@ -376,7 +376,7 @@ function Leaders({ spots, baseWin, name, course }: { spots: Spot[]; baseWin: num
   );
 }
 
-const VERDICT: Record<RealCheck['verdict'], string> = { yes: 'held up', partly: 'partly', untested: 'untested' };
+const VERDICT: Record<RealCheck['verdict'], string> = { yes: 'held up', partly: 'partly', untested: 'untested', no: 'no effect' };
 
 /** How the plan's kinds of move held up in real races (realcheck.ts), one flag each. */
 function RealFlags({ checks }: { checks: RealCheck[] }) {
@@ -385,7 +385,7 @@ function RealFlags({ checks }: { checks: RealCheck[] }) {
     <div class="pl-real">
       <span class="pl-note">In real races:</span>
       {checks.map((c) => (
-        <span key={c.kind} class={`pl-flag ${c.verdict}`} title={`${c.label}: the sim predicted ${signed(c.predicted, 1)} points for real moves like this it said gain, they earned ${signed(c.real, 1)} (95 % from ${signed(c.realLo, 1)} to ${signed(c.realHi, 1)}; ${c.moves.toLocaleString('en')} moves in ${c.races.toLocaleString('en')} races): ${c.note}.`}>
+        <span key={c.kind} class={`pl-flag ${c.verdict}`} title={c.predicted === undefined ? `${c.label}: ${c.note} (${c.moves.toLocaleString('en')} sprints in ${c.races.toLocaleString('en')} races).` : `${c.label}: the sim predicted ${signed(c.predicted, 1)} points for real moves like this it said gain, they earned ${signed(c.real!, 1)} (95 % from ${signed(c.realLo!, 1)} to ${signed(c.realHi!, 1)}; ${c.moves.toLocaleString('en')} moves in ${c.races.toLocaleString('en')} races): ${c.note}.`}>
           {c.short} · {VERDICT[c.verdict]}
         </span>
       ))}
@@ -429,7 +429,7 @@ function Contenders({ r, name, course, sim, onOpen }: { r: SearchResult; name(id
         );
       })}
       <p class="pl-note">Bars: win chance with its 95 % range; the line is no plan's ({pct(r.baseWin)}). Green: a gain clear of the noise. A plan's gain in the search is usually a little higher than on fresh draws: it was picked for luck as well as for being good.</p>
-      <p class="pl-note">Real-race check, by kind of move: real moves in 2,437 ladder races, ridden in the sim from the second they started, with and without them. Where the sim said they gain, did they gain in the real race? Yes: about as much as the sim said; partly: less, or too few to tell; untested: the sim predicts almost nothing for real moves of the kind, so the real races can't back what a plan finds there. Sprints and orders aren't checked.</p>
+      <p class="pl-note">Real-race check, by kind of move: real moves in 2,437 ladder races, ridden in the sim from the second they started, with and without them. Where the sim said they gain, did they gain in the real race? Yes: about as much as the sim said; partly: less, or too few to tell; untested: the sim predicts almost nothing for real moves of the kind, so the real races can't back what a plan finds there. Sprint plans: in real races neither the launch nor a lead-out changed places (no effect). Orders aren't checked.</p>
     </section>
   );
 }

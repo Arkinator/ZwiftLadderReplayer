@@ -9,8 +9,8 @@ import type { SimCourse } from './course';
 import { gradeAt } from './course';
 import type { Move, Plan } from './plan';
 
-export type MoveKind = 'climb' | 'long' | 'early' | 'mid' | 'late';
-export type Verdict = 'yes' | 'partly' | 'untested';
+export type MoveKind = 'climb' | 'long' | 'early' | 'mid' | 'late' | 'sprint';
+export type Verdict = 'yes' | 'partly' | 'untested' | 'no';
 
 export interface RealCheck {
   kind: MoveKind;
@@ -18,11 +18,11 @@ export interface RealCheck {
   /** For a flag. */
   short: string;
   verdict: Verdict;
-  /** Win-chance points (×100): what the sim predicted for real moves of this kind it says gain, and what they earned (95 % range). */
-  predicted: number;
-  real: number;
-  realLo: number;
-  realHi: number;
+  /** Win-chance points (×100): what the sim predicted for real moves of this kind it says gain, and what they earned (95 % range); none for sprints (a different check). */
+  predicted?: number;
+  real?: number;
+  realLo?: number;
+  realHi?: number;
   /** Real moves behind it (those the sim says gain), and their races. */
   moves: number;
   races: number;
@@ -35,6 +35,7 @@ export const REAL_CHECKS: Record<MoveKind, RealCheck> = {
   long: { kind: 'long', short: 'Long move', label: 'Long move (2 min+)', verdict: 'partly', predicted: 2.2, real: 3.0, realLo: -2.4, realHi: 8.0, moves: 209, races: 190, note: 'they gained in the real races, but few real moves and a wide range' },
   mid: { kind: 'mid', short: 'Mid-race', label: 'Attack mid-race', verdict: 'yes', predicted: 1.2, real: 2.3, realLo: 0.8, realHi: 3.9, moves: 3900, races: 1792, note: 'real moves the sim says gain gained at least as much in the real races' },
   late: { kind: 'late', short: 'Last quarter', label: 'Attack in the last quarter', verdict: 'partly', predicted: 5.3, real: 2.6, realLo: -0.3, realHi: 5.7, moves: 771, races: 598, note: 'about half of what the sim predicts showed up in the real races' },
+  sprint: { kind: 'sprint', short: 'Sprint', label: 'Sprint plan', verdict: 'no', moves: 12245, races: 3744, note: 'in real ladder sprints a launch earlier or later than the rider usually goes (+0.000 of a place share per 100 m, from −0.002 to +0.002) or a teammate leading out (+0.013, slightly worse) made no difference to places in the group (TASK-30); the sim\'s sprint order uses neither, so a sprint plan\'s gain is only its riders making no attacks of their own' },
   early: { kind: 'early', short: 'First 15 %', label: 'Attack in the first 15 %', verdict: 'untested', predicted: 0.2, real: 2.4, realLo: -0.5, realHi: 5.1, moves: 823, races: 659, note: 'the sim predicts almost nothing for the real early moves, so real races can\'t back the bigger gains plans find there (real early hard attacks with teammates in the group: +0.8 points, from −2.0 to +3.3)' },
 };
 
@@ -44,8 +45,9 @@ const LONG_S = 120;
 /** An attack's speed for a move given in seconds, m/s (as the search map takes it). */
 const ATTACK_V = 11;
 
-/** The kind of one of the plan's own attacks; null for other moves (orders, sprints) and rivals'. */
+/** The kind of one of the plan's own attacks, or a sprint plan; null for orders and rivals' attacks. */
 export function kindOf(m: Move, sim: SimCourse): MoveKind | null {
+  if (m.type === 'sprint') return 'sprint';
   if (m.type !== 'attack' || m.rival) return null;
   const L = sim.lengthM, toM = Math.min(L, 'm' in m.until ? m.until.m : m.fromM + m.until.s * ATTACK_V);
   const s = 'm' in m.until ? (toM - m.fromM) / ATTACK_V : m.until.s;

@@ -47,6 +47,7 @@ export interface SearchConfig {
   rungs: number;
   maxAttacks: number;
   orders: boolean;
+  /** Sprint plans (off by default, TASK-30): in real races a launch distance or a lead-out changes no places, and the sim's sprint order knows neither, so their gains are only the sprinter's and lead-out's silenced attacks. */
   sprint: boolean;
   /** Riders the search may use (ids, of the plan's team); empty: all of them. */
   riders: number[];
@@ -64,7 +65,7 @@ export interface SearchConfig {
 }
 
 export const SEARCH_DEFAULTS: Omit<SearchConfig, 'riders' | 'spread'> = {
-  population: 24, depth: 80, rungs: 3, maxAttacks: 2, orders: true, sprint: true, fromCurrent: true, mutation: 1.5, minutes: 3, contenders: 6, checkRuns: 1500, seed: 1,
+  population: 24, depth: 80, rungs: 3, maxAttacks: 2, orders: true, sprint: false, fromCurrent: true, mutation: 1.5, minutes: 3, contenders: 6, checkRuns: 1500, seed: 1,
 };
 
 /** A plan the search rode: its own moves, how it did so far against no plan (paired). */

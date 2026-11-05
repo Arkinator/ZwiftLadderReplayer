@@ -399,6 +399,7 @@ function SprintEditor({ m, put, ours, bs, name }: { m: Sprint; put(m: UiMove): v
         <input id="pl-launch" type="range" min={150} max={600} step={25} value={m.launchM} onInput={(e) => set({ launchM: Number((e.currentTarget as HTMLInputElement).value) })} />
         {u !== undefined && <span class="pl-note">{short(name(m.sprinter))} usually goes from about {Math.round(u / 25) * 25} m.</span>}
       </div>
+      <p class="pl-note" style={{ margin: 0 }}>In 12,000 real ladder sprints, launching earlier or later than usual, or being led out by a teammate, made no difference to places in the group, and the sim's sprint order doesn't use either. What a sprint plan does change: the sprinter and lead-out make no attacks of their own.</p>
     </>
   );
 }

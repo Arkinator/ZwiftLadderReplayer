@@ -351,6 +351,33 @@ does changes their place in their group's sprint. If it does, add launch distanc
 rider's usual one as an input to the sprint order; if not, take sprint plans out of the search's
 moves by default.
 
+**Done (TASK-30, 5 Nov): neither matters; sprint plans are off by default in the search.**
+
+Real sprints from the riders' digests: 15,236 sprints by 2,611 riders in 3,744 races, 12,245 by
+riders with 4+ other sprints. Outcome: place in the sprint group (share, 0 first) against the
+rider's own average in their other sprints, which controls for how strong a sprinter they are.
+
+- **Launch distance against the rider's usual** (median 467 m, middle half 326–671 m): +0.0001 of a
+  place share per 100 m earlier, from −0.0021 to +0.0023 (rider-clustered). Flat in every band from
+  200 m earlier to 200 m later; for the win, going far from one's usual either way is +0.03 worse.
+- **Lead-out** (a teammate in the same group launched 30 m+ earlier, however they finished): +0.013
+  [+0.003, +0.023] against the rider's average, slightly worse; launching first among teammates
+  +0.000. Pairs of teammates in one group: the later launcher +0.017 worse than the earlier.
+  - A first try that counted only lead-out riders who crossed behind showed −0.16. That definition
+    builds the result in.
+
+The sim (8 fixtures, a pure sprint plan for the team's best 15 s rider, launches at 150 / 300 /
+600 m, with and without a lead-out, 800 paired runs):
+- With the riders' own attacks left on, every variant gains −0.3 to +0.3 points, and the launch
+  distance changes nothing. W2's sprint order is the HUD's logit plus luck, set at 1 km to go.
+- With them silenced (as a plan does), −1.4 to +2.2 points. A sprint plan's whole gain is its
+  sprinter and lead-out making no attacks: step 4's leftover attack cost, not the sprint.
+
+So:
+- The search leaves sprint plans out unless asked for (the "Sprint plan" chip says why).
+- The builder's sprint editor says what real sprints show.
+- A contender with a sprint plan carries a "Sprint · no effect" flag.
+
 **7. Faster search (half a day).**
 `scoreRange` records every checkpoint for every rider in every run, and the search uses none of
 them. A light record (finish times only) and fewer allocations should give 20–30 % more runs per

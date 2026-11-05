@@ -17,9 +17,10 @@ describe('realcheck: the kind of a planned move', () => {
     expect(kindOf(attack(14100, { m: 15000 }), sim)).toBe('mid');
   });
 
-  it('only the plan\'s own attacks, one check per kind', () => {
+  it('the plan\'s own attacks and its sprint, one check per kind', () => {
     expect(kindOf(attack(1000, { s: 20 }, true), sim)).toBeNull();
-    expect(kindOf({ type: 'sprint', sprinter: 1, leadOut: [], launchM: 300 }, sim)).toBeNull();
+    expect(kindOf({ type: 'sprint', sprinter: 1, leadOut: [], launchM: 300 }, sim)).toBe('sprint');
+    expect(kindOf({ type: 'orders', fromM: 0, orders: [] }, sim)).toBeNull();
     const c = realChecks({ side: 'home', moves: [attack(1000, { s: 20 }), attack(2000, { s: 15 }), attack(10200, { m: 11800 })] }, sim);
     expect(c.map((x) => [x.kind, x.verdict])).toEqual([['early', 'untested'], ['climb', 'yes']]);
   });

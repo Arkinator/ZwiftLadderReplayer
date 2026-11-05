@@ -39,6 +39,8 @@ describe('plan: find a plan', () => {
   }, 60000);
 
   it('keeps every plan it makes rideable, within what it may change', () => {
+    // Sprint plans are off unless asked for (TASK-30: launch and lead-out change no places in real races).
+    expect(SEARCH_DEFAULTS.sprint).toBe(false);
     const s = spaceOf(course, riders, 'home', { ...cfg, riders: [1], maxAttacks: 2, orders: true, sprint: false });
     const rnd = mulberry32(3);
     let a = randomPlan(s, rnd), b = randomPlan(s, rnd);
