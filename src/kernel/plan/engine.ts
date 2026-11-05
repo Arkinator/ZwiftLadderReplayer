@@ -2,7 +2,7 @@ import type { SimCourse } from './course';
 import { gradeAt } from './course';
 import { draftNet, groupShare } from '../model/draft';
 import type { SimRider } from './rider';
-import { aeroFitted } from './options';
+import { aeroFitted, simOptions } from './options';
 
 // The race, a second at a time. Riders ride in groups: a group shares one position and speed. Its
 // pace is set by whoever wants to go fastest; the others pay what that pace costs them, sitting in
@@ -11,7 +11,7 @@ import { aeroFitted } from './options';
 //
 // Power goes into speed through gravity, rolling resistance and drag (Zwift's physics, roughly).
 // Above CP a rider spends W′, below it W′ comes back (Skiba's differential balance); with W′ empty
-// a rider can hold CP at most.
+// a rider can hold CP at most. With fatigue (options.ts, TASK-29) CP falls with the W′ already spent.
 
 /** What a rider wants this second: the power they'd ride at the front, and the most they'll pay to keep the wheel. */
 export interface Intent {
@@ -44,6 +44,8 @@ export interface Race {
   groups: Group[];
   /** W′ left per rider, J, and their power over the last second, W. */
   wbal: Float64Array;
+  /** W′ spent so far per rider, J (all the work above CP, however much came back since). */
+  spent: Float64Array;
   power: Float64Array;
   /** Seconds to the line per rider; NaN until they finish. */
   finish: Float64Array;
@@ -80,10 +82,16 @@ export function speedAt(r: SimRider, power: number, grade: number, aero = 1): nu
   return lo;
 }
 
+/** A rider's CP now: as scouted, or with fatigue lower by `k` for each W′ (a full tank) spent so far, to `floor`. */
+export const cpNow = (race: Race, i: number) => {
+  const r = race.riders[i], f = simOptions().fatigue;
+  return f ? r.cp * Math.max(f.floor ?? 0.8, 1 - (f.k * race.spent[i]) / r.wPrime) : r.cp;
+};
+
 /** The most a rider can put out this second: up to their 5 s best while W′ lasts, then CP. */
 export const capacity = (race: Race, i: number) => {
-  const r = race.riders[i], bal = race.wbal[i];
-  return bal > 0 ? Math.min(r.p5, r.cp + bal) : r.cp;
+  const r = race.riders[i], bal = race.wbal[i], cp = cpNow(race, i);
+  return bal > 0 ? Math.min(r.p5, cp + bal) : cp;
 };
 
 export function startRace(course: SimCourse, riders: SimRider[], at = 0, v = 10): Race {
@@ -93,6 +101,7 @@ export function startRace(course: SimCourse, riders: SimRider[], at = 0, v = 10)
     t: 0,
     groups: [{ pos: at, v, members: riders.map((_, i) => i) }],
     wbal: Float64Array.from(riders, (r) => r.wPrime),
+    spent: new Float64Array(riders.length),
     power: new Float64Array(riders.length),
     finish: new Float64Array(riders.length).fill(NaN),
   };
@@ -147,10 +156,11 @@ export function step(race: Race, policy: Policy, dt = 1): void {
 
 /** Skiba's balance over one second (or dt) at power p. */
 function spend(race: Race, i: number, p: number, dt = 1) {
-  const r = race.riders[i];
+  const r = race.riders[i], cp = cpNow(race, i);
   race.power[i] = p;
   const bal = race.wbal[i];
-  race.wbal[i] = p > r.cp ? Math.max(0, bal - (p - r.cp) * dt) : bal + ((r.cp - p) * dt * (r.wPrime - bal)) / r.wPrime;
+  if (p > cp) race.spent[i] += (p - cp) * dt;
+  race.wbal[i] = p > cp ? Math.max(0, bal - (p - cp) * dt) : bal + ((cp - p) * dt * (r.wPrime - bal)) / r.wPrime;
 }
 
 /** Front first, a group that has caught the one ahead joined to it (or been passed by it: its riders jump on, for as long as they can hold it). */

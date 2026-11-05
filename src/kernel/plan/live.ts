@@ -51,7 +51,7 @@ function at(ts: Float64Array, t: number): number {
  */
 export function startAt(race: RaceData, riders: SimRider[], lengthM: number, t: number, course?: SimCourse): Start {
   const n = riders.length, scale = lengthM / (race.course.total || lengthM);
-  const wbal = new Float64Array(n).fill(1), finish = new Float64Array(n).fill(NaN);
+  const wbal = new Float64Array(n).fill(1), finish = new Float64Array(n).fill(NaN), spent = new Float64Array(n);
   const live: { i: number; pos: number; v: number }[] = [];
   riders.forEach((sr, i) => {
     const r = race.riders.find((x) => x.id === sr.id), s = r?.stream;
@@ -65,6 +65,10 @@ export function startAt(race: RaceData, riders: SimRider[], lengthM: number, t: 
     for (let j = Math.max(0, k - SPEED_S + 1); j <= k; j++, m++) v += s.speed[j];
     live.push({ i, pos: s.d[k] * scale, v: m ? v / m : 0 });
     wbal[i] = Math.max(0, wPrimeBalance(s, sr.cp, sr.wPrime, t)[k] / sr.wPrime);
+    // The work above CP so far (fatigue, TASK-29), share of W′.
+    let w = 0;
+    for (let j = 1; j <= k; j++) w += Math.max(0, s.power[j] - sr.cp) * (s.t[j] - s.t[j - 1]);
+    spent[i] = w / sr.wPrime;
   });
   live.sort((a, b) => b.pos - a.pos);
   const groups: Start['groups'] = [];
@@ -80,7 +84,7 @@ export function startAt(race: RaceData, riders: SimRider[], lengthM: number, t: 
     cur.push(x);
   }
   close();
-  const start: Start = { t, groups, wbal, finish };
+  const start: Start = { t, groups, wbal, finish, spent };
   if (course && riders.some((r) => r.ml)) start.ml = w2Start(race, riders, course, start);
   return start;
 }

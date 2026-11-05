@@ -444,6 +444,8 @@ export interface Start {
   groups: { pos: number; v: number; members: number[] }[];
   wbal: Float64Array;
   finish: Float64Array;
+  /** W′ spent so far, share of W′ (TASK-29 fatigue); none: fresh. */
+  spent?: Float64Array;
   /** W2: the riders' state so far and how the climbs under way are going (live.ts w2Start). */
   ml?: W2Start;
 }
@@ -458,6 +460,7 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     race.t = from.t;
     race.groups = from.groups.map((g) => ({ pos: g.pos, v: g.v, members: [...g.members] }));
     for (let i = 0; i < n; i++) race.wbal[i] = from.wbal[i] * d.day[i].wPrime;
+    if (from.spent) for (let i = 0; i < n; i++) race.spent[i] = from.spent[i] * d.day[i].wPrime;
     race.finish.set(from.finish);
   }
   const rec: RunRecord = {

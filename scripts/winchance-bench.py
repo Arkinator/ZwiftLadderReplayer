@@ -61,6 +61,8 @@ WATTSON = {
     "w3b-all": ("W3 + regroup, letGo 0.5, the sim alone (TASK-24)", 300, 200),
     "w3e-all": ("W3 + regroup, letGo 0.3, no bridge, the sim alone (TASK-24)", 300, 200),
     "w3r2": ("Wattson W3 with R2 and regroup, its own vELO weight (TASK-25)", 300, 200),
+    "w3f02-all": ("W3 with fatigue k 0.02, the sim alone (TASK-29)", 300, 200),
+    "w3psf04-all": ("W3 with the pace on the scouted CP and fatigue k 0.04, the sim alone (TASK-29)", 300, 200),
     "w3ps-all": ("W3 with the pace and own attacks on the scouted CP, the sim alone (TASK-28)", 300, 200),
     "w3c065-all": ("W3 (R2) with CP and W′ × 1.065, the sim alone (TASK-26)", 300, 200),
     "w3c10-all": ("W3 (R2) with CP and W′ × 1.10, the sim alone (TASK-26)", 300, 200),
@@ -68,7 +70,7 @@ WATTSON = {
 }
 W2_RAW = "w2-all"
 # The sim alone, per engine: its vELO weight is fitted from it (the engine's W*_VELO_WEIGHT).
-RAW = {"w2": "w2-all", "w3": "w3-all", "w3a": "w3a-all", "w3b": "w3b-all", "w3e": "w3e-all", "w3r2": "w3r2-all", "w3c065": "w3c065-all", "w3ps": "w3ps-all", "w3c10": "w3c10-all"}
+RAW = {"w2": "w2-all", "w3": "w3-all", "w3a": "w3a-all", "w3b": "w3b-all", "w3e": "w3e-all", "w3r2": "w3r2-all", "w3c065": "w3c065-all", "w3ps": "w3ps-all", "w3f02": "w3f02-all", "w3psf04": "w3psf04-all", "w3c10": "w3c10-all"}
 
 NPZ = {
     "hud_deployed_weights": "HUD mix as deployed (models + vELO)",

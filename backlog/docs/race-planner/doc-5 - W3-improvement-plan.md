@@ -262,6 +262,35 @@ Refitting R2 on the stronger riders, 150 fit races (W3: summed Brier 0.1525, lon
   - **Off by default** until the finale's splits are in (the fatigue step). With them it is worth
     trying again.
 
+**Follow-up 2 (TASK-29, 5 Nov): fatigue, no change to the default.**
+`fatigue: {k, floor}` (engine.ts `cpNow`): CP falls by k for each W′ spent above CP so far, down to
+the floor (default 0.8), in the W′ balance and the most a rider can put out. The pace table is
+untouched: it already holds the average fading. A live start counts the real work above CP up to
+that second.
+
+Groups (training races; real splits at 65 / 85 %: 0.046 / 0.032):
+
+| Setting | Regroup error | Groups | Front | Line | Splits 40 / 65 / 85 % |
+|---|---|---|---|---|---|
+| W3 | 0.073 | −0.17 | −0.10 | +0.63 | 0.036 / 0.028 / 0.013 |
+| Fatigue 0.02 | 0.077 | −0.37 | −0.06 | −0.08 | 0.042 / 0.031 / 0.016 |
+| Fatigue 0.04 | 0.082 | −0.51 | −0.03 | −0.55 | 0.047 / 0.034 / 0.020 |
+| Scouted-CP pace + fatigue 0.02 | 0.086 | −0.05 | −0.11 | +0.54 | 0.039 / 0.032 / 0.018 |
+| **Scouted-CP pace + fatigue 0.04** | 0.078 | −0.23 | −0.08 | −0.12 | 0.045 / 0.036 / 0.021 |
+| Scouted-CP pace + fatigue 0.08 | 0.075 | −0.44 | −0.03 | −0.52 | 0.054 / 0.039 / 0.023 |
+
+**Groups at the line come right; everything else gets a little worse.**
+- Attack-replay, 250 check races: 0.1613 → 0.1624 (fatigue 0.02) and 0.1647 (pace + fatigue
+  0.04). The attack cost goes back up to +0.008 / +0.009.
+- Bench, held races, mixed with vELO: level (0.1229 and 0.1230 against 0.1228).
+- Bench, sim alone at the start, paired: fatigue 0.02 +0.0027 [+0.0001, +0.0054], worse; pace +
+  fatigue 0.04 −0.0015 [−0.0046, +0.0015].
+- Too many splits at 40 %: fatigue splits the field everywhere, not only late.
+
+Fatigue stays off. A fatigue that bites only late, from total work (kJ/kg) rather than W′ spent,
+may suit the finale better; that would be a step of its own. Sim generations and these numbers side
+by side: the "Sim generations, W0 to W3" dashboard.
+
 **5. A real-race check of plan effects (a day).**
 Find the moves the search recommends in real races: an underdog's hard attack in the first 15 %
 with teammates on the wheel, or flat out up a climb with the team. Compare races where a team

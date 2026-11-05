@@ -55,6 +55,11 @@ export interface SimOptions {
    * reach the line apart (real − sim +1.25 against +0.63): off until the finale's splits are in.
    */
   paceOnScouted?: boolean;
+  /**
+   * TASK-29: riders fade with the work already done. CP falls by k for each W′ (a full tank) spent
+   * above CP so far, to floor (default 0.8): late in a race those who have worked are weaker.
+   */
+  fatigue?: { k: number; floor?: number };
   /** Diagnostic (TASK-26): riders with a role in the plan still make their own attacks (what silencing them is worth). */
   roledAttack?: boolean;
 }
