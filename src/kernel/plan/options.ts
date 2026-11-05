@@ -49,6 +49,12 @@ export interface SimOptions {
    * and regrouped with once the move is over).
    */
   regroup?: { reachS: number; closeS: number; letMovesGo?: boolean };
+  /**
+   * TASK-28: the pace (paceTable, PACE) as a share of the scouted CP, not the scaled one (it was fitted
+   * on it). More long moves stay away and the sim alone ranks better at the start, but too few groups
+   * reach the line apart (real − sim +1.25 against +0.63): off until the finale's splits are in.
+   */
+  paceOnScouted?: boolean;
   /** Diagnostic (TASK-26): riders with a role in the plan still make their own attacks (what silencing them is worth). */
   roledAttack?: boolean;
 }

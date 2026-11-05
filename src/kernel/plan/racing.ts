@@ -119,15 +119,18 @@ export interface Run {
 /** The bunch's pace on a grade, share of CP, fresh (a full W′): what an attack there has to beat. */
 export const paceOnGrade = (grade: number) => PACE * Math.min(GRADE_MAX, Math.max(GRADE_MIN, 1 + GRADE_K * grade));
 
+/** The CP a rider's pace is a share of: the scouted one with `paceOnScouted` (the pace was fitted on it). */
+const paceCp = (r: SimRider) => { const o = simOptions(); return o.paceOnScouted ? r.cp / (o.cpScale ?? 1) : r.cp; };
+
 /** How hard a rider rides on a grade, against their pace on the flat: harder up, easier down, the extra above CP as far as W′ lasts. */
 const onGrade = (r: SimRider, wbal: number, grade: number, at?: { prog: number; n: number }) => {
-  const t = simOptions().paceTable;
+  const t = simOptions().paceTable, cp = paceCp(r);
   if (t && at) {
     // W1.1: the fitted pace, power ÷ CP; above CP only as far as W′ lasts.
     const f = lookup(t, [grade, at.prog, at.n]);
-    return f > 1 ? r.cp + (f - 1) * r.cp * (wbal / r.wPrime) : r.cp * f;
+    return f > 1 ? cp + (f - 1) * cp * (wbal / r.wPrime) : cp * f;
   }
-  const flat = r.cp * PACE, f = Math.min(GRADE_MAX, Math.max(GRADE_MIN, 1 + GRADE_K * grade));
+  const flat = cp * PACE, f = Math.min(GRADE_MAX, Math.max(GRADE_MIN, 1 + GRADE_K * grade));
   return f > 1 ? flat + (f - 1) * flat * (wbal / r.wPrime) : flat * f;
 };
 const where = (race: Race, g: Group) => ({ prog: g.pos / race.course.lengthM, n: g.members.length });

@@ -230,6 +230,38 @@ Checks, × 1.065 against W3_R2:
 - Part of the cost is left (+0.006 to +0.008, real about 0). So silencing riders with roles is
   still worth a little, and a sprint plan still gains from it.
 
+**Follow-up (TASK-28, 5 Nov): long moves, no change to the default.**
+
+Refitting R2 on the stronger riders, 150 fit races (W3: summed Brier 0.1525, long moves clear at
++60 s 0.06 against a real 0.23, all moves 0.048 against 0.056):
+
+| Setting | Brier | All at +60 s | Long at +60 s | 2 min+ ≥10 s at +180 s (real 0.19) |
+|---|---|---|---|---|
+| W3 | 0.1525 | 0.048 | 0.06 | 0.047 |
+| letGo 1, fightS 15 | 0.1530 | 0.059 | 0.10 | 0.046 |
+| letGo 1.5, fightS 10 | 0.1522 | 0.058 | 0.10 | 0.044 |
+| letGo 0.5, fightS 15 | 0.1534 | 0.071 | 0.12 | 0.049 |
+| Pace on the scouted CP | 0.1524 | 0.060 | 0.09 | 0.063 |
+| … and chase 0 | 0.1571 | 0.079 | 0.13 | 0.104 |
+| … and chase 0, fightS 15 | 0.1643 | 0.103 | 0.19 | 0.117 |
+
+- **The reaction can't tell a long move from a short one.** Everything that lets long moves go more
+  also makes short ones stick, and the Brier gets worse. Part of the gap is how the moves are picked:
+  a real move often lasts 2 minutes *because* it got clear, and the sim, riding the same watts, can't
+  know that. R2 stays as it is.
+- **The pace on the scouted CP** (`paceOnScouted`): the pace table was fitted as power ÷ scouted CP,
+  so with × 1.065 the bunch rides 6.5 % more watts. On the scouted CP:
+  - Better:
+    - 250 check races: Brier level (0.1613), long moves at +60 s 0.07 → 0.10, attack cost +0.008 →
+      +0.003;
+    - bench, sim alone: 0.1321 → 0.1309, start paired −0.0070 [−0.0121, −0.0021];
+    - mixed: level (0.1229 against 0.1228, vELO's weight at the start 0.56).
+  - Worse: groups (training races). Groups reach the line together too often (real − sim +0.63 →
+    +1.25), and the regroup error rises from 0.073 to 0.080.
+  - Basing the riders' own attacks on the scouted CP too changes nothing.
+  - **Off by default** until the finale's splits are in (the fatigue step). With them it is worth
+    trying again.
+
 **5. A real-race check of plan effects (a day).**
 Find the moves the search recommends in real races: an underdog's hard attack in the first 15 %
 with teammates on the wheel, or flat out up a climb with the team. Compare races where a team
