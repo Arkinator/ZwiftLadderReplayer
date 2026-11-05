@@ -242,6 +242,46 @@ the move (live mode, paired draws). That gives the sim's predicted gain for each
 - Output: one number per move type for the search window ("the sim's gains for moves like this
   have held up in real races: yes / partly / no").
 
+**Done (TASK-27, 5 Nov): mostly yes; early moves untested; the verdicts are in the search window.**
+attack-replay now records the attacker's team at the line: its share of the points and win / draw /
+loss, real, and the sim with and without the move (40 paired runs each, a random draw of up to 10
+moves per race). Run on the 2,458 training races: 22,706 moves in 2,437 races.
+`scripts/realcheck-calib.py` scores it.
+- **Predicted gain** = sim with − sim without. **Real gain** = real − sim without.
+- 40 runs make each prediction noisy, which flattens a plain slope of real on predicted. So half the
+  runs predict and the other half checks.
+
+All moves, win chance in points:
+- The sim predicts −0.2 on average; real moves earned +0.7 [+0.1, +1.3]. Riders attack when they feel
+  good, and the sim doesn't know that. Each kind's average real gain is taken as this baseline below.
+- Real gain on predicted, slope 0.47 [0.17, 0.76]; held races 0.91 [0.24, 1.57]. Moves the sim
+  rates better did better in real races, by half to all of the predicted difference.
+- **Moves the sim says gain** (half A ≥ +2.5): half B predicts +1.7; they earned +3.1 [+1.9, +4.3],
+  +2.4 over the baseline. **Their gains hold up.**
+- **Moves the sim says lose** (half A ≤ −2.5): predicted −2.2; they earned −0.5 [−1.6, +0.6], −1.2
+  over the baseline. **The sim's losses are about twice the real ones.** Same as step 4: attacks
+  still cost a little too much.
+
+By kind, moves the sim says gain (predicted; real over the kind's baseline, 95 % range):
+
+| Kind (first that fits) | Moves | Predicted | Real | Verdict |
+|---|---|---|---|---|
+| Climb (3 %+ average) | 1,330 | +2.0 | +2.6 [+0.5, +4.9] | held up |
+| Long (2 min+) | 209 | +2.2 | +3.0 [−2.4, +8.0] | partly (few, wide) |
+| Mid-race (15–75 %) | 3,900 | +1.2 | +2.3 [+0.8, +3.9] | held up |
+| Last quarter | 771 | +5.3 | +2.6 [−0.3, +5.7] | partly (about half) |
+| First 15 % | 823 | +0.2 | +2.4 [−0.5, +5.1] | untested |
+
+- **Early moves can't be checked.** The sim predicts almost nothing for real early moves, so real
+  races can't back the big gains the search finds there (+9 points on the fixtures for an early
+  short flat-out attack with the team on the wheel).
+  - Real early hard attacks with teammates in the group: +0.8 [−2.0, +3.3] (590 races); held
+    races +7.9 [+1.2, +14.5] (93 races).
+  - Underdogs among them: +0.1 [−4.1, +4.3] (281 races). The "+7 ± 6" of doc-4 doesn't hold up on more races.
+- The flags in the search window classify the plan's own attacks the same way
+  (`src/kernel/plan/realcheck.ts`; a "to the top" move on a 2.5 % climb is mid-race). Sprints and
+  orders aren't checked (step 6).
+
 **6. Sprint plans (half a day).**
 The search moves launch distances (150–600 m) and lead-outs. The sprint model doesn't know about
 either: the order comes from the HUD's sprint logit. Real data (the digests' sprint start, to-line

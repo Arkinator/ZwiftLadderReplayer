@@ -3,6 +3,7 @@ import type { Side } from '../../kernel/model/types';
 import type { Behaviour } from '../../kernel/plan/behaviour';
 import type { SimCourse } from '../../kernel/plan/course';
 import type { Plan } from '../../kernel/plan/plan';
+import { realChecks, type RealCheck } from '../../kernel/plan/realcheck';
 import type { SimRider } from '../../kernel/plan/rider';
 import { SEARCH_DEFAULTS, type Contender, type GenReport, type SearchConfig, type SearchResult, type Spot } from '../../kernel/plan/search';
 import type { RaceCourse } from '../../kernel/scout/course';
@@ -270,7 +271,7 @@ export function SearchWindow({ s, side, team, teams, course, sim, plan, spread, 
               <div class="pl-run" role="status"><span class="lbl pl-hi">Checking</span><div class="pl-prog"><i style={{ width: `${(view.check.done / view.check.of) * 100}%` }} /></div><span class="mono pl-progt">{view.check.done.toLocaleString('en')} / {view.check.of.toLocaleString('en')} runs</span></div>
             )}
             {view.result
-              ? <Contenders r={view.result} name={name} course={course} onOpen={onOpen} />
+              ? <Contenders r={view.result} name={name} course={course} sim={sim} onOpen={onOpen} />
               : view.last && view.last.leaders.length > 0 && <Leaders spots={view.last.leaders} baseWin={view.last.baseWin} name={name} course={course} />}
           </div>
         </div>
@@ -375,8 +376,25 @@ function Leaders({ spots, baseWin, name, course }: { spots: Spot[]; baseWin: num
   );
 }
 
+const VERDICT: Record<RealCheck['verdict'], string> = { yes: 'held up', partly: 'partly', untested: 'untested' };
+
+/** How the plan's kinds of move held up in real races (realcheck.ts), one flag each. */
+function RealFlags({ checks }: { checks: RealCheck[] }) {
+  if (!checks.length) return null;
+  return (
+    <div class="pl-real">
+      <span class="pl-note">In real races:</span>
+      {checks.map((c) => (
+        <span key={c.kind} class={`pl-flag ${c.verdict}`} title={`${c.label}: the sim predicted ${signed(c.predicted, 1)} points for real moves like this it said gain, they earned ${signed(c.real, 1)} (95 % from ${signed(c.realLo, 1)} to ${signed(c.realHi, 1)}; ${c.moves.toLocaleString('en')} moves in ${c.races.toLocaleString('en')} races): ${c.note}.`}>
+          {c.short} · {VERDICT[c.verdict]}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** The contenders, ridden again on fresh draws: win chance with its 95 % bar against no plan's, the gain with its bar. */
-function Contenders({ r, name, course, onOpen }: { r: SearchResult; name(id: number): string; course: RaceCourse; onOpen(p: Plan, label: string): void }) {
+function Contenders({ r, name, course, sim, onOpen }: { r: SearchResult; name(id: number): string; course: RaceCourse; sim: SimCourse; onOpen(p: Plan, label: string): void }) {
   const [opened, setOpened] = useState<number[]>([]);
   const hi = Math.min(1, Math.max(r.baseWin, ...r.contenders.map((c) => c.win + 1.96 * c.winSe)) + 0.05);
   const lo = Math.max(0, Math.min(r.baseWin, ...r.contenders.map((c) => c.win - 1.96 * c.winSe)) - 0.05);
@@ -393,6 +411,7 @@ function Contenders({ r, name, course, onOpen }: { r: SearchResult; name(id: num
             <div class="pl-srch-txt">
               {c.current && <span class="pl-flag">The builder's plan</span>}
               <PlanText p={c.plan} name={name} course={course} />
+              <RealFlags checks={realChecks(c.plan, sim)} />
             </div>
             <div class="pl-srch-bar" title={`Win chance ${pct(c.win)}, 95 % from ${pct(c.win - 1.96 * c.winSe)} to ${pct(c.win + 1.96 * c.winSe)}; no plan ${pct(r.baseWin)}`}>
               <i class="base" style={{ left: at(r.baseWin) }} />
@@ -410,6 +429,7 @@ function Contenders({ r, name, course, onOpen }: { r: SearchResult; name(id: num
         );
       })}
       <p class="pl-note">Bars: win chance with its 95 % range; the line is no plan's ({pct(r.baseWin)}). Green: a gain clear of the noise. A plan's gain in the search is usually a little higher than on fresh draws: it was picked for luck as well as for being good.</p>
+      <p class="pl-note">Real-race check, by kind of move: real moves in 2,437 ladder races, ridden in the sim from the second they started, with and without them. Where the sim said they gain, did they gain in the real race? Yes: about as much as the sim said; partly: less, or too few to tell; untested: the sim predicts almost nothing for real moves of the kind, so the real races can't back what a plan finds there. Sprints and orders aren't checked.</p>
     </section>
   );
 }

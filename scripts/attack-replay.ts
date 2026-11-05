@@ -17,11 +17,13 @@ import { simOfRace, startAt } from '../src/kernel/plan/live';
 import { behaviours } from '../src/kernel/plan/behaviour';
 import { compile, type Plan } from '../src/kernel/plan/plan';
 import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
-import { masterOf } from '../src/kernel/plan/baseline';
+import { masterOf, result } from '../src/kernel/plan/baseline';
+import { mulberry32 } from '../src/kernel/plan/random';
 import { RACE_SPREAD } from '../src/kernel/plan/hardtest';
 import { setSimOptions, simOptions } from '../src/kernel/plan/options';
 import type { RaceDigest } from '../src/kernel/scout/digest';
 import { wPrimeBalance } from '../src/kernel/model/wbal';
+import type { SimRider } from '../src/kernel/plan/rider';
 
 const env = process.env;
 const RACES = readFileSync(env.RACES!, 'utf8').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -32,6 +34,14 @@ const digestsOf = (id: string): RaceDigest[] => (env.DIGESTS && existsSync(`${en
 const HS = [60, 180, 300], LAST_M = 1500, MIN_S = 8, MIN_PCT = 115;
 /** What the attack cost (TASK-26): the attacker's W′ this long after it, s, and their place at the line; the sim also without the move. */
 const AFTER_S = 120;
+/** MAX_MOVES: ride at most this many moves per race, drawn at random (seeded by the race), for the many-race runs of doc-5 step 5. */
+const MAX_MOVES = Number(env.MAX_MOVES ?? Infinity);
+
+/** The attacker's team at the line (TASK-27): its share of the race's points, and 1 / ½ / 0 for a win / draw / loss. */
+function teamOf(riders: SimRider[], finish: Float64Array, side: SimRider['side']) {
+  const { team } = result(riders, finish), mine = team[side], theirs = team[side === 'home' ? 'away' : 'home'];
+  return { share: mine + theirs > 0 ? mine / (mine + theirs) : 0.5, win: mine > theirs ? 1 : mine === theirs ? 0.5 : 0 };
+}
 
 /** Place at the line among those who finished, 0 (first) to 1 (last); null: not finished. */
 function placeOf(finish: ArrayLike<number>, i: number): number | null {
@@ -102,8 +112,10 @@ async function one(id: string) {
     if (e.t1 - e.t0 + 1 < MIN_S || e.power.avgPctRef < MIN_PCT || e.routeKm * 1000 > L - LAST_M) return false;
     return idx.has(e.rider) && e.groupBefore.riders.some((x) => side.get(x) !== side.get(e.rider) && idx.has(x));
   });
+  // A random draw of MAX_MOVES, in race order.
+  const rnd = mulberry32(Number(id) || 1), pick = moves.map((e) => ({ e, u: rnd() })).sort((a, b) => a.u - b.u).slice(0, MAX_MOVES).map((x) => x.e);
   const out = [];
-  for (const e of moves) {
+  for (const e of moves.filter((x) => pick.includes(x))) {
     const me = e.rider, opp = e.groupBefore!.riders.filter((x) => side.get(x) !== side.get(me) && idx.has(x));
     const t0 = e.t0, dur = e.t1 - e.t0 + 1;
     // Real.
@@ -120,6 +132,7 @@ async function one(id: string) {
     }
     const realFinish = riders.map((sr) => { const r = real.riders.find((x) => x.id === sr.id); return r && r.lineTime != null && !r.dq ? r.lineTime : NaN; });
     const realPlace = placeOf(realFinish, mi);
+    const mySide = side.get(me)!, realTeam = teamOf(riders, Float64Array.from(realFinish), mySide);
     const realLead = HS.map((h) => { const x = leadAt(rp, op, t0, t0 + h); return x === null ? null : +Math.min(999, x).toFixed(1); });
     const myLine = lineOf.get(me);
     const realLine = myLine == null ? null : opp.every((x) => { const l = lineOf.get(x); return l == null || l - myLine >= GROUP_GAP_S; });
@@ -132,6 +145,7 @@ async function one(id: string) {
     const simClear = HS.map(() => 0), simN = HS.map(() => 0), simLead = HS.map(() => LEADS.map(() => 0));
     let simLine = 0, launched = 0;
     const cost = { w: [] as number[], place: [] as number[], w0: [] as number[], place0: [] as number[] };
+    const team = { share: [] as number[], win: [] as number[], share0: [] as number[], win0: [] as number[] };
     // The control: the others in the attacker's group, without the move (their real place against the sim's).
     const mates = g.members.filter((i) => i !== mi), mates0 = mates.map(() => [] as number[]);
     const wAt = (into: number[]) => (rc: { t: number; wbal: Float64Array }) => { if (Math.round(rc.t) === tW) into.push(rc.wbal[mi] / riders[mi].wPrime); };
@@ -148,6 +162,8 @@ async function one(id: string) {
       if (run.rec.startGroup) launched++;
       const pl = placeOf(run.finish, mi);
       if (pl !== null) cost.place.push(pl);
+      const tm = teamOf(riders, run.finish, mySide);
+      team.share.push(tm.share); team.win.push(tm.win);
       const P = (i: number) => [g.pos, ...pos[i].map((x) => x ?? NaN)];
       const mp = P(idx.get(me)!), ops = opp.map((x) => P(idx.get(x)!));
       HS.forEach((h, j) => {
@@ -167,9 +183,12 @@ async function one(id: string) {
         const run = raceRun(course, d, bs, null, null, st, wAt(cost.w0));
         const pl = placeOf(run.finish, mi);
         if (pl !== null) cost.place0.push(pl);
+        const tm = teamOf(riders, run.finish, mySide);
+        team.share0.push(tm.share); team.win0.push(tm.win);
         mates.forEach((i, q) => { const x = placeOf(run.finish, i); if (x !== null) mates0[q].push(x); });
       }
     }
+    const half = (x: Record<string, number[]>) => Object.fromEntries(Object.entries(x).map(([k, v]) => [`${k}A`, mean(v.slice(0, v.length >> 1))]));
     const mean = (xs: number[]) => (xs.length ? +(xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(3) : null);
     const ctrl = mates.map((i, q) => { const r = placeOf(realFinish, i), b = mean(mates0[q]); return r === null || b === null ? null : r - b; }).filter((x): x is number => x !== null);
     out.push({
@@ -179,6 +198,10 @@ async function one(id: string) {
       w0: +st.wbal[mi].toFixed(3), realW, realPlace: realPlace === null ? null : +realPlace.toFixed(3),
       simW: mean(cost.w), simPlace: mean(cost.place), baseW: mean(cost.w0), basePlace: mean(cost.place0),
       ctrl: mean(ctrl), ctrlN: ctrl.length,
+      // TASK-27: the team, real and sim with and without the move; teammates with the attacker (real, from the group before).
+      mates: e.groupBefore!.riders.filter((x) => x !== me && side.get(x) === mySide).length,
+      // The first half of the runs alone too: the halves' predictions measure the noise in them (for an unbiased slope).
+      team: { real: realTeam, share: mean(team.share), win: mean(team.win), share0: mean(team.share0), win0: mean(team.win0), ...half(team) },
       realLead, simLead: simLead.map((xs, j) => xs.map((c) => (simN[j] ? +(c / simN[j]).toFixed(3) : null))),
     });
   }

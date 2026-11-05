@@ -1768,6 +1768,10 @@ a.btn { text-decoration: none; }
 .pl-srch-txt { min-width: 0; }
 .pl-srch-moves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .pl-srch-moves .pl-note { font-size: 11px; }
+.pl-real { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.pl-real .pl-note { font-size: 11px; }
+.pl-flag.yes { border: 1px solid var(--pl-up); color: var(--pl-up); }
+.pl-flag.untested { border-color: var(--pl-tx3); color: var(--pl-tx3); }
 .pl-srch-num { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
 .pl-srch-num b { font-size: 18px; color: var(--pl-hi); }
 .pl-srch-num small { font-size: 11px; color: var(--pl-tx3); }
