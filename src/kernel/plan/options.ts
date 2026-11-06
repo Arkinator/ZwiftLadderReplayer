@@ -46,9 +46,10 @@ export interface SimOptions {
    * Regroup (TASK-24): a group within reachS seconds of the one ahead rides at the speed that closes
    * the gap in closeS seconds, as far as W′ lets it (riders sitting in for a teammate ahead don't).
    * R2 (TASK-25): letMovesGo, not up to a group with a move under way in it (it is chased as usual,
-   * and regrouped with once the move is over).
+   * and regrouped with once the move is over). sitters: riders with only teammates up the road ride
+   * up too instead of sitting in (real groups of them close small gaps: 17 % within a minute).
    */
-  regroup?: { reachS: number; closeS: number; letMovesGo?: boolean };
+  regroup?: { reachS: number; closeS: number; letMovesGo?: boolean; sitters?: boolean };
   /**
    * TASK-28: the pace (paceTable, PACE) as a share of the scouted CP, not the scaled one (it was fitted
    * on it). More long moves stay away and the sim alone ranks better at the start, but too few groups

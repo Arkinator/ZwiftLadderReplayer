@@ -358,8 +358,11 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
     if (at > mine) return { p: p * WAIT, sits: false, chases: false };
   }
   const up = ahead(race, g, r.side), mate = (up & 1) > 0, opp = (up & 2) > 0;
-  if (mate && !opp) return { p: p * SIT_IN, sits: true, chases: false };
   const k = race.groups.indexOf(g), next = k > 0 ? race.groups[k - 1] : null;
+  const rg = simOptions().regroup;
+  // Regroup's sitters: with the group ahead within reach, up to it rather than sitting in.
+  const bridging = !!rg?.sitters && !!next && (next.pos - g.pos) / Math.max(1, g.v) <= rg.reachS;
+  if (mate && !opp && !bridging) return { p: p * SIT_IN, sits: true, chases: false };
   let q = p;
   if (opp && !mate) {
     // R1: harder with the group ahead within reach.
@@ -368,7 +371,6 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
     q = p * (1 + (near ? rc!.bridge ?? 0 : rc?.chase ?? CHASE) * s.bs[i].chase);
   }
   // Regroup: with the group ahead within reach, ride at the speed that closes the gap in closeS (W′ pays for it).
-  const rg = simOptions().regroup;
   if (rg && next) {
     const gapM = next.pos - g.pos;
     // R2: not up to a group with a move under way in it (holding its speed would hold any move): the move is chased as usual, and regrouped with once over.

@@ -489,3 +489,57 @@ as it is):
 
 **Removed (6 Nov).** Neither earned its keep, so both switches, the digest fields and `plan/effort.ts`
 are gone again (reverted 181761e); the measurements above stand.
+
+## Teammate up the road: the chase, not the sitting in (6 Nov)
+Chasing groups of 2+ on the flat, 3–60 s behind the next group, real against W3 (885 crawled races,
+4 runs each). Effort as % of CP; the gap's change over 60 s; caught within 60 s:
+
+| Chasing group, gap 3–20 s | Real | W3 |
+|---|---|---|
+| Both teams up the road | 85 %, +1.6 s, 10 % | 104 %, +0.4 s, 10 % |
+| One team up the road, both in the group | 86 %, +1.4 s, 8 % | 113 %, −1.7 s, 29 % |
+| One team up the road, only its riders in the group | 90 %, −0.4 s, 17 % | 84 %, +1.5 s, 4 % |
+| Front groups (reference) | 83–86 % | 92–93 % |
+
+Inside the group riders with a teammate up the road ride 1.1–1.6 % below it, the others about as
+much above (the sim twice that, small either way). The difference is the chase: real groups don't
+chase harder for having only rivals up the road, and close small gaps no harder than at 20–60 s;
+W3's regroup (within 20 s, closed in 60 s) and its chase (+15 % with only rivals up the road) catch
+a one-team break 3–4 times as often, and the situation is 5 times rarer in the sim than in real races.
+Riders with only teammates up the road do close small gaps in real races; W3 sits them in.
+
+**Factorial** (`tmp` scripts; chase yardstick 1,800 races × 3 runs, group yardstick 250 training
+races × 20 runs, attack replay on the 250 check races): S, no chase for having only rivals up the
+road (`react.chase` 0); R, regroup closing in 60 s, 180 s, or off; M, riders with only teammates up
+the road ride up too (`regroup.sitters`, new); D, the pace on the scouted CP (`paceOnScouted`).
+
+- **Regroup decides most of it, and masks the rest.** Off: no excess chase (one-team break 98 %,
+  caught 8 %), but too many groups at the line (−1.08 against W3's +0.60), moves gain (cost −0.02)
+  and stay clear too often (0.08–0.13 at +180 s against 0.056). Closing in 180 s instead of 60 s
+  changes almost nothing: what matters is how near counts as within reach (reachS).
+- **S shows only with regroup narrowed or off** (one-team breaks as often as real, ×1.15, with regroup
+  off; ×0.18–0.20 with it on).
+- **D brings the front groups to real effort (93 → 88 %) and moves to real W′ (0.34 → 0.41)**, but with
+  regroup at 20 s the fresher chasers catch everything: groups at the line +1.19, regroup error
+  0.056 → 0.094. With regroup within 5 s its line penalty mostly goes (+0.56).
+- **M works as meant** (groups of riders with teammates up the road: caught 4 → 10 %, one-team
+  breaks caught 29 → 16 %) and does no harm elsewhere, but with D it overshoots (32 %).
+
+Then regroup within 10 and 5 s, with S and M, with and without D:
+
+| | Real | W3 | S+M, within 5 s | S+M, within 5 s, D |
+|---|---|---|---|---|
+| One team up the road, gap ≤ 20 s: effort, gap, caught | 86 %, +1.5 s, 8 % | 114 %, −1.6 s, 29 % | 93 %, +1.4 s, 8 % | 88 %, +1.0 s, 11 % |
+| Riders with teammates up the road, caught | 17 % | 4 % | 7 % | 10 % |
+| Front groups' effort | 86 % | 93 % | 93 % | 88 % |
+| Groups at the line (real − sim) / regroup error | 0 | +0.60 / 0.056 | +0.26 / 0.068 | +0.56 / 0.094 |
+| Splits at 85 % (real 0.027 on these races) | | 0.016 | 0.018 | 0.020 |
+| Attack replay: W′ after (real 0.423) / cost / long moves at +60 s (0.22) / clear at +180 s (0.056) | | 0.343 / +0.007 / 0.07 / 0.031 | 0.401 / −0.001 / 0.11 / 0.052 | 0.468 / −0.004 / 0.16 / 0.062 |
+| Bench, sim alone, paired Δ, training races (2,458): mean / start | | | −0.0028 [−0.0036, −0.0019] / +0.0002 | −0.0052 [−0.0064, −0.0041] / −0.0042 [−0.0059, −0.0027] |
+| … held races (307): mean / start | | 0.1321 / 0.189 | −0.0022 / +0.0009 | −0.0036 / −0.0053 [−0.0101, −0.0008] |
+| Bench with vELO (as shipped), held: mean / start | | 0.1228 / 0.157 | 0.1207 / 0.158 | 0.1208 / 0.157 |
+
+Both are better than W3 almost everywhere, with vELO by 0.002 (from 50 % of the race on: 0.136
+against 0.141 at 50 %, 0.107 against 0.113 at 75 %). Without D the groups are nearer the real ones;
+with it the moves and the sim alone's start. The start with vELO is unchanged (W4's condition
+against W2's 0.1534 still not met).
