@@ -407,3 +407,32 @@ Steps 5–7 are checks and speed. W4 ships when:
 - the attack-replay and the group-structure yardstick both match real races on unseen races;
 - the bench is no worse than W2's at the start;
 - a do-nothing plan gains nothing (within the noise) on the 8 real fixtures of doc-4.
+
+## Still open (6 Nov)
+Steps 1–7 are done. The current W3 (W2 + R2 + regroup, CP and W′ × 1.065) is still off here:
+
+| Open | Measured as | W3 now | Target |
+|---|---|---|---|
+| Long moves caught too often | 2 min+ moves clear at +60 s, check races | 0.07 | 0.22 |
+| Too few groups at the line | real − sim | +0.63 | 0 |
+| Late splits missing | pairs splitting at 85 % | 0.013 | 0.032 |
+| Attacks still cost a little | attacker's place, sim − no move | +0.006 | about 0 |
+| Predicted losses too big | moves the sim says lose, win points | −2.2 | −1.2 (real) |
+| Early attacks untested | sim's gain for real early moves it says gain, win points | +0.2 | +2.4 (real) |
+| Start ranking behind W2 | Brier at the start, with vELO | 0.1573 | 0.1534 (W2) |
+| Team orders not checked | no real-race check yet | | |
+
+Of the W4 conditions:
+- Attack-replay and the group yardstick on unseen races: closer, not there (above).
+- The bench no worse than W2's at the start: not met (0.1573 against 0.1534).
+- A do-nothing plan gains nothing on the 8 fixtures: met (−0.4 points).
+
+Candidates for next:
+- Fatigue that bites late, from total work (kJ/kg), for the line and the late splits. Then the
+  scouted-CP pace on top, which ranked the start better (sim alone −0.007).
+- Why the search's early flat-out attacks gain up to 9 points when real early moves gain the sim
+  nothing.
+- A real-race check of team orders.
+
+The "Sim generations, W0 to W3" dashboard has all of this side by side.
+
