@@ -2,8 +2,9 @@
 // win-chance bench (scripts/winchance-bench.py, backlog doc-3). The default is W3 (4 Nov): W1's pace
 // table and form spread (w1.ts) with the Ladder HUD's drop and sprint models deciding the climbs and
 // the sprints (w2.ts), rivals answering moves as fitted to real ones (R2) and groups within reach
-// riding back up to the one ahead (regroup), riders 6.5 % stronger than scouted (TASK-26); W3_R2 is
-// W3 before that, W3_R1 as first shipped, { ...W1, w2: true } is W2, { ...W1 } is W1, {} is W0. Set
+// riding back up to the one ahead (regroup), riders 6.5 % stronger than scouted (TASK-26), no harder
+// chase for having only rivals up the road and regroup within 5 s (TASK-34); W3_CP is W3 before that,
+// W3_R2 before TASK-26, W3_R1 as first shipped, { ...W1, w2: true } is W2, { ...W1 } is W1, {} is W0. Set
 // once, before riding (riders are built with the options of the moment).
 
 /** A table over bins: value at [i0][i1]… flattened, row-major, with each axis's bin edges (a value below edge 0 is bin 0). */
@@ -109,8 +110,8 @@ export const W3_R2_VELO_WEIGHT: [number, number][] = [[0, 0.6], [0.25, 0.36], [0
  */
 export const W3_R2: SimOptions = { ...W1, w2: true, react: R2, regroup: REGROUP, veloWeight: W3_R2_VELO_WEIGHT };
 
-/** W3's share of runs in vELO's order, fitted as W3_R1's on its own runs. */
-export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.37], [0.5, 0.23], [0.75, 0.09], [0.9, 0.02], [1, 0.02]];
+/** W3_CP's share of runs in vELO's order, fitted as W3_R1's on its own runs. */
+export const W3_CP_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.37], [0.5, 0.23], [0.75, 0.09], [0.9, 0.02], [1, 0.02]];
 
 /**
  * W3 (TASK-26, doc-5 step 4): W3_R2 with CP and W′ 6.5 % above the scouted numbers. Real riders go
@@ -120,7 +121,33 @@ export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.37], [0.5
  * moves), the cost drops from +0.017 to +0.006 of the field; attack-replay 0.159 → 0.153; groups and
  * the bench level (mean Brier 0.1228 against 0.1227).
  */
-export const W3: SimOptions = { ...W3_R2, cpScale: 1.065, wPrimeScale: 1.065, veloWeight: W3_VELO_WEIGHT };
+export const W3_CP: SimOptions = { ...W3_R2, cpScale: 1.065, wPrimeScale: 1.065, veloWeight: W3_CP_VELO_WEIGHT };
+
+/**
+ * R3 (TASK-34): no harder chase for having only rivals up the road. Real chasing groups ride as hard
+ * behind a one-team break as behind any other (86 against 85 % of CP within 20 s); with the chase
+ * W3_CP rode them down at 113 % and caught them 3–4 times as often (doc-5 "Teammate up the road").
+ */
+export const R3: NonNullable<SimOptions['react']> = { ...R2, chase: 0 };
+
+/**
+ * Regroup as fitted on real races (TASK-34): within 5 s of the group ahead (real groups at the line
+ * between 3 and 5 s, real moves clear at about 4.5 s, real one-team breaks caught at 5 s), riders with
+ * only teammates up the road riding up too. Chasing is the situation's: a rider's or team's chasing
+ * in earlier races doesn't predict it (doc-5).
+ */
+export const REGROUP_5: NonNullable<SimOptions['regroup']> = { ...REGROUP, reachS: 5, sitters: true };
+
+/** W3's share of runs in vELO's order, fitted on its own runs (winchance-bench.py w3q5-velo-weight). */
+export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5, 0.2], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
+
+/**
+ * W3 (TASK-34, 6 Nov): W3_CP with R3 and REGROUP_5. Against W3_CP: behind a one-team break real
+ * 86 % of CP, +1.5 s a minute, caught 8 %; W3_CP 114 %, −1.6 s, 29 %; this 93 %, +1.4 s, 8 %. Groups
+ * at the line +0.60 → +0.26 too few, W′ 2 min after real moves 0.343 → 0.401 (real 0.423), the
+ * moves' cost +0.007 → −0.001; bench with vELO on the held races 0.1228 → 0.1207.
+ */
+export const W3: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, veloWeight: W3_VELO_WEIGHT };
 
 let opts: SimOptions = { ...W3 };
 

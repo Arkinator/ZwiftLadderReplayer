@@ -29,7 +29,7 @@ export interface Behaviour {
   chase: number;
   /** Where they launch their sprint, m before the line. */
   sprintM: number;
-  /** How hard they fight for the wheel of a move they let go (R1, options.ts), against everyone's (1): the team's reaction level. */
+  /** The team's reaction level (1: as they race): how hard they fight for the wheel of a move they let go (R1, options.ts), and how far ahead a group counts as within reach to ride up to (regroup). */
   fight?: number;
 }
 

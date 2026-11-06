@@ -360,8 +360,10 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
   const up = ahead(race, g, r.side), mate = (up & 1) > 0, opp = (up & 2) > 0;
   const k = race.groups.indexOf(g), next = k > 0 ? race.groups[k - 1] : null;
   const rg = simOptions().regroup;
+  // Within reach: regroup's, times the team's reaction level (planner's passive / aggressive; 1 as they race).
+  const reach = rg ? rg.reachS * (s.bs[i].fight ?? 1) : 0;
   // Regroup's sitters: with the group ahead within reach, up to it rather than sitting in.
-  const bridging = !!rg?.sitters && !!next && (next.pos - g.pos) / Math.max(1, g.v) <= rg.reachS;
+  const bridging = !!rg?.sitters && !!next && (next.pos - g.pos) / Math.max(1, g.v) <= reach;
   if (mate && !opp && !bridging) return { p: p * SIT_IN, sits: true, chases: false };
   let q = p;
   if (opp && !mate) {
@@ -375,7 +377,7 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
     const gapM = next.pos - g.pos;
     // R2: not up to a group with a move under way in it (holding its speed would hold any move): the move is chased as usual, and regrouped with once over.
     const moving = !!rg.letMovesGo && next.members.some((j) => race.t < s.until[j]);
-    if (!moving && gapM / Math.max(1, g.v) <= rg.reachS) {
+    if (!moving && gapM / Math.max(1, g.v) <= reach) {
       const v = next.v + gapM / rg.closeS;
       q = Math.max(q, resistance(r, v, grade, aeroShare(g.members.length, grade)) * v);
     }

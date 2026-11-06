@@ -67,6 +67,7 @@ WATTSON = {
     "w3c065-all": ("W3 (R2) with CP and W′ × 1.065, the sim alone (TASK-26)", 300, 200),
     "w3c10-all": ("W3 (R2) with CP and W′ × 1.10, the sim alone (TASK-26)", 300, 200),
     "w3r2-all": ("W3 with R2 (regroup letting moves go, fading fight), the sim alone (TASK-25)", 300, 200),
+    "w3n": ("Wattson W3 (TASK-34) as shipped, with its vELO runs", 300, 200),
     "w3q5-all": ("W3, no side chase, regroup within 5 s with sitters, the sim alone", 300, 200),
     "w3q5d-all": ("W3, no side chase, regroup within 5 s with sitters, pace on scouted CP, the sim alone", 300, 200),
 }

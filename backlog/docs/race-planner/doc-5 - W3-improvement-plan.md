@@ -557,3 +557,22 @@ So one set of values for everyone, fitted on the real races: regroup's reach, wi
 crosses the real groups at the line between 3 and 5 s (−0.27 / +0.26), the real share of moves still
 clear at +180 s at about 4.5 s (0.073 / 0.052, real 0.056), and real one-team breaks caught (8 %) at
 5 s; 7 and 10 s catch them too often (18 / 23 %). Reach 5 s it is.
+
+**Done (TASK-34, 6 Nov): the default.** W3 is now W3_CP (the previous default) with R3 (no harder
+chase for having only rivals up the road) and REGROUP_5 (within 5 s, riders with only teammates up
+the road riding up too); its vELO weight refitted on its own runs: 0.61 / 0.36 / 0.20 / 0.08 / 0.02 /
+0.02 from the start to 1.5 km out. The planner's passive and aggressive teams scale regroup's reach
+(×0.5, ×1.5), since the side chase they scaled is gone.
+
+| | W3_CP | W3 |
+|---|---|---|
+| Bench as shipped (its vELO runs), held races: start / mean Brier | 0.157 / 0.1234 | 0.157 / 0.1213 (W2 as built 0.155 / 0.1224) |
+| Group yardstick, 2,458 training races: groups at the line, real − sim | +0.63 | +0.27 |
+| … front group's share, bias / groups mid-race, bias / regroup error | −0.100 / −0.17 / 0.073 | −0.039 / −0.35 / 0.081 |
+| … splits at 85 % (real 0.032) | 0.013 | 0.015 |
+| Attack replay (check races): W′ after (real 0.423) / cost / long moves at +60 s (0.22) / clear at +180 s (0.056) | 0.343 / +0.007 / 0.07 / 0.031 | 0.401 / −0.001 / 0.11 / 0.052 |
+| A do-nothing plan on the 8 fixtures, win points | −0.4 | −0.5 |
+
+The best Wattson on the bench yet, through the race's middle (0.137 against 0.142 at 50 %, 0.107
+against 0.115 at 75 %). The start stays at 0.157 against W2's 0.155, and the sim now has a few groups
+too many mid-race (bias −0.35) where it had too few at the line.
