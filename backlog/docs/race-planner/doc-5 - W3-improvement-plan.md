@@ -543,3 +543,17 @@ Both are better than W3 almost everywhere, with vELO by 0.002 (from 50 % of the 
 against 0.141 at 50 %, 0.107 against 0.113 at 75 %). Without D the groups are nearer the real ones;
 with it the moves and the sim alone's start. The start with vELO is unchanged (W4's condition
 against W2's 0.1534 still not met).
+
+**From earlier races?** (6 Nov) Not per rider or team: chasing is the situation's, not a habit. Over
+all crawled races (134,719 rider-races, 1.97 million chase samples every 5 s), a rider's effort
+chasing a small gap against their own effort in the front group repeats little from their last 10
+races (carry-over 0.24, R² 0.015; with only rivals up the road 0.12, with only teammates 0.10), a
+team's no more (0.29 / 0.20, R² ≤ 0.013). Whether a chasing group closes the gap within a minute: the
+gap alone R² 0.121, with its riders' earlier chasing 0.121 (the digests' closes per race no better).
+On average real riders ride 3.1 % above their front-group effort chasing with only rivals up the
+road, 1.7 % below with only teammates there.
+
+So one set of values for everyone, fitted on the real races: regroup's reach, with S and M on,
+crosses the real groups at the line between 3 and 5 s (−0.27 / +0.26), the real share of moves still
+clear at +180 s at about 4.5 s (0.073 / 0.052, real 0.056), and real one-team breaks caught (8 %) at
+5 s; 7 and 10 s catch them too often (18 / 23 %). Reach 5 s it is.
