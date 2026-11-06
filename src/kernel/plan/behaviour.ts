@@ -29,6 +29,12 @@ export interface Behaviour {
   chase: number;
   /** Where they launch their sprint, m before the line. */
   sprintM: number;
+  /** Their effort offsets in earlier races (effort.ts): the mean and how many races it rests on (TASK-33). */
+  effort: number;
+  effortRaces: number;
+  /** The median of their earlier races' best 20 minutes, W, and how many (TASK-32); null: none. */
+  raceCpW: number | null;
+  raceCpRaces: number;
   /** How hard they fight for the wheel of a move they let go (R1, options.ts), against everyone's (1): the team's reaction level. */
   fight?: number;
 }
@@ -77,6 +83,7 @@ export function behaviourOf(id: number, digests: RaceDigest[]): Behaviour {
   const closes = races.reduce((s, d) => s + d.closes.length, 0);
   const lat = median(races.flatMap((d) => d.follows.map((f) => f.latencyS)));
   const atkS = median(atk.map((a) => a.durS)), atkP = median(atk.map((a) => a.pctRef / 100));
+  const offs = races.flatMap((d) => (d.effortOffset != null ? [d.effortOffset] : [])), b20 = races.flatMap((d) => (d.best20W ? [d.best20W] : []));
   return {
     id,
     races: n,
@@ -91,7 +98,19 @@ export function behaviourOf(id: number, digests: RaceDigest[]): Behaviour {
     latencyS: Number.isFinite(lat) ? shrink(lat * n, n, TYPICAL.latencyS, PRIOR.races) : TYPICAL.latencyS,
     chase: shrink(closes, n, TYPICAL.closesPerRace, PRIOR.races) / TYPICAL.closesPerRace,
     sprintM: shrink(sprints.reduce((s, x) => s + x, 0), sprints.length, TYPICAL.sprintM, PRIOR.sprints),
+    effort: offs.length ? offs.reduce((s, x) => s + x, 0) / offs.length : 0,
+    effortRaces: offs.length,
+    raceCpW: b20.length ? median(b20) : null,
+    raceCpRaces: b20.length,
   };
+}
+
+/** The behaviours with what these digests say of the riders' CP and effort (TASK-32/33), the rest as they are (the yardsticks: typical behaviour, riders' own history). */
+export function withRaces(bs: Behaviour[], digests: RaceDigest[]): Behaviour[] {
+  return bs.map((b) => {
+    const h = behaviourOf(b.id, digests);
+    return { ...b, effort: h.effort, effortRaces: h.effortRaces, raceCpW: h.raceCpW, raceCpRaces: h.raceCpRaces };
+  });
 }
 
 /** The behaviour of a rider with no races: the field's. */

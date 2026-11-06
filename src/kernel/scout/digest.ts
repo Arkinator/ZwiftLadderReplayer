@@ -4,6 +4,7 @@ import { smoothness } from '../model/power';
 import { withEnergy } from '../model/wbal';
 import { attachProfiles } from '../ladder/profile';
 import { parseReplay } from '../ladder/replay';
+import { raceEfforts, type RaceEffort } from '../plan/effort';
 
 // One rider in one past race, boiled down to what the scouting view combines across races. Built
 // from the same analysis the replay viewer shows, so every number here has a moment to watch.
@@ -123,6 +124,10 @@ export interface RaceDigest {
   avgWkg: number | null;
   best5sWkg: number | null;
   best1mWkg: number | null;
+  /** Best 20 minutes in the race, W (plan/effort.ts); null: a shorter race. */
+  best20W: number | null;
+  /** What they paid to ride in groups against what the sim's physics says it costs them, against the race's riders (0.05: 5 % more); null: too little time in groups. */
+  effortOffset: number | null;
 }
 
 /**
@@ -136,7 +141,7 @@ export function normalizeDigest(d: Partial<RaceDigest> & Pick<RaceDigest, 'event
     date: '', name: '', distanceM: 0, gender: null, side: 'home', team: '', opponent: '', result: 'D',
     finishPos: null, finishers: 0, dq: false, dnf: false, weightKg: null,
     sprint: null, dropped: null, leadingPct: 0, shelteredPct: 0, soloPct: 0, oppAttacksSeen: 0, oppAttacksFollowed: 0,
-    anaerobicPct: null, smoothPct: 0, maxHr: null, avgHr: null, anaerobicKjKg: null, driftPct: null, avgWkg: null, best5sWkg: null, best1mWkg: null,
+    anaerobicPct: null, smoothPct: 0, maxHr: null, avgHr: null, anaerobicKjKg: null, driftPct: null, avgWkg: null, best5sWkg: null, best1mWkg: null, best20W: null, effortOffset: null,
     ...d,
     attacks: d.attacks ?? [], follows: d.follows ?? [], closes: d.closes ?? [], holds: d.holds ?? [], chases: d.chases ?? [], pressure: d.pressure ?? [],
     curve: { hr: fit(d.curve?.hr), wbalPct: fit(d.curve?.wbalPct) },
@@ -164,6 +169,9 @@ export function digestRace(race: RaceData, a: Analysis, riderIds: number[]): Rac
   const finishers = race.riders.filter((r) => r.finishPos !== null && !r.dq).length;
   const firstLine = Math.min(...race.riders.map((r) => r.lineTime ?? r.finishTime ?? Infinity));
   const out: RaceDigest[] = [];
+  // Read once for the race: every rider's is against the others'.
+  let eff: Map<number, RaceEffort> | null = null;
+  try { eff = raceEfforts(race); } catch { eff = null; }
 
   for (const id of riderIds) {
     const r = race.riders.find((x) => x.id === id);
@@ -303,6 +311,8 @@ export function digestRace(race: RaceData, a: Analysis, riderIds: number[]): Rac
       avgWkg: tot.avgWkg,
       best5sWkg: wkg(tot.best5sW),
       best1mWkg: wkg(tot.best1mW),
+      best20W: eff?.get(id)?.best20W ?? null,
+      effortOffset: eff?.get(id)?.offset ?? null,
     });
   }
   return out;

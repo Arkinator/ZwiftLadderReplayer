@@ -436,3 +436,53 @@ Candidates for next:
 
 The "Sim generations, W0 to W3" dashboard has all of this side by side.
 
+
+## Who works in a group (6 Nov, TASK-32, TASK-33)
+The sim shares a group's wind out evenly. Real groups don't: in 1,477 crawled races (rider-seconds
+in groups of 3+, flat, 300 m to 90 % of the race), against the rider's own group that second:
+
+| | In the wind | %CP |
+|---|---|---|
+| Strongest third by CP/kg in the group | +9 % | −3.1 % |
+| Weakest third | −7 % | +3.6 % |
+| Teammate up the road, no rival there | −3 % | −1.7 % |
+| Rival up the road, no teammate there | +2 % | +1.4 % |
+
+The wind costs little: 87 % of CP in it, 84 % sheltered. The strong pull, the weak suffer just
+holding the wheel. Sitting in for a teammate up the road is real but small (−1.7 %; the sim's
+SIT_IN rides 15 % easier). Who sits in the wind is chance race to race (R² 0.02 from earlier
+races); what a rider pays against their group repeats (R² 0.29 from their last 10 races).
+
+A better CP takes that away only for riders without power data (their CP is the category's,
+±13 %); for the others (91 %) it stays (carry-over 0.54–0.62 with a CP from their earlier races'
+power, which hardly differs from the scouted one: median ±1–2 %). Drag, power-curve shape and wind
+share don't explain it either.
+
+**Built.** Each race's digest now has the rider's best 20 minutes (`best20W`) and their effort offset
+(`effortOffset`, `plan/effort.ts`): their power in groups of 3+ on the flat over what the sim's
+physics says their speed costs them (`aeroShare` for the group's size), against the race's median.
+It repeats better than the %CP habit: carry-over 0.61 / 0.77 / 0.87 with 1–2 / 3–4 / 8–10 earlier
+races (R² 0.32–0.41), 5–95 % from −10 % to +10 %. Two switches, off:
+- `cpFromRaces` (TASK-32): a rider with no power data and 3+ earlier races rides on the median of
+  their best 20 minutes (× 0.994, its ratio to the fitted CP of riders with both).
+- `effortHabit: {k, solo?}` (TASK-33): each rider pays the physics' cost times 1 + their mean offset,
+  shrunk by k races' worth (1.2) towards 0; in groups, or everywhere with `solo`.
+
+**Checked** (the yardsticks take `HISTORY`: the riders' CP and effort from these digests, behaviour
+as it is):
+
+| | W3 | `cpFromRaces` | `effortHabit` | `effortHabit` solo |
+|---|---|---|---|---|
+| Bench, sim alone, mean Brier: held (307) | 0.1321 | 0.1321 | 0.1300 | 0.1303 |
+| … paired Δ, training races (2,458) | | ±0.0000 | −0.0036 [−0.0053, −0.0019] | −0.0036 |
+| … at the start, training races | | ±0.0000 | −0.0079 [−0.0115, −0.0045] | −0.0083 |
+| Bench with vELO (as shipped), held | 0.1228 | 0.1228 | 0.1226 | 0.1228 |
+| Groups at the line (real − sim) / late splits | +0.63 / 0.013 | | +0.63 / 0.013 | |
+| Attack replay: W′ after 2 min (real 0.423) / move cost | 0.343 / +0.007 | | 0.326 / +0.008 | |
+
+- `cpFromRaces` changes nothing: the bench's riders without power data rarely have 3 races with
+  power in the 90 days before (22 of 220).
+- `effortHabit` ranks the sim alone better at the start (the training races' gain is clear, the held
+  races' points the same way within the noise), but vELO already knows it: blended as shipped, no
+  gain. It leaves the groups as they were, and riders end moves with a little less W′ (further from
+  real). Both stay off.

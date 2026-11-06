@@ -14,7 +14,7 @@ import { unpackShare } from '../src/kernel/share/gist';
 import { analyseReplay } from '../src/kernel/scout/digest';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { simOfRace, startAt } from '../src/kernel/plan/live';
-import { behaviours } from '../src/kernel/plan/behaviour';
+import { behaviours, withRaces, type Behaviour } from '../src/kernel/plan/behaviour';
 import { compile, type Plan } from '../src/kernel/plan/plan';
 import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
 import { masterOf, result } from '../src/kernel/plan/baseline';
@@ -24,6 +24,10 @@ import { setSimOptions, simOptions } from '../src/kernel/plan/options';
 import type { RaceDigest } from '../src/kernel/scout/digest';
 import { wPrimeBalance } from '../src/kernel/model/wbal';
 import type { SimRider } from '../src/kernel/plan/rider';
+
+// HISTORY: a folder of <race id>.json digests (as DIGESTS) for the riders' CP and effort from their earlier races only (TASK-32/33), behaviour as it is.
+const historyOf = (id: string, bs: Behaviour[]): Behaviour[] =>
+  process.env.HISTORY && existsSync(`${process.env.HISTORY}/${id}.json`) ? withRaces(bs, JSON.parse(readFileSync(`${process.env.HISTORY}/${id}.json`, 'utf8'))) : bs;
 
 const env = process.env;
 const RACES = readFileSync(env.RACES!, 'utf8').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -87,7 +91,7 @@ async function one(id: string) {
   for (const r of race.riders) r.profile = shared.profiles.find((p) => p.id === r.id) ?? null;
   const sim = simOfRace(race);
   if (!sim) return { race: id, error: 'no course' };
-  const { course, riders } = sim, bs = behaviours(riders, digestsOf(id));
+  const { course, riders } = sim, bs = historyOf(id, behaviours(riders, digestsOf(id)));
   const idx = new Map(riders.map((r, i) => [r.id, i])), side = new Map(real.riders.map((r) => [r.id, r.side]));
   const L = real.course.total, scale = course.lengthM / L;
   const reading = new Map(analysis.interpretations.map((i) => [i.events[0], i.type]));

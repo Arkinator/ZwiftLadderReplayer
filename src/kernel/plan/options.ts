@@ -60,6 +60,17 @@ export interface SimOptions {
    * above CP so far, to floor (default 0.8): late in a race those who have worked are weaker.
    */
   fatigue?: { k: number; floor?: number };
+  /**
+   * TASK-32: a rider the scouting has no power data for (the category's typical numbers) with
+   * CP_RACES or more earlier races rides on the median of those races' best 20 minutes as their CP.
+   */
+  cpFromRaces?: boolean;
+  /**
+   * TASK-33: each rider pays what the physics says it costs them times (1 + their effort offset)
+   * from their earlier races (behaviour.ts effort, shrunk by k races' worth towards 0): in groups,
+   * or (solo) everywhere.
+   */
+  effortHabit?: { k: number; solo?: boolean };
   /** Diagnostic (TASK-26): riders with a role in the plan still make their own attacks (what silencing them is worth). */
   roledAttack?: boolean;
 }

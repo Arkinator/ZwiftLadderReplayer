@@ -118,6 +118,8 @@ export function step(race: Race, policy: Policy, dt = 1): void {
   for (let q = 0; q < queue.length; q++) {
     const g = queue[q], n = g.members.length, grade = gradeAt(course, g.pos), aero = aeroShare(n, grade), slope = slopeForce(grade);
     const v = Math.max(V_MIN, g.v);
+    // TASK-33: what each rider pays against the physics, in a group (or solo too).
+    const eh = simOptions().effortHabit, charged = !!eh && (n > 1 || !!eh.solo);
     // The pace: the fastest any member would make it at their power.
     let setter = -1, v1 = V_MIN;
     if (holdBuf.length < n) holdBuf = new Float64Array(2 * n);
@@ -126,7 +128,7 @@ export function step(race: Race, policy: Policy, dt = 1): void {
       const i = g.members[k], r = riders[i], cap = capacity(race, i), it = policy(race, i, g);
       const want = Math.min(it.power, cap);
       hold[k] = it.glue ? Infinity : Math.min(it.hold, cap);
-      const a = Math.min(A_MAX, (want / v - force(r, v, slope, aero)) / (r.weightKg + BIKE_KG));
+      const a = Math.min(A_MAX, ((charged ? want / (r.effort ?? 1) : want) / v - force(r, v, slope, aero)) / (r.weightKg + BIKE_KG));
       const vk = Math.max(V_MIN, v + a * dt);
       if (vk > v1 || setter < 0) { v1 = vk; setter = k; }
     }
@@ -135,7 +137,7 @@ export function step(race: Race, policy: Policy, dt = 1): void {
     let drop: number[] | null = null;
     for (let k = 0; k < n; k++) {
       const i = g.members[k], r = riders[i];
-      const p = Math.max(0, (force(r, vm, slope, aero) + (r.weightKg + BIKE_KG) * acc) * vm);
+      const p = Math.max(0, (force(r, vm, slope, aero) + (r.weightKg + BIKE_KG) * acc) * vm) * (charged ? r.effort ?? 1 : 1);
       if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); continue; }
       stay.push(i);
       spend(race, i, p, dt);
