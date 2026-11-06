@@ -30,8 +30,6 @@ export interface SimRider {
   ml?: MlBasis | null;
   /** vELO before the race day (W2: a share of runs is ridden in vELO's order). */
   velo?: number | null;
-  /** What they pay against what the physics says (TASK-33, options.ts effortHabit): 1 as the physics says. */
-  effort?: number;
 }
 
 const FIT_DURATIONS = [60, 120, 300, 600, 1200];
@@ -115,22 +113,6 @@ function bare(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
   const p60 = wattsAt(b, 60, kg);
   const wPrime = p60 > fit.cp ? Math.min(fit.wPrime, Math.max(W_PRIME_MIN, (p60 - fit.cp) * 60)) : fit.wPrime;
   return { ...base, cp: fit.cp * cs, wPrime: wPrime * ws, p5, p15, from: 'bests', noData: false };
-}
-
-/** TASK-32: this many earlier races' best 20 minutes make a CP; their median times RACE_CP (their ratio to the CP fitted from bests, riders with both in the crawled races: 0.994). */
-export const CP_RACES = 3, RACE_CP = 0.994;
-
-/** The riders with what their earlier races say (options.ts cpFromRaces, effortHabit), from their behaviour. */
-export function withHistory(riders: SimRider[], bs: { effort: number; effortRaces: number; raceCpW: number | null; raceCpRaces: number }[] | null): SimRider[] {
-  const o = simOptions();
-  if (!bs || (!o.cpFromRaces && !o.effortHabit)) return riders;
-  return riders.map((r, i) => {
-    const b = bs[i];
-    let out = r;
-    if (o.cpFromRaces && r.from === 'typical' && b.raceCpW && b.raceCpRaces >= CP_RACES) out = { ...out, cp: b.raceCpW * RACE_CP * (o.cpScale ?? 1) };
-    if (o.effortHabit && b.effortRaces) out = { ...out, effort: 1 + (b.effort * b.effortRaces) / (b.effortRaces + o.effortHabit.k) };
-    return out;
-  });
 }
 
 /** The riders on the day: CP, W′ and sprint each a few % up or down (`spread`, one standard deviation). */

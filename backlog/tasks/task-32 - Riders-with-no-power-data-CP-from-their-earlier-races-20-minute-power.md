@@ -32,4 +32,7 @@ Digest: each race's best 20-minute power (10 minutes in a shorter race). Sim: a 
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 Digest carries best20W (plan/effort.ts). Switch cpFromRaces (off): a rider with no power data and 3+ earlier races rides on the median of their best 20 minutes × 0.994 (its ratio to the fitted CP of riders with both). No effect on the bench (±0.0000 held and training): of 220 no-data rider-races, only 22 had 3 races with power in the 90 days before. Stays off. Verdict in doc-5 "Who works in a group".
+
+
+Removed again on 6 Nov (reverted 181761e): the code is gone, the measurements are in doc-5.
 <!-- SECTION:FINAL_SUMMARY:END -->

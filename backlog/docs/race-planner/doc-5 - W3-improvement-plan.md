@@ -486,3 +486,6 @@ as it is):
   races' points the same way within the noise), but vELO already knows it: blended as shipped, no
   gain. It leaves the groups as they were, and riders end moves with a little less W′ (further from
   real). Both stay off.
+
+**Removed (6 Nov).** Neither earned its keep, so both switches, the digest fields and `plan/effort.ts`
+are gone again (reverted 181761e); the measurements above stand.

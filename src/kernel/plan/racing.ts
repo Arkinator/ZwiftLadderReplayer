@@ -3,7 +3,7 @@ import type { SimCourse } from './course';
 import { gradeAt } from './course';
 import { aeroShare, resistance, startRace, step, type Group, type Policy, type Race } from './engine';
 import { gaussian, mulberry32, type Random } from './random';
-import { onTheDay, withHistory, type SimRider } from './rider';
+import { onTheDay, type SimRider } from './rider';
 import type { Behaviour } from './behaviour';
 import { lookup, simOptions } from './options';
 import { DROP_EASE, w2Begin, w2Climbs, w2Draw, w2Dropped, w2Finish, w2Glued, w2Second, w2VeloOrder, w2VeloRated, w2VeloWeight, type W2Draw, type W2Run, type W2Start } from './w2';
@@ -170,7 +170,7 @@ function attackPlan(course: SimCourse, b: Behaviour, rnd: Random): number[] {
 /** Run k's draw from the master random: form on the day, sprints, where everyone would attack. */
 export function drawRun(course: SimCourse, riders: SimRider[], bs: Behaviour[] | null, spread: number, master: Random): Draw {
   const seed = Math.floor(master() * 2 ** 32), rnd = mulberry32(seed);
-  const day = onTheDay(withHistory(riders, bs), rnd, spread);
+  const day = onTheDay(riders, rnd, spread);
   const sprint = day.map((r, i) => ({ at: (bs?.[i].sprintM ?? SPRINT_M) + SPRINT_SPREAD_M * (2 * rnd() - 1), power: r.p15 * Math.max(0.7, 1 + SPRINT_LUCK * gaussian(rnd)) }));
   const attacks = bs ? bs.map((b) => attackPlan(course, b, rnd)) : riders.map(() => []);
   return { day, sprint, attacks, seed, ...(simOptions().w2 ? { w2: w2Draw(w2Climbs(course).length, riders.length, rnd) } : {}) };

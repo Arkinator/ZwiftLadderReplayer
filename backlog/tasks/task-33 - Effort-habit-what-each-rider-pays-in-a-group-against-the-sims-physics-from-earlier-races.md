@@ -34,4 +34,7 @@ Digest: per race, the rider's power in groups of 3+ on the flat against the powe
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 Digest carries effortOffset (plan/effort.ts): power in groups of 3+ on the flat over the sim physics' cost, against the race's median; carry-over 0.61–0.87, R² 0.32–0.41 from earlier races. Switch effortHabit {k, solo?} (off): each rider pays the physics' cost × (1 + mean offset shrunk by k = 1.2 races). Sim alone: start Brier −0.0079 [−0.0115, −0.0045] on 2,458 training races, mean −0.0036; held −0.0021 (within noise). With vELO as shipped: no gain (0.1226 vs 0.1228). Groups unchanged (line +0.63, late splits 0.013); attack replay W′ after moves 0.326 vs 0.343 (real 0.423), cost +0.008 vs +0.007. Stays off. The yardsticks take HISTORY (riders' CP/effort from digests, behaviour as is). Verdict in doc-5.
+
+
+Removed again on 6 Nov (reverted 181761e): the code is gone, the measurements are in doc-5.
 <!-- SECTION:FINAL_SUMMARY:END -->

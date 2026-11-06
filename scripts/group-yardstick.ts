@@ -17,15 +17,11 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { unpackShare } from '../src/kernel/share/gist';
 import { simOfRace, startAt } from '../src/kernel/plan/live';
-import { behaviours, withRaces, type Behaviour } from '../src/kernel/plan/behaviour';
+import { behaviours } from '../src/kernel/plan/behaviour';
 import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
 import { masterOf } from '../src/kernel/plan/baseline';
 import { RACE_SPREAD } from '../src/kernel/plan/hardtest';
 import { simOptions, setSimOptions, W3 } from '../src/kernel/plan/options';
-
-// HISTORY: a folder of <race id>.json digests (as DIGESTS) for the riders' CP and effort from their earlier races only (TASK-32/33), behaviour as it is.
-const historyOf = (id: string, bs: Behaviour[]): Behaviour[] =>
-  process.env.HISTORY && existsSync(`${process.env.HISTORY}/${id}.json`) ? withRaces(bs, JSON.parse(readFileSync(`${process.env.HISTORY}/${id}.json`, 'utf8'))) : bs;
 
 const env = process.env;
 const RACES = readFileSync(env.RACES!, 'utf8').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -120,7 +116,7 @@ async function one(id: string) {
   for (const r of race.riders) r.profile = shared.profiles.find((p) => p.id === r.id) ?? null;
   const sim = simOfRace(race);
   if (!sim) return { race: id, error: 'no course' };
-  const { course, riders } = sim, n = riders.length, bs = historyOf(id, behaviours(riders, []));
+  const { course, riders } = sim, n = riders.length, bs = behaviours(riders, []);
   const L = race.course.total || course.lengthM;
 
   // Real: the first second any rider is past each mark.
