@@ -28,6 +28,15 @@ export interface Trace {
 }
 
 /**
+ * The sim rides a group as one point; drawn so, its riders sit on top of each other. Watched, a
+ * group is a line, its riders SLOT_M apart: the freshest (most of their W′ left) at the front, in
+ * the wind, those nearest their limit at the back, where a drop starts. Riders move through it at
+ * up to SHUFFLE_MS; over the last CLOSE_M the line closes up, so riders cross the line at the
+ * sim's times. Only the drawing: the sim shares the wind out evenly (engine.ts aeroShare).
+ */
+const SLOT_M = 2, SHUFFLE_MS = 0.5, CLOSE_M = 300;
+
+/**
  * Run k of the planner's runs, second by second: with the plan (`mine`) or its baseline (no plan,
  * or the other team's tactics alone), as rideRange rides them.
  */
@@ -41,9 +50,18 @@ export function watchRun(course: SimCourse, riders: SimRider[], bs: Behaviour[],
   const n = riders.length;
   const tr: Trace = { pos: [], v: [], power: [], wbal: [], finish: new Float64Array(n) };
   for (let i = 0; i < n; i++) { tr.pos.push([0]); tr.v.push([10]); tr.power.push([0]); tr.wbal.push([d.day[i].wPrime]); }
+  // Where each rider is drawn: their group's place less their offset in it (see SLOT_M).
+  const off = new Float64Array(n);
   const onStep = (race: Race) => {
-    for (const g of race.groups) for (const i of g.members) {
-      tr.pos[i].push(g.pos); tr.v[i].push(g.v); tr.power[i].push(race.power[i]); tr.wbal[i].push(race.wbal[i]);
+    for (const g of race.groups) {
+      // Freshest first: by W′ left, as a share of the rider's own.
+      const order = g.members.length > 1 ? [...g.members].sort((a, b) => race.wbal[b] / riders[b].wPrime - race.wbal[a] / riders[a].wPrime) : g.members;
+      const fade = Math.min(1, Math.max(0, (course.lengthM - g.pos) / CLOSE_M));
+      order.forEach((i, slot) => {
+        // The offset goes with the rider into a group of their own or one they join, and moves towards their slot in it.
+        off[i] += Math.max(-SHUFFLE_MS, Math.min(SHUFFLE_MS, slot * SLOT_M - off[i]));
+        tr.pos[i].push(g.pos - off[i] * fade); tr.v[i].push(g.v); tr.power[i].push(race.power[i]); tr.wbal[i].push(race.wbal[i]);
+      });
     }
   };
   const run = raceRun(course, d, bs, rp, keyM, null, onStep);

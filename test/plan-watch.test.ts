@@ -75,6 +75,17 @@ describe('watching a run', () => {
     }
   });
 
+  it('draws a group as a line, the freshest at the front, closed up at the line', () => {
+    const tr = watchRun(course, riders, bs, null, 0.06, 1, 0, false), at = 120;
+    // Two minutes in, the four still ride together: in a line, about 2 m apart, none on another's spot.
+    const ps = riders.map((_, i) => tr.pos[i][at]).sort((a, b) => b - a);
+    expect(ps[0] - ps[3]).toBeGreaterThan(4);
+    expect(ps[0] - ps[3]).toBeLessThan(10);
+    for (let k = 1; k < 4; k++) expect(ps[k - 1] - ps[k]).toBeGreaterThan(0.5);
+    const front = riders.findIndex((_, i) => tr.pos[i][at] === ps[0]), back = riders.findIndex((_, i) => tr.pos[i][at] === ps[3]);
+    expect(tr.wbal[front][at] / riders[front].wPrime).toBeGreaterThanOrEqual(tr.wbal[back][at] / riders[back].wPrime);
+  });
+
   it('goes round a circle on no map without the route\'s track', () => {
     const tr = watchRun(course, riders, bs, null, 0.06, 1, 0, false);
     const race = parseReplay(replayPage(tr, riders, { ...rc, track: undefined }, null, meta));
