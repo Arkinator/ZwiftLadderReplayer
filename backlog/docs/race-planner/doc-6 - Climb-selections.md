@@ -479,6 +479,8 @@ from the route's training races):
   On long climbs, getting the hardness right is worth 0.3 rank correlation, and the two stages alone
   then match W3 (0.525). Equal parts with W3: 0.488 → 0.513, 3 min+ 0.525 → 0.544. The best k is
   above 1 because one climb at its average intensity stands in for every lap's drops.
+  (TASK-39: that 0.3 is the level k, the same on every race. Each race's own hardness, even the real
+  one known exactly, adds nothing here.)
 
 What it means:  The levers change
 how often a race splits, and the expected order over 40 runs barely moves. Where it matters is the
@@ -573,6 +575,9 @@ written up.
    drive climbs, persistently from race to race? If yes, a "driver" mechanic: a team chooses the
    climb's pace, its drivers pay for it, and drops follow from required power. That is also the plan
    option "drive the climb". If no, the hardness is the day's luck, and only a plan sets it.
+   (Done, TASK-39: no. The habits persist but explain 2.5 % of the spread (5 % on 3 min+), and even
+   the real intensity known exactly adds nothing to the two-stage check: the 0.3 is the level, not
+   each race's own hardness. See "TASK-39" below.)
 4. **The finale.** Sim riders reach the line with no W′ left (real 0.29), and uphill finishes are
    where the expert sort beat W3. Finish climbs at duration power, and a sprint that doesn't empty
    everyone.
@@ -934,3 +939,139 @@ prototype's run there: −0.0012 [−0.0027, +0.0003] on the mean, −0.0036 [�
 A side effect: R1/R2's fight for a move's wheel is a share above the rider's own pace, which is now
 12 % lower on the flat; in the unit test's 160 % move the rivals now let it go at once
 (`test/plan-behaviour.test.ts` pins that mechanism test to W3_Q5's pace).
+
+## TASK-39: each race's own hardness: do riders or teams drive climbs? (10 Nov)
+
+The question: the ±6 % race-to-race spread in how hard a climb is ridden (after course context) is
+it who is there? Do some riders or teams drive climbs harder than the course implies, persistently?
+
+**Data.** The climb-levers crawl again (12,708 races, 60,351 groups of 3+ on climbs of 20 s+), now
+with who sets the pace: each second of the group's climb (median foot to median top of the kept
+riders), each rider's distance ahead of the group's median rider and whether they are the front
+rider (ties split; the files' finishing order is never used). Team = the ladder team (`race.teams`
+id), persistent from race to race. Target: a group's residual intensity
+r = log(median power/CP ÷ the context table) − the route's habit on that climb, the habit from earlier
+days only (shrunk, 10 groups). Its sd: 0.130 (held: 0.153 under 1 min, 0.102 at 1–3 min, 0.065 at
+3 min+).
+
+**Habits, from earlier days only** (online by date, shrunk to 0 with a pseudo-count of 10 groups;
+3 and 30 give the same picture):
+- a rider's *hardness*: the residual of the groups they rode, measured on the *other* riders' power
+  (so a rider's own CP error can't make it);
+- a rider's *front share*: share of the climb at the front, above 1/n;
+- a rider's *driving hardness*: the residual of the groups they led 40 %+ of the climb;
+- a team's *hardness*: the residual of the *other* team's riders in mixed groups with them; and its
+  front share above its numbers.
+
+A group's prediction: its members' habits, plain mean or weighted by their expected front share
+(the "driver" reading), plus its teams' habits; a linear fit on the training races, scored on the
+held ones (md5 mod 5 = 0).
+
+### Who sets the pace
+
+| | |
+|---|---|
+| Share of the climb led by the group's most-leading rider | median 0.71 (middle half 0.55–0.93) |
+| The lead rider's power / the group's median | 1.032 (the others 0.992) |
+| Kept with the group at the top | lead rider 97.5 %, the others 86.3 % |
+
+Most climbs have one clear pace-setter, and it is a strong rider who stays: no cost in drops is
+visible. But the pace-setter doesn't make the climb harder:
+
+| Climb | corr(r, lead rider's own power vs group) | corr(r, lead's front share) | r, one rider leads 60 %+ | r, shared lead |
+|---|---|---|---|---|
+| all | +0.016 | −0.084 | −0.005 | +0.012 |
+| under 1 min | +0.027 | −0.086 | +0.004 | +0.026 |
+| 1–3 min | −0.018 | −0.137 | −0.021 | 0.000 |
+| 3 min+ | −0.088 | −0.108 | −0.008 | +0.004 |
+
+A climb with one rider on the front is ridden, if anything, slightly *easier* than one with a
+shared lead.
+
+### Persistence: split halves by date
+
+Riders with 20+ group-climbs (teams 20+), the mean of the first half of their climbs against the
+second half:
+
+| Climb | Rider hardness | Rider front share | Rider driving hardness | Team hardness | Team front share |
+|---|---|---|---|---|---|
+| all | +0.29 (n 4,208) | +0.31 | +0.17 (n 2,201) | **+0.46** (n 430) | +0.14 |
+| under 1 min | +0.25 | +0.24 | +0.21 | +0.27 | +0.07 |
+| 1–3 min | +0.28 | +0.27 | +0.17 | +0.42 | +0.16 |
+| 3 min+ | +0.31 (n 946) | +0.30 | +0.22 (n 84) | +0.36 (n 252) | +0.26 |
+
+So the habits are real and persist, teams more than riders. They are small: the persistent part is
+about 2 % of CP for riders and teams alike over all climbs (sd of the halves × √correlation), about
+1.2–1.4 % on climbs of 3 min+.
+
+### Share of the residual spread explained, out of sample
+
+R² on the held groups (11,405), habits from earlier days only:
+
+| Habit | all | under 1 min | 1–3 min | 3 min+ |
+|---|---|---|---|---|
+| riders: mean hardness | 0.015 | 0.016 | 0.014 | 0.023 |
+| riders: weighted by expected front share ("driver") | 0.016 | 0.018 | 0.014 | 0.019 |
+| riders: their hardness when driving | 0.010 | 0.013 | 0.007 | 0.011 |
+| riders: all five | 0.025 | 0.024 | 0.028 | 0.049 |
+| teams: hardness | 0.011 | 0.009 | 0.015 | 0.023 |
+| teams: weighted by front share | 0.011 | 0.009 | 0.015 | 0.023 |
+| teams: all three | 0.013 | 0.014 | 0.012 | 0.026 |
+| riders + teams | **0.026** | **0.025** | **0.028** | **0.053** |
+
+At best 5 % of the spread on long climbs, about 1.5 % of CP of the 6.5 % there; 2.5–3 % elsewhere.
+Weighting by who is likely to lead adds nothing over the plain mean: the habit is "hard races
+follow these riders and teams", not "they drive".
+
+**Partly level, not habit.** The group's median vELO, median CP, CP spread and size, linear,
+explain more of the residual than the habits do (held R² 0.039 all, 0.118 on 3 min+; likely the CP
+from bests reading high or low by level). The habits add 0.016 on top (3 min+: +0.014).
+
+**Within a race the hardness does carry over:** the residuals of the front group on two climbs of
+the same race correlate +0.19 (3 min+: +0.37), front and chasers on the same climb +0.20. Part of
+each race's hardness is the day's, shared across its climbs. That is a live signal (after the first
+climb) for the HUD or a live start, not a pre-race one.
+
+### Pre-score on the two-stage check
+
+The decisive climb's usual intensity (table × route) times exp(the habit's prediction for the whole
+field: the field is known before the race, the front group isn't), on the 1,484 held races with a
+decisive climb, a front group on it and habits. The prediction of the front group's residual there:
+held R² 0.029. Every variant at the same mean level, so only the race-to-race part differs. Rank
+correlation, two stages alone:
+
+| Decisive climb | k | usual | habit | the real intensity (oracle) | the real absolute pace (oracle) | habit − usual |
+|---|---|---|---|---|---|---|
+| all | 1.0 | 0.365 | 0.364 | 0.361 | 0.366 | −0.000 [−0.002, +0.002] |
+| under 1 min | 1.0 | 0.370 | 0.370 | 0.374 | 0.375 | −0.000 |
+| 1–3 min | 1.0 | 0.312 | 0.311 | 0.314 | 0.316 | −0.002 [−0.003, −0.000] |
+| 3 min+ | 1.0 | 0.401 | 0.403 | 0.390 | 0.398 | +0.001 [−0.002, +0.005] |
+| 3 min+ | 1.15 | 0.509 | 0.508 | 0.508 | 0.512 | −0.001 [−0.005, +0.003] |
+| 3 min+ | 1.3 | 0.539 | 0.539 | 0.534 | 0.540 | +0.000 [−0.003, +0.003] |
+
+With W3 at equal weight, 3 min+: usual 0.517 / 0.538 / 0.535 (k 1.0 / 1.15 / 1.3), habit 0.518 /
+0.539 / 0.534, the real intensity 0.512 / 0.537 / 0.532. In the lever frame (W3 + a weight on the
+required power that grows with the race's hardness, fitted on the training races), the fit picks
+no growth for the habit and for the real intensity alike: 0.547 on 3 min+ for all three.
+
+**The surprise: even knowing the real intensity doesn't help.** The "0.3 rank correlation" of the
+Correction above is the *level* k, the same factor on every race: how much the forecast leans on
+the climbing order against the sprint. Each race's own deviation from its climb's usual intensity,
+known exactly, is worth nothing in this check (−0.011 to +0.005). So there is no pre-race ceiling
+for any hardness model to reach.
+
+### Decision
+
+**No driver mechanic.** Riders' and teams' climb habits persist (split halves +0.3 riders, +0.46
+teams) but explain 2.5 % of the residual spread (5 % on climbs of 3 min+, partly the level of the
+group, not a habit), the pace-setter doesn't make a climb harder, and the pre-score is zero, as is
+the oracle's. For the forecast, the race-to-race hardness is the day's luck. Only a plan sets it,
+and its value has to be shown on the conditional question (TASK-38's plan yardstick: does the sim
+shift places as real races do when the climb is ridden hard), not on forecast accuracy. The plan
+option "drive the climb" stays a plan, scored there.
+
+Kept for later: the within-race carry-over (+0.37 between climbs of 3 min+) for a live start or
+the HUD: after the first climb, the next one's hardness is partly known.
+
+Scratch (not in git): `t39/groups2.ts` (the crawl with who leads), `build39.py`, `habit.py`,
+`eval39.py`, `persist.py`, `confound.py`, `hard39.py`.
