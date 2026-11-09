@@ -570,6 +570,9 @@ written up.
    the intensity really ridden forced on it. Its shift in places and team result is scored against
    the real shift between hard and easy races, by climb length. The same frame later scores the other
    plan moves: attacks, tempo, sitting in for the sprint.
+   (Done, TASK-38: the sim's shift is right in direction but too small on climbs under 3 minutes,
+   and backwards on climbs of 3 min+ and in the finale: harder, its better climbers lose places,
+   real ones gain. W3 answers better than W3_Q5 overall. See "TASK-38" below.)
 3. **Each race's own hardness on long climbs** (TASK-39). About 0.3 rank correlation sits there on
    climbs of 3 min+. Composition by bests doesn't explain it. Do some riders or teams habitually
    drive climbs, persistently from race to race? If yes, a "driver" mechanic: a team chooses the
@@ -1075,3 +1078,184 @@ the HUD: after the first climb, the next one's hardness is partly known.
 
 Scratch (not in git): `t39/groups2.ts` (the crawl with who leads), `build39.py`, `habit.py`,
 `eval39.py`, `persist.py`, `confound.py`, `hard39.py`.
+
+## TASK-38: the plan yardstick: does the sim answer "what if we ride the climb hard?" as real races do? (10 Nov)
+
+**Outcome.** Real races show the lever where doc-6 found it: on long decisive climbs a harder pace
+sorts the front group by climbing. **The sim gets it right in direction but too small on climbs
+under 3 minutes, and backwards on climbs of 3 min+ and in the finale**: there, riding harder costs
+its better climbers places, where in real races it gains them. W3 as landed answers better than
+W3_Q5 overall (calibration slope +0.58 against +0.22, paired +0.36 [+0.08, +0.64]), mostly on short
+climbs and in the finale, but not on long climbs. So a plan's "drive the climb" is not yet worth
+showing as a number on climbs of 3 min+. Nothing in the sim's default changed; the fix is a later
+ticket (see "Why, on long climbs" below).
+
+### The natural experiment
+
+**Real side** (`scripts/plan-yardstick.py climbs`, from the climb levers' crawl): per race, the
+**decisive climb** is the last ascent of the biggest climb (gain within max(3 m, 20 %) of the
+biggest, 10 m+). Its **front group** is the first group at the foot with 3+ riders with power
+(riders within 2 s, as "Climb levers"). **I** is the front group's median power ÷ CP on it.
+**Context** is the levers' L1 table (duration × grade × dominance × phase) times the route's habit
+on that climb, both fitted on the training races, with the duration taken as the route's median
+front-group time there in training races (3+ needed). **Hd = I − context**, in CP. 10,759 races have
+one, 2,000 of them held. Hd's sd: 0.22 under 1 min, 0.12 at 1–3 min, 0.054 at 3 min+, 0.15 in the
+finale (the classes below leave the finale out of the durations). Riders: the front group's, with
+relT = log(their best for the climb's duration ÷ the group's median).
+
+**Sim side** (`scripts/plan-yardstick.ts`): the sim restarts 2 s before the front group's first
+rider reaches the foot, from the race as it stood (`startAt`: positions, groups, W′ from real power,
+the HUD state), and rides to the line, 100 runs on paired draws, the sim alone (no vELO runs),
+riders shuffled, ZwiftPower bests. Four conditions: the climb set to its **context** intensity, to
+the **real** one, to the context's **+ 0.1** × CP, and the sim's **own** pace. Each rider's expected
+place, the home team's points and win share, the front group's intensity and drops on the climb.
+
+**The hook** (`options.ts` `climbPace`, off by default): from `fromM` to `toM`, every group of 2+
+rides at f × CP (as far as each rider's legs go; the pace table's f is eased above CP as W′ falls,
+this isn't, so the realised intensity follows f), and the drops by required power there use f as
+the group's pace (`needChances`' `set`). Dropped riders ride their own pace, eased, as before.
+Realised against set: 1.128 against the real 1.078 overall (a little over: moves and regroups on
+top), 1.449 against 1.422 under 1 min. Unit test in `test/plan-w2.test.ts`.
+
+### The real effect
+
+Places against W3's pre-race expectation (ZwiftPower bests, before TASK-37), in a 10-rider race;
+lever = the extra places a rider 10 % better uphill than the front group gains when the climb is
+ridden 0.1 × CP harder than its context (negative: gains). Selection = the extra chance to be kept
+(in the first cluster of 2+ at the top). Team = the team better uphill in the front group: its result
+(1 / ½ / 0) minus W3's pre-race win chance, slope per 0.1 × CP of Hd.
+
+| Decisive climb | Places, held (2,000) | Places, all (10,759) | Kept, held | Kept, all | Team, held | Team, all |
+|---|---|---|---|---|---|---|
+| all | −0.012 [−0.046, +0.025] | **−0.056 [−0.072, −0.043]** | **+0.007** [+0.000, +0.013] | **+0.005** [+0.002, +0.007] | +0.008 [−0.006, +0.022] | **+0.008** [+0.002, +0.015] |
+| under 1 min | +0.002 [−0.036, +0.047] | **−0.030 [−0.050, −0.011]** | +0.004 [−0.001, +0.009] | +0.002 [−0.000, +0.004] | +0.020 [−0.005, +0.039] | +0.006 [−0.006, +0.018] |
+| 1–3 min | +0.012 [−0.086, +0.098] | **−0.063 [−0.099, −0.028]** | **+0.015** [+0.001, +0.031] | **+0.016** [+0.011, +0.022] | −0.001 [−0.031, +0.029] | +0.008 [−0.006, +0.021] |
+| 3 min+ | +0.026 [−0.199, +0.238] | −0.044 [−0.123, +0.034] | **+0.074 [+0.038, +0.104]** | **+0.051 [+0.036, +0.063]** | −0.017 [−0.079, +0.042] | −0.010 [−0.035, +0.014] |
+| finale | −0.070 [−0.134, +0.008] | **−0.091 [−0.117, −0.069]** | +0.001 [−0.010, +0.015] | +0.002 [−0.004, +0.009] | +0.003 [−0.029, +0.027] | +0.010 [−0.001, +0.022] |
+
+(All races: the route's habit was fitted on the training races among them, which shrinks their Hd
+a little; the held column is clean. The real side is data, nothing in the sim is fitted on it.)
+
+- **Selection is where the lever shows:** on long decisive climbs, a rider 10 % better uphill is
+  kept 7 points more often (5 on all races) per 0.1 × CP harder. That is a large effect against an
+  Hd sd of 0.054 there.
+- **In places, on the decisive climb's front group, the lever is smaller than doc-6's −0.23**
+  (which pooled every group on every long climb, chasers included, with a context from gradient
+  boosting): −0.044 on all races, not significant; on held races alone no class is. It is clear on
+  1–3 min climbs and in the finale, which "Climb levers" saw as small.
+- **Team results show no shift** by class; +0.008 per 0.1 × CP overall on all races.
+
+### The sim's shift against the real one
+
+Places, the same lever, held races; the real column against the sim's own forecast from the foot
+(the climb at its context: everything before the climb is then the race's own):
+
+| Decisive climb | Real v W3 pre-race | Real v the sim at context | W3: at real I v context | W3: +0.1 v context | W3_Q5: at real I v context | W3_Q5: +0.1 v context |
+|---|---|---|---|---|---|---|
+| all | −0.012 [−0.046, +0.025] | −0.007 [−0.034, +0.020] | −0.006 [−0.008, −0.003] | +0.017 [+0.013, +0.022] | −0.004 [−0.006, −0.001] | +0.024 [+0.021, +0.028] |
+| under 1 min | +0.002 | −0.001 | −0.010 [−0.013, −0.007] | −0.014 [−0.019, −0.009] | −0.009 | −0.009 |
+| 1–3 min | +0.012 | −0.003 | −0.015 [−0.024, −0.006] | −0.005 [−0.011, +0.002] | −0.005 | +0.009 [+0.001, +0.015] |
+| 3 min+ | +0.026 | −0.056 [−0.246, +0.101] | **+0.033 [+0.022, +0.047]** | **+0.068 [+0.058, +0.078]** | +0.038 | +0.073 |
+| finale | −0.070 | −0.039 [−0.085, +0.009] | +0.005 [+0.001, +0.009] | **+0.029 [+0.020, +0.038]** | +0.005 | +0.033 |
+
+Selection on the climb (the change in the chance to be kept), held races:
+
+| Decisive climb | Real | W3: at real I v context | W3: +0.1 v context | W3_Q5: +0.1 v context | Who is kept, AUC: relT / the sim's kept share at real I |
+|---|---|---|---|---|---|
+| under 1 min | +0.004 [−0.001, +0.009] | +0.006 | +0.008 [+0.006, +0.009] | +0.007 | 0.646 / 0.722 |
+| 1–3 min | **+0.015** [+0.001, +0.031] | +0.012 [+0.010, +0.015] | +0.008 [+0.006, +0.010] | +0.009 | 0.652 / 0.694 |
+| 3 min+ | **+0.074 [+0.038, +0.104]** | +0.001 [−0.005, +0.007] | **−0.015 [−0.018, −0.013]** | −0.017 | 0.697 / 0.727 |
+| finale | +0.001 [−0.010, +0.015] | +0.002 | +0.001 | −0.000 | 0.647 / 0.725 |
+
+**Calibration**: the real place minus the sim's at context, on the sim's shift (at the real I minus
+at context), both centred per race; slope 1: the sim's shift is the real one, 0: it says nothing.
+And the rank correlation of the front group's real order with the sim's expected places, with the
+climb at the real intensity against at its context:
+
+| Decisive climb | Slope, W3 | Slope, W3_Q5 | W3 − W3_Q5 (paired) | Order gain from the real I, W3 | W3_Q5 | W3 − W3_Q5 |
+|---|---|---|---|---|---|---|
+| all | **+0.58 [+0.28, +0.87]** | +0.22 [−0.11, +0.53] | **+0.36 [+0.08, +0.64]** | +0.005 [−0.000, +0.011] | −0.001 [−0.007, +0.005] | +0.006 [−0.001, +0.013] |
+| under 1 min | **+1.00 [+0.18, +1.66]** | +0.15 [−0.72, +0.88] | +0.85 [−0.03, +1.69] | +0.008 [−0.008, +0.027] | −0.010 | +0.018 [−0.010, +0.040] |
+| 1–3 min | +0.57 [−0.06, +1.18] | +0.22 [−0.44, +0.88] | +0.35 [−0.16, +0.92] | −0.002 [−0.011, +0.010] | −0.001 | −0.000 |
+| 3 min+ | +0.35 [−0.16, +0.82] | +0.08 [−0.47, +0.70] | +0.28 [−0.19, +0.77] | +0.005 [−0.003, +0.014] | −0.004 | +0.009 [−0.003, +0.022] |
+| finale | **+0.72 [+0.07, +1.30]** | +0.51 [−0.22, +1.16] | +0.22 [−0.19, +0.62] | +0.011 [−0.002, +0.024] | +0.009 | +0.002 |
+
+The sim's shift is small: its sd is 0.13–0.15 places per rider. Team results: the sim's shift in the
+uphill team's win share is −0.000 per 0.1 × CP of Hd at the real intensity and −0.003 for +0.1 × CP
+(W3; W3_Q5 −0.004), the real one +0.008 n.s.; calibration slopes all take in 0 (W3 +0.31
+[−0.45, +1.08]). Win Brier from the foot, the climb at context / at the real I / the sim's own:
+0.1235 / 0.1237 / 0.1237 (W3), 0.1256 / 0.1257 / 0.1261 (W3_Q5).
+
+Realism on the decisive climb, W3 (front group: median power ÷ CP; share dropped):
+
+| Decisive climb | Real I | Context | Sim's own I | corr(real I, sim's own) | Real dropped | Sim's own | at real I | at context | +0.1 |
+|---|---|---|---|---|---|---|---|---|---|
+| all | 1.078 | 1.067 | 1.060 | +0.63 | 0.258 | 0.259 | 0.259 | 0.255 | 0.290 |
+| under 1 min | 1.422 | 1.393 | **1.142** | +0.26 | 0.069 | 0.048 | 0.075 | 0.068 | 0.083 |
+| 1–3 min | 1.163 | 1.136 | 1.100 | +0.72 | 0.207 | 0.192 | 0.188 | 0.181 | 0.219 |
+| 3 min+ | 1.020 | 1.009 | 1.012 | +0.47 | 0.332 | 0.383 | 0.369 | 0.367 | 0.416 |
+| finale | 1.081 | 1.075 | 1.081 | +0.73 | 0.307 | 0.266 | 0.273 | 0.274 | 0.294 |
+
+W3_Q5's own: 1.159 / 1.132 / 1.040 / 1.111, dropped 0.037 / 0.182 / 0.427 / 0.277.
+
+- **The sim rides short decisive climbs far too easily on its own:** 1.14 × CP against 1.42 real.
+  The pace table knows grade, race share and group size, not a climb's length; real riders punch
+  short climbs. With the real intensity set, its drops there are real (0.075 against 0.069).
+- **Long climbs over-drop on the sim's own pace** (0.383 against 0.332; W3_Q5 0.427), as in TASK-37.
+
+### Why, on long climbs
+
+Climbs of 3 min+, W3, by fifths of how good uphill a rider is in the front group: real kept share;
+the sim's kept share and W′ at the top with the climb at its context / + 0.1 × CP; the sim's place
+shift (+0.1 against context, 10-rider race):
+
+| Fifth (relT) | Real kept | Sim kept | W′ at the top | Place shift |
+|---|---|---|---|---|
+| 1 (−0.080) | 0.40 | 0.45 / 0.42 | 0.34 / 0.33 | −0.069 |
+| 2 (−0.025) | 0.60 | 0.57 / 0.53 | 0.36 / 0.31 | −0.007 |
+| 3 (0.000) | 0.67 | 0.63 / 0.58 | 0.38 / 0.31 | +0.042 |
+| 4 (+0.025) | 0.76 | 0.69 / 0.63 | 0.41 / 0.31 | +0.042 |
+| 5 (+0.080) | 0.84 | 0.77 / 0.71 | 0.47 / 0.35 | +0.066 |
+
+Harder, the sim drops riders evenly (3–6 points in every fifth) instead of the weaker ones, and it
+takes W′ from those who stay with the pace (the best fifth 0.47 → 0.35) while the weakest lose
+none (0.34 → 0.33): they ride their own pace once dropped, or hold the wheel glued with W′ at 0,
+which then costs them nothing. So the better climbers pay for the hard climb and reach the finale
+emptier, and the weaker gain places. On real long climbs the hard pace sorts by climbing (kept
+0.40 → 0.84 across the fifths, and +7 points per 0.1 × CP harder for a rider 10 % better). The
+required-power drop chance alone would sort in the right direction (by its formula it rises most
+for riders nearer an even chance, the weaker ones), but the sim's selection at the top doesn't follow it. Suspects for the fix
+ticket, in order: the glue (an empty rider holds any pace for free), the dropped rider's eased own
+pace (and regroup within 5 s after the top), and the realised W′ cost of holding the wheel uphill.
+
+### What it means
+
+- **Plan moves on climbs:** the sim's "ride it hard" is credible in direction on climbs under 3
+  minutes (the places a tenth to a half of the real shift, the selection about real) and wrong on
+  climbs of 3 min+ and in the finale. A plan's "+x %" for driving a long climb should not be shown
+  until this yardstick passes there.
+- **W3 as landed answers better than W3_Q5** (calibration +0.36 [+0.08, +0.64] overall), but the
+  long-climb inversion is in both: it is not the pace table, it is the selection mechanics.
+- **The forecast doesn't gain from knowing the real intensity** (+0.005 rank correlation, n.s.), in
+  line with TASK-39's oracle: the real hardness matters for a plan's conditional answer, not for the
+  forecast.
+- **Next (a later ticket): long-climb selection in the sim**, gated on this yardstick (the
+  selection lever on 3 min+ climbs: real +0.074 held, the sim −0.015) and then the bench. The short
+  climbs' own pace (1.14 against 1.42 × CP) is a realism miss for the pace table's niche work.
+
+### Running it
+
+```sh
+T=<work dir>; LV=…/tmp/lv; ZP=…/zwiftLadderBuddy/data/ladder/zp/history:…/tmp/zp/history
+python scripts/plan-yardstick.py climbs $LV/groups.jsonl $LV/levers.json …/tmp/cd/allzp.jsonl $T/climbs.jsonl
+node_modules/.bin/rolldown scripts/plan-yardstick.ts --platform node --format esm --file $T/py.mjs
+# 8 slices in parallel, ~20 min each set on 2,000 held races
+CLIMBS=$T/climbs.jsonl HELD=1 SHARES=…/shares-crawled OUT=$T/w3-0.jsonl RUNS=100 SLICE=0/8 BASE=W3 OPTS='{"w2Velo":false}' ZP_DIRS=$ZP node $T/py.mjs
+python scripts/plan-yardstick.py real $T/climbs.jsonl          # the real effect
+python scripts/plan-yardstick.py score $T/climbs.jsonl $T/w3.jsonl   # the sim against it
+python scripts/plan-yardstick.py pair $T/climbs.jsonl $T/w3.jsonl $T/q5.jsonl
+```
+
+The inputs (the climb levers' crawl `groups.jsonl` and fitted `levers.json`, W3's pre-race places
+`allzp.jsonl`) and every output hold other riders' data: scratch only. Scratch for this run:
+`t38/` (`climbs.jsonl`, `w3.jsonl`, `q5.jsonl`, `score-*.txt`, `real-final.txt`, `pair.txt`).

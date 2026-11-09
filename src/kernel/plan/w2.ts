@@ -2,7 +2,7 @@ import type { RiderProfile } from '../model/types';
 import type { SimCourse } from './course';
 import type { SimRider } from './rider';
 import { aeroShare, speedAt } from './engine';
-import { lookup, simOptions } from './options';
+import { climbPaceAt, lookup, simOptions } from './options';
 import models from './w2-models.json';
 
 // W2 (4 Nov): the Ladder HUD's sprint model inside the sim, as fitted there (ml/live.py) and
@@ -501,7 +501,7 @@ function decide(st: W2Run, k: number, ids: number[], pos: number) {
   const todo = ids.filter((i) => !st.decided[k * n + i]);
   for (const i of todo) st.decided[k * n + i] = 1;
   if (todo.length < 2) return;
-  const ps = needChances(st.riders, st.wbal, todo, Number(c.seg.seg_grade) || 0, c.toM - pos, pos / st.lengthM);
+  const ps = needChances(st.riders, st.wbal, todo, Number(c.seg.seg_grade) || 0, c.toM - pos, pos / st.lengthM, climbPaceAt((pos + c.toM) / 2));
   todo.forEach((i, j) => {
     if (st.d.dropU[k * n + i] < ps[j]) {
       st.dropAt[i] = pos + st.d.at[k * n + i] * (c.toM - pos);
@@ -543,11 +543,12 @@ export function bestFor(r: Pick<SimRider, 'curve' | 'cp' | 'wPrime'>, s: number)
 /**
  * Each rider's drop chance on a climb of `lenM` at `grade` from `frac` of the race: the group's pace
  * is the pace table's factor there × its median rider's CP (W/kg); the climb takes that rider as long
- * as that pace carries them up it; W′ is each rider's share left now.
+ * as that pace carries them up it; W′ is each rider's share left now. `set`: the climb's set intensity
+ * (options.ts climbPace, TASK-38) in place of the table's.
  */
-export function needChances(riders: SimRider[], wbal: ArrayLike<number>, ids: number[], grade: number, lenM: number, frac: number): number[] {
+export function needChances(riders: SimRider[], wbal: ArrayLike<number>, ids: number[], grade: number, lenM: number, frac: number, set: number | null = null): number[] {
   const n = ids.length, t = simOptions().paceTable;
-  const f = t ? lookup(t, [grade, frac, n]) : 0.97 * Math.min(1.8, Math.max(0.5, 1 + 10 * grade));
+  const f = set ?? (t ? lookup(t, [grade, frac, n]) : 0.97 * Math.min(1.8, Math.max(0.5, 1 + 10 * grade)));
   const byCp = [...ids].sort((a, b) => riders[a].cp / riders[a].weightKg - riders[b].cp / riders[b].weightKg), mid = riders[byCp[n >> 1]];
   const S = Math.max(10, Math.max(25, lenM) / speedAt(mid, f * mid.cp, grade, aeroShare(n, grade)));
   const pace = f * (mid.cp / mid.weightKg);

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { bestFor, mlBasis, needChances, needDrop, newTracker, push, stateRow, together, w2Finish, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
-import { lookup } from '../src/kernel/plan/options';
+import { lookup, setSimOptions, W3 } from '../src/kernel/plan/options';
+import { drawRun, raceRun } from '../src/kernel/plan/racing';
+import { masterOf } from '../src/kernel/plan/baseline';
+import { stretches } from '../src/kernel/plan/course';
 import { PACE_37 } from '../src/kernel/plan/pace';
 import { W1 } from '../src/kernel/plan/w1';
 import type { SimRider } from '../src/kernel/plan/rider';
@@ -95,5 +98,31 @@ describe('plan: W2', () => {
     expect(at(PACE_37, 0.07)).toBeGreaterThan(at(W1.paceTable!, 0.07));
     expect(PACE_37.values).toHaveLength(W1.paceTable!.values.length);
     expect(PACE_37.edges).toEqual(W1.paceTable!.edges);
+  });
+
+  it('TASK-38: a climb set to an intensity (climbPace) is ridden at it, and drops by required power at it', () => {
+    const rider = (id: number, best: number): SimRider => ({ id, name: '', side: id % 2 ? 'away' : 'home', weightKg: 75, cp: 4 * 75, wPrime: 20000, p5: 1100, p15: 900, cda: 0.265, from: 'bests', noData: false, curve: [5, 15, 30, 60, 120, 300, 600, 1200].map(() => best * 75) });
+    const rs = [rider(0, 6), rider(1, 5), rider(2, 4.6), rider(3, 5.5)];
+    // Drops: the set intensity in place of the table's; harder asks more of everyone.
+    const table = needChances(rs, [20000, 20000, 20000, 20000], [0, 1, 2, 3], 0.06, 1000, 0.5);
+    const easy = needChances(rs, [20000, 20000, 20000, 20000], [0, 1, 2, 3], 0.06, 1000, 0.5, 1.0);
+    const hard = needChances(rs, [20000, 20000, 20000, 20000], [0, 1, 2, 3], 0.06, 1000, 0.5, 1.4);
+    rs.forEach((_, k) => { expect(hard[k]).toBeGreaterThan(easy[k]); });
+    expect(needChances(rs, [20000, 20000, 20000, 20000], [0, 1, 2, 3], 0.06, 1000, 0.5, null)).toEqual(table);
+    // Riding: the group's power ÷ CP on the climb, set to 1.0 and to 1.3 (W3, no behaviour: the pace alone).
+    const course = { ...stretches([[2000, 0], [1500, 0.05], [3000, 0]]), climbs: [{ fromM: 2000, toM: 3500 }] };
+    const onClimb = (f: number | null) => {
+      setSimOptions(f === null ? W3 : { ...W3, climbPace: [{ fromM: 2000, toM: 3500, f }] });
+      let p = 0, c = 0;
+      raceRun(course, drawRun(course, rs, null, 0, masterOf(rs, 1)), null, null, null, null, (rc) => {
+        const g = rc.groups[0];
+        if (g && g.members.length === rs.length && g.pos > 2100 && g.pos < 3400) for (const i of g.members) { p += rc.power[i] / rs[i].cp; c++; }
+      });
+      setSimOptions(W3);
+      return p / c;
+    };
+    expect(onClimb(1.0)).toBeCloseTo(1.0, 1);
+    expect(onClimb(1.3)).toBeGreaterThan(1.2);
+    expect(onClimb(1.3)).toBeGreaterThan(onClimb(null));
   });
 });

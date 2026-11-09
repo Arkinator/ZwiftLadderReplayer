@@ -64,6 +64,12 @@ export interface SimOptions {
   fatigue?: { k: number; floor?: number };
   /** Diagnostic (TASK-26): riders with a role in the plan still make their own attacks (what silencing them is worth). */
   roledAttack?: boolean;
+  /**
+   * TASK-38 (the plan yardstick, scripts/plan-yardstick.ts): climbs ridden at a set intensity, power ÷ CP,
+   * from fromM to toM by every group of 2+ on them, in place of the pace table's (as far as each rider's
+   * legs go, not eased as W′ falls); the drops by required power there at that pace too. Off by default.
+   */
+  climbPace?: { fromM: number; toM: number; f: number }[];
 }
 
 import { W1 } from './w1';
@@ -166,6 +172,14 @@ let opts: SimOptions = { ...W3 };
 
 export const simOptions = (): SimOptions => opts;
 export function setSimOptions(o: SimOptions): void { opts = { ...o }; }
+
+/** The set intensity at a point (climbPace), or null. */
+export function climbPaceAt(pos: number): number | null {
+  const c = opts.climbPace;
+  if (!c) return null;
+  for (const x of c) if (pos >= x.fromM && pos < x.toM) return x.f;
+  return null;
+}
 
 const binOf = (x: number, e: number[]) => { let k = 0; while (k < e.length && x >= e[k]) k++; return k; };
 

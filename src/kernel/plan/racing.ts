@@ -5,7 +5,7 @@ import { aeroShare, resistance, startRace, step, type Group, type Policy, type R
 import { gaussian, mulberry32, type Random } from './random';
 import { onTheDay, type SimRider } from './rider';
 import type { Behaviour } from './behaviour';
-import { lookup, simOptions } from './options';
+import { climbPaceAt, lookup, simOptions } from './options';
 import { DROP_EASE, w2Begin, w2Climbs, w2Draw, w2Dropped, w2Finish, w2Glued, w2Second, w2VeloOrder, w2VeloRated, w2VeloWeight, type W2Draw, type W2Run, type W2Start } from './w2';
 
 // One race over the whole course, as the baseline and the plans ride it. Everyone rides at their race
@@ -139,6 +139,16 @@ const paceF = (race: Race, g: Group, grade: number): number | null => {
   const m = memo(race, g);
   if (Number.isNaN(m.f)) m.f = lookup(t, [grade, g.pos / race.course.lengthM, g.members.length]);
   return m.f;
+};
+/**
+ * TASK-38: a climb's set intensity (options.ts climbPace) for a group of 2+ on it: each rider's pace is
+ * that share of their CP, as far as their legs go (not eased as W′ falls, as the table's is); null: none.
+ */
+const setPace = (g: Group): number | null => (g.members.length >= 2 ? climbPaceAt(g.pos) : null);
+/** A rider's pace in group g on a grade: the set intensity's, else onGrade's. */
+const paceAt = (race: Race, i: number, g: Group, grade: number) => {
+  const r = race.riders[i], f = setPace(g);
+  return f !== null ? paceCp(r) * f : onGrade(r, race.wbal[i], grade, paceF(race, g, grade));
 };
 
 /** Where a rider attacks in one run, m from the start: as many as their rate gives (Poisson), placed by where and on what they attack. */
@@ -334,7 +344,7 @@ const groupOf = (race: Race, i: number) => race.groups.findIndex((h) => h.member
 
 /** A rider's pace in their group, and whether they sit in (not setting its pace), by their behaviour and orders. */
 function paceIn(race: Race, i: number, g: Group, grade: number, s: State | null): { p: number; sits: boolean; chases: boolean } {
-  if (!s?.bs) return { p: onGrade(race.riders[i], race.wbal[i], grade, paceF(race, g, grade)), sits: false, chases: false };
+  if (!s?.bs) return { p: paceAt(race, i, g, grade), sits: false, chases: false };
   // The same this second for every member asking, until the rider rides in another group.
   if (s.paceT[i] === race.t && s.paceG[i] === g) return s.pace[i];
   const q = paceOf(race, i, g, grade, s);
@@ -343,7 +353,7 @@ function paceIn(race: Race, i: number, g: Group, grade: number, s: State | null)
 }
 
 function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: number; sits: boolean; chases: boolean } {
-  const r = race.riders[i], p = onGrade(r, race.wbal[i], grade, paceF(race, g, grade));
+  const r = race.riders[i], p = paceAt(race, i, g, grade);
   if (!s.bs) return { p, sits: false, chases: false };
   const o = orderOf(s, i, g.pos);
   if (o?.kind === 'sitIn') return { p: p * SIT_IN, sits: true, chases: false };
