@@ -543,6 +543,49 @@ TASK-32 tried and dropped.
 on every climb class (within-group AUC 0.708 against 0.680, log loss 0.296 against 0.337) and covers
 the finale, which the HUD's model leaves out.
 
+### Strategy (10 Nov): the niches
+
+The easy gains are gone. The bench's mean is close to its floor: vELO absorbs most of what the sim
+adds, and the CI is about ±0.002. From here, gains come one niche at a time: short decisive climbs,
+finale climbs, uphill finishes. They count only if the sim's races look like real ones, because
+planning lives on that.
+
+**Gates, in order:**
+1. **Real data.** A lever has to show in real races before it is built.
+2. **Realism.** The sim reproduces the real distributions: W′, drops, gaps at the top, comebacks,
+   groups, intensity per climb.
+3. **Bench.** No worse anywhere, and a significant gain where the niche lives (course type, race type
+   or checkpoint). A tie on the mean is fine.
+
+Riders are always shuffled and only held races count. A change that fails a gate is removed and
+written up.
+
+**Roadmap:**
+1. **Land the calibrated pace and the drops by required power** (TASK-37, landing): W′ that matches
+   real races, realistic drops and comebacks, a better forecast at the start and on short decisive
+   climbs.
+2. **The plan yardstick** (TASK-38). The sim restarts at the foot of a race's decisive climb with
+   the intensity really ridden forced on it. Its shift in places and team result is scored against
+   the real shift between hard and easy races, by climb length. The same frame later scores the other
+   plan moves: attacks, tempo, sitting in for the sprint.
+3. **Each race's own hardness on long climbs** (TASK-39). About 0.3 rank correlation sits there on
+   climbs of 3 min+. Composition by bests doesn't explain it. Do some riders or teams habitually
+   drive climbs, persistently from race to race? If yes, a "driver" mechanic: a team chooses the
+   climb's pace, its drivers pay for it, and drops follow from required power. That is also the plan
+   option "drive the climb". If no, the hardness is the day's luck, and only a plan sets it.
+4. **The finale.** Sim riders reach the line with no W′ left (real 0.29), and uphill finishes are
+   where the expert sort beat W3. Finish climbs at duration power, and a sprint that doesn't empty
+   everyone.
+5. **The niches, found systematically.** courseBench (below) and DRAFT-1's expert sort, broken down
+   by course and race type: work on wherever the sim trails or the error concentrates, one niche per
+   ticket.
+6. **Data upkeep.** ZwiftPower histories for new ladder riders, fetched regularly (the set ends on
+   9 Nov). Whether W2's models gain from ZwiftPower races too (`mlBasis` reads ladder races only).
+7. **For the HUD:** the climb drop and required-power models (section 2, Climb levers), ready to
+   transfer.
+
+Order: 1, then 2 and 3 in parallel, then 4; 5 alongside.
+
 ## Step 0: done (TASK-36, 9 Nov)
 
 - **The replay page.** `simOfRace` takes each rider's ZwiftPower races (`withBests`, races before the
