@@ -497,7 +497,7 @@ What this work showed, in order of weight:
 3. The race that started this (Innsbruckring) was lost on rider strength: the winner had no bests
    and the runner-up's numbers underrate them. Nothing on a climb can fix that.
 
-**Step 0: complete data everywhere** (one ticket):
+**Step 0: complete data everywhere** (one ticket; done, TASK-36, see "Step 0: done" below):
 - ZwiftPower histories into the bench, the yardsticks and the hindsight scripts.
 - The replay page's win chance (`simOfRace`) should take a race's ZwiftPower races, as scouting
   already does.
@@ -542,3 +542,76 @@ TASK-32 tried and dropped.
 **For the HUD, now:** the climb drop model as it stands (section 2). It beats the HUD's drop model
 on every climb class (within-group AUC 0.708 against 0.680, log loss 0.296 against 0.337) and covers
 the finale, which the HUD's model leaves out.
+
+## Step 0: done (TASK-36, 9 Nov)
+
+- **The replay page.** `simOfRace` takes each rider's ZwiftPower races (`withBests`, races before the
+  race day only). The Judge panel's win chance uses the histories the replay has read (the
+  ZwiftPower button, or the browser's cache), and rides again when they arrive. Without them it is
+  as before.
+- **The bench scripts.** `sim-yardstick`, `group-yardstick` and `attack-replay` read the histories
+  from `ZP_DIRS` (colon-separated folders of `<id>.json.gz`; `scripts/zp-histories.ts`).
+- **Riders shuffled.** The shared race files list the riders in their real finishing order, and
+  `lineupOfRace` keeps it. Anything that breaks ties by rider index could copy the real result. The
+  bench scripts now shuffle each race's riders with a seed fixed per race (`scripts/shuffle-riders.ts`;
+  `SHUFFLE=0` gives the files' order). This found one bug in the bench script itself:
+  `sim-yardstick` looked for the checkpoints on the first rider's stream only. In finishing order
+  that rider (the winner) almost always has a stream; shuffled, 5 of 307 held and 45 of 2,458
+  training races lost their checkpoints. It now uses every stream. W3 itself doesn't copy the order:
+  as shipped, unshuffled against shuffled, mean Brier 0.1211 against 0.1222, −0.0011
+  [−0.0032, +0.0009].
+
+### Win-chance bench
+
+Held races (307), riders shuffled in every run. Brier per checkpoint; paired differences against
+W3 as shipped, race bootstrap:
+
+| Wattson | 0 % | 25 % | 50 % | 75 % | 90 % | 1.5 km | mean | v W3 as shipped |
+|---|---|---|---|---|---|---|---|---|
+| W3 as shipped, ladder bests (`w3x`) | 0.157 | 0.151 | 0.140 | 0.109 | 0.091 | 0.086 | 0.1222 | — |
+| **W3 as shipped, + ZwiftPower bests** (`w3zx`) | **0.155** | **0.146** | **0.135** | 0.109 | 0.090 | 0.085 | **0.1200** | −0.0022 [−0.0050, +0.0004] |
+| + ZwiftPower, vELO weight refitted (`w3zvx`) | 0.157 | 0.149 | 0.135 | 0.110 | 0.090 | 0.085 | 0.1208 | −0.0014 [−0.0041, +0.0013] |
+| The sim alone, ladder bests (`w3x-all`) | 0.188 | 0.167 | 0.145 | 0.110 | 0.091 | 0.085 | 0.1309 | +0.0088 |
+| The sim alone, + ZwiftPower (`w3zx-all`) | 0.175 | 0.155 | 0.137 | 0.111 | 0.090 | 0.085 | 0.1253 | +0.0031 |
+
+- **The sim alone gains clearly**: −0.0056 [−0.0100, −0.0014] on the mean, −0.013 [−0.022, −0.004]
+  at the start. On the 2,451 training races −0.0060 [−0.0078, −0.0044].
+- **With its vELO runs the gain is smaller and its CI just takes in 0 on the held races**
+  (−0.0022 [−0.0050, +0.0004]); most of it is at 25 and 50 %. On the training races, the sim alone
+  blended with the forecast at the shipped weight: −0.0028 [−0.0038, −0.0017]. vELO already carried
+  much of what ZwiftPower adds.
+- **The vELO weight, refitted** on the sim alone with ZwiftPower bests (2,458 training races,
+  `winchance-bench.py` `w3zx-velo-weight`): 0.49 / 0.24 / 0.12 / 0.05 / 0.02 / 0.02 from the start to
+  1.5 km out, against 0.61 / 0.36 / 0.20 / 0.08 / 0.02 / 0.02. vELO's share falls, as expected. **On
+  the held races it is worse than the shipped weight**: +0.0009 [−0.0004, +0.0020] against W3 with
+  ZwiftPower bests and the shipped weight, and its gain over W3 as shipped is not significant. So
+  `W3_VELO_WEIGHT` stays. (Files' order, not shuffled: the same refit, 0.48 / 0.24 / 0.12 / 0.05 /
+  0.02 / 0.02, the blend at it −0.0022 [−0.0051, +0.0007] against W3 as shipped, the blend at the
+  shipped weight −0.0027 [−0.0058, +0.0003].)
+- **What ships.** Nothing behind a switch: the replay's win chance takes the bests from ZwiftPower
+  races whenever the page has them, with W3's vELO weight unchanged.
+
+### Group yardstick
+
+2,458 training races, 60 runs, riders shuffled; real − sim (`scripts/group-yardstick.ts`, doc-5):
+
+| | Ladder bests | + ZwiftPower |
+|---|---|---|
+| Groups at the line, real 5.19 | 4.93 (+0.27) | 4.87 (+0.32) |
+| Groups mid-race, bias over all marks / at 50 % / at 90 % | −0.35 / −0.59 / −0.22 | −0.31 / −0.53 / −0.17 |
+| Front group's share, bias | −0.039 | −0.046 |
+| Regroup error | 0.081 | 0.082 |
+| Splits at 15 / 40 / 65 / 85 % (real 0.018 / 0.029 / 0.046 / 0.032) | 0.035 / 0.040 / 0.030 / 0.014 | 0.033 / 0.039 / 0.030 / 0.014 |
+
+The race's shape barely moves. Mid-race a few groups fewer (nearer the real count), at the line
+0.05 fewer (further from it), the front group a little bigger. Unshuffled, ladder bests (TASK-34's
+run), every number was the same but two splits, 0.034 and 0.015.
+
+### Running it
+```sh
+T=<work dir>; ZP=…/zwiftLadderBuddy/data/ladder/zp/history:…/tmp/zp/history
+node_modules/.bin/rolldown scripts/sim-yardstick.ts --platform node --format esm --file $T/yard.mjs
+RACES=held.txt SHARES=…/shares-crawled OUT=$T/w3zx-held-0.jsonl RUNS=300 LIVE_RUNS=200 SLICE=0/6 W2=1 ZP_DIRS=$ZP node $T/yard.mjs
+# the sim alone: W2OPTS='{"w2Velo":false}'; the files' rider order: SHUFFLE=0
+```
+

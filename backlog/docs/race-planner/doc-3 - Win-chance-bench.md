@@ -165,3 +165,7 @@ node_modules/.bin/rolldown scripts/sim-yardstick.ts --platform node --format esm
 ../zwiftLadderBuddy/ml/.venv/bin/python -I scripts/winchance-bench.py score $T --json $T/report.json
 ```
 The outputs hold race ids and chances. They stay out of git.
+
+Since 9 Nov (TASK-36, doc-6 "Step 0: done"): the yardstick scripts shuffle each race's riders with a seed fixed per race
+before the sim reads them, since the shared files list them in finishing order (`SHUFFLE=0`: the files' order, as all
+runs above had it). `ZP_DIRS` adds each rider's ZwiftPower races to their bests.
