@@ -1,0 +1,344 @@
+---
+id: doc-6
+title: Climb selections
+type: specification
+created_date: '2026-11-09 09:24'
+---
+# Climb selections (TASK-35, 9 Nov 2026)
+
+Races with a dominating climb seem to be decided on it, and the sim seemed not to show it. The case
+in point: Pampilho vs SRT Gold Diggers, Innsbruckring, 4 Nov. W3 gave home a 10 % win chance; home
+won 30:25. Sorting the riders by 1-min W/kg looked better than the sim.
+
+This doc holds what real races say about selections, a climb drop model fitted on them (written so
+the Ladder HUD can take it over), what putting it in the sim did, and the plan that follows.
+
+**Outcome.** The climb drop model is clearly better than W2's (the HUD's) at telling who is
+dropped on a climb. In the sim it made the forecast worse on the win-chance bench, so the sim code
+was removed again; nothing of it is in the codebase. The reason is upstream of the climb: sim riders
+reach climbs with far less W′ than real ones, so every drop is too costly and too final.
+
+Data: the 11,476 crawled ladder races (`../zwiftLadderBuddy/data/ladder/shares-crawled`). Held:
+the bench's 307 held races plus every race whose md5(id) mod 5 is 0 (about 20 %). Nothing is
+fitted on held races. Bests are the 90-day bests before the race day, as the scouting page shows
+them.
+
+## 1. Hindsight: which races have a clear selection
+
+A **clear selection**: the front group crosses the line 10 s or more ahead of the next rider. The
+split is the last second the front group's last rider and the best of the next three were within
+2 s of each other, and it has to come after the first 5 % of the race. Front groups are small:
+1.2–2.8 riders on average, often a solo winner.
+
+**7,001 of 11,476 races (61 %) have one.** At the split, the front group's effort is measured: the
+contiguous stretch around the split where their 30 s mean power is at least 1.15 × CP.
+
+| Effort at the split | Races | Split on ≥3 % | Split ±200 m of a climb | That climb's median gain | Solo winner | Best pre-race predictor of who made it (AUC) | 1-min AUC |
+|---|---|---|---|---|---|---|---|
+| Surge < 45 s | 1,456 | 20 % | 48 % | 34 m | 51 % | 5–10 min best, 0.77 | 0.68 |
+| Surge 45–90 s | 1,662 | 35 % | 63 % | 36 m | 57 % | 5 min, 0.80 (2 min 0.79) | 0.73 |
+| Surge 90–180 s | 687 | 53 % | 73 % | 53 m | 67 % | 2 / 5 min, 0.80 | 0.74 |
+| Surge 3 min+ | 205 | 34 % | 52 % | 86 m | 86 % | 5 min, 0.68 | |
+| No surge (attrition) | 2,991 | 12 % | 34 % | 56 m | 43 % | 10–20 min, 0.78 | |
+
+AUC: the chance that a front-group rider's best is higher than a dropped rider's (0.5 is chance).
+
+- The climb selection is real, and it is a **1–3 minute effort**. A third of selections (2,349
+  races) come in a 45–180 s surge, two thirds of those at a climb, typically gaining 35–55 m.
+- **Duration-matched power predicts it best**: the 2–5 min best, not the 1-min. The 1-min best
+  carries sprint noise.
+- 43 % of selections come with no surge: a steady pace wears riders down, mostly away from climbs.
+  The 10–20 min best predicts those.
+- Of races with climbs, the split comes within 300 m of a climb in 56 %, and of the biggest climb
+  in 27 %.
+
+### Where W3 loses on them
+
+Front-group AUC of W3's expected place against single bests, on the selection races (riders with
+bests only, so both rank the same riders):
+
+| Selection | Races | W3 | 1-min | 5-min |
+|---|---|---|---|---|
+| all, before the finale | 4,837 | **0.82** | 0.68 | 0.78 |
+| all, in the last 1.5 km | 671 | **0.78** | 0.71 | 0.76 |
+| 45–90 s surge | 1,270 | **0.82** | 0.72 | 0.80 |
+| 90–180 s surge | 512 | 0.77 | 0.74 | **0.79** |
+| 3 min+ surge | 178 | 0.64 | 0.57 | **0.66** |
+
+W3 already beats single bests overall. It falls behind the 5-min best only on long surges (90 s+)
+and loses ground in the finale. Riders without bests (typical numbers) pull W3's own number down
+when they are included.
+
+## 2. The climb drop model
+
+### Dataset
+
+Every climb of every crawled race (the scouting's climbs, laps unrolled, finale climbs included).
+At the climb's foot, the riders crossing it within 2 s of each other form a group; groups of 2+
+count. At the top, the group's riders are clustered again (2 s). The group at the top is the first
+cluster with 2+ riders; a rider in it, or ahead of it, is **kept**, any later rider is **dropped**.
+
+80,110 group-climbs, 441,521 rider-climbs, 12.0 % dropped. Train 350,931, held 90,590.
+
+### Inputs (all known to the sim, or to the HUD live, at the climb's foot)
+
+Climb:
+- `lS`: log of the climb's duration, s. Real: the group leader's foot-to-top time. Sim: the
+  group's median-CP rider at min(1.45, 1 + 10 · grade) × CP up its grade (sim/real median 1.01,
+  p10–p90 0.86–1.31).
+- `gain` in m, `grade` as a fraction, `frac` (the foot as a share of the race).
+- `fin`: 1 if the climb's top is in the last 1.5 km.
+- `hard`: how often the climb is raced hard on this route (W2's route table:
+  (k + 2 · hardBase) / (n + 2)).
+- `ln`: log of the group's size.
+
+Rider against the group (each input is log(value / the group's median of it), 0 where missing):
+- `pT`: the best for the climb's duration, log-interpolated between the bests at 5, 15, 30, 60,
+  120, 300, 600 and 1200 s (flat beyond them).
+- `pTm`: the same over the group's best instead of its median.
+- `p15`, `p60`, `p300`, `p1200`: the 15 s, 1, 5 and 20 min bests.
+- `cp`: CP/kg (the sim's fit).
+- `nob`: 1 without a 5-min best.
+
+Rider's state:
+- `wb`: W′ left at the foot, as a share. Skiba's balance on the sim's CP and W′, from the real
+  power in the data and the sim's own balance in the sim.
+- `wbr`: `wb` minus the group's mean.
+- `w2l`: logit of W2's drop chance for the rider (the HUD's drop model, as if raced hard). For a
+  rider it doesn't know: the group's mean logit, or no contribution without any known rider.
+
+Interactions: `pTxS` = pT · lS, `p60xS`, `p1200xS`, `pTxfin` = pT · fin,
+`pTxgain` = pT · gain / 50.
+
+### Model
+
+Logistic regression on the standardised inputs (ridge 0.01). z = intercept + Σ coef · (x − mu) / sd,
+then chance = 1 / (1 + e^−z). The chance is unconditional: it already holds how often the climb is
+raced hard. The coefficients are below in full. A TS version (since removed) agreed with the
+Python fit to 2e-14 on 400 real group-climbs.
+
+| input | coef | mu | sd |
+|---|---|---|---|
+| lS | +0.644 | 4.213 | 0.871 |
+| gain | +0.001 | 28.561 | 34.162 |
+| grade | +0.293 | 0.034 | 0.011 |
+| frac | +0.156 | 0.487 | 0.283 |
+| fin | +0.198 | 0.095 | 0.293 |
+| hard | +0.301 | 0.612 | 0.320 |
+| ln | +0.052 | 1.846 | 0.488 |
+| pT | −0.022 | −0.002 | 0.095 |
+| pTm | −0.102 | −0.108 | 0.123 |
+| nob | +0.081 | 0.144 | 0.351 |
+| wb | −0.189 | 0.676 | 0.257 |
+| wbr | +0.054 | 0.000 | 0.139 |
+| p15 | −0.085 | −0.004 | 0.147 |
+| p60 | +0.027 | −0.002 | 0.090 |
+| p300 | −0.076 | 0.000 | 0.062 |
+| p1200 | +0.674 | 0.000 | 0.065 |
+| cp | −0.011 | −0.001 | 0.092 |
+| pTxS | +0.035 | −0.008 | 0.369 |
+| p60xS | −0.079 | −0.007 | 0.387 |
+| p1200xS | −0.552 | −0.002 | 0.280 |
+| pTxfin | −0.020 | 0.000 | 0.027 |
+| pTxgain | −0.149 | −0.001 | 0.058 |
+| w2l | +0.356 | −2.496 | 1.617 |
+| intercept | −2.468 | | |
+
+The 20-min terms work together. With `p1200` and `p1200xS` read jointly, a rider with a better
+20-min best than the group is dropped *more* often on short climbs (under about 3 minutes) and less
+often on long ones. In other words, for a given punch, a rider with a diesel profile loses on short
+climbs.
+
+### Scores on the held rider-climbs
+
+"Within" is the mean AUC inside each group with at least one kept and one dropped rider: who of
+the group is dropped. "AUC" is pooled over all groups: whether anyone is dropped, and who.
+
+| Model | AUC | within | log loss |
+|---|---|---|---|
+| climb only | 0.767 | 0.500 | 0.316 |
+| + 1-min best | 0.780 | 0.619 | 0.310 |
+| + 5-min best | 0.779 | 0.623 | 0.309 |
+| + CP | 0.771 | 0.582 | 0.315 |
+| + P(T), the best for the climb's duration | 0.784 | 0.650 | 0.308 |
+| + P(T) + W′ | 0.786 | 0.651 | 0.307 |
+| all bests, without W2 | 0.790 | 0.659 | 0.303 |
+
+On the held rows W2 knows (77,549 of them):
+
+| Model | AUC | within | log loss |
+|---|---|---|---|
+| W2's drop model (recalibrated on train) | 0.729 | 0.680 | 0.337 |
+| P(T) + W′ | 0.792 | 0.685 | 0.302 |
+| all bests | 0.797 | 0.694 | 0.297 |
+| **all bests + W2 (the model above)** | **0.802** | **0.708** | **0.296** |
+
+By climb duration (held rows W2 knows):
+
+| Climb | Rows | Dropped | W2 within | New within | W2 AUC | New AUC |
+|---|---|---|---|---|---|---|
+| < 45 s | 29,612 | 3.7 % | 0.590 | **0.654** | 0.640 | **0.672** |
+| 45–90 s | 16,204 | 9.0 % | 0.660 | **0.703** | 0.687 | **0.743** |
+| 90–180 s | 14,707 | 14.8 % | 0.712 | 0.715 | 0.678 | **0.696** |
+| 180 s+ | 9,889 | 28.9 % | 0.745 | 0.752 | 0.722 | **0.747** |
+| finale < 45 s | 2,882 | 9.5 % | 0.571 | **0.677** | 0.632 | **0.725** |
+| finale 45–90 s | 1,206 | 21.1 % | 0.633 | **0.666** | 0.646 | **0.668** |
+| finale 90–180 s | 1,307 | 30.0 % | 0.682 | **0.699** | 0.671 | **0.695** |
+| finale 180 s+ | 1,742 | 41.2 % | 0.678 | **0.699** | 0.664 | **0.696** |
+
+- The best for the climb's duration beats any single best at ranking a group (0.650 within against
+  0.62 for the 1-min or 5-min alone).
+- The gain over W2 is largest on short climbs (under 90 s) and in the finale, which W2 never saw.
+- **For the HUD:** the model is a drop-in next to its drop model. It needs W2's chance as an input,
+  the rider's bests curve and W′ share at the foot, and the route's hard share. In the finale it is
+  new ground: the HUD's drop model stops 1.5 km out.
+
+## 3. In the sim (tried, removed)
+
+What was tried:
+- At a climb's foot each rider of a group is dropped with the model's chance (one draw,
+  shared by a plan and its baseline), raced hard or not. A dropped rider rides their own pace,
+  eased, to the top, as with W2. Everyone else holds the wheel.
+- The finale too: the climbs of the last 1.5 km count too. At the line, only riders still together
+  (within 2 s) sprint for places in W2's sprint model. Before, a whole group at 1 km to go had its
+  places shared out by score, which erased a split on a final climb.
+- Easing a dropped rider less: 0.92 and 0.97 of their own pace to the top, against 0.85.
+
+Each rider carried their best power curve (W, scaled like CP and by form on the day), read at the
+climb's duration and falling back to CP + W′ / s without bests.
+
+### Drops in the sim against real ones
+
+The same extraction on the sim's runs: 378 held races, 3 runs each, the sim alone.
+
+| Climb | Real dropped | W3 | + selection, finale | Real gap at the top (p50 / p90) | W3 | + selection, finale |
+|---|---|---|---|---|---|---|
+| < 45 s | 5.1 % | 3.5 % | 4.1 % | 3.6 / 7.5 s | 4.0 / 9.4 | 3.8 / 8.3 |
+| 45–90 s | 12.0 % | 10.9 % | 11.0 % | 4.5 / 13.4 | 7.9 / 21.8 | 8.2 / 21.7 |
+| 90–180 s | 16.6 % | 18.9 % | 21.3 % | 8.6 / 27.1 | 15.9 / 39.1 | 14.8 / 38.6 |
+| 180 s+ | 33.1 % | 30.3 % | 35.4 % | 21.1 / 81.9 | 34.9 / 108.9 | 35.5 / 120.9 |
+| finale < 45 s | 9.2 % | 8.8 % | 11.8 % | 4.1 / 13.4 | 4.2 / 9.1 | 4.4 / 9.8 |
+| finale 45–90 s | 19.8 % | 15.6 % | **18.9 %** | 4.0 / 14.8 | 4.7 / 14.6 | 7.0 / 20.6 |
+| finale 90–180 s | 26.9 % | 5.4 % | **20.3 %** | 11.2 / 26.6 | 8.2 / 34.8 | 14.4 / 30.1 |
+| finale 180 s+ | 39.1 % | 19.3 % | **38.6 %** | 21.1 / 65.2 | 11.4 / 32.5 | 21.6 / 59.6 |
+
+How often a rider dropped from the front group is back with it by the next climb:
+
+| Gap at the top | Real | W3 | + selection, finale |
+|---|---|---|---|
+| < 5 s | 55 % | 53 % | 56 % |
+| 5–15 s | **24 %** | 14 % | 10 % |
+| 15 s+ | 6 % | 2 % | 2 % |
+
+- With the finale climbs, **drop rates match real ones everywhere**, the finale included, where W3
+  dropped a half to a fifth as many as real races.
+- **Dropped riders lose about twice the real gap in the sim** (median 8 s against 4.5 s on 45–90 s
+  climbs), and **fewer come back** from 5–15 s down (10–14 % against 24 %). Easing them less
+  (`ease` 0.92 / 0.97) barely changes this (8 → 7 s), so the gap comes from elsewhere: **W′**. Real
+  dropped riders reach the climb's foot as fresh as those kept (W′ share p25 / p50 / p75 0.53 /
+  0.76 / 0.91 against 0.51 / 0.72 / 0.89). In the sim, dropped riders arrive with much less (0.13 /
+  0.37 / 0.68, kept 0.37 / 0.63 / 0.85; 60 held races, W3), and 55 % of them run W′ empty on the
+  climb. From then on they hold only CP. Being glued to the wheel (W2) costs W′ the real riders
+  don't spend.
+- Innsbruckring shows the effect: the sim has about 3 groups after the first climb and spreads the
+  field 130–240 s at the line (median 182 s); the real race had the top 7 within 1 s at the second
+  climb's top and spread 57 s.
+
+### Climb yardstick: the sim's expected order against the real one
+
+1,475 held races with a clear selection, 40 runs each, W3 with its vELO runs. Front-group AUC of
+the expected place, rank correlation (Spearman) with the real order, Brier of the win chance:
+
+| Races | n | AUC W3 | + selection | + finale | ρ W3 | + selection | + finale | Brier W3 | + selection | + finale |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all | 1,475 | 0.769 | 0.766 | 0.768 | 0.437 | 0.435 | 0.430 | 0.190 | 0.190 | 0.192 |
+| surge < 45 s | 288 | 0.791 | 0.787 | 0.784 | 0.442 | 0.439 | 0.430 | 0.196 | 0.193 | 0.197 |
+| surge 45–90 s | 366 | 0.792 | 0.789 | 0.791 | 0.462 | 0.461 | 0.453 | 0.180 | 0.177 | **0.174** |
+| surge 90–180 s | 147 | 0.711 | 0.705 | 0.698 | 0.408 | 0.397 | 0.386 | 0.237 | 0.237 | 0.246 |
+| surge 3 min+ | 47 | 0.457 | 0.474 | 0.479 | 0.223 | 0.229 | 0.218 | 0.278 | 0.287 | 0.300 |
+| no surge | 627 | 0.782 | 0.780 | 0.785 | 0.444 | 0.443 | 0.444 | 0.177 | 0.177 | 0.180 |
+| split in the finale | 197 | 0.715 | 0.717 | 0.716 | 0.415 | 0.410 | 0.401 | 0.196 | 0.196 | 0.197 |
+| biggest climb 20–60 m | 347 | 0.743 | 0.738 | 0.735 | 0.367 | 0.362 | 0.355 | 0.220 | 0.217 | 0.221 |
+| biggest climb 60 m+ | 336 | 0.737 | 0.739 | 0.735 | 0.428 | 0.425 | 0.418 | 0.208 | 0.208 | 0.208 |
+
+**No gain.** A better drop model and realistic finale drop rates leave the race-level forecast
+where it was. The order gets a little worse with the finale climbs, and on the win-chance bench
+(below) both are worse.
+
+Why: a drop in the sim costs too much and is too final (above). A better pick of who is dropped
+counts for little when every dropped rider is out of the race, while in reality a quarter of them
+come back. The sim's ranking problems also lie upstream of the climb, in how strong each rider is
+taken to be (below).
+
+### The Innsbruckring race
+
+Pampilho (home) vs SRT Gold Diggers, 400 runs, places expected by the sim, lower is better:
+
+| Real | Gap | Team | Rider | 1-min W/kg | W3 | W3 + selection, finale |
+|---|---|---|---|---|---|---|
+| 1 | 0 | home | Danilo Silva | none | 7.48 | 7.59 |
+| 2 | 2.0 | home | Rui Silva | 4.80 | 6.60 | 6.67 |
+| 3 | 2.0 | away | Paul Millington | 5.81 | 4.17 | 4.27 |
+| 4 | 2.9 | away | Lee Hopkins | 4.88 | 4.23 | 4.89 |
+| 5 | 6.3 | away | SchleckLegDay | 5.59 | 4.86 | 4.49 |
+| 6 | 7.0 | home | Pirata Zwifter | 4.65 | 7.95 | 7.45 |
+| 7 | 12.9 | home | D. Cruz | 4.76 | 5.37 | 5.25 |
+| 8 | 22.2 | away | Chris Akers | 5.12 | 4.47 | 4.27 |
+| 9 | 29.8 | home | Mario Andrade | 5.95 | 5.89 | 5.86 |
+| 10 | 56.8 | away | Aidan Bailey | 4.66 | 3.98 | 4.26 |
+
+Home win chance: W3 9.8 %, with the climb model 10.3 % (the sim alone 8.0 → 11.3 %). Real: home
+30:25. Rank correlation with the real order: W3 −0.33, with the climb model −0.52. The 1-min W/kg
+order scores +0.12 on the 9 riders with bests (W3 −0.17 on the same 9).
+
+This race isn't decided by the climb model. The winner has no bests at all (zFTP only), and the
+runner-up's bests rate them below the field. Both home riders were stronger on the day than any
+scouted number says, and nothing in the sim's climb handling can see that.
+
+## Bench
+
+Win-chance bench, 303 held races, Brier per checkpoint (lower is better). W3 is `w3q5-all` /
+W3Q5 + vELO; "+ selection, finale" is the climb model with the finale climbs (`w3sf-all`):
+
+| | 0 % | 25 % | 50 % | 75 % | 90 % | 1.5 km | mean |
+|---|---|---|---|---|---|---|---|
+| W3, the sim alone | 0.183 | 0.164 | 0.141 | 0.109 | 0.090 | 0.083 | **0.1284** |
+| + selection, finale, the sim alone | 0.191 | 0.174 | 0.149 | 0.112 | 0.092 | 0.088 | 0.1343 |
+| W3 with its vELO runs (fitted weight) | 0.158 | 0.151 | 0.136 | 0.107 | 0.089 | 0.083 | **0.1207** |
+| + selection, finale, with vELO runs | 0.158 | 0.154 | 0.142 | 0.110 | 0.092 | 0.088 | 0.1238 |
+
+**Worse at every checkpoint**, by 0.003 to 0.006 of mean Brier. The code was removed; W3 is
+unchanged.
+
+## Plan
+
+What this work showed, in order of weight:
+
+1. W3 already ranks who makes a selection better than any single best (0.82 against 0.78 for the
+   5-min). Swapping the drop model doesn't improve it.
+2. The sim's riders arrive at climbs with too little W′: dropped riders have a median 0.37 of their
+   W′ against 0.76 in real races, and 55 % of them run empty on the climb. So a drop costs twice the
+   real gap and is almost never undone.
+3. The race that started this (Innsbruckring) was lost on rider strength: the winner had no bests
+   and the runner-up's numbers underrate them. Nothing on a climb can fix that.
+
+**Step 1: a W′ yardstick, then fix where the sim spends W′** (one ticket). Measure before
+changing anything:
+- Compare real and sim W′ share at fixed points: every climb's foot, 1 km to go, the line, by race
+  progress and by where the rider sits (front group, chasers).
+- Compare real and sim power of riders holding a wheel in a group, by grade. The suspects are the
+  pace table above CP and the glue that holds the wheel at any cost.
+- The target is the real W′ distribution, held races only. A change lands only if the bench and the
+  drop table (sim against real, section 3) both get better. No switch is kept for a change that
+  doesn't win.
+
+**Step 2: the climb drop model, redone on a sim with the right W′.** Once riders arrive fresh,
+the model should matter (dropped riders 4–5 s down, a quarter coming back). Scored the same way.
+
+**Step 3: riders the numbers misjudge.** For riders without bests or with few races, check what
+their placings against their numbers in earlier races say. This is not CP from races, which
+TASK-32 tried and dropped.
+
+**For the HUD, now:** the climb drop model as it stands (section 2). It beats the HUD's drop model
+on every climb class (within-group AUC 0.708 against 0.680, log loss 0.296 against 0.337) and covers
+the finale, which the HUD's model leaves out.
