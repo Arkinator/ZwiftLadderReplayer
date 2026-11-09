@@ -1304,3 +1304,131 @@ python3 scripts/coursebench.py prep $T/meta.jsonl $T/cb
 RACES=$T/cb/races.txt SHARES=… OUT=… RUNS=300 LIVE_RUNS=200 SLICE=k/8 W2=1 W2OPTS='{}' ZP_DIRS=$LB/data/ladder/zp/history:$T/zp/history node yard.mjs
 ../zwiftLadderBuddy/ml/.venv/bin/python scripts/coursebench.py score $T/meta.jsonl $T/cb before zp landed
 ```
+
+## TASK-41: courseBench's weak spots: why TASK-37 costs on crits and rolling courses with an uphill finish (10 Nov)
+
+**Outcome.** The cost has two causes, one per niche. On crits it is the **calibrated pace on the
+flat**: the pre-race sim gets under-confident (its win chance too close to 50 %), and none of three
+real-data fixes (a W′ cost for surging, the moves' hold on the old pace, real climb intensities)
+brings it back. On rolling courses with an uphill finish it is mostly **the line's sprint split**
+(`together`): the sim's own time gaps at the line, a few seconds after a 1 km sprint, override the
+fitted sprint model's order. A fix for the second (only riders dropped on a finale climb stay split
+off at the line) is better on courseBench (−0.0010 [−0.0022, +0.0002], every gain kept) but
+**slightly worse on the 307-race bench** (0.1213 against 0.1211). Under the rule nothing lands; the code
+lived in a scratch worktree only and is removed.
+
+### The split
+
+Ablations of the landed W3 (current code, riders shuffled, ZwiftPower bests, 300 + 200 runs) on the
+180 crit and rolling/uphill races; mean Brier over the six checkpoints, paired against W3 + ZwiftPower
+before TASK-37 (`zp`, 2fb55fd); the landed code reproduces `landed` exactly.
+
+| Run | all 180 | crits with climbs (118) | crits without (47) | rolling, uphill finish (15) |
+|---|---|---|---|---|
+| landed − zp | +0.0059 [+0.0008, +0.0113] | +0.0050 | +0.0023 | +0.0243 [+0.0092, +0.0412] |
+| W1's pace table back | +0.0035 | +0.0020 | +0.0018 | +0.0206 |
+| W1's pace on the flat only (< 2 %) | +0.0032 | +0.0014 | +0.0023 | +0.0206 |
+| W1's pace on climbs only (2 %+) | +0.0061 | +0.0057 | +0.0019 | +0.0219 |
+| no sprint split at the line (`together` off) | +0.0046 | +0.0055 | +0.0004 | +0.0110 |
+| the HUD's drop model and coin back (finale climbs left out) | +0.0066 | +0.0062 | +0.0023 | +0.0231 |
+| drops by need, finale climbs left out | +0.0067 | +0.0067 | +0.0023 | +0.0199 |
+| all three back (≈ zp) | +0.0025 | +0.0035 | 0.0000 | +0.0025 |
+
+By checkpoint (all 180, landed − zp): +0.0082 / +0.0066 / +0.0073 / +0.0018 / +0.0049 / +0.0067 from
+the start to 1.5 km out. The pace takes the start's share (+0.0082 → +0.0013 with W1's table), the
+sprint split the late ones on rolling/uphill (90 %: +0.0489 → +0.0129).
+
+- **Drops by required power cost nothing**: putting the HUD's drop model back is worse (−0.0007 on
+  the 180), so is leaving the finale's climbs out.
+- **Crits: the pace on the flat.** W1's flat pace alone recovers what the whole table does.
+- **Rolling, uphill finish: mostly the sprint split** (half of the +0.024), the rest the pace. Three
+  of the 15 races (No Sleep Till Brooklyn ×2, NYC KOM After Party) hold most of it; the cost over the
+  types is spread (Duchy Estate, Times Square Circuit, Volcano Circuit lead on crits).
+
+### Against the real races
+
+- **Groups at the line are not the cause.** Riders in the front group at the line (riders within
+  2 s of the winner), share of races with 1 / 2–3 / 4+, crits: real 52 / 25 / 23 %, zp 22 / 30 / 48 %,
+  landed 32 / 35 / 34 %. TASK-37 is closer to the real splits and still scores worse.
+- **The start is under-confident.** On all 1,081 races, the start's chance: zp sharpness (mean |p −
+  ½|) 0.242, calibration slope 0.95; landed 0.204, slope 1.22 (1.0 is calibrated, above 1 too timid).
+  Crits 1.17 → 1.35, flat 0.98 → 1.24, hilly 1.01 → 1.22; rolling 0.78 → 1.17 (zp was too bold there,
+  which is why rolling gained). By 1.5 km out both are calibrated (0.95). W1's flat pace makes the start
+  sharper again (0.229 on the 180) because its 12 % too hard flats drain the weaker riders. The
+  calibrated pace is right on mean power (crits, flat front group: real 0.85 × CP, landed 0.84).
+- **W′: the sim reaches the finale fuller than real riders.** Median W′ share 1 km out on crits:
+  real (1 Hz) 0.62, real on 30 s smoothed power 0.75, landed 0.86, W3_Q5 0.70. Real surges cost W′
+  that smooth power doesn't. Fitted on 600 training races (300 crits): real 30 s power ridden as two
+  half-seconds at p(1 ± σ) below CP gives the 1 Hz W′ at σ = 0.33 on crits and 0.29 elsewhere, so
+  surging isn't crit-specific.
+- **The sprint split.** At the line, W3 lets only riders within 2 s of each other share out places
+  by the sprint model (`together`). In a sprint block the gaps come from the engine's own sprint
+  (each rider's drawn sprint power from their launch) and the last kick up an uphill finish. The
+  sprint model was fitted on real sprints and knows the finale's grade; the sim's gaps from it are
+  worse than its order.
+- **Short kickers.** The calibrated table rides crit kickers at 1.07 × CP (real 1.14) and lowered the
+  2–4 % cells by 7–17 %; riding listed climbs at their real intensity (L1 below) doesn't recover the
+  cost.
+
+### What was tried (scratch worktree, removed)
+
+Each on the 180, then the promising ones on all 1,081:
+
+| Variant | The 180 v landed | All 1,081 v landed |
+|---|---|---|
+| **Surge**: Skiba's balance in two half-seconds at p(1 ± 0.3) below CP (σ from the training races) | −0.0007 | |
+| Surge in the sprint model's state too (its work over 0.5–1.2 × CP) | −0.0011 | −0.0003 [−0.0007, +0.0001] |
+| **Hold**: a rider letting a move go holds up to W1's pace × (1 + fight), as R1/R2 were fitted on | +0.0004 | |
+| **L1**: listed climbs ridden at their real intensity (doc-6 Climb levers, duration × grade × dominance × phase), drops at it | −0.0004 | |
+| L1 + T1 | −0.0008 | |
+| **No sprint split** (`together` off) | −0.0013 | −0.0013 [−0.0029, +0.0002] |
+| **T1**: only riders dropped on a finale climb (top within 1 km) stay split off; everyone else in the block sprints by the model | −0.0010 | −0.0010 [−0.0022, +0.0002] |
+| Surge + T1 | | −0.0012 [−0.0024, +0.0001] |
+
+The surge brings W′ to real 1 Hz levels and the hold brings back bigger front groups (crits with
+climbs, 4+: 34 → 51 %, past real 23 %), but neither brings the start back (its Brier on the 180: zp
+0.1634, landed 0.1716, surge 0.1700, hold 0.1727; slope 1.37, 1.41, 1.26). The crit cost stays; it is n.s. on courseBench (+0.0042 [−0.0009, +0.0093]).
+
+T1 against landed on courseBench:
+
+| | n | zp | landed | T1 | T1 − landed [95 % CI] |
+|---|---|---|---|---|---|
+| hilly | 310 | 0.1050 | 0.1063 | 0.1048 | −0.0015 [−0.0042, +0.0011] |
+| rolling | 285 | 0.1297 | 0.1287 | 0.1275 | −0.0012 [−0.0033, +0.0009] |
+| flat | 283 | 0.1232 | 0.1223 | 0.1221 | −0.0002 [−0.0023, +0.0017] |
+| crit | 165 | 0.1224 | 0.1266 | 0.1263 | −0.0004 [−0.0036, +0.0025] |
+| mountain | 38 | 0.0849 | 0.0783 | 0.0737 | −0.0046 [−0.0125, +0.0000] |
+| flat finish | 961 | 0.1187 | 0.1190 | 0.1185 | −0.0005 [−0.0017, +0.0006] |
+| uphill finish | 120 | 0.1142 | 0.1146 | 0.1096 | −0.0050 [−0.0114, +0.0015] |
+| rolling / uphill | 15 | 0.0854 | 0.1097 | 0.1017 | −0.0080 [−0.0172, −0.0006] * |
+| hilly / uphill | 93 | 0.1240 | 0.1231 | 0.1179 | −0.0052 [−0.0128, +0.0022] |
+| mountain / uphill | 8 | 0.0923 | 0.0538 | 0.0538 | +0.0000 |
+| Power Punches | 15 | 0.2248 | 0.1997 | 0.1974 | −0.0023 [−0.0070, +0.0019] |
+| Innsbruckring | 38 | 0.1133 | 0.1072 | 0.1046 | −0.0026 [−0.0085, +0.0019] |
+| **all** | 1,081 | 0.1182 | 0.1185 | **0.1175** | −0.0010 [−0.0022, +0.0002] |
+
+No split at all (`together` off) scores −0.0013 overall but gives back the uphill mountain finishes
+(+0.0149, n 8), where TASK-37's split on the final climb is real. T1 keeps that.
+
+**The bench, 307 held races:** landed 0.1211 (reproduced), T1 0.1213 (+0.0001 [−0.0023, +0.0025]),
+no split 0.1214. Worse in the mean, so under the rule T1 doesn't land.
+
+### What it means, and the plan
+
+- **The crit cost is the price of a realistic flat pace on a sim whose strength sorting came from an
+  unrealistic one.** W1's flats drained the weaker riders and made the start bold enough; the
+  calibrated pace is right on mean power but the start's chance is now too timid everywhere but on
+  mountains (slope 1.22). The sim lacks a mechanism that sorts riders on the flat the way real races
+  do, and neither W′ (the surge) nor the moves (the hold) is it.
+- **Next, in order:**
+  1. **Recalibrate the start, not the sim**: a temperature on the sim's chance per checkpoint (logit ×
+     k; the 1,081 races say k ≈ 1.2 at the start, 1 by 1.5 km out), fitted on the bench's training
+     races with the shipped vELO weight, gated on courseBench and the 307. Cheap, and it attacks the
+     measured miss directly.
+  2. **T1 again with it**, if the temperature lands: its gain on uphill finishes (−0.005) is the
+     clearest single effect found here; it failed the 307 bench by 0.0002, inside the noise.
+  3. Only then a flat-sorting mechanism (who drives a crit's pace, corner accelerations), with the
+     W′ yardstick by course type as its gate.
+
+Scratch (none in git): `t41/` (`run.sh`, `cmp.py` / `calib.py` / `front.py` / `gains.py` the split and
+checks, `sigfit.ts` the surge fit, `out/` every run).
