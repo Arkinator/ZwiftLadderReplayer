@@ -355,6 +355,112 @@ W3's win chance, Brier: 0.212 → **0.177** with ZwiftPower (all races). By cour
   complete data before anything is built on them: W′ at the climb's foot, the drop model's edge
   over W2, W3 against single bests.
 
+## Climb levers: how hard a climb is ridden, and what it does (9 Nov)
+
+The question: what decides how hard a climb is ridden? R.G.V.'s Aqueduc is neither steep nor long, but
+real front groups ride it at 1.26 × CP (middle half of races 1.17–1.34). W3 rides it at 1.13 (1.09–1.15),
+nearly the same every run.
+
+How W3 decides: each rider rides a share of their CP from one table, by grade × race progress × group size,
+averaged over all climbs. The table knows nothing of a climb's length, its role on the course, or the group
+on it. W2's route history knows the Aqueduc is raced hard, but that only decides drops by coin, not the
+power ridden.
+
+Data: every group (3+ riders) on every climb of 20 s+ in 12,813 crawled races, 60,351 groups,
+393,608 rider rows, bests with ZwiftPower. Intensity = the group's median power / CP on the climb.
+
+### What sets the intensity (R² on held races, gradient boosting)
+
+| Inputs | Group's intensity | Its drivers (90th pct) | Share dropped |
+|---|---|---|---|
+| course context (duration, grade, gain, dominance, flat elsewhere, finale, lap, race share) | **0.732** | 0.759 | 0.292 |
+| composition (size, teams, uphill and sprint edges, W′ left) | 0.136 | 0.159 | 0.052 |
+| location (rank on the road, gaps ahead and behind) | 0.003 | 0.006 | 0.002 |
+| context + composition | 0.763 | 0.787 | 0.309 |
+| all three | 0.766 | 0.787 | 0.311 |
+
+- **Duration matters far more than grade:**
+
+  | Grade | Under 1 min | 1–3 min | 3 min+ |
+  |---|---|---|---|
+  | 2–4 % | 1.26 × CP | 1.09 | 1.05 |
+  | 4–6 % | 1.48 | 1.24 | 1.08 |
+  | 6 %+ | 1.66 | 1.42 | 1.07 |
+
+- **Context moves it a few percent.** Against a climb of the same grade and length, the dominant climb on
+  a flat course is ridden +5 % harder, one of several climbs on a hilly course −4 %, a climb in the
+  finale +6 %. The Aqueduc gets +8 % on top of its context from its route's habit.
+- **Composition matters little.** Groups of one team ride 7 % easier and small groups slightly easier.
+  The teams' edges uphill or in the sprint don't move the intensity.
+- **Location makes no difference**, front group or chasers, whatever the gaps.
+- **A ±6 % spread from race to race is left that nothing measured explains.**
+
+### What riding harder does
+
+Each rider's place against W3's pre-race expectation (ZwiftPower bests), in a 10-rider race. A rider
+10 % better uphill than their group gains, per climb:
+
+| Climb | At its usual pace | When ridden 0.1 × CP harder | The lever (95 % CI) |
+|---|---|---|---|
+| all | −0.25 places | −0.27 | −0.023 [−0.030, −0.014] |
+| under 1 min | −0.28 | −0.29 | −0.015 |
+| 1–3 min | −0.19 | −0.26 | −0.073 [−0.094, −0.052] |
+| 3 min+ | −0.08 | −0.31 | **−0.234 [−0.284, −0.175]** |
+| finale | −0.18 | −0.22 | −0.035 |
+
+- **The lever is real, and it lives on long climbs.** On short climbs riding harder changes little; on
+  climbs of 3 min+ it decides.
+- **W3 underprices climbing.** Even at the usual pace, riders 10 % better uphill than their group finish
+  0.25 places better than W3 expects.
+- **Harder climbs sort better.** Drops follow the bests for the climb's duration at AUC 0.66 on the
+  easiest third of climbs and 0.74 on the hardest; 8.7 % against 12–15 % dropped.
+- **The required power predicts drops.** The group's pace up the climb divided by the rider's best for
+  its duration gives AUC 0.80. Drop rates: 2 % below 0.7, 11 % at 0.8–0.9, 26 % at 0.9–1.0, 55 % at
+  1.0–1.1, 80 % above 1.1, more with low W′.
+
+### The levers in the sim (prototype, removed)
+
+Built in a separate worktree:
+- **Pace:** the climb's intensity from a table by duration × grade × dominance × lap/finale, fitted on
+  the training races.
+- **Route:** each route's climb habit (the Aqueduc ×1.08).
+- **Spread:** a draw per run with the real spread.
+- **Composition and location** factors.
+- **Drops:** from the required power and W′, in place of W2's coin.
+
+Scored on 2,785 held races, 40 runs, ZwiftPower bests, riders shuffled. The base is W3 with ZwiftPower
+bests: rank correlation 0.483, team result right 75.7 %, win Brier 0.174.
+
+| Variant | Δ rank corr | Δ team right | Δ win Brier |
+|---|---|---|---|
+| pace | +0.001 | −0.4 % | −0.0013 |
+| pace + route | 0.000 | −0.2 % | −0.0006 |
+| pace + route + spread | +0.002 | −0.6 % | −0.0008 |
+| pace + composition | 0.000 | −0.3 % | −0.0002 |
+| pace + location | 0.000 | **−0.8 %** | −0.0007 |
+| drops | **−0.006** | **−1.2 %** | +0.0007 |
+| pace + drops | **−0.007** | **−1.3 %** | +0.0003 |
+| pace + route + spread + drops | **−0.006** | **−1.2 %** | +0.0011 |
+| all | −0.003 | **−1.2 %** | −0.0002 |
+| expert sort (the hurdle) | **−0.050** | **−5.5 %** | |
+
+Bold: the 95 % CI leaves out 0. The drops did worst on climbs of 60 m+ (−0.018 rank correlation) and on
+uphill finishes (−0.016). No variant improved anything, so the code was removed.
+
+Two more findings from the scoring:
+- **A leak, caught.** The shared races list their riders in real finishing order. A prototype that broke
+  ties by rider index copied the result: +0.15 rank correlation in order, −0.09 shuffled. W3 itself
+  checked clean (0.480 in order, 0.490 shuffled on 115 races). Every score here shuffles the riders,
+  and the bench should too (passed on to Step 0).
+- **W3 with ZwiftPower bests beats the expert sort on every course type**, shuffled: flat 0.446 against
+  0.405, climbs of 20–60 m 0.464 against 0.398, 60 m+ 0.551 against 0.513, uphill finishes 0.506
+  against 0.481.
+
+What it means: getting the pace of climbs right doesn't move the *average* forecast. The levers change
+how often a race splits, and the expected order over 40 runs barely moves. Where it matters is the
+*conditional* question a plan asks: if we ride the Aqueduc at 1.35, what happens? That needs its own
+yardstick (Plan, below).
+
 ## Plan
 
 What this work showed, in order of weight:
@@ -376,7 +482,19 @@ What this work showed, in order of weight:
 - W2's models read the ladder races only (`mlBasis`); whether ZwiftPower races help them is a
   separate check.
 
-**Step 1: a W′ yardstick, then fix where the sim spends W′** (one ticket), on complete data. Measure before
+**Step 1, the plan yardstick (9 Nov, after the climb levers): does the sim answer "what if we ride
+it hard?" as real races do?** Real races vary how hard each climb is ridden, from 1.17 to 1.34 × CP on
+the Aqueduc. That is a natural experiment: on climbs of 3 min+, a rider 10 % better uphill gains 0.23
+places more when the climb is ridden 0.1 × CP harder than its course implies.
+- Replay real races from the foot of their decisive climb (live start, as attack-replay does), with
+  the climb forced to the intensity really ridden.
+- Check that the sim's shift in places and team result matches the real shift between hard and easy
+  races, by climb length.
+- A plan's "+x %" is only worth showing where this matches. It is the yardstick for every change to
+  climbs, drops and W′ that follows.
+
+**Step 2: a W′ yardstick, then fix where the sim spends W′**, on complete data (the drops from required
+power did worse, likely because sim riders reach climbs with too little W′). Measure before
 changing anything:
 - Compare real and sim W′ share at fixed points: every climb's foot, 1 km to go, the line, by race
   progress and by where the rider sits (front group, chasers).
