@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { baseline, masterOf } from '../src/kernel/plan/baseline';
 import { drawRun, raceRun } from '../src/kernel/plan/racing';
-import { R1, setSimOptions, W3, W3_R1, type SimOptions } from '../src/kernel/plan/options';
+import { R1, setSimOptions, W3, W3_Q5, W3_R1, type SimOptions } from '../src/kernel/plan/options';
 import { behaviourOf, behaviours, GUESS_RACES, TYPICAL, typicalBehaviour, withReaction, type Behaviour } from '../src/kernel/plan/behaviour';
 import { stretches } from '../src/kernel/plan/course';
 import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
@@ -114,8 +114,9 @@ describe('plan: how riders race', () => {
     const course = stretches([[12000, 0]]);
     const attacker: Behaviour = { ...typicalBehaviour(0), attackPerKm: 0.5, attackWhere: [0, 0, 1, 0], attackS: 120, attackPower: 1.6 };
     const bs = [attacker, ...[1, 2, 3].map((id) => ({ ...typicalBehaviour(id), attackPerKm: 0, follow: 0 }))];
+    // On W3_Q5's pace (W1's table). With TASK-37's calibrated pace the rivals' own pace on the flat is 12 % lower, the fight for the wheel (a share above it) no longer reaches a 160 % move: they let it go at once, fading or not (lead 11.0 s, W′ 0.995 either way).
     const minuteIn = (o: object) => {
-      setSimOptions({ ...W3, ...o });
+      setSimOptions({ ...W3_Q5, ...o });
       try {
         const master = masterOf(riders, 1);
         let lead = 0, wbal = 0, n = 0;

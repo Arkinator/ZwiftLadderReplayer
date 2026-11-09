@@ -506,7 +506,7 @@ What this work showed, in order of weight:
 - W2's models read the ladder races only (`mlBasis`); whether ZwiftPower races help them is a
   separate check.
 
-**Step 1 (revised 9 Nov): fix the sim's W′ first.** (Done, TASK-37: found and fixed in a prototype, with drops by required power on top; the bench's mean didn't improve, so nothing landed. See "TASK-37" below.) Sim riders must reach a climb's foot as fresh
+**Step 1 (revised 9 Nov): fix the sim's W′ first.** (Done, TASK-37: fixed, with drops by required power on top; landed 10 Nov by the user's decision though the bench's mean ties. See "TASK-37" below.) Sim riders must reach a climb's foot as fresh
 as real ones (median W′ share 0.76 for those later dropped, against 0.37 in the sim). Then
 hardness-driven selection in the sim: no glue on climbs, drops from the required power at the climb's
 context pace on every lap, scored on the bench and on the two-stage check above.
@@ -852,3 +852,42 @@ Better at the start and leaning better to 75 %, a hair worse from 90 %; the mean
   with drops by need is the strongest candidate so far; it needs its vELO weight refitted (the sim
   alone changed) and a decision on whether a start-only gain is worth a change. The 3 min+ climbs'
   information needs the hardness itself (Step 2, the plan yardstick).
+
+### What landed (10 Nov, the user's decision)
+
+The bench's mean ties, but the start is significantly better on 2,785 held races and the drops,
+gaps, comebacks and W′ are now realistic, so c2 + n3m landed as W3 (`options.ts`; the earlier W3 is
+kept as `W3_Q5`):
+- `pace.ts`: the calibrated pace table (c2) in place of W1's.
+- `w2.ts`: at every climb's foot, the finale's too, drops by required power (`needDrop`,
+  `needChances`, `bestFor`; the coefficients from "Climb levers" D, intercept −0.3) in place of the
+  HUD's drop model and its hard-climb coin, which are gone from the code (the `drop` model stays in
+  `w2-models.json`, unused). At the line only riders within 2 s share out places (`together`).
+- `rider.ts`: each rider carries their bests curve, times form on the day.
+- A live start decides a group on a climb from where it is, by the same chance.
+
+vELO weight, refitted on the sim alone (2,458 training races, shuffled, ZwiftPower bests): 0.45 / 0.20
+/ 0.10 / 0.04 / 0.02 / 0.01 (from the start to 1.5 km out). On the 307 held races it was worse than
+the shipped W3_VELO_WEIGHT (0.61 / 0.36 / 0.20 / 0.08 / 0.02 / 0.02): mean Brier 0.1220 against 0.1211.
+**The shipped weight stays.**
+
+Win-chance bench, 307 held races, paired against W3 + ZwiftPower (0.1200):
+
+| | 0 % | 25 % | 50 % | 75 % | 90 % | 1.5 km | mean | v W3 + ZP |
+|---|---|---|---|---|---|---|---|---|
+| W3 as landed, shipped vELO weight | 0.156 | 0.152 | 0.139 | 0.108 | 0.088 | 0.084 | 0.1211 | +0.0011 [−0.0025, +0.0047] |
+| W3 as landed, refitted vELO weight | 0.159 | 0.154 | 0.139 | 0.108 | 0.088 | 0.084 | 0.1220 | +0.0020 [−0.0016, +0.0056] |
+| The sim alone, as landed | 0.174 | 0.160 | 0.141 | 0.109 | 0.088 | 0.084 | 0.1260 | +0.0007 [−0.0039, +0.0052] v the sim alone |
+
+(The prototype n3m scored +0.0005 here; the landed code draws its random numbers a little
+differently, the hard-climb draw being gone.) The landed code reproduces the prototype's drop table
+and W′: later-dropped riders' median W′ at the foot 0.74 (real 0.77), 34 % run empty (real 23 %);
+finale climbs 180 s+ dropped 36.6 % (real 41.4 %), gap 21 s (real 18 s); back from under 5 s 55 %
+(real 53 %), from 5–15 s 11 % (real 22 %).
+
+The bench on all 2,785 held races for the landed code was still running when this was written; the
+prototype's run there: −0.0012 [−0.0027, +0.0003] on the mean, −0.0036 [−0.0064, −0.0009] at the start.
+
+A side effect: R1/R2's fight for a move's wheel is a share above the rider's own pace, which is now
+12 % lower on the flat; in the unit test's 160 % move the rivals now let it go at once
+(`test/plan-behaviour.test.ts` pins that mechanism test to W3_Q5's pace).

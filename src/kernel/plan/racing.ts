@@ -505,7 +505,7 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n),
   } : null;
   // W2 with someone the models know; a race of strangers (no profiles) is ridden as W1.
-  const w2 = d.w2 && d.day.some((r) => r.ml) ? w2Begin(course, d.day, d.w2, from) : null;
+  const w2 = d.w2 && d.day.some((r) => r.ml) ? w2Begin(course, d.day, d.w2, from, race.wbal) : null;
   const pol = policy(course.lengthM, d, s, rec, w2);
   const cpM = (c: number) => ((c + 1) / CHECKPOINTS) * course.lengthM;
   const pos = new Float64Array(n), prev = new Float64Array(n);

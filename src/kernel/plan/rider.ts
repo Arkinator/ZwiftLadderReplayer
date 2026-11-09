@@ -3,7 +3,7 @@ import type { LineupRider } from '../model/lineup';
 import { fitCriticalPower } from '../model/wbal';
 import { gaussian, type Random } from './random';
 import { simOptions } from './options';
-import { mlBasis, veloOf, type MlBasis } from './w2';
+import { CURVE_S, mlBasis, veloOf, type MlBasis } from './w2';
 
 // A rider as the race simulation sees them: CP and W′ (the anaerobic reserve) fitted from their
 // power bests, their sprint, weight and drag. Riders without bests: Zwift's estimates on their
@@ -28,6 +28,8 @@ export interface SimRider {
   noData: boolean;
   /** W2: what its models know of the rider before the race (null: no 90-day CP fit, the models leave them out). */
   ml?: MlBasis | null;
+  /** Best power at CURVE_S (w2.ts), W, as scouted (0: none); times form on the day (TASK-37: the climbs' drop chance reads it). */
+  curve?: number[];
   /** vELO before the race day (W2: a share of runs is ridden in vELO's order). */
   velo?: number | null;
 }
@@ -87,8 +89,8 @@ export function simRider(r: LineupRider, p?: RiderProfile, before?: string, race
 
 function bare(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
   const kg = weightOf(r, p, before) ?? DEFAULT_KG;
-  const base = { id: r.id, name: r.name, side: r.side, weightKg: kg, cda: cdaOf(kg, p?.heightCm) };
   const b = has(r.bests.d90) ? r.bests.d90 : r.bests.all;
+  const base = { id: r.id, name: r.name, side: r.side, weightKg: kg, cda: cdaOf(kg, p?.heightCm), curve: CURVE_S.map((t) => wattsAt(b, t, kg)) };
   const points = FIT_DURATIONS.map((t) => ({ t, p: wattsAt(b, t, kg) })).filter((q) => q.p > 0);
   const fit = fitCriticalPower(points);
   const category = (r.roster?.category ?? p?.category ?? 'B').charAt(0).toUpperCase();
@@ -119,6 +121,6 @@ function bare(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
 export function onTheDay(riders: SimRider[], rnd: Random, spread: number): SimRider[] {
   return riders.map((r) => {
     const f = Math.max(0.7, 1 + spread * gaussian(rnd));
-    return { ...r, cp: r.cp * f, wPrime: r.wPrime * f, p5: r.p5 * f, p15: r.p15 * f };
+    return { ...r, cp: r.cp * f, wPrime: r.wPrime * f, p5: r.p5 * f, p15: r.p15 * f, curve: r.curve?.map((w) => w * f) };
   });
 }

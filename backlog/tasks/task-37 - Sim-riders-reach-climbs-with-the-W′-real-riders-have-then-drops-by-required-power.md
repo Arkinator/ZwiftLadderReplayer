@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-11-09 19:25'
-updated_date: '2026-11-09 21:05'
+updated_date: '2026-11-09 21:36'
 labels:
   - sim
   - W3
@@ -53,16 +53,16 @@ Where W′ goes (sim, per rider-race, net ΔW′ share): regroup chases −0.56 
 Fix candidates (pace table calibrated per cell to real power ÷ CP on training races, c1/c2; half-way ch; paceOnScouted pos): the climb-foot W′ matches (c2: dropped 0.77, kept 0.83), but fixed points overshoot (+0.13) since smooth sim power drains less W′ than real 1 Hz power at the same mean. Bench (307 held, paired v W3+ZP): c1 −0.0000 [−0.0018, +0.0019], c2 +0.0004 [−0.0016, +0.0023]: no gain. Larger held scoring under way.
 
 10 Nov. Drops by required power on the calibrated pace (n3; n3m intercept −0.3; n2 + glue off on climbs), finale climbs included, line places only within 2 s. Drop table: finale drop rates and gaps come up to real (finale 180 s+: 24 → 36 %, real 41 %; gap 8.7 → 20 s, real 18 s); long climbs before the finale over-drop a little (180 s+ 32.5 % n3m, real 28.9 %); 5–15 s comebacks 13 % (W3 6 %, real 22 %). Bench 307 held: n3m +0.0005 [−0.0029, +0.0039] (tie), n2 +0.0016. Sim alone, start, 2,785 held: n3m Brier −0.0044 [−0.0079, −0.0010], rank corr +0.007 [+0.002, +0.012]. Two-stage (sim side): decisive climb < 1 min +0.033, 1–3 min +0.010, 3 min+ +0.001 (n.s.). Bench on all 2,785 held races with vELO runs and live checkpoints: n3m − W3 mean −0.0012 [−0.0027, +0.0003], start −0.0036 [−0.0064, −0.0009]. Mean CI takes in 0 → nothing lands. The prototype lived in a scratch worktree (patch kept in tmp/w37/w37-prototype.patch), removed; main tree code unchanged, no deploy.
+
+10 Nov, landed by the user's decision (the bench mean ties, but the start is significantly better on 2,785 held races and drops, gaps, comebacks and W′ are realistic): W3 = W3_Q5 + the calibrated pace table (pace.ts); w2.ts drops by required power on every climb incl. the finale (intercept −0.3) in place of the HUD drop model and its hard-climb coin; only riders within 2 s share places at the line; riders carry their bests curve. vELO weight refitted on the sim alone (train): 0.45/0.20/0.10/0.04/0.02/0.01, worse on the 307 held (0.1220 v 0.1211 with the shipped weight) → W3_VELO_WEIGHT kept. Bench 307 held v W3+ZP: +0.0011 [−0.0025, +0.0047]. The 2,785-race bench for the landed code was still running at commit time (prototype: mean −0.0012 [−0.0027, +0.0003], start −0.0036 [−0.0064, −0.0009]).
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Built a W′ yardstick (real vs sim W′ share at climb feet, every 10 %, 1 km out, the line, by group; 2,785 held races, riders shuffled, ZwiftPower bests). W3 baseline: riders later dropped reach the foot with 0.41 (real 0.77), kept 0.63 (0.76); 57 % of dropped riders run empty (real 23 %).
+Landed (user's decision, 10 Nov): the sim's missing W′ came from the pace table (fitted on ladder-only scouted CP, applied to CP × 1.065 from ZwiftPower bests: flats/descents 11–14 % too hard). W3 now uses that table calibrated per cell to real power ÷ CP (pace.ts), and drops on every climb, the finale's too, by required power (group pace ÷ the rider's best for the climb's duration, and W′; doc-6 levers D, intercept −0.3) in place of the HUD drop model and its coin; only riders within 2 s share places at the line. Old default kept as W3_Q5.
 
-Cause: the W1 pace table (fitted on the scouted ladder-only CP) applied to CP × 1.065 from ZwiftPower bests: flats and descents ridden 11–14 % too hard (power ÷ CP flat 0.94 v 0.83 real, descents 0.84 v 0.70; climbs equal). Moves and regroup chases cost ~0.55 W′ each per rider-race but are fitted dynamics.
+Realism: later-dropped riders' W′ at the foot 0.42 → 0.74 (real 0.77); run empty 57 → 34 % (real 23 %); finale drops and gaps near real; comebacks from < 5 s 37 → 55 % (real 53 %), 5–15 s 6 → 11 % (real 22 %).
 
-Fix prototype: pace table calibrated per cell to real power ÷ CP on training races (c2). Climb-foot W′ matches (dropped 0.75, kept 0.81); fixed points match real W′ computed on 30 s smoothed power (sim power is smooth). Then drops by required power (levers D), finale climbs, line places only within 2 s (n3/n3m), and glue off on climbs (n2, worse everywhere).
-
-Scores: 307-race bench all ties (c2 +0.0004, n3m +0.0005 [−0.0029, +0.0039]). Sim alone at the start on 2,785 held: n3m Brier −0.0044 [−0.0079, −0.0010], rank corr +0.007. Bench on all 2,785 held (vELO runs, live): n3m mean −0.0012 [−0.0027, +0.0003], start −0.0036 [−0.0064, −0.0009]. Drop table more real (finale), comebacks better but still short of real. Mean bench CI includes 0, so nothing lands; prototype removed (scratch worktree), sim unchanged, no deploy. Write-up and tables in doc-6 "TASK-37".
+Bench: 307 held v W3+ZP +0.0011 [−0.0025, +0.0047] (tie). Sim alone at the start on 2,785 held (prototype): Brier −0.0044 [−0.0079, −0.0010], rank corr +0.007. Full bench on 2,785 held (prototype): mean −0.0012 [−0.0027, +0.0003], start −0.0036 [−0.0064, −0.0009]. It landed although the bench mean ties, because the start is significantly better and drops, gaps, comebacks and W′ are realistic. vELO weight refit (0.45/0.20/0.10/0.04/0.02/0.01) was worse on held, so W3_VELO_WEIGHT stays. Unit tests for the drop chance, bests interpolation, line clustering and the pace table. Write-up in doc-6 "TASK-37".
 <!-- SECTION:FINAL_SUMMARY:END -->

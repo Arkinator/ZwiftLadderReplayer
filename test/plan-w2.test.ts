@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { mlBasis, newTracker, push, stateRow, w2Finish, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
+import { bestFor, mlBasis, needChances, needDrop, newTracker, push, stateRow, together, w2Finish, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
+import { lookup } from '../src/kernel/plan/options';
+import { PACE_37 } from '../src/kernel/plan/pace';
+import { W1 } from '../src/kernel/plan/w1';
+import type { SimRider } from '../src/kernel/plan/rider';
 import type { RiderProfile } from '../src/kernel/model/types';
 
 // W2 (w2.ts): the Ladder HUD's models in the sim. Their scores against real races are the win-chance
@@ -29,7 +33,7 @@ describe('plan: W2', () => {
     expect(r.elapsed_s).toBe(120);
   });
 
-  const draw = (n: number): W2Draw => ({ hardU: new Float64Array(0), dropU: new Float64Array(0), at: new Float64Array(0), gumbel: new Float64Array(n), veloU: 0, veloGumbel: new Float64Array(n) });
+  const draw = (n: number): W2Draw => ({ dropU: new Float64Array(0), at: new Float64Array(0), gumbel: new Float64Array(n), veloU: 0, veloGumbel: new Float64Array(n) });
 
   it('places a group that sprints together by score, on its own times', () => {
     const known = { cp0: 1 } as never;
@@ -44,5 +48,52 @@ describe('plan: W2', () => {
     const finish = Float64Array.from([10, 20, 30, 5]);
     w2VeloOrder(riders, finish, draw(4), Float64Array.from([NaN, NaN, NaN, 5]));
     expect([...finish]).toEqual([30, 10, 20, 5]);
+  });
+
+  it('TASK-37: drops by required power: likelier the more the pace asks of a rider, on longer climbs, and as doc-6 fitted it', () => {
+    // sigmoid(−2.026 − 0.3 + 3.605 ln(need) − 0.921 W′ + 2.467 ln(need) W′ + 0.438 ln S)
+    expect(needDrop(1, 1, 60)).toBeCloseTo(1 / (1 + Math.exp(-(-2.02644 - 0.3 - 0.92091 + 0.43811 * Math.log(60)))), 6);
+    expect(needDrop(1.1, 0.8, 120)).toBeGreaterThan(needDrop(0.9, 0.8, 120));
+    expect(needDrop(0.7, 0.8, 120)).toBeLessThan(0.1);
+    expect(needDrop(1.2, 0.8, 120)).toBeGreaterThan(0.5);
+    expect(needDrop(1, 0.8, 300)).toBeGreaterThan(needDrop(1, 0.8, 30));
+  });
+
+  it('TASK-37: a rider\'s best for a duration, log-interpolated on their curve; CP + W′/s without one', () => {
+    const r = { curve: [0, 0, 0, 600, 0, 400, 0, 0], cp: 300, wPrime: 20000 };
+    expect(bestFor(r, 60)).toBe(600);
+    expect(bestFor(r, 300)).toBe(400);
+    expect(bestFor(r, 134.16)).toBeCloseTo(500, 0);
+    expect(bestFor(r, 20)).toBe(600);
+    expect(bestFor(r, 1200)).toBe(400);
+    expect(bestFor({ curve: [], cp: 300, wPrime: 20000 }, 100)).toBe(500);
+  });
+
+  it('TASK-37: on a climb, the weaker uphill and the drained are the likelier dropped', () => {
+    const rider = (id: number, best: number, kg = 75): SimRider => ({ id, name: '', side: 'home', weightKg: kg, cp: 4 * kg, wPrime: 20000, p5: 900, p15: 800, cda: 0.265, from: 'bests', noData: false, curve: [5, 15, 30, 60, 120, 300, 600, 1200].map(() => best * kg) });
+    const rs = [rider(0, 6), rider(1, 4.6), rider(2, 4.6), rider(3, 5)];
+    const p = needChances(rs, [20000, 20000, 4000, 20000], [0, 1, 2, 3], 0.06, 1000, 0.5);
+    expect(p[1]).toBeGreaterThan(p[0]);
+    expect(p[3]).toBeLessThan(p[1]);
+    expect(p[2]).not.toBe(p[1]);
+    for (const x of p) { expect(x).toBeGreaterThan(0); expect(x).toBeLessThan(1); }
+  });
+
+  it('TASK-37: only riders still together at the line share out places; a gap of 2 s+ stands', () => {
+    const finish = Float64Array.from([100, 100.5, 104, 104.8, 110]);
+    expect(together([4, 2, 0, 3, 1], finish)).toEqual([[0, 1], [2, 3], [4]]);
+    // One sprint block of five: the 4 s split stays; inside each cluster the order is by score.
+    const st = { basis: [], block: Int32Array.from([0, 0, 0, 0, 0]), score: Float64Array.from([0, 1, 0, 1, 5]), d: draw(5) } as unknown as W2Run;
+    w2Finish(st, finish);
+    expect([...finish]).toEqual([100.5, 100, 104.8, 104, 110]);
+  });
+
+  it('TASK-37: the calibrated pace table: easier on the flat and down, harder up steep climbs than W1\'s', () => {
+    const at = (t: typeof PACE_37, g: number) => lookup(t, [g, 0.5, 8]);
+    expect(at(PACE_37, 0)).toBeLessThan(at(W1.paceTable!, 0) * 0.95);
+    expect(at(PACE_37, -0.03)).toBeLessThan(at(W1.paceTable!, -0.03));
+    expect(at(PACE_37, 0.07)).toBeGreaterThan(at(W1.paceTable!, 0.07));
+    expect(PACE_37.values).toHaveLength(W1.paceTable!.values.length);
+    expect(PACE_37.edges).toEqual(W1.paceTable!.edges);
   });
 });

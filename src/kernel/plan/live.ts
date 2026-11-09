@@ -9,7 +9,7 @@ import { lineupOfRace } from '../scout/fromRace';
 import { masterOf, result } from './baseline';
 import { drawRun, GROUP_GAP_S, raceRun, type RunPlan, type Start } from './racing';
 import { simRider, type SimRider } from './rider';
-import { hrRow, newTracker, push, w2Climbs, type Row, type Tracker, type W2Start } from './w2';
+import { hrRow, newTracker, push, type Row, type Tracker, type W2Start } from './w2';
 
 // A race already ridden, judged as it went: at any second of the replay, the race as it stood
 // (where everyone was, in which groups, with how much W′ left from their power so far) is ridden on
@@ -95,14 +95,10 @@ export function startAt(race: RaceData, riders: SimRider[], lengthM: number, t: 
 
 /** A sample stands for this long (the HUD's): after it, no power. */
 const HOLD_S = 5;
-/** A climb's riders' power so far counts from this many seconds on it. */
-const SOFAR_MIN_S = 5;
 
 /**
  * W2's start (w2.ts): each rider's state from their power so far, second by second as the HUD
- * feeds it, and for each group on a climb how it is going (ml-live.js #steps): how long since its
- * first rider reached the foot, how far up it is, the others' power on it against the rider's CP,
- * the rider's gap to the group's middle; raced hard so far if the group's middle rode at CP or more.
+ * feeds it, their HR inputs, and their place in their group over the last 30 s.
  */
 export function w2Start(race: RaceData, riders: SimRider[], course: SimCourse, start: Start): W2Start {
   const t = start.t, scale = course.lengthM / (race.course.total || course.lengthM);
@@ -130,31 +126,7 @@ export function w2Start(race: RaceData, riders: SimRider[], course: SimCourse, s
     for (let u = 0; u < t; u++) push(x, sr.ml, p[u]);
     return x;
   });
-  const climbs = w2Climbs(course), on: W2Start['on'] = [];
   const med = (a: number[]) => { const q = a.filter(Number.isFinite).sort((x, y) => x - y); return q.length ? (q.length % 2 ? q[q.length >> 1] : (q[q.length / 2 - 1] + q[q.length / 2]) / 2) : NaN; };
-  for (const g of start.groups) {
-    if (g.members.length < 2) continue;
-    const at = (i: number, u: number) => (u >= 0 && u < t ? D[i][u] : NaN);
-    const dMed = med(g.members.map((i) => at(i, t - 1)));
-    const k = climbs.findIndex((c) => dMed >= c.fromM && dMed < c.toM);
-    if (k < 0) continue;
-    const c = climbs[k];
-    const v0 = Math.max(1, med(g.members.map((i) => (at(i, t - 1) - at(i, t - 31)) / 30)) || 1);
-    const arrive = (i: number) => { let a = NaN; for (let u = t - 1; u >= 0 && at(i, u) >= c.fromM; u--) a = u; return a; };
-    const arr = g.members.map(arrive);
-    const first = Math.min(...arr.filter(Number.isFinite));
-    const so = g.members.map((i, j) => { const a = arr[j], b = riders[i].ml; return b && Number.isFinite(a) && t - a >= SOFAR_MIN_S ? P[i].slice(a, t).reduce((x, y) => x + y, 0) / (t - a) / b.kg : NaN; });
-    const steps: Row[] = g.members.map((i, j) => {
-      const b = riders[i].ml, sofar = med(so.filter((_, m) => m !== j));
-      return {
-        climb_s: Number.isFinite(first) ? t - first : 0, climb_done: (dMed - c.fromM) / (c.toM - c.fromM),
-        sofar_wkg: Number.isFinite(sofar) ? sofar : null, sofar_ratio: Number.isFinite(sofar) && b ? sofar / (b.cp0 / b.kg) : null,
-        gap_med_s: Number.isFinite(at(i, t - 1)) ? (dMed - at(i, t - 1)) / v0 : 0,
-      };
-    });
-    const hard = med(g.members.map((i, j) => { const b = riders[i].ml; return b ? so[j] / (b.cp0 / b.kg) : NaN; }));
-    on.push({ climb: k, members: [...g.members], steps, hardSoFar: hard >= 1 });
-  }
   {
     // The place in the group over the last 30 s (ml-live.js #group): the gap to its front, s, and the share of seconds among its first three.
     for (const g of start.groups) {
@@ -172,7 +144,7 @@ export function w2Start(race: RaceData, riders: SimRider[], course: SimCourse, s
       g.members.forEach((i, j) => { hr[i] = { ...(hr[i] ?? {}), gap_front_30s: mean(gap[j]), front3_30s: mean(front[j]) }; });
     }
   }
-  return { trackers, on, hr };
+  return { trackers, hr };
 }
 
 /** One thing to ride on from: a start (index into the starts sent) and a plan forced on it, or none. */

@@ -1,9 +1,9 @@
 // Switches for the sim's experiments, scored on the yardstick (scripts/sim-yardstick.ts) and the
-// win-chance bench (scripts/winchance-bench.py, backlog doc-3). The default is W3 (4 Nov): W1's pace
-// table and form spread (w1.ts) with the Ladder HUD's drop and sprint models deciding the climbs and
-// the sprints (w2.ts), rivals answering moves as fitted to real ones (R2) and groups within reach
+// win-chance bench (scripts/winchance-bench.py, backlog doc-3). The default is W3 (4 Nov): W1's form
+// spread (w1.ts) with drops on the climbs by required power and the Ladder HUD's sprint model (w2.ts), rivals answering moves as fitted to real ones (R2) and groups within reach
 // riding back up to the one ahead (regroup), riders 6.5 % stronger than scouted (TASK-26), no harder
-// chase for having only rivals up the road and regroup within 5 s (TASK-34); W3_CP is W3 before that,
+// chase for having only rivals up the road and regroup within 5 s (TASK-34), the pace calibrated to real
+// power and drops by required power (TASK-37); W3_Q5 is W3 before TASK-37, W3_CP before TASK-34,
 // W3_R2 before TASK-26, W3_R1 as first shipped, { ...W1, w2: true } is W2, { ...W1 } is W1, {} is W0. Set
 // once, before riding (riders are built with the options of the moment).
 
@@ -67,6 +67,7 @@ export interface SimOptions {
 }
 
 import { W1 } from './w1';
+import { PACE_37 } from './pace';
 
 /**
  * R1 (4 Nov): rivals answer moves as real races do. Real first moves ridden again from the race as
@@ -142,12 +143,24 @@ export const REGROUP_5: NonNullable<SimOptions['regroup']> = { ...REGROUP, reach
 export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5, 0.2], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
 
 /**
- * W3 (TASK-34, 6 Nov): W3_CP with R3 and REGROUP_5. Against W3_CP: behind a one-team break real
+ * W3 as of TASK-34 (6 Nov): W3_CP with R3 and REGROUP_5. Against W3_CP: behind a one-team break real
  * 86 % of CP, +1.5 s a minute, caught 8 %; W3_CP 114 %, −1.6 s, 29 %; this 93 %, +1.4 s, 8 %. Groups
  * at the line +0.60 → +0.26 too few, W′ 2 min after real moves 0.343 → 0.401 (real 0.423), the
- * moves' cost +0.007 → −0.001; bench with vELO on the held races 0.1228 → 0.1207.
+ * moves' cost +0.007 → −0.001; bench with vELO on the held races 0.1228 → 0.1207. Since TASK-37 the
+ * climbs' drops are by required power and the finale's climbs count for every W2-based set (w2.ts),
+ * so this keeps only its pace (W1's table) and vELO weight.
  */
-export const W3: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, veloWeight: W3_VELO_WEIGHT };
+export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, veloWeight: W3_VELO_WEIGHT };
+
+/**
+ * W3 (TASK-37, 10 Nov): W3_Q5 with the pace table calibrated to real power (pace.ts), and in w2.ts
+ * drops by required power on every climb, the finale's too, and only riders still together at the
+ * line sharing out places. Riders reach the climbs with real W′ (later-dropped riders' median at the
+ * foot 0.42 → 0.75, real 0.78), finale drops and gaps as real ones (doc-6 "TASK-37"). Its vELO
+ * weight stays W3_VELO_WEIGHT: refitted on its own runs (0.45 / 0.20 / 0.10 / 0.04 / 0.02 / 0.01) it was
+ * worse on the held races (mean Brier 0.1220 against 0.1211).
+ */
+export const W3: SimOptions = { ...W3_Q5, paceTable: PACE_37 };
 
 let opts: SimOptions = { ...W3 };
 
