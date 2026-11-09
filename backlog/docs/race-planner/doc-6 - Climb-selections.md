@@ -456,7 +456,31 @@ Two more findings from the scoring:
   0.405, climbs of 20–60 m 0.464 against 0.398, 60 m+ 0.551 against 0.513, uphill finishes 0.506
   against 0.481.
 
-What it means: getting the pace of climbs right doesn't move the *average* forecast. The levers change
+**Correction: the hardness does carry information. The sim prototype couldn't see it.** In W3, riders on
+climbs are glued to the wheel whatever it costs (W2), so a harder pace only drains W′ and drops no one.
+The drops from required power do connect hardness to selection, but sim riders reach climbs with too
+little W′, so they over-drop. Tested directly on the 2,092 held races with a decisive climb (its duration
+from the route's training races):
+
+- **The best for the decisive climb's duration, on top of W3:** rank correlation 0.488 → 0.522
+  (+0.034 [+0.026, +0.042]); under 1 min +0.043, 1–3 min +0.034, 3 min+ +0.030. Team results not
+  better (74.9 → 74.4 %, n.s.).
+- **The hardness itself,** in a two-stage forecast: survive the climb with the drop chance from the
+  required power at its usual intensity × k, then survivors by 15 s best ahead of the dropped (by W3).
+  Rank correlation:
+
+  | Decisive climb | k 0.7 | k 0.85 | k 1.0 | k 1.15 | k 1.3 |
+  |---|---|---|---|---|---|
+  | all | 0.286 | 0.302 | 0.357 | 0.428 | 0.472 |
+  | under 1 min | 0.347 | 0.348 | 0.350 | 0.360 | 0.374 |
+  | 1–3 min | 0.303 | 0.304 | 0.319 | 0.365 | 0.435 |
+  | 3 min+ | 0.246 | 0.279 | 0.389 | 0.506 | 0.545 |
+
+  On long climbs, getting the hardness right is worth 0.3 rank correlation, and the two stages alone
+  then match W3 (0.525). Equal parts with W3: 0.488 → 0.513, 3 min+ 0.525 → 0.544. The best k is
+  above 1 because one climb at its average intensity stands in for every lap's drops.
+
+What it means:  The levers change
 how often a race splits, and the expected order over 40 runs barely moves. Where it matters is the
 *conditional* question a plan asks: if we ride the Aqueduc at 1.35, what happens? That needs its own
 yardstick (Plan, below).
@@ -482,7 +506,12 @@ What this work showed, in order of weight:
 - W2's models read the ladder races only (`mlBasis`); whether ZwiftPower races help them is a
   separate check.
 
-**Step 1, the plan yardstick (9 Nov, after the climb levers): does the sim answer "what if we ride
+**Step 1 (revised 9 Nov): fix the sim's W′ first.** Sim riders must reach a climb's foot as fresh
+as real ones (median W′ share 0.76 for those later dropped, against 0.37 in the sim). Then
+hardness-driven selection in the sim: no glue on climbs, drops from the required power at the climb's
+context pace on every lap, scored on the bench and on the two-stage check above.
+
+**Step 2, the plan yardstick (9 Nov, after the climb levers): does the sim answer "what if we ride
 it hard?" as real races do?** Real races vary how hard each climb is ridden, from 1.17 to 1.34 × CP on
 the Aqueduc. That is a natural experiment: on climbs of 3 min+, a rider 10 % better uphill gains 0.23
 places more when the climb is ridden 0.1 × CP harder than its course implies.
@@ -493,8 +522,7 @@ places more when the climb is ridden 0.1 × CP harder than its course implies.
 - A plan's "+x %" is only worth showing where this matches. It is the yardstick for every change to
   climbs, drops and W′ that follows.
 
-**Step 2: a W′ yardstick, then fix where the sim spends W′**, on complete data (the drops from required
-power did worse, likely because sim riders reach climbs with too little W′). Measure before
+ Measure before
 changing anything:
 - Compare real and sim W′ share at fixed points: every climb's foot, 1 km to go, the line, by race
   progress and by where the rider sits (front group, chasers).
