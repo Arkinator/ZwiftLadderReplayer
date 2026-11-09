@@ -506,7 +506,7 @@ What this work showed, in order of weight:
 - W2's models read the ladder races only (`mlBasis`); whether ZwiftPower races help them is a
   separate check.
 
-**Step 1 (revised 9 Nov): fix the sim's W′ first.** Sim riders must reach a climb's foot as fresh
+**Step 1 (revised 9 Nov): fix the sim's W′ first.** (Done, TASK-37: found and fixed in a prototype, with drops by required power on top; the bench's mean didn't improve, so nothing landed. See "TASK-37" below.) Sim riders must reach a climb's foot as fresh
 as real ones (median W′ share 0.76 for those later dropped, against 0.37 in the sim). Then
 hardness-driven selection in the sim: no glue on climbs, drops from the required power at the climb's
 context pace on every lap, scored on the bench and on the two-stage check above.
@@ -615,3 +615,240 @@ RACES=held.txt SHARES=…/shares-crawled OUT=$T/w3zx-held-0.jsonl RUNS=300 LIVE_
 # the sim alone: W2OPTS='{"w2Velo":false}'; the files' rider order: SHUFFLE=0
 ```
 
+## TASK-37: W′ at the climbs, then drops by required power (9–10 Nov)
+
+**Outcome.** The sim's missing W′ is found and fixed in a prototype, and drops by required power
+on that fixed W′ improve the drop table, the order on races with a decisive climb and the sim's win
+chance on 2,785 held races. On the win-chance bench's 307 held races neither change is better
+than W3 (ties). On the same bench run on all 2,785 held races, the
+best variant (calibrated pace + drops by required power) is better at the start (−0.0036
+[−0.0064, −0.0009]) but not on the mean over the checkpoints (−0.0012 [−0.0027, +0.0003]). Under the
+landing rule nothing lands: the sim is unchanged, and the prototype code was never in the main tree
+(it lived in a scratch worktree, removed).
+
+Scratch scripts (none in git): `wy.ts` (the W′ yardstick, real and sim), `wyan.py` (its report),
+`dropt.py` (the drop table), `cal.py` (the pace calibration), `bigscore.py` and `twostage.py`
+(the sim alone on 2,785 held races), `pairw.py` / `pairall.py` (paired Brier).
+
+### 1. The W′ yardstick
+
+doc-6's held list (2,785 crawled races: md5(id) mod 5 = 0 and the bench's held races among them, 57 of the 307), riders shuffled, ZwiftPower
+bests. Real W′ is Skiba's balance on the sim's CP and W′ for the rider (`simRider`, CP and W′
+× 1.065) from their real 1 Hz power; the sim's is its own balance, 3 runs per race. At every listed
+climb's foot (laps unrolled, the finale's climbs too), every 10 % of the race, 1 km out and the line.
+Groups at a point: riders within 2 s of each other; the front group, chasers (2+ riders behind it),
+alone (a single rider behind it).
+
+Riders on a climb, by what happens on it (groups of 2+ at the foot; dropped: behind the first 2+
+cluster at the top). Median W′ share at the foot (p25 / p50 / p75):
+
+| At the foot | Real | W3 |
+|---|---|---|
+| front group, later dropped | 0.58 / 0.78 / 0.92 | 0.15 / 0.42 / 0.70 |
+| front group, kept | 0.57 / 0.77 / 0.92 | 0.40 / 0.65 / 0.85 |
+| chasers, later dropped | 0.58 / 0.76 / 0.89 | 0.15 / 0.41 / 0.66 |
+| chasers, kept | 0.58 / 0.75 / 0.88 | 0.33 / 0.57 / 0.77 |
+| dropped riders who run W′ empty on the climb | 23 % | 57 % |
+
+In real races W′ at the foot says nothing about who is dropped (0.77 against 0.76). In the sim the
+dropped are the drained ones: W2's drop model reads W′, and the sim drains it.
+
+Every rider at fixed points (median):
+
+| | 10 % | 30 % | 50 % | 70 % | 90 % | 1 km out | line |
+|---|---|---|---|---|---|---|---|
+| Real | 0.85 | 0.57 | 0.62 | 0.66 | 0.71 | 0.67 | 0.29 |
+| W3 | 0.74 | 0.46 | 0.48 | 0.59 | 0.71 | 0.69 | 0.00 |
+
+By group the picture is the same: the sim is 0.1–0.25 low in the first three quarters (chasers
+most), level from 90 %. At the line the sim has spent everything in the sprint; real riders keep a
+third.
+
+### 2. Where the sim spends it
+
+Mean power ÷ CP (rider-seconds, before the last 1.5 km and after):
+
+| Terrain | Group | Real | W3 |
+|---|---|---|---|
+| listed climbs | front | 1.11 | 1.12 |
+| other uphill (2 %+) | front | 1.08 | 1.17 |
+| flat | front | 0.83 | 0.94 |
+| flat | chasers | 0.82 | 0.93 |
+| descents (−2 %) | front | 0.70 | 0.84 |
+
+The climbs are ridden as hard as in real races. **The flats and descents are ridden 11–14 % too
+hard**, so the sim's riders recover too little between climbs. The cause is the W1 pace table: it was
+fitted as power ÷ the scouted CP from ladder races only. Since TASK-26 the sim's CP is 1.065 × that,
+and since TASK-36 it comes from ZwiftPower bests too (higher), and the table is applied to it
+unchanged.
+
+Net W′ change per rider-race in the sim by what the rider was doing (W3, share of W′):
+
+| Doing | Seconds | Net ΔW′ |
+|---|---|---|
+| riding the pace in a group (glued) | 1,687 | +0.75 (climbs −0.34, flats +0.87) |
+| regroup: riding up to the group ahead within 5 s | 108 | −0.56 |
+| in a group with a move under way (following, fighting for the wheel) | 64 | −0.58 |
+| own attacks | 25 | −0.22 |
+| jumps to an attacker's wheel | | −0.05 |
+| the sprint | 22 | −0.45 |
+
+Moves and regroups cost a lot per second, but switching them off is not a fix: they were fitted to
+real moves and groups (TASK-24, TASK-34). With regroups off (diagnostic) the dropped riders' median
+at the foot is 0.64, with no attacks 0.74 (and 0.96 at 10 %, far above real); with the pace on the
+scouted CP (`paceOnScouted`, TASK-28) 0.59.
+
+### 3. The fix: the pace table calibrated to real power
+
+Per cell of the pace table (grade × race share × group size), the sim's realised power ÷ CP was set
+to the real one on 1,976 training races (bench training races, none held), outside the finale: f ×
+real ÷ sim, twice (`c1`, `c2`; the second changes little). Flats and descents come down by about
+12 %, steep climbs (4 %+) go up 3–9 %. Afterwards (held races): flat front group 0.83 (real 0.83),
+descents 0.70 (0.70), climbs 1.09 (1.11).
+
+| At the foot, median | Real | W3 | Calibrated (c2) |
+|---|---|---|---|
+| front group, later dropped | 0.78 | 0.42 | 0.75 |
+| front group, kept | 0.77 | 0.65 | 0.81 |
+| chasers, later dropped | 0.76 | 0.41 | 0.78 |
+| chasers, kept | 0.75 | 0.57 | 0.84 |
+| dropped riders who run empty on the climb | 23 % | 57 % | 30 % |
+
+At the fixed points the calibrated sim is now *above* real 1 Hz W′ (50 %: 0.75 against 0.62; 90 %:
+0.88 against 0.71). That is the sim's smooth power: real power at the same mean drains more W′,
+because every surge spends at once and every soft second recovers only in proportion to what is
+missing. With the real power smoothed over 30 s (as smooth as the sim's), real W′ is 0.74 at 50 %
+and 0.82 at 90 %, and the calibrated sim matches it: mean |Δ median| at the fixed points 0.037 (W3
+0.229), at the climbs' feet 0.057 (W3 0.340). A pace halfway between (`ch`) matches the 1 Hz
+points (0.045) but leaves the feet low (0.098).
+
+Drop table, held races (sim 3 runs per race):
+
+| Climb | Real dropped | W3 | c2 | n3 | n3m | n2 | Real gap p50 / p90, s | W3 | c2 | n3m |
+|---|---|---|---|---|---|---|---|---|---|---|
+| < 45 s | 3.9 % | 3.5 % | 4.7 % | 4.2 % | 4.1 % | 4.7 % | 3.7 / 9.0 | 3.9 / 8.3 | 4.1 / 8.6 | 4.3 / 9.2 |
+| 45–90 s | 9.3 % | 10.3 % | 11.7 % | 9.5 % | 8.5 % | 10.7 % | 5.1 / 14.7 | 8.4 / 21.9 | 7.6 / 20.9 | 7.5 / 21.8 |
+| 90–180 s | 15.0 % | 17.6 % | 18.4 % | 19.0 % | 17.0 % | 23.5 % | 8.1 / 25.4 | 13.8 / 34.2 | 12.9 / 33.1 | 12.8 / 34.5 |
+| 180 s+ | 28.9 % | 29.8 % | 30.6 % | 35.5 % | 32.5 % | 41.9 % | 18.8 / 70.8 | 31.0 / 93.0 | 30.1 / 92.6 | 30.8 / 94.1 |
+| finale < 45 s | 9.8 % | 8.1 % | 5.7 % | 6.4 % | 6.3 % | 7.0 % | 4.0 / 11.1 | 4.4 / 10.0 | 3.8 / 8.8 | 3.9 / 9.1 |
+| finale 45–90 s | 20.7 % | 7.2 % | 7.2 % | 9.5 % | 8.9 % | 10.7 % | 6.1 / 17.3 | 6.1 / 17.3 | 4.3 / 13.1 | 6.2 / 16.0 |
+| finale 90–180 s | 28.2 % | 12.2 % | 9.9 % | 20.4 % | 19.2 % | 21.3 % | 9.4 / 29.1 | 7.7 / 19.9 | 7.9 / 19.3 | 12.8 / 36.4 |
+| finale 180 s+ | 41.4 % | 24.1 % | 23.1 % | 36.9 % | 35.6 % | 39.3 % | 18.0 / 71.3 | 8.7 / 37.2 | 8.8 / 29.7 | 20.1 / 83.8 |
+
+Back with the front group by the next climb, riders dropped from it (same extraction for real and sim;
+not the same definition as section 3's table, whose numbers differ):
+
+| Gap at the top | Real | W3 | c2 | n3 | n3m | n2 |
+|---|---|---|---|---|---|---|
+| < 5 s | 53 % | 37 % | 53 % | 55 % | 55 % | 52 % |
+| 5–15 s | 22 % | 6 % | 12 % | 12 % | 13 % | 11 % |
+| 15 s+ | 2 % | 1 % | 1 % | 1 % | 1 % | 0 % |
+
+(c2: the calibrated pace; n3, n3m, n2: section 4.)
+
+The calibrated pace brings the comebacks from under 5 s to the real rate (53 %) and doubles them
+from 5–15 s (6 → 12 %, real 22 %); the gaps shrink a little (45–90 s climbs 8.4 → 7.6 s, real 5.1).
+
+**Scores.** Win-chance bench, 307 held races, paired against W3 with ZwiftPower bests:
+
+| Wattson | 0 % | 25 % | 50 % | 75 % | 90 % | 1.5 km | mean | v W3 + ZP |
+|---|---|---|---|---|---|---|---|---|
+| W3 + ZwiftPower (as shipped) | 0.155 | 0.146 | 0.135 | 0.109 | 0.090 | 0.085 | 0.1200 | — |
+| pace calibrated, once (c1) | 0.155 | 0.147 | 0.137 | 0.109 | 0.089 | 0.083 | 0.1200 | −0.0000 [−0.0018, +0.0019] |
+| pace calibrated (c2) | 0.156 | 0.147 | 0.137 | 0.109 | 0.089 | 0.084 | 0.1204 | +0.0004 [−0.0016, +0.0023] |
+| pace on the scouted CP (pos) | | | | | | | | −0.0000 [−0.0011, +0.0011] |
+| c2 + drops by need (n3) | 0.156 | 0.150 | 0.137 | 0.108 | 0.088 | 0.083 | 0.1205 | +0.0005 [−0.0029, +0.0039] |
+| c2 + drops by need, −0.3 (n3m) | 0.157 | 0.150 | 0.137 | 0.108 | 0.088 | 0.083 | 0.1205 | +0.0005 [−0.0029, +0.0039] |
+| c2 + drops by need, glue off on climbs (n2) | 0.156 | 0.152 | 0.139 | 0.112 | 0.087 | 0.083 | 0.1215 | +0.0016 [−0.0019, +0.0051] |
+
+The sim alone (no vELO runs) against W3's sim alone: c1 −0.0004 [−0.0033, +0.0025], c2 +0.0003,
+n3 −0.0000, n3m −0.0002 [−0.0049, +0.0043], n2 +0.0018. All ties.
+
+And the sim alone from the start on all 2,785 held races (100 runs, riders shuffled, ZwiftPower
+bests; Brier of the win chance, rank correlation with the real order, team result right):
+
+| Sim alone | Brier | Δ | Rank corr | Δ | Team right |
+|---|---|---|---|---|---|
+| W3 + ZP | 0.1768 | — | 0.479 | — | 72.1 % |
+| c1 | 0.1734 | −0.0034 [−0.0059, −0.0010] | 0.480 | +0.001 [−0.003, +0.005] | 72.7 % |
+| c2 | 0.1736 | −0.0032 [−0.0059, −0.0005] | 0.477 | −0.002 [−0.006, +0.002] | 72.6 % |
+| n3 | 0.1725 | −0.0042 [−0.0076, −0.0009] | 0.484 | +0.006 [+0.001, +0.011] | 72.6 % |
+| n3m | 0.1723 | −0.0044 [−0.0079, −0.0010] | 0.485 | +0.007 [+0.002, +0.012] | 72.7 % |
+| n2 | 0.1729 | −0.0039 [−0.0071, −0.0008] | 0.481 | +0.002 [−0.003, +0.008] | 72.7 % |
+
+The calibrated pace helps the sim's win chance at the start; it doesn't rank the riders better. That
+fits the 307-race bench, where the sim alone at the start gains a little (c1 −0.0029) and the blend
+with vELO hides it.
+
+### 4. Drops by required power, on the fixed W′
+
+Built on the calibrated pace (prototype, removed again):
+- At every climb's foot, the finale's climbs too, every rider of a group of 2+ is dropped with
+  sigmoid(−2.03 + 3.61 ln(need) − 0.92 W′ + 2.47 ln(need) W′ + 0.44 ln S) (levers D, fitted on real
+  group-climbs), in place of W2's hard-climb coin and drop model. `need` is the group's pace up the
+  climb (the pace table's factor at the climb's grade × the group's median CP/kg) over the rider's
+  best for the climb's duration (their bests curve × form on the day; no curve: CP + W′/S); S is the
+  median-CP rider's time up the climb at that pace; W′ the rider's share at the foot. A dropped rider
+  rides their own pace × 0.85 from a random point to the top, as with W2.
+- At the line, only riders still within 2 s of each other share out places by W2's sprint scores
+  (before, the whole group of 1 km out did, erasing a split on a final climb).
+- Variants: `n3` as above; `n3m` with the intercept 0.3 lower (fewer drops on long climbs); `n2` with
+  the glue off on climbs too (riders hold the wheel there only as far as their W′ lasts).
+
+Drop rates in the finale come up to real ones (finale climbs of 90–180 s: W3 12 %, n3m 19 %, real
+28 %; 180 s+: 24 → 36 %, real 41 %), with real gaps (180 s+: 8.7 → 20 s median, real 18 s). Long
+climbs before the finale over-drop: 180 s+ 35.5 % (n3), 32.5 % (n3m), 41.9 % with the glue off
+(n2), real 28.9 %. The glue off on climbs doubles up with the drop chance, which already holds every
+real drop: worse on every score below. Comebacks from 5–15 s stay at 12–13 % (real 22 %).
+
+The two-stage check, the sim's side: rank correlation of the sim's expected place with the real order
+on the 2,092 held races with a decisive climb, by the climb's duration:
+
+| Decisive climb | Races | W3 | c2 | n3 | n3m | n2 | n3m − W3 |
+|---|---|---|---|---|---|---|---|
+| all | 2,092 | 0.485 | 0.486 | 0.494 | 0.496 | 0.490 | +0.011 [+0.005, +0.016] |
+| under 1 min | 437 | 0.437 | 0.445 | 0.468 | 0.470 | 0.462 | +0.033 [+0.020, +0.046] |
+| 1–3 min | 704 | 0.465 | 0.460 | 0.476 | 0.475 | 0.471 | +0.010 [+0.001, +0.020] |
+| 3 min+ | 951 | 0.522 | 0.523 | 0.519 | 0.523 | 0.517 | +0.001 [−0.008, +0.009] |
+
+The drops by need help on short and middle climbs. On climbs of 3 min+, where the offline two-stage
+forecast reached 0.545 with the hardness set right (k 1.3), the sim gains nothing: it rides those
+climbs at the pace table's average intensity for their grade, and the hardness that carries the
+information (the race's own pace on that climb, the route's habit) is not in it. This is the plan
+yardstick's question (Step 2), not the drop model's.
+
+### The bench on all 2,785 held races
+
+The 307 races can't tell gains of 0.001–0.004 apart, so the bench (with vELO runs, 300 + 5 × 200
+runs, live checkpoints) was run on all 2,785 held races for W3 + ZP and the best variant, n3m (picked
+among three on held races, so slightly optimistic). Truth: each race's own team points.
+
+| | 0 % | 25 % | 50 % | 75 % | 90 % | 1.5 km | mean |
+|---|---|---|---|---|---|---|---|
+| W3 + ZP | 0.1728 | 0.1515 | 0.1274 | 0.1016 | 0.0868 | 0.0850 | 0.1208 |
+| n3m | 0.1692 | 0.1491 | 0.1266 | 0.1003 | 0.0872 | 0.0854 | 0.1196 |
+| n3m − W3 | −0.0036 [−0.0064, −0.0009] | −0.0025 [−0.0052, +0.0002] | −0.0008 [−0.0031, +0.0014] | −0.0013 [−0.0031, +0.0005] | +0.0004 [−0.0014, +0.0022] | +0.0004 [−0.0013, +0.0023] | −0.0012 [−0.0027, +0.0003] |
+
+Better at the start and leaning better to 75 %, a hair worse from 90 %; the mean's CI takes in 0.
+
+### What it means
+
+- **The W′ gap had a plain cause: the pace off the climbs.** The W1 pace table, fitted on the scouted
+  CP from ladder races, is applied to a CP that is now 1.065 × higher and comes from ZwiftPower bests.
+  Flats and descents run 11–14 % too hard, so riders recover too little between climbs. Calibrated
+  per cell to real power, the climbs' feet match real W′ (and the fixed points match real W′ on
+  power as smooth as the sim's).
+- **Fixing W′ and dropping by required power make the drops more real** (finale drop rates and gaps,
+  comebacks from under 5 s) and improve the sim alone at the start and the order on races with a
+  short or middle decisive climb. **None of it improves the win-chance bench's mean**: ties on the 307
+  races, −0.0012 [−0.0027, +0.0003] on 2,785. Under the rule, nothing lands. The code lived in a
+  scratch worktree and was removed; the sim and the replay page are unchanged.
+- **The glue off on climbs is worse on every score** (n2): it adds W′ drops on top of a drop chance
+  that already holds every real drop.
+- **Still unlike real races:** dropped riders lose too much (45–90 s climbs 7.5 s against 5.1 s) and
+  come back too rarely from 5–15 s (13 % against 22 %); dropped riders ride their own pace × 0.85 to
+  the top and then alone. And the sprint empties everyone's W′ (real riders cross the line with 0.29).
+- **Next, if this is taken up:** the start gain is significant on 2,785 races, so the calibrated pace
+  with drops by need is the strongest candidate so far; it needs its vELO weight refitted (the sim
+  alone changed) and a decision on whether a start-only gain is worth a change. The 3 min+ climbs'
+  information needs the hardness itself (Step 2, the plan yardstick).
