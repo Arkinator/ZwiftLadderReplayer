@@ -1259,3 +1259,48 @@ python scripts/plan-yardstick.py pair $T/climbs.jsonl $T/w3.jsonl $T/q5.jsonl
 The inputs (the climb levers' crawl `groups.jsonl` and fitted `levers.json`, W3's pre-race places
 `allzp.jsonl`) and every output hold other riders' data: scratch only. Scratch for this run:
 `t38/` (`climbs.jsonl`, `w3.jsonl`, `q5.jsonl`, `score-*.txt`, `real-final.txt`, `pair.txt`).
+
+## TASK-40: courseBench, the bench per course type, finish and route (10 Nov)
+
+The bench's 307 held races are too few per niche (10 mountain races). courseBench runs the same harness (sim-yardstick.ts: six checkpoints, 300 runs at the start, 200 live, riders shuffled, ZwiftPower bests) on the current epoch's md5-held races: dated ≥ 2025-12-01, md5(race id) mod 5 == 0, 1,081 races (57 of them also in the bench's held set). Mean Brier over the six checkpoints; truth from outcome-races.csv.
+
+**Types** (per route, the majority over the epoch's races): mountain = a climb of 150 m+ or 18 m+ per km; crit = laps ≤ 4.5 km, 3+ laps, no climb of 60 m+; hilly = a climb of 60 m+ or 11 m+ per km; rolling = a climb of 20 m+; flat = the rest. **Uphill finish** = a climb of 25 m+ ending within 300 m of the line (BRAEk-fast, Hell of the North, Bologna, London Uprising, Legends and Lava …).
+
+| | flat finish | uphill finish |
+|---|---|---|
+| flat | 283 | – |
+| rolling | 270 | 15 |
+| hilly | 217 | 93 |
+| crit | 161 | 4 |
+| mountain | 30 | 8 |
+
+### The first table (W3 before = 2fb55fd with ladder bests; + ZwiftPower = 2fb55fd with ZP_DIRS; landed = 4fbc55e, TASK-37)
+
+| type | n | W3 before | W3 + ZwiftPower | W3 landed | landed − W3+ZP [95 % CI] |
+|---|---|---|---|---|---|
+| hilly | 310 | 0.1139 | **0.1050** | 0.1063 | +0.0013 [−0.0039, +0.0063] |
+| rolling | 285 | 0.1382 | 0.1297 | **0.1287** | −0.0010 [−0.0060, +0.0041] |
+| flat | 283 | 0.1264 | 0.1232 | **0.1223** | −0.0009 [−0.0046, +0.0028] |
+| crit | 165 | 0.1296 | **0.1224** | 0.1266 | +0.0042 [−0.0009, +0.0093] |
+| mountain | 38 | 0.0918 | 0.0849 | **0.0783** | −0.0066 [−0.0253, +0.0083] |
+| **all** | 1,081 | 0.1252 | **0.1182** | 0.1185 | +0.0003 [−0.0022, +0.0028] |
+
+- ZwiftPower bests help every type (−0.007 overall); on the 307 races they had looked worse on crits and mountains: too few races.
+- TASK-37 is neutral overall. Its weak spots: crits (+0.004, n.s.), hilly with a flat finish (+0.002, n.s.) and **rolling with an uphill finish +0.0243 [+0.0085, +0.0419]** (n 15). Its gains: mountains (−0.007), **Power Punches −0.0251 [−0.0602, −0.0019]**, Innsbruckring −0.006, Downtown Titans −0.016 (n.s.).
+- Rolling is the hardest type (0.129), hilly the easiest of the big ones (0.106). The worst routes: Outer Scotland 0.214, Power Punches 0.200, Glasgow Crit Six 0.135.
+- vELO alone at the start: 0.166 on the 539 races that have its forecast; it trails W3 on every type.
+- Caveat: the md5 split is not the bench's split, so some of these races were among the 2,458 the vELO weight was fitted on (six numbers; the same for all three runs).
+
+Next: TASK-41, why TASK-37 costs on crits and rolling courses with an uphill finish.
+
+### Running it
+
+```sh
+# the course table (once, or after a crawl), then the race list
+node_modules/.bin/rolldown scripts/coursebench-meta.ts --platform node --format esm --file $T/meta.mjs
+SHARES=../zwiftLadderBuddy/data/ladder/shares-crawled OUT=$T/meta.jsonl node $T/meta.mjs
+python3 scripts/coursebench.py prep $T/meta.jsonl $T/cb
+# each candidate: the yardstick on $T/cb/races.txt (8 slices, ~40 min under load), lines concatenated into $T/cb/<name>.jsonl
+RACES=$T/cb/races.txt SHARES=… OUT=… RUNS=300 LIVE_RUNS=200 SLICE=k/8 W2=1 W2OPTS='{}' ZP_DIRS=$LB/data/ladder/zp/history:$T/zp/history node yard.mjs
+../zwiftLadderBuddy/ml/.venv/bin/python scripts/coursebench.py score $T/meta.jsonl $T/cb before zp landed
+```
