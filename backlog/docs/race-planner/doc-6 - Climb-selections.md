@@ -310,6 +310,51 @@ W3Q5 + vELO; "+ selection, finale" is the climb model with the finale climbs (`w
 **Worse at every checkpoint**, by 0.003 to 0.006 of mean Brier. The code was removed; W3 is
 unchanged.
 
+## The data was sparse: ZwiftPower fills it (9 Nov)
+
+Everything above, and the bench, the yardsticks and the replay page's win chance, took a rider's
+bests from their **ladder races only**: the profiles in the shared race. 14.5 % of rider-starts
+had no 1-min best at all, so the sim ran them on zFTP or a category's typical numbers. Many more
+had only a handful of ladder races behind their bests.
+
+ZwiftPower has every race they rode. Ladder Buddy's ZwiftPower crawl had the histories of 3,702
+riders. The other 3,098 riders of the crawled races were fetched on 9 Nov (one request each,
+`cache3/profile/<id>_all.json`; 23 had nothing), into this job's tmp folder, not into Ladder Buddy.
+A ZwiftPower race counts only if it is dated strictly before the race day (`withBests`, as the
+scouting page already does when it fetches ZwiftPower).
+
+**With ZwiftPower, 99.8 % of rider-starts have a 1-min best** (from 85.5 %).
+
+The Innsbruckring race: the winner, Danilo Silva, had no ladder bests but 32 ZwiftPower races with
+power in the 90 days before (1-min 5.7, 5-min 3.6 W/kg). The runner-up, Rui Silva, had a 1-min best
+of 4.80 from 2 ladder races and 5.50 from ZwiftPower. Sorting by 1-min W/kg ranks the race at +0.43
+with ZwiftPower bests (+0.12 without). W3 ranks it worse with them (−0.47, home win chance 9.8 →
+6.8 %), so this race does show a real sim problem.
+
+All 14,543 crawled races with 5+ finishers, W3 (40 runs), bests from ladder races only against
+with ZwiftPower too. Rank correlation with the real order, team result right, Brier of the win
+chance:
+
+| Races | n | W3 ladder | W3 + ZP | 1-min ladder | 1-min + ZP | 5-min ladder | 5-min + ZP | 20-min + ZP |
+|---|---|---|---|---|---|---|---|---|
+| all | 14,543 | 0.397 / 69.1 % | **0.486 / 74.1 %** | 0.329 / 65.5 % | 0.404 / 69.9 % | 0.336 / 66.0 % | 0.420 / 70.1 % | 0.358 / 68.3 % |
+| flat (no climb of 20 m+) | 4,210 | 0.332 / 66.7 % | **0.441 / 72.7 %** | 0.323 / 65.3 % | 0.400 / 69.8 % | 0.264 / 64.2 % | 0.347 / 67.7 % | 0.272 / 65.3 % |
+| biggest climb 20–60 m | 3,947 | 0.351 / 67.4 % | **0.464 / 73.4 %** | 0.318 / 64.5 % | 0.411 / 70.7 % | 0.318 / 66.1 % | 0.418 / 71.0 % | 0.348 / 68.1 % |
+| biggest climb 60 m+ | 3,268 | 0.419 / 69.2 % | **0.529 / 75.1 %** | 0.309 / 66.9 % | 0.383 / 70.0 % | 0.414 / 67.4 % | 0.523 / 73.5 % | 0.476 / 71.9 % |
+| uphill finish | 2,700 | 0.381 / 66.8 % | **0.485 / 72.1 %** | 0.328 / 65.2 % | 0.406 / 69.9 % | 0.371 / 66.5 % | 0.475 / 72.5 % | 0.417 / 69.8 % |
+
+W3's win chance, Brier: 0.212 → **0.177** with ZwiftPower (all races). By course: flat 0.221 →
+0.183, 20–60 m 0.229 → 0.182, 60 m+ 0.213 → 0.172, uphill finish 0.227 → 0.187.
+
+- **Complete data is worth more than anything tried on the sim lately**: +0.09 rank correlation,
+  +5 points of team results right, −0.035 Brier. It is not fitted, so there is nothing to
+  overfit.
+- With complete data the sim stays ahead of every single best, on every kind of course. On climbs
+  of 60 m+ the 5-min best comes close (0.523 against 0.529); on flat courses the 1-min one is next.
+- Everything in this doc was measured on the sparse data. Its findings need checking again on
+  complete data before anything is built on them: W′ at the climb's foot, the drop model's edge
+  over W2, W3 against single bests.
+
 ## Plan
 
 What this work showed, in order of weight:
@@ -322,7 +367,16 @@ What this work showed, in order of weight:
 3. The race that started this (Innsbruckring) was lost on rider strength: the winner had no bests
    and the runner-up's numbers underrate them. Nothing on a climb can fix that.
 
-**Step 1: a W′ yardstick, then fix where the sim spends W′** (one ticket). Measure before
+**Step 0: complete data everywhere** (one ticket):
+- ZwiftPower histories into the bench, the yardsticks and the hindsight scripts.
+- The replay page's win chance (`simOfRace`) should take a race's ZwiftPower races, as scouting
+  already does.
+- W3 re-baselined on the bench and the group yardstick, and its vELO weight refitted (the sim alone
+  is much stronger now, so vELO's share should fall).
+- W2's models read the ladder races only (`mlBasis`); whether ZwiftPower races help them is a
+  separate check.
+
+**Step 1: a W′ yardstick, then fix where the sim spends W′** (one ticket), on complete data. Measure before
 changing anything:
 - Compare real and sim W′ share at fixed points: every climb's foot, 1 km to go, the line, by race
   progress and by where the rider sits (front group, chasers).
