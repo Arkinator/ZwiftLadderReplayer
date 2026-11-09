@@ -4,7 +4,7 @@ import { analyzeRace } from '../src/kernel/analysis';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { behaviours } from '../src/kernel/plan/behaviour';
 import { simCourse } from '../src/kernel/plan/course';
-import { chanceOf, liveRange, livePlan, pairedOf, startAt, strideOf } from '../src/kernel/plan/live';
+import { chanceOf, liveRange, livePlan, pairedOf, simOfRace, startAt, strideOf } from '../src/kernel/plan/live';
 import { FORM_SPREAD } from '../src/kernel/plan/hardtest';
 import { simRider } from '../src/kernel/plan/rider';
 import { withBests } from '../src/kernel/scout/bests';
@@ -64,4 +64,23 @@ describe.skipIf(!RACES.length)('plan: a race ridden, judged as it went', () => {
       for (const m of lp.moves) expect(lp.jobs[m.forced].start).toBe(lp.jobs[m.before].start);
     }
   }, 300_000);
+});
+
+describe.skipIf(!RACES.length)('plan: the race for the sim, with their ZwiftPower races', () => {
+  it('takes bests from ZwiftPower races before the race day, not from that day', async () => {
+    const shared = await unpackShare(readFileSync(RACES[0], 'utf8'));
+    const race = parseReplay(shared.replay);
+    for (const r of race.riders) r.profile = shared.profiles.find((p) => p.id === r.id) ?? null;
+    const base = simOfRace(race)!;
+    expect(simOfRace(race, new Map())!.riders).toEqual(base.riders);
+    const me = base.riders[0], before = new Date(Date.parse(base.day) - 5 * 86_400_000).toISOString().slice(0, 10);
+    // A ZwiftPower race far above anything they rode: 1.5 × their CP for 20 min, and so on.
+    const strong = (date: string) => ({ date, curveW: Object.fromEntries([5, 15, 60, 120, 300, 600, 1200].map((d) => [d, Math.round(me.cp * 1.5 * (1 + 60 / d))])), curveWkg: {} });
+    const on = simOfRace(race, new Map([[me.id, [strong(base.day)]]]))!;
+    expect(on.riders[0]).toEqual(me);
+    const got = simOfRace(race, new Map([[me.id, [strong(before)]]]))!;
+    expect(got.riders[0].cp).toBeGreaterThan(me.cp * 1.3);
+    expect(got.riders[0].from).toBe('bests');
+    expect(got.riders.slice(1)).toEqual(base.riders.slice(1));
+  });
 });

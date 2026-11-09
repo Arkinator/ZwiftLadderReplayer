@@ -14,6 +14,8 @@
 // OPTS: the sim's switches (src/kernel/plan/options.ts); none: the engine as it ships (W2).
 // DIGESTS: a folder of <race id>.json, that race's riders' digests (scripts/winchance-bench.py prep): each rider races with
 // the behaviour of those digests, as the planner does from the scouting; none: typical behaviour.
+// ZP_DIRS: folders of the riders' ZwiftPower histories (scripts/zp-histories.ts): bests from those races before the race
+// day too; none: from the ladder races in the share only.
 // Each line also has `velo`: the scouting page's forecast (kernel/scout/forecast.ts) from vELO
 // dated before the race day.
 
@@ -21,6 +23,8 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { unpackShare } from '../src/kernel/share/gist';
 import { simOfRace, startAt } from '../src/kernel/plan/live';
+import { zpOfRace } from './zp-histories';
+import { shuffleRiders } from './shuffle-riders';
 import { behaviours } from '../src/kernel/plan/behaviour';
 import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
 import { masterOf, result } from '../src/kernel/plan/baseline';
@@ -85,7 +89,8 @@ async function one(id: string) {
   const shared = await unpackShare(readFileSync(f, 'utf8'));
   const race = parseReplay(shared.replay);
   for (const r of race.riders) r.profile = shared.profiles.find((p) => p.id === r.id) ?? null;
-  const sim = simOfRace(race);
+  shuffleRiders(race, id);
+  const sim = simOfRace(race, zpOfRace(race));
   if (!sim) return { race: id, error: 'no course' };
   const { course, riders } = sim, n = riders.length, bs = behaviours(riders, digestsOf(id));
   const real = realResult(race, riders);
@@ -117,10 +122,12 @@ async function one(id: string) {
   const lineEnd = Math.max(...race.riders.map((r) => (r.stream?.t.length ? r.stream.t[r.stream.t.length - 1] : 0)));
   const ds = riders.map((r) => { const s = streams.get(r.id); return s ? bySecond(s.t, s.d, Math.ceil(lineEnd) + 1) : []; });
   const marks = [...MARKS.map((m) => m * L), L - LAST_M];
+  // Every stream's seconds, not the first rider's: a first rider without a stream left a race without checkpoints.
+  const secs = Math.max(0, ...ds.map((d) => d.length));
   // LIVE_RUNS=0: the start only.
   const live = (LIVE_RUNS ? marks : []).map((m, ci) => {
     let t = -1;
-    for (let u = 1; u < ds[0]?.length && t < 0; u++) if (ds.some((d) => d[u] !== null && d[u]! >= m)) t = u;
+    for (let u = 1; u < secs && t < 0; u++) if (ds.some((d) => d[u] !== null && d[u]! >= m)) t = u;
     if (t < 0) return { cp: ci + 1, t: null };
     const st = startAt(race, riders, course.lengthM, t, course);
     const ms = masterOf(riders, SEED);

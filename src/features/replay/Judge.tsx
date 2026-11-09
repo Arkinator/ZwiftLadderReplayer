@@ -3,6 +3,7 @@ import type { Analysis } from '../../kernel/analysis';
 import type { RaceData, Side } from '../../kernel/model/types';
 import { behaviours } from '../../kernel/plan/behaviour';
 import { RACE_SPREAD } from '../../kernel/plan/hardtest';
+import type { PowerRace } from '../../kernel/zwiftpower/history';
 import { AFTER_S, chanceOf, livePlan, pairedOf, simOfRace, strideOf, type Chance, type Move } from '../../kernel/plan/live';
 import * as fmt from '../../ui/kit/format';
 import { scaledRuns } from '../../ui/kit/settings';
@@ -27,7 +28,7 @@ interface Judged {
   kg: Map<number, number>;
 }
 
-/** Judged races, by event and runs, kept while the page is open: reopening the panel doesn't ride it all again. */
+/** Judged races, by event, runs and the riders' ZwiftPower races read, kept while the page is open: reopening the panel doesn't ride it all again. */
 const kept = new Map<string, Judged>();
 
 type Sort = 'time' | 'swing';
@@ -36,9 +37,11 @@ const pctText = (v: number) => `${Math.round(v * 100)}%`;
 const signed = (v: number, d = 1) => { const r = Number(v.toFixed(d)); return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r).toFixed(d)}`; };
 const tone = (v: number, eps: number) => (v > eps ? 'up' : v < -eps ? 'down' : 'flat');
 
-export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: {
+export function JudgePanel({ race, analysis, zp, t, left, right, onPick, onClose }: {
   race: RaceData;
   analysis: Analysis;
+  /** Each rider's ZwiftPower races, when read: their bests before the race day from those too. */
+  zp?: Map<number, PowerRace[]>;
   /** The replay's second, for the cursor on the curve. */
   t: number;
   left: number;
@@ -48,15 +51,20 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
 }) {
   // The runs as the menu has them when the panel opens.
   const [runs] = useState(() => scaledRuns(RUNS));
-  const [judged, setJudged] = useState<Judged | null>(() => kept.get(`${race.eventId}|${runs}`) ?? null);
+  const key = `${race.eventId}|${runs}|${zp?.size ?? 0}`;
+  const [judged, setJudged] = useState<Judged | null>(() => kept.get(key) ?? null);
   const [progress, setProgress] = useState<{ done: number; runs: number } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>('time');
   const [hover, setHover] = useState<string | null>(null);
 
+  // Rides again when the riders' ZwiftPower races arrive while the panel is open.
   useEffect(() => {
-    if (judged) return;
-    const sim = simOfRace(race);
+    const have = kept.get(key);
+    setJudged(have ?? null);
+    if (have) return;
+    setFailed(null);
+    const sim = simOfRace(race, zp);
     if (!sim) { setFailed('No course profile in this replay: nothing to ride on.'); return; }
     const lp = livePlan(race, analysis, sim.riders, sim.course.lengthM, CURVE, sim.course);
     const client = new SimClient();
@@ -81,13 +89,13 @@ export function JudgePanel({ race, analysis, t, left, right, onPick, onClose }: 
           }),
           runs, ms: d.ms, kg: new Map(sim.riders.map((r) => [r.id, r.weightKg])),
         };
-        kept.set(`${race.eventId}|${runs}`, j);
+        kept.set(key, j);
         setJudged(j);
         setProgress(null);
       })
       .catch((e) => { if (live) { setFailed(e instanceof Error ? e.message : String(e)); setProgress(null); } });
     return () => { live = false; client.dispose(); };
-  }, []);
+  }, [key]);
 
   const riders = new Map(race.riders.map((r) => [r.id, r]));
   const name = (id: number) => riders.get(id)?.name ?? String(id);

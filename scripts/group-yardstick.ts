@@ -10,13 +10,16 @@
 // pairs in one group, how many are 10 s or more apart at the next mark (split).
 //
 //   node_modules/.bin/rolldown scripts/group-yardstick.ts --platform node --format esm --file /tmp/x/groups.mjs
-//   RACES=held.txt SHARES=…/shares-crawled OUT=out.jsonl RUNS=40 SLICE=0/3 [W2=1] [OPTS='{…}'] node /tmp/x/groups.mjs
+//   RACES=held.txt SHARES=…/shares-crawled OUT=out.jsonl RUNS=40 SLICE=0/3 [W2=1] [OPTS='{…}'] [ZP_DIRS=a:b] node /tmp/x/groups.mjs
+// ZP_DIRS: the riders' ZwiftPower histories for their bests too (scripts/zp-histories.ts).
 // Outputs hold race ids and group counts only; keep them out of git all the same.
 
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { unpackShare } from '../src/kernel/share/gist';
 import { simOfRace, startAt } from '../src/kernel/plan/live';
+import { zpOfRace } from './zp-histories';
+import { shuffleRiders } from './shuffle-riders';
 import { behaviours } from '../src/kernel/plan/behaviour';
 import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
 import { masterOf } from '../src/kernel/plan/baseline';
@@ -114,7 +117,8 @@ async function one(id: string) {
   const shared = await unpackShare(readFileSync(f, 'utf8'));
   const race = parseReplay(shared.replay);
   for (const r of race.riders) r.profile = shared.profiles.find((p) => p.id === r.id) ?? null;
-  const sim = simOfRace(race);
+  shuffleRiders(race, id);
+  const sim = simOfRace(race, zpOfRace(race));
   if (!sim) return { race: id, error: 'no course' };
   const { course, riders } = sim, n = riders.length, bs = behaviours(riders, []);
   const L = race.course.total || course.lengthM;

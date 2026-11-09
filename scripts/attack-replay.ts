@@ -7,13 +7,16 @@
 // after it started, and at the line? One JSON line per race; outputs hold other riders' data.
 //
 //   node_modules/.bin/rolldown scripts/attack-replay.ts --platform node --format esm --file /tmp/x/attack-replay.mjs
-//   RACES=ids.txt SHARES=…/shares-crawled DIGESTS=…/digests OUT=out.jsonl RUNS=20 SLICE=0/8 OPTS='{…}' node /tmp/x/attack-replay.mjs
+//   RACES=ids.txt SHARES=…/shares-crawled DIGESTS=…/digests OUT=out.jsonl RUNS=20 SLICE=0/8 OPTS='{…}' [ZP_DIRS=a:b] node /tmp/x/attack-replay.mjs
+// ZP_DIRS: the riders' ZwiftPower histories for their bests too (scripts/zp-histories.ts).
 
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { unpackShare } from '../src/kernel/share/gist';
 import { analyseReplay } from '../src/kernel/scout/digest';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { simOfRace, startAt } from '../src/kernel/plan/live';
+import { zpOfRace } from './zp-histories';
+import { shuffleRiders } from './shuffle-riders';
 import { behaviours } from '../src/kernel/plan/behaviour';
 import { compile, type Plan } from '../src/kernel/plan/plan';
 import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
@@ -85,7 +88,8 @@ async function one(id: string) {
   const { race: real, analysis } = analyseReplay(shared.replay, shared.profiles);
   const race = parseReplay(shared.replay);
   for (const r of race.riders) r.profile = shared.profiles.find((p) => p.id === r.id) ?? null;
-  const sim = simOfRace(race);
+  shuffleRiders(race, id);
+  const sim = simOfRace(race, zpOfRace(race));
   if (!sim) return { race: id, error: 'no course' };
   const { course, riders } = sim, bs = behaviours(riders, digestsOf(id));
   const idx = new Map(riders.map((r, i) => [r.id, i])), side = new Map(real.riders.map((r) => [r.id, r.side]));

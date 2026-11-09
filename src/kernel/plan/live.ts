@@ -4,6 +4,7 @@ import { wPrimeBalance } from '../model/wbal';
 import type { Behaviour } from './behaviour';
 import { simCourse, type SimCourse } from './course';
 import { withBests } from '../scout/bests';
+import type { PowerRace } from '../zwiftpower/history';
 import { lineupOfRace } from '../scout/fromRace';
 import { masterOf, result } from './baseline';
 import { drawRun, GROUP_GAP_S, raceRun, type RunPlan, type Start } from './racing';
@@ -23,14 +24,17 @@ const SPEED_S = 5;
 /** Where an attack is judged after its end: the dust settled, before the next move. */
 export const AFTER_S = 30;
 
-/** The race for the sim: its course from the replay, every rider as they stood before it (their profile's races, else Zwift's estimates). Null: no course. */
-export function simOfRace(race: RaceData): { course: SimCourse; riders: SimRider[]; day: string } | null {
+/**
+ * The race for the sim: its course from the replay, every rider as they stood before it (their profile's races and their
+ * ZwiftPower races before the race day, else Zwift's estimates). Null: no course.
+ */
+export function simOfRace(race: RaceData, zp?: ReadonlyMap<number, PowerRace[]>): { course: SimCourse; riders: SimRider[]; day: string } | null {
   const lineup = lineupOfRace(race), day = lineup.date ?? race.date.slice(0, 10);
   if (!lineup.course) return null;
   const profile = (id: number) => race.riders.find((r) => r.id === id)?.profile ?? undefined;
   // Zwift's estimates and weight dated the day before: a value of the race day itself can be from after the race.
   const prior = new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
-  return { course: simCourse(lineup.course, lineup.route), riders: lineup.riders.map((r) => simRider(withBests(r, profile(r.id), Date.now(), day), profile(r.id), prior, day)), day };
+  return { course: simCourse(lineup.course, lineup.route), riders: lineup.riders.map((r) => simRider(withBests(r, profile(r.id), Date.now(), day, zp?.get(r.id)), profile(r.id), prior, day)), day };
 }
 
 /** Index of the last sample at or before t (−1: none). */

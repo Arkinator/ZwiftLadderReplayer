@@ -856,6 +856,7 @@ export class Replay extends Component<Props, State> {
           <JudgePanel
             race={race}
             analysis={analysis}
+            zp={this.props.zp}
             t={st.t}
             left={sideL}
             right={sideR}
