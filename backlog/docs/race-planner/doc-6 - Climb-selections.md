@@ -2652,3 +2652,186 @@ Scratch (none in git): `t52/` (`extract.ts` per-rider data → `ex.jsonl`; `yard
 places → `yp.jsonl` and `c3.jsonl`, the third sample `races-c3.txt`; `resid.py`, `pooled.py` the epoch and
 month scan; `rules*.py`, `side.py`, `reg.py`, `form.py`, `route.py`, `teams.py`, `velo*.py`, `lineup.py`,
 `places.py`, `decomp.py`, `split*.py`, `final.py`, `calc3.py`, `cover.py`). The scratch worktree is removed.
+
+## TASK-50: the sprint model on ZwiftPower + ladder bests, refitted on training races (10 Nov): landed
+
+**Outcome.** The sprint model (w2.ts `sprintScores`, the conditional logit that orders each group 1 km
+out) took its bests (90/180/365-day, 5–1200 s) and its CP fit from ladder races only. Riders without a
+90-day ladder CP fit were unknown to it and got their group's median score: 14 % of the riders in a
+group 1 km out. Its inputs now come from the ladder and ZwiftPower races before race day, as the rest
+of the sim's do (TASK-36), so 9 % are unknown. It was refitted on the training races' real groups 1 km
+out. The fit also tested the last km's grade. On its own the grade has no weight, since it is the same
+for every rider in a group. Crossed with the rider's CP W/kg and ln(kg), it helps on rising finishes.
+The short finale's 40 s best (TASK-45) was refitted jointly. On the held races the model orders the
+sprint better: log loss 0.940 → 0.922 \*, Brier of who wins the group 0.607 → 0.598 \*, rank
+correlation 0.297 → 0.311. On the 2,785 held races the mean Brier is **0.1185 → 0.1170, −0.0015
+[−0.0028, −0.0001] \***, with the late checkpoints better (90 % −0.0022 \*, 1.5 km −0.0028 \*). The
+chance as counted, before TASK-48's temperature, gives the same, −0.0014 \*. No course type is
+significantly worse. courseBench is −0.0019 (n.s.) and the 307 bench −0.0030 (n.s.). So it **landed**.
+
+### Data and method
+
+- **Rows** (`t50/x/rows.ts`): every crawled race. At the first second any rider is 1 km out, the
+  groups are taken as `startAt` reads them (2 s chain). Each rider of a 2+ group gets the sprint
+  model's inputs as the sim builds them (`w2Start`: state from their real power second by second, HR
+  inputs, place in the group over the last 30 s, `sprintScores`' group inputs). There are three
+  bases: **L** (ladder races only, today's), **B** (ladder + ZwiftPower bests, the CP fit from the
+  ladder), and **Z** (ladder + ZwiftPower for the bests and the CP fit). Every ZwiftPower race counts
+  only if dated at least a day before the race. The label is the real line time.
+- **Training:** 9,128 races with a group 1 km out, from TASK-48's training lists (md5 mod 5 ≠ 0, not
+  among the 2,785 nor the 307 bench's held races), 15,760 groups. **Held:** the 2,785 (2,750 with
+  a group, 4,780 groups). Riders are shuffled as in the harness. No score breaks ties by index:
+  Spearman uses average ranks, and pairs count only when the line times are 0.3 s+ apart.
+- **The fit** is Ladder Buddy's `train.py` Logistic: training-median fill, was-missing flags (none for
+  the HR inputs, which the sim fills as typical), standardized, and the conditional logit on
+  within-group pairs finishing 0.3 s+ apart, C = 0.05. The feature list is today's 90 inputs. Extra
+  terms: `sf_u` / `sf_f` = ln(90-day 40 s W/kg) on a short finale (shortFinale's classes), `g_cp` =
+  CP W/kg × the last km's grade in % (uphill only), `g_lnkg` = ln(kg) × the same, `g_ln40` = ln(40 s
+  W/kg) × the same.
+- **Scores per group:** Spearman between the score and the real order, the share of pairs ordered
+  right, the Plackett–Luce log loss per place (the sim draws the order as score + Gumbel), and the
+  Brier of P(first in the group) = softmax(score) against the real first. Unknown riders get the
+  group's median score, as in the sim.
+- **Today's model** was fitted in Ladder Buddy on its own non-held split. That split includes 456 of
+  the 2,785 held races, and some training races. So today's numbers below are a little optimistic for it.
+
+Known to the model 1 km out (training / held): L 86.1 / 86.9 %, B the same, Z **91.3 / 91.4 %**.
+
+### Training races, 5-fold CV by race (15,760 groups)
+
+| Model | Spearman | pairs right | log loss | Brier (first) | grade ≥ 2 %: Spearman / log loss (2,312) |
+|---|---|---|---|---|---|
+| today (L inputs, today's coefficients, today's 40 s term) | 0.3049 | 0.6524 | 0.9366 | 0.6021 | 0.2008 / 1.0178 |
+| refit, L | 0.2994 | 0.6489 | 0.9227 | 0.5985 | 0.1962 / 0.9900 |
+| refit, B | 0.3021 | 0.6505 | 0.9229 | 0.5970 | 0.2029 / 0.9944 |
+| refit, Z | 0.3228 | 0.6628 | 0.9180 | 0.5915 | 0.2093 / 0.9925 |
+| Z + today's 40 s term on top | 0.3232 | 0.6633 | 0.9226 | 0.5933 | 0.2159 / 0.9947 |
+| Z, 40 s term fitted jointly (sf) | 0.3230 | 0.6627 | 0.9180 | 0.5914 | 0.2066 / 0.9919 |
+| Z sf + g_ln40 | 0.3230 | 0.6628 | 0.9179 | 0.5914 | 0.2083 / 0.9888 |
+| Z sf + g_lnkg | 0.3281 | 0.6648 | 0.9160 | 0.5904 | 0.2387 / 0.9752 |
+| Z sf + g_cp | 0.3285 | 0.6659 | 0.9142 | 0.5894 | 0.2492 / 0.9670 |
+| **Z sf + g_cp + g_lnkg** (landed) | **0.3312** | **0.6671** | **0.9139** | **0.5892** | **0.2559 / 0.9631** |
+| Z sf + g_cp + g_lnkg + g_ln40 | 0.3298 | 0.6664 | 0.9139 | 0.5892 | 0.2547 / 0.9590 |
+
+- **Most of the gain is from knowing more riders**, not from the better bests. With the CP fit still
+  from the ladder (B), ZwiftPower's bests alone add little (+0.003 Spearman). With the CP fit merged too
+  (Z), 5 % more riders get a score, and Spearman gains +0.023.
+- **The refit alone (L) is better calibrated than today's** (log loss 0.937 → 0.923) though it ranks a
+  little worse. Today's coefficients are a little too sharp for these rows.
+- **The finale's grade:** grade × CP W/kg and grade × ln(kg) carry it. In raw units the landed fit is
+  +0.40 per W/kg and −0.31 per ln(kg), per % of the last km's grade. On a 5 % last km, +1 W/kg of CP is
+  worth +2.0 on the score, and 10 % more weight −0.15. Rising finishes (grade ≥ 2 %) rank 0.209 → 0.256.
+  The 40 s best by grade (g_ln40) adds nothing beyond them.
+- **The short finale's 40 s best**, fitted jointly: **1.37** on an uphill finish (TASK-45: 2.72), **0.14**
+  with the top 0.3–1.5 km out (TASK-45: 1.78). The model's own inputs now carry most of what that
+  term added, since it knows more riders and reads their ZwiftPower short bests. Caveat: on uphill
+  short finales alone (1,342 groups), CV's log loss is lowest with no 40 s term (0.904 against 0.913 at
+  1.37), though the rank correlation is the other way. The joint fit's value was kept and gated.
+
+### Held races: the sprint order, today's against the landed model (95 % CI by race)
+
+| Groups 1 km out | n (races) | Spearman | pairs right | log loss | Brier (first) |
+|---|---|---|---|---|---|
+| all | 4,780 (2,750) | 0.297 → 0.311 [−0.000, +0.028] | 0.646 → 0.652 | **0.940 → 0.922 [−0.025, −0.010] \*** | **0.607 → 0.598 [−0.016, −0.003] \*** |
+| uphill finish, short climb (shortFinale's uphill class) | 370 (215) | 0.335 → 0.359 [−0.029, +0.077] | 0.672 → 0.684 | 0.926 → 0.901 [−0.054, +0.003] | 0.604 → 0.583 [−0.044, +0.003] |
+| short climb, top 0.3–1.5 km out | 701 (411) | 0.299 → 0.296 [−0.042, +0.038] | 0.654 → 0.643 | **1.006 → 0.965 \*** | **0.633 → 0.610 \*** |
+| last km ≥ 2 % | 694 (402) | 0.161 → 0.196 [−0.008, +0.077] | 0.571 → 0.586 | **1.026 → 0.998 \*** | 0.664 → 0.649 [−0.036, +0.004] |
+| last km < 1 % | 3,673 (2,114) | 0.324 → 0.334 | 0.661 → 0.666 | **0.924 → 0.908 \*** | **0.596 → 0.587 \*** |
+
+"Today" includes today's 40 s term (2.72 / 1.78). On uphill finishes the order is better by every
+measure (n.s.). With the top 0.3–1.5 km out the rank is unchanged, but the chances are better
+calibrated: the old 1.78 was too sharp.
+
+### The deciding gate: the full harness on the 2,785 held races
+
+Six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled, ZwiftPower bests, paired against today's head.
+The base run is TASK-49's landed run. The head bundle reproduces it exactly (checked on six races). The
+chance is scored as shown (TASK-48's temperature) and as counted:
+
+| Checkpoint | head | TASK-50 | Δ as shown [95 % CI] | Δ as counted [95 % CI] |
+|---|---|---|---|---|
+| start | 0.1675 | 0.1677 | +0.0002 [−0.0009, +0.0013] | +0.0002 [−0.0009, +0.0012] |
+| 25 % | 0.1474 | 0.1465 | −0.0009 [−0.0023, +0.0004] | −0.0009 [−0.0022, +0.0003] |
+| 50 % | 0.1261 | 0.1248 | −0.0014 [−0.0029, +0.0002] | −0.0013 [−0.0027, +0.0002] |
+| 75 % | 0.0995 | 0.0978 | −0.0017 [−0.0035, +0.0001] | −0.0017 [−0.0035, +0.0001] |
+| 90 % | 0.0863 | 0.0841 | **−0.0022 [−0.0042, −0.0003] \*** | **−0.0022 \*** |
+| 1.5 km | 0.0840 | 0.0812 | **−0.0028 [−0.0048, −0.0008] \*** | **−0.0028 \*** |
+| **mean** | **0.1185** | **0.1170** | **−0.0015 [−0.0028, −0.0001] \*** | **−0.0014 [−0.0028, −0.0001] \*** (0.1184 → 0.1170) |
+
+| Type | n | head | TASK-50 | Δ [95 % CI] |
+|---|---|---|---|---|
+| hilly | 803 | 0.1094 | 0.1087 | −0.0007 [−0.0027, +0.0013] |
+| rolling | 737 | 0.1196 | 0.1182 | −0.0014 [−0.0040, +0.0011] |
+| flat | 690 | 0.1266 | 0.1250 | −0.0016 [−0.0046, +0.0013] |
+| crit | 473 | 0.1292 | 0.1261 | −0.0031 [−0.0073, +0.0009] |
+| mountain | 82 | 0.0672 | 0.0685 | +0.0013 [−0.0016, +0.0047] |
+| flat finish | 2,516 | 0.1189 | 0.1173 | **−0.0017 [−0.0031, −0.0003] \*** |
+| uphill finish | 269 | 0.1140 | 0.1149 | +0.0009 [−0.0035, +0.0052] |
+
+By type and finish: crit / flat −0.0033, rolling / flat −0.0015, flat / flat −0.0016, hilly / flat
+−0.0013, hilly / uphill +0.0010 [−0.0046, +0.0066], mountain / flat +0.0016 [−0.0019, +0.0055],
+rolling / uphill −0.0002, crit / uphill +0.0043 (n 10), mountain / uphill −0.0010 (n 9). None is
+significantly worse. The temperature doesn't change the picture: as counted, every row is within
+0.0002 of the shown one. It was fitted on 739281d and doesn't hide or make the gain.
+
+The gain is where the sprint decides: late in the race, when the live start already has the groups.
+Uphill finishes don't gain on the win chance (+0.0009, n.s.), though the order in their groups is
+better. Their result is decided more by who reaches the finale in the group (TASK-45, TASK-49) than
+by the order in it.
+
+**courseBench** (the 1,081 current-epoch races among them, as shown): 0.1170 → 0.1151 (−0.0019
+[−0.0041, +0.0002]). Hilly −0.0006, rolling −0.0033, flat −0.0019, crit −0.0028, mountain +0.0017
+[−0.0045, +0.0086]. Flat finish −0.0021, uphill finish −0.0004. None is significantly worse (crit /
+uphill −0.0017 \*, n 4). By route (15+ races) Downtown Dolphin, Scotland Smash and Seaside Sprint are
+better \*, and Glasgow Crit Six (+0.0201, n 24) and Toefield Tornado (+0.0235, n 15) worse \*. That is
+two of 17 routes, about what chance gives. **The 307-race bench** (a check against the HUD): 0.1201 →
+0.1171 (−0.0030 [−0.0066, +0.0004]; 50 % −0.0041 \*, 75 % −0.0058 \*); as counted 0.1204 → 0.1174.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers)
+
+400 runs from the start, W3 with vELO runs, riders shuffled, ZwiftPower bests, head → TASK-50:
+
+| Real | Side | CP | Expected place | Rank |
+|---|---|---|---|---|
+| 1 | home | 3.03 | 7.75 → 7.78 | 10 → 10 |
+| 2 | home | 3.35 | 5.88 → 5.76 | 7 → 7 |
+| 3 | away | 3.62 | 4.42 → 4.42 | 3 → 4 |
+| 4 | away | 3.33 | 4.43 → 4.40 | 4 → 3 |
+| 5 | away | 3.53 | 4.65 → 4.68 | 5 → 5 |
+| 6 | home | 2.92 | 7.58 → 7.59 | 9 → 9 |
+| 7 | home | 3.08 | 5.64 → 5.65 | 6 → 6 |
+| 8 | away | 3.49 | 4.26 → 4.25 | 2 → 2 |
+| 9 | home | 3.20 | 6.22 → 6.32 | 8 → 8 |
+| 10 | away | 3.67 | 4.18 → 4.16 | 1 → 1 |
+
+Home win 7.4 % → 8.1 % (home won, 30:25). Rank correlation with the real order −0.42 → −0.43. As
+TASK-45 and TASK-49 found, this race's miss is who is in the block at the finale, not the order in it.
+
+### What landed
+
+- `w2.ts` `mlBasis(p, raceDay, kg, zp)`: the CP fit and the 90/180/365-day bests from the ladder and
+  ZwiftPower races before the race day. `sprintScores` adds `g_cp` and `g_lnkg` (the last km's uphill
+  grade in % × CP W/kg, × ln kg). `SHORT_FINALE` is now 1.37 / 0.14.
+- `w2-models.json`: the sprint entry refitted (92 inputs, 25 missing flags). `scripts/w2-models.py`
+  keeps that entry when it refits the rest.
+- The ZwiftPower races are passed through: `rider.ts` `simRider(…, zp)`, `live.ts` `simOfRace`, and
+  the planner (`Planner.tsx` `zp`, from the scouting page's ZwiftPower races).
+
+### What it means, and next
+
+- **The sprint model's blind spot was riders without recent ladder races.** One in seven riders in a
+  group 1 km out got the median score. Most of the gain comes from scoring them from their ZwiftPower
+  races, and the late checkpoints, where the order in the group decides, gain the most.
+- **The finale's grade matters, through the riders' CP and weight.** On rising finishes the order goes
+  more by CP W/kg and lighter weight than the flat-trained model says.
+- **The short finale's 40 s best is now worth half as much (uphill), and next to nothing with the top
+  0.3–1.5 km out.** With the merged bests the model reads the short power itself. On uphill short
+  finales alone, CV's log loss prefers no 40 s term; a refit of that class alone, once more such races
+  are crawled, would settle it.
+- **TASK-56** (the temperature refitted on the current engine) should now be fitted on this engine.
+  The late checkpoints are sharper and better.
+
+Scratch (none in git): `t50/` (`x/rows.ts` the rows 1 km out → `rows/train.jsonl`, `rows/held.jsonl`;
+`x/fit.py`, `cv*.py`, `final.py` the fits and `model-z.json`; `x/heldrep.py` the held sprint order;
+`big/` the harness, `bigscore.py` (RAW=1: as counted), `cb.sh`, `run307.sh`; `x/inno.ts`
+Innsbruckring). The scratch worktree is removed.
