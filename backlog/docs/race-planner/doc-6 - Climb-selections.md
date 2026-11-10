@@ -1606,3 +1606,99 @@ T1 has now won courseBench twice by about 0.001 (n.s.) and lost the 307 bench tw
 (n.s.), with the loss at 75 % each time. The 307 races can't tell it apart; a decision on it needs
 either a larger second bench (the 2,785 held races, TASK-37's) or a look at the 75 % checkpoint's
 races, where the live start puts riders in a block whose real gaps T1 then erases.
+
+## TASK-44: short and finale climbs ridden as hard as real ones (10 Nov): not landed
+
+**Outcome.** Riding each listed climb at the levers' L1 intensity (duration × grade × dominance ×
+finale, fitted on training races' real groups), calibrated so the sim realises it, makes the sim's
+intensity on decisive climbs real in every class (under 1 min 1.142 → 1.474 × CP, real 1.422). But it
+does not turn the finale's place lever: that one is the line's split (T1), not the climb's pace. The
+best build (intensity + T1) beats the landed W3 on both benches (courseBench 0.1185 → 0.1173, the 307
+races 0.1208 → 0.1206) but fails the yardstick gate on 1–3 min climbs (calibration slope −0.36
+[−0.75, −0.03]) and mountain races with an uphill finish get significantly worse (+0.031, n 8), and
+it makes the Innsbruckring race worse (rank correlation −0.36 → −0.52). **Nothing landed**; the code
+lived in a scratch worktree only.
+
+### What was built (scratch, removed)
+
+- **L1 intensity per climb:** at the run's start every listed climb gets the L1 table's value for its
+  duration (the race's median rider at that pace, iterated), grade, dominance (gain ≥ 1.5 × the next
+  different climb's) and finale (top within 1.5 km); the pace table's factor is replaced by it on the
+  climb. Eased above CP by W′ as the table is (`L1`), or as a set intensity like the yardstick's
+  `climbPace` (`L1s`).
+- **Calibrated** (`L1c`): the sim realises more than it is set on long climbs (moves, regroups) and
+  less on short ones, so the table was scaled per duration bin × finale until the sim's own intensity
+  on 2,500 training races' decisive climbs matched real (two rounds: under 45 s ×1.13, 45–90 s ×1.11,
+  90–180 s ×0.98, 3 min+ ×0.93; finale ×0.97 / 1.01 / 0.93 / 0.91).
+- **Drops on the real intensity** (`L1r`): the drop chance by required power takes the table's
+  uncorrected value (the real group's pace, as it was fitted), not the corrected one the sim rides.
+- **+ T1** (TASK-43's line).
+
+Sim's own intensity on the decisive climb (held, front group's median power ÷ CP) and its drops:
+
+| | under 1 min | 1–3 min | 3 min+ | finale |
+|---|---|---|---|---|
+| real I | 1.422 | 1.163 | 1.020 | 1.081 |
+| W3 (0de141a) | 1.142 | 1.101 | 1.025 | 1.089 |
+| L1 (eased) | 1.213 | 1.130 | 1.062 | 1.125 |
+| L1s (set) | 1.281 | 1.170 | 1.072 | 1.155 |
+| L1c / L1r (calibrated) | 1.474 | 1.161 | 1.020 | 1.099 |
+| dropped: real / W3 / L1r | 0.069 / 0.048 / 0.048 | 0.207 / 0.186 / 0.154 | 0.332 / 0.318 / 0.294 | 0.307 / 0.248 / 0.236 |
+
+Yardstick levers (held; the sim's lever at ctx + 0.1, real in the first row) and calibration slope:
+
+| | Place under 1 min | Place 1–3 min | Place finale | Selection finale | Slope < 1 min / 1–3 / 3+ / finale |
+|---|---|---|---|---|---|
+| real (v W3 pre-race / v the sim at ctx) | +0.002 / +0.001 | +0.012 / −0.003 | −0.070 / −0.044 | +0.002 | 1 |
+| W3 (0de141a) | −0.012 | −0.011 | +0.010 | +0.006 | 0.61 / 0.65 / 0.59 / 0.84 |
+| L1r | −0.015 | −0.007 | +0.008 | +0.007 | 0.83 / 0.35 / 0.48 / 0.87 |
+| T1 alone | −0.014 | −0.013 | **−0.004** | +0.006 | 0.71 / 0.46 / 0.53 / 0.83 |
+| L1r + T1 | −0.015 | −0.009 | **−0.005** | +0.007 | 0.53 / 0.29 / 0.45 / 0.79 |
+
+Paired, L1r + T1 − W3: calibration slope under 1 min −0.08 [−0.77, +0.56], **1–3 min −0.36 [−0.75,
+−0.03]**, 3 min+ −0.14, finale −0.05; the finale's rank correlation with the real order 0.353 →
+0.377 (T1 alone 0.386).
+
+Benches (riders shuffled, ZwiftPower bests):
+
+| | courseBench (1,081) | 307 bench |
+|---|---|---|
+| W3 (0de141a) | 0.1185 | 0.1208 |
+| T1 | 0.1174 | 0.1210 |
+| L1s | | 0.1208 |
+| L1c | | 0.1208 |
+| L1r | 0.1185 (+0.0001; mountain +0.0026 *) | **0.1202** (−0.0006 [−0.0015, +0.0003]) |
+| L1r + T1 | **0.1173** (−0.0012 [−0.0026, +0.0001]) | 0.1206 (−0.0002) |
+
+L1r + T1 against W3 by type: hilly −0.0026, rolling −0.0009, flat −0.0013, crit +0.0002, mountain
++0.0023 (n.s.); uphill finishes −0.0060; rolling / uphill −0.0099 *, **mountain / uphill +0.0308 \***
+(n 8). Against T1: −0.0001 on courseBench (flat −0.0010 *), −0.0004 on the 307.
+
+**Innsbruckring, 4 Nov** (riders shuffled; real place: side, CP W/kg, sim rank W3 → L1r + T1): 1 home
+3.03, 10 → 10; 2 home 3.35, 7 → 8; 3 away 3.62, 2 → 4; 4 away 3.33, 4 → 3; 5 away 3.53, 5 → 5; 6 home
+2.92, 9 → 9; 7 home 3.08, 6 → 6; 8 away 3.49, 3 → 2; 9 home 3.20, 8 → 7; 10 away 3.67, 1 → 1. Home
+win 10.5 % → 10.5 %, rank correlation −0.36 → −0.52 (T1 alone −0.43, L1r alone −0.36). Riding its
+475 m finishing climb as hard as real races do doesn't lift its winner (CP 3.03, 5.7 W/kg for a
+minute); the sprint model ranks him last either way.
+
+### What it means, and the plan
+
+- **The finale's place lever is the line, not the pace.** T1 alone turns it (+0.010 → −0.004);
+  intensity alone doesn't (+0.008). So AC #2 of TASK-44 needs T1, which the 307 bench can't decide
+  (four runs now within ±0.0003 of W3; courseBench −0.0011 each time).
+- **Realistic short-climb intensity is a realism win but not a forecast win** on courseBench (L1r
+  +0.0001, mountain significantly worse), and it makes the yardstick's answer on 1–3 min climbs less
+  informative. The sim's drops don't follow the harder pace (1–3 min 0.186 → 0.154 dropped, real
+  0.207): the drop chance's pace and S both move, and its intercept was set with the pace table.
+- **Next, in order:**
+  1. **Decide T1 on the 2,785 held races** (TASK-37's big bench, 6× the 307): it is the only change
+     that turns the finale lever, and courseBench has favoured it three times.
+  2. **Intensity only where it is missing:** climbs under 3 min outside mountain courses, with the
+     drop intercept for those durations re-set on training races so drops stay real (as TASK-42 did
+     for 3 min+), gated on the same yardstick rows.
+  3. **Innsbruckring-type uphill finishes:** the miss is the sprint model's order on a 30–60 s
+     finishing climb (1-min power), not the climb's pace; a look at the sprint model's inputs on
+     uphill finishes, against real ones.
+
+Scratch (none in git): `t44/` (`l1.json` the table, `cal.py` the calibration, `y-*.jsonl`, `bench/`,
+`cbd/`, `inno-*.json`).
