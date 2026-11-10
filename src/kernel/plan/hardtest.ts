@@ -1,6 +1,7 @@
 import type { Side } from '../model/types';
 import type { SimCourse } from './course';
-import { aeroShare, speedAt, startRace, step, type Policy, type Race } from './engine';
+import { lasts as pdLasts } from '../model/pd';
+import { aeroShare, holdPower, speedAt, startRace, step, type Policy, type Race } from './engine';
 import { pointsFor } from '../scout/forecast';
 import { mulberry32 } from './random';
 import { onTheDay, type SimRider } from './rider';
@@ -85,7 +86,7 @@ function slice(c: SimCourse, fromM: number, toM: number): SimCourse {
 /** Time to ride from the foot to `toM` at a steady power, s: the rider alone, or with copies of themselves for a group's draft. */
 function climbTime(c: SimCourse, r: SimRider, power: number, toM: number, v0: number, size = 1): number {
   // Unlimited, so the time shows what a power would take even beyond what the rider has.
-  const free = { ...r, wPrime: 1e12, p5: 1e9 };
+  const free = { ...r, wPrime: 1e12, p5: 1e9, pmax: undefined };
   const race = startRace(c, Array.from({ length: size }, () => free), 0, v0);
   while (race.groups.length && race.groups[0].pos < toM && race.t < 3600) step(race, () => ({ power, hold: Infinity }));
   const g = race.groups[0];
@@ -103,8 +104,10 @@ function powerFor(c: SimCourse, r: SimRider, secs: number, toM: number, v0: numb
 function soloPacing(c: SimCourse, r: SimRider, toM: number, v0: number): { w: number; s: number } {
   const t = (p: number) => climbTime(c, r, p, toM, v0);
   let lo = r.cp, hi = r.p5;
-  if (t(hi) * (hi - r.cp) <= r.wPrime) return { w: hi, s: t(hi) };
-  for (let k = 0; k < 25; k++) { const m = (lo + hi) / 2; if (t(m) * (m - r.cp) > r.wPrime) hi = m; else lo = m; }
+  // How long a power lasts from full: W′ / (P − CP), or the power-duration model's (TASK-47).
+  const lasts = (p: number) => (r.pmax ? pdLasts({ cp: r.cp, wPrime: r.wPrime, pmax: r.pmax }, p) : r.wPrime / (p - r.cp));
+  if (t(hi) <= lasts(hi)) return { w: hi, s: t(hi) };
+  for (let k = 0; k < 25; k++) { const m = (lo + hi) / 2; if (t(m) > lasts(m)) hi = m; else lo = m; }
   return { w: lo, s: t(lo) };
 }
 
@@ -118,7 +121,7 @@ const policy = (topM: number): Policy => (race, i, g) => {
   const r = race.riders[i];
   if (g.pos >= topM) return { power: r.cp, hold: Infinity };
   const left = Math.max(15, (topM - g.pos) / Math.max(1, g.v));
-  return { power: r.cp + Math.max(0, race.wbal[i]) / left, hold: Infinity };
+  return { power: holdPower(r, left, Math.max(0, race.wbal[i])), hold: Infinity };
 };
 
 /** The riders crossing together with the first one, by crossing time (NaN: never got there). */

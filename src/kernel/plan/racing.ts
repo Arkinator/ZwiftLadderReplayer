@@ -1,7 +1,7 @@
 import type { Side } from '../model/types';
 import type { SimCourse } from './course';
 import { gradeAt } from './course';
-import { aeroShare, resistance, startRace, step, type Group, type Policy, type Race } from './engine';
+import { aeroShare, holdPower, resistance, startRace, step, type Group, type Policy, type Race } from './engine';
 import { gaussian, mulberry32, type Random } from './random';
 import { onTheDay, type SimRider } from './rider';
 import type { Behaviour } from './behaviour';
@@ -301,7 +301,7 @@ function planAttack(race: Race, i: number, g: Group, s: State): number | null {
   if (p.flat) {
     const r = race.riders[i];
     const left = p.untilM !== null ? (p.untilM - g.pos) / Math.max(1, g.v) : (p.durS ?? 0) - t;
-    return Math.min(r.p5, r.cp + Math.max(0, race.wbal[i]) / Math.max(FLAT_MIN_S, left));
+    return Math.min(r.p5, holdPower(r, Math.max(FLAT_MIN_S, left), Math.max(0, race.wbal[i])));
   }
   // A ramp: from 85 % to 115 % of the target over the effort, the same on average.
   const prog = p.untilM !== null ? (g.pos - s.planFrom[a]) / Math.max(1, p.untilM - s.planFrom[a]) : t / Math.max(1, p.durS ?? 1);
@@ -422,7 +422,7 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2R
       // A lead-out: from LEAD_M before the launch, as hard as they can for what's left of it, with the sprinter in the group.
       if (sp && sp.leadOut.includes(i) && g.members.includes(sp.sprinter)) {
         const toLaunch = lineM - g.pos - sp.launchM;
-        if (toLaunch <= LEAD_M) return { power: r.cp + race.wbal[i] / Math.max(10, toLaunch / Math.max(1, g.v)), hold: Infinity };
+        if (toLaunch <= LEAD_M) return { power: holdPower(r, Math.max(10, toLaunch / Math.max(1, g.v)), race.wbal[i]), hold: Infinity };
       }
     }
     const own = paceIn(race, i, g, grade, s);

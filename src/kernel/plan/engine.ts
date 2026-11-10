@@ -3,6 +3,7 @@ import { gradeAt } from './course';
 import { draftNet, groupShare } from '../model/draft';
 import type { SimRider } from './rider';
 import { aeroFitted, simOptions } from './options';
+import { ceiling, holdFor } from '../model/pd';
 
 // The race, a second at a time. Riders ride in groups: a group shares one position and speed. Its
 // pace is set by whoever wants to go fastest; the others pay what that pace costs them, sitting in
@@ -88,11 +89,18 @@ export const cpNow = (race: Race, i: number) => {
   return f ? r.cp * Math.max(f.floor ?? 0.8, 1 - (f.k * race.spent[i]) / r.wPrime) : r.cp;
 };
 
-/** The most a rider can put out this second: up to their 5 s best while W′ lasts, then CP. */
+/** The most a rider can put out this second: up to their 5 s best while W′ lasts, then CP (with a power-duration model, TASK-47: its ceiling on the W′ left). */
 export const capacity = (race: Race, i: number) => {
   const r = race.riders[i], bal = race.wbal[i], cp = cpNow(race, i);
-  return bal > 0 ? Math.min(r.p5, cp + bal) : cp;
+  if (!(bal > 0)) return cp;
+  return Math.min(r.p5, r.pmax ? ceiling({ cp, wPrime: r.wPrime, pmax: r.pmax }, bal) : cp + bal);
 };
+
+/**
+ * The power a rider holds for s seconds on the W′ they have (`bal`, J; default full): CP + W′ / s, or
+ * with a power-duration model (TASK-47) its curve, as far as that W′ goes.
+ */
+export const holdPower = (r: SimRider, s: number, bal = r.wPrime) => (r.pmax ? holdFor({ cp: r.cp, wPrime: r.wPrime, pmax: r.pmax }, s, bal) : r.cp + bal / s);
 
 export function startRace(course: SimCourse, riders: SimRider[], at = 0, v = 10): Race {
   return {

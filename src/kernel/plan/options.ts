@@ -77,6 +77,12 @@ export interface SimOptions {
    * drops come out as real ones.
    */
   climbDebt?: boolean;
+  /**
+   * TASK-47: each rider on a power-duration model (model/pd.ts: Morton's 3 parameters, CP and W′ as the
+   * 2-parameter fit's, Pmax from the whole bests curve): the most a rider can put out falls with the W′ left
+   * (CP + (Pmax − CP) × share left), in place of CP + W′ up to the 5 s best.
+   */
+  pd?: boolean;
 }
 
 import { W1 } from './w1';
@@ -171,9 +177,11 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * line sharing out places. Riders reach the climbs with real W′ (later-dropped riders' median at the
  * foot 0.42 → 0.75, real 0.78), finale drops and gaps as real ones (doc-6 "TASK-37"). Its vELO
  * weight stays W3_VELO_WEIGHT: refitted on its own runs (0.45 / 0.20 / 0.10 / 0.04 / 0.02 / 0.01) it was
- * worse on the held races (mean Brier 0.1220 against 0.1211).
+ * worse on the held races (mean Brier 0.1220 against 0.1211). Since TASK-47 (10 Nov) every rider rides on
+ * Morton's power-duration model (pd): the 2,785 held races' mean Brier 0.1188 → 0.1187, the start
+ * 0.1695 → 0.1686 (doc-6 "TASK-47").
  */
-export const W3: SimOptions = { ...W3_Q5, paceTable: PACE_37, climbDebt: true };
+export const W3: SimOptions = { ...W3_Q5, paceTable: PACE_37, climbDebt: true, pd: true };
 
 let opts: SimOptions = { ...W3 };
 

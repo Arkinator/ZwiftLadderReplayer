@@ -5,6 +5,7 @@ import { masterOf, result, summarize, typicalRuns, type Baseline, type Typical }
 import { RACE_SPREAD } from './hardtest';
 import { CHECKPOINTS, clusters, drawRun, FLAT_MIN_S, GROUP_GAP_S, raceRun, type Order, type Run, type RunPlan } from './racing';
 import type { SimRider } from './rider';
+import { holdPower } from './engine';
 
 // A plan: a short list of moves for one team. Each run of the race is ridden twice on the same draw
 // (form on the day, sprint luck, where everyone would attack): once with no plan (the baseline),
@@ -184,7 +185,7 @@ export function compile(plan: Plan, riders: SimRider[], lineM: number): RunPlan 
           if ('wkg' in I) return I.wkg * r.weightKg;
           if ('cp' in I) return I.cp * r.cp;
           const secs = 'm' in m.until ? (Math.min(lineM, m.until.m) - m.fromM) / ATTACK_V : m.until.s;
-          return Math.min(r.p5, r.cp + r.wPrime / Math.max(FLAT_MIN_S, secs));
+          return Math.min(r.p5, holdPower(r, Math.max(FLAT_MIN_S, secs)));
         }),
         flat: 'flat' in m.intensity,
         rival: !!m.rival,

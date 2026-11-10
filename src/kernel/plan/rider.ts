@@ -1,6 +1,7 @@
 import type { Bests, Dated, RiderProfile, Side } from '../model/types';
 import type { LineupRider } from '../model/lineup';
 import { fitCriticalPower } from '../model/wbal';
+import { fitPmax, mortonThrough } from '../model/pd';
 import { gaussian, type Random } from './random';
 import { simOptions } from './options';
 import { CURVE_S, mlBasis, veloOf, type MlBasis } from './w2';
@@ -20,6 +21,11 @@ export interface SimRider {
   /** Best 5 s and 15 s power, W: the most a rider can put out, and their sprint. */
   p5: number;
   p15: number;
+  /**
+   * TASK-47 (options.ts pd): Morton's Pmax, W: the rider rides on P(t) = CP + W′ / (t + W′ / (Pmax − CP)),
+   * the most they can put out falling with W′ (model/pd.ts). Without it: CP + W′ / t up to the 5 s best.
+   */
+  pmax?: number;
   /** Drag area alone in the wind, m². */
   cda: number;
   /** Where the numbers come from: power bests, Zwift's estimates (zFTP, zMAP), or the category's typical numbers. */
@@ -104,9 +110,9 @@ function bare(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
       const wPrime = map && map > ftp ? Math.min(t.wPrime * kg, W_PRIME_MAX, Math.max(W_PRIME_MIN, (map - ftp) * MAP_S)) : t.wPrime * kg;
       // The sprint: the category's, scaled by how this rider's CP compares with the category's.
       const k = ftp / (t.cp * kg);
-      return { ...base, cp: ftp * cs, wPrime: wPrime * ws, p5: t.p5 * kg * k, p15: t.p15 * kg * k, from: 'zwift', noData: false };
+      return pd({ ...base, cp: ftp * cs, wPrime: wPrime * ws, p5: t.p5 * kg * k, p15: t.p15 * kg * k, from: 'zwift', noData: false });
     }
-    return { ...base, cp: t.cp * kg * cs, wPrime: t.wPrime * kg * ws, p5: t.p5 * kg, p15: t.p15 * kg, from: 'typical', noData: true };
+    return pd({ ...base, cp: t.cp * kg * cs, wPrime: t.wPrime * kg * ws, p5: t.p5 * kg, p15: t.p15 * kg, from: 'typical', noData: true });
   }
   // Short bests can be missing; then a sprint in line with the rider's CP.
   const p15 = wattsAt(b, 15, kg) || Math.max(wattsAt(b, 30, kg), fit.cp * 2.2);
@@ -114,13 +120,21 @@ function bare(r: LineupRider, p?: RiderProfile, before?: string): SimRider {
   // The fit leans on the longer efforts and overstates W′ for a minute or so: no faster over 60 s than their best.
   const p60 = wattsAt(b, 60, kg);
   const wPrime = p60 > fit.cp ? Math.min(fit.wPrime, Math.max(W_PRIME_MIN, (p60 - fit.cp) * 60)) : fit.wPrime;
-  return { ...base, cp: fit.cp * cs, wPrime: wPrime * ws, p5, p15, from: 'bests', noData: false };
+  if (o.pd) {
+    // TASK-47: Pmax from the whole curve, CP and W′ as fitted.
+    const pm = fitPmax(fit.cp, wPrime, Object.keys({ ...b.w, ...b.wkg }).map(Number).map((d) => ({ t: d, p: wattsAt(b, d, kg) })));
+    if (pm) return { ...base, cp: fit.cp * cs, wPrime: wPrime * ws, pmax: fit.cp * cs + (pm - fit.cp) * ws, p5, p15, from: 'bests', noData: false };
+  }
+  return pd({ ...base, cp: fit.cp * cs, wPrime: wPrime * ws, p5, p15, from: 'bests', noData: false });
 }
+
+/** With options.ts pd and no curve to fit: Morton's model through CP, W′ and the 5 s best. */
+const pd = (r: SimRider): SimRider => (simOptions().pd ? { ...r, pmax: mortonThrough(r.cp, r.wPrime, r.p5).pmax } : r);
 
 /** The riders on the day: CP, W′ and sprint each a few % up or down (`spread`, one standard deviation). */
 export function onTheDay(riders: SimRider[], rnd: Random, spread: number): SimRider[] {
   return riders.map((r) => {
     const f = Math.max(0.7, 1 + spread * gaussian(rnd));
-    return { ...r, cp: r.cp * f, wPrime: r.wPrime * f, p5: r.p5 * f, p15: r.p15 * f, curve: r.curve?.map((w) => w * f) };
+    return { ...r, cp: r.cp * f, wPrime: r.wPrime * f, p5: r.p5 * f, p15: r.p15 * f, curve: r.curve?.map((w) => w * f), ...(r.pmax ? { pmax: r.pmax * f } : {}) };
   });
 }
