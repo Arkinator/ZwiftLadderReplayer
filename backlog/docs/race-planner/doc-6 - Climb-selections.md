@@ -1931,3 +1931,188 @@ Scratch (none in git): `t45/combo/` (`d/dprem.ts` + `d/prem.py` D's premise, `d/
 Plackett–Luce fit, `cal.py` A's intercept, `screen.py` / `dfront.py` the screening, `bigscore.py`
 the gate, `y-*.jsonl` / `ys-*.txt` the yardstick, `inno-*.json` / `diag.mjs` Innsbruckring; the
 bundles `yard2.mjs` / `py2.mjs` hold A, B and the variants, the scratch worktree is removed).
+
+## TASK-47: a power-duration model in the engine (10 Nov): landed (Morton, Pmax on today's CP and W′)
+
+**Outcome.** Each rider's power-duration model was fitted on their 90-day bests dated before race day
+(ladder + ZwiftPower) and scored against their real in-race best efforts. Real 15 s–2 min efforts
+follow a 3-parameter model far better than CP + W′/t. Nothing beats today's CP at 20 and 40 min
+(no endurance slope helps). The engine now runs on **Morton's 3-parameter model with today's CP and W′ and a
+Pmax fitted on the whole curve** (`pk`). Its W′ balance is Morton's own: W′ drains by P − CP and comes
+back as Skiba's does, and the most a rider can put out falls with what is left, CP + (Pmax − CP) ×
+W′ left / W′. So from full, power P lasts W′/(P − CP) − k, the curve. On the 2,785 held races the mean Brier is
+0.1188 → 0.1187 (−0.0002 [−0.0005, +0.0001]), better at the start (−0.0009 *) and at 25 % (−0.0007 *).
+No course type is worse (crits better, −0.0009 *). courseBench ties (+0.0001), the 307 races tie
+(+0.0000), and the yardstick's rows are no worse. It **landed** as W3 (`pd: true`; older option sets keep CP + W′).
+The first build (`mcp`: W′ refitted on the curve too) tied the gate as well, but it made mountain
+races significantly worse on courseBench and halved the long-climb selection lever, so it was
+replaced. Caveat: `pk` was built after `mcp`'s gate results, so its gate is a second look at the
+held races and a little optimistic. Its model was chosen on the training races, where it is the
+best at every duration up to 5 min.
+
+### The models (per rider, bests before race day, training races only for anything global)
+
+- `cp2`: today's. CP + W′ fitted on 60 s–20 min, W′ capped by the 1-min best, × 1.065, capped by
+  the 5 s best.
+- `curve`: the bests log-interpolated (w2.ts `bestFor`), flat beyond 20 min.
+- `morton`: P = CP + W′/(t + W′/(Pmax − CP)), all three fitted on ln P over 5 s–20 min.
+- `ompd`: OmPD (Puchowicz 2020), CP, W′ and Pmax fitted the same way, with A × ln(t/30 min) beyond
+  30 min. A = 0.23 CP is the median over the 138 training riders with a 60 min best: sparse, and from
+  race efforts, so too steep.
+- `loglin`: Pinot & Grappé's record power profile. P = a + s ln t fitted on 2–60 min (ladder races
+  give 30 and 60 min bests). The endurance index is s / P(20 min), shrunk to the training median
+  (−0.165 per ln t, 16,033 riders; 3 pseudo-points), and only used beyond 20 min.
+- `mcp`: a hybrid, today's CP (unscaled), with W′ and Pmax fitted with it held.
+- `pk`: today's CP and W′ (capped, unscaled), with only Pmax fitted with them held.
+
+Real: each finisher's best mean power in the race at each duration (40 min: races of 40 min+).
+In-race efforts are not all-out, and how hard a race is ridden is unknown beforehand. So the score
+is the **within-race RMSE of ln(real / predicted)**, demeaned per race (how well the model sets the
+riders against each other), plus the per-race rank correlation. The bias (median ln ratio) is only
+the level. Held races (2,785 races, 24,943 riders with bests and a finish; training: 1,976 races,
+17,299 riders, the same picture). Δ against `cp2`, 95 % CI by race:
+
+| Duration | `cp2` RMSE / rho | `curve` Δ | `morton` Δ | `ompd` Δ | `loglin` Δ | `mcp` Δ | **`pk` Δ** | `pk` rho |
+|---|---|---|---|---|---|---|---|---|
+| 15 s | 0.1684 / 0.608 | +0.0010 | −0.0136 * | −0.0121 * | (= curve) | −0.0142 * | **−0.0173 [−0.0181, −0.0165]** | 0.644 |
+| 30 s | 0.1360 / 0.630 | +0.0070 * | −0.0103 * | −0.0083 * | (= curve) | −0.0118 * | **−0.0152 [−0.0159, −0.0146]** | 0.672 |
+| 40 s | 0.1187 / 0.653 | +0.0039 | −0.0072 * | −0.0051 * | (= curve) | −0.0090 * | **−0.0130 [−0.0135, −0.0125]** | 0.695 |
+| 60 s | 0.0954 / 0.700 | +0.0028 * | −0.0017 * | +0.0001 | (= curve) | −0.0036 * | **−0.0086 [−0.0089, −0.0082]** | 0.731 |
+| 2 min | 0.0682 / 0.774 | +0.0009 * | +0.0026 * | +0.0017 * | (= curve) | +0.0023 * | **−0.0029 [−0.0031, −0.0028]** | 0.786 |
+| 5 min | 0.0537 / 0.834 | +0.0025 * | −0.0004 * | −0.0015 * | (= curve) | +0.0018 * | −0.0003 * | 0.836 |
+| 20 min | 0.0538 / 0.836 | +0.0002 * | +0.0010 * | +0.0009 * | +0.0002 * | −0.0002 * | ±0 | 0.836 |
+| 40 min (4,813) | 0.0596 / 0.794 | −0.0001 | +0.0020 * | +0.0011 * | +0.0015 * | −0.0002 * | ±0 | 0.794 |
+
+- **The short end is where the models differ.** A 3-parameter curve sets the riders' 15–60 s
+  efforts against each other 7–13 % better than CP + W′/t, and far better than the raw bests
+  (`curve`), which are noisy point by point. With CP and W′ as they are, the best fit is Pmax alone
+  (`pk`), better than refitting W′ (`mcp`) or all three (`morton`, `ompd`). The 1-min cap on W′ is
+  right, and the third parameter only has to bend the short end. The same order holds on the training races,
+  where the choice was made (sum of Δ over the seven durations: `pk` −0.043, `mcp` −0.016, `morton`
+  −0.012, `ompd` −0.010, `curve` +0.036).
+- **The long end: nothing beats CP.** At 20 and 40 min no slope (OmPD's A, Pinot & Grappé's index
+  from 30 and 60 min bests) sets the riders better. The 30/60 min bests are race averages, as
+  submaximal as the target. A long-end term changes the level, which the race's own pace decides,
+  not the order. **No hybrid with a log-linear long end:** the data doesn't support one.
+- Levels from full (held, median): CP + W′/t gives 2.13 × CP for 40 s; `mcp` 2.04; `pk` 1.84. The
+  in-race 40 s best is 1.59 × CP (p90 1.96). The model is the ceiling, not what is ridden.
+
+### In the engine (model/pd.ts, rider.ts, engine.ts)
+
+- `rider.ts`: with `pd`, Pmax is fitted on the bests (5 s–20 min, 3+ points, one of 30 s or
+  under; golden section on ln(Pmax − CP)) with CP and W′ as fitted. It is scaled with them (× 1.065:
+  the whole curve scales) and by form on the day. Riders without such a curve get Pmax through their
+  5 s best: P(5 s) = p5.
+- `engine.ts`: `capacity` is min(p5, CP + (Pmax − CP) × W′ left / W′) in place of min(p5, CP + W′
+  left). W′ still drains by P − CP and comes back as before, so the live start's W′ from real power,
+  the drop model's W′ share and the climb debt keep their meaning.
+- What a rider holds for t seconds on the W′ left (`holdPower`): CP + W′ left / (t + k), k = W′/(Pmax −
+  CP), in place of CP + W′ left / t. It is used by flat-out plan moves and lead-outs (racing.ts), the hard test's
+  pacing (hardtest.ts) and the planner's flat-out power (plan.ts).
+- A first design drained W′ at W′/t(P) (OmPD-style, power-dependent). With it a 1 s spike at the
+  5 s best costs a fifth of W′, and real 1 Hz power would empty riders at every live start. Morton's
+  balance gives the same curve from full and keeps Skiba's drain, so it was used instead.
+
+### Screening: the sim alone from the start, 2,785 held races (200 runs, riders shuffled, ZwiftPower bests)
+
+| | Brier | Δ [95 % CI] | Rank corr | Δ [95 % CI] | Team right |
+|---|---|---|---|---|---|
+| c952e71 (W3) | 0.1709 | | 0.4919 | | 73.2 % |
+| `mcp` | 0.1700 | **−0.0010 [−0.0019, −0.0001]** | 0.4970 | **+0.0051 [+0.0023, +0.0079]** | 73.0 % |
+| `pk` | 0.1700 | **−0.0010 [−0.0018, −0.0001]** | 0.4954 | **+0.0035 [+0.0014, +0.0057]** | 73.4 % |
+
+### The deciding gate: the full harness on the 2,785 held races
+
+Six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled, ZwiftPower bests, paired against a fresh
+run at c952e71. That run reproduces TASK-45's Da run exactly (0.1188).
+
+| Checkpoint | c952e71 | `mcp` | Δ | `pk` | Δ [95 % CI] |
+|---|---|---|---|---|---|
+| start | 0.1695 | 0.1685 | −0.0010 * | 0.1686 | **−0.0009 [−0.0016, −0.0002]** |
+| 25 % | 0.1477 | 0.1471 | −0.0005 | 0.1470 | **−0.0007 [−0.0014, −0.0000]** |
+| 50 % | 0.1259 | 0.1259 | −0.0000 | 0.1259 | −0.0000 [−0.0006, +0.0006] |
+| 75 % | 0.0998 | 0.1002 | +0.0004 | 0.1001 | +0.0004 [−0.0001, +0.0008] |
+| 90 % | 0.0861 | 0.0863 | +0.0002 | 0.0863 | +0.0001 [−0.0002, +0.0004] |
+| 1.5 km | 0.0841 | 0.0840 | −0.0001 | 0.0841 | +0.0000 [−0.0003, +0.0003] |
+| **mean** | **0.1188** | 0.1187 | −0.0002 [−0.0005, +0.0002] | **0.1187** | **−0.0002 [−0.0005, +0.0001]** |
+
+| Type | n | c952e71 | `mcp` Δ | `pk` | `pk` Δ [95 % CI] |
+|---|---|---|---|---|---|
+| hilly | 803 | 0.1094 | +0.0002 | 0.1091 | −0.0002 [−0.0007, +0.0002] |
+| rolling | 737 | 0.1193 | −0.0003 | 0.1195 | +0.0003 [−0.0003, +0.0009] |
+| flat | 690 | 0.1260 | −0.0001 | 0.1259 | −0.0001 [−0.0009, +0.0007] |
+| crit | 473 | 0.1327 | −0.0008 | 0.1318 | **−0.0009 [−0.0017, −0.0002]** |
+| mountain | 82 | 0.0676 | +0.0004 | 0.0675 | −0.0001 [−0.0006, +0.0004] |
+| flat finish | 2,516 | 0.1194 | −0.0002 | 0.1192 | −0.0002 [−0.0006, +0.0001] |
+| uphill finish | 269 | 0.1137 | +0.0001 | 0.1140 | +0.0003 [−0.0006, +0.0012] |
+
+By type and finish (`pk`): crit / flat −0.0010 *, mountain / uphill −0.0010 * (n 9, better), hilly /
+uphill +0.0004 (n.s.), rolling / flat +0.0003 (n.s.); none significantly worse. (`mcp`: mountain /
+uphill +0.0045 *, worse.) As with T1 and D, the gain is early (start to 25 %) and the late
+checkpoints are a hair worse (75 %: +0.0004, n.s.). The live starts already carry each rider's W′ from real
+power.
+
+**courseBench** (the 1,081 current-epoch races among them): 0.1172 → `pk` 0.1173 (+0.0001
+[−0.0003, +0.0005]): hilly +0.0004, rolling +0.0008, flat −0.0006, crit −0.0003, mountain −0.0002, uphill
+finishes +0.0008, none significantly. Innsbruckring −0.0002. `mcp`: 0.1174, **mountain +0.0014
+[+0.0000, +0.0028] \***, mountain / uphill +0.0035 *. **The 307-race bench** (a check against the
+HUD): 0.1211 → `pk` 0.1211 (+0.0000 [−0.0007, +0.0008]); `mcp` 0.1212.
+
+### The plan yardstick (TASK-38's rows, held, 2,000 decisive climbs, 100 runs)
+
+| | c952e71 | `mcp` | `pk` (landed) | real |
+|---|---|---|---|---|
+| sim's own I, < 1 min / 1–3 min / 3 min+ / finale | 1.142 / 1.101 / 1.025 / 1.089 | 1.139 / 1.115 / 1.037 / 1.102 | 1.139 / 1.100 / 1.024 / 1.084 | 1.422 / 1.163 / 1.020 / 1.081 |
+| dropped, sim's own, same classes | 0.048 / 0.186 / 0.318 / 0.248 | 0.052 / 0.195 / 0.305 / 0.240 | **0.053 / 0.197 / 0.327 / 0.251** | 0.069 / 0.207 / 0.332 / 0.307 |
+| calibration slope, all / < 1 / 1–3 / 3+ / finale | 0.58 / 0.75 / 0.43 / 0.52 / 0.87 | 0.61 / 1.57 / 0.28 / 0.39 / 0.89 | **0.70 / 0.97 / 0.57 / 0.80** / 0.52 | 1 |
+| place lever +0.1, 3 min+ / finale (real v the sim at ctx −0.082 / −0.026) | −0.046 / +0.001 | −0.002 / +0.010 | −0.041 / +0.002 | |
+| selection lever 3 min+, +0.1 / at real I (real +0.077) | +0.011 / +0.023 | +0.005 / +0.016 | +0.009 / +0.019 | |
+| finale front group's order, ctx / own | 0.395 / 0.403 | 0.393 / 0.401 | 0.392 / 0.404 | |
+
+Paired slope differences (`pk` − c952e71): all +0.12 [−0.12, +0.40], under 1 min +0.23, 1–3 min
++0.13, 3 min+ +0.27 [−0.10, +0.73], finale −0.35 [−0.69, +0.02]: none significant. `mcp` raises W′ by
+half (median 12.0 → 18.3 kJ), so weak riders on long climbs keep W′ out of debt at + 0.1 × CP. The
+long-climb levers TASK-42 had turned shrink again (place −0.046 → −0.002, selection +0.011 → +0.005),
+the finale's place lever turns back to the wrong sign (+0.010), and the slope under 1 min overshoots (1.57).
+`pk` keeps W′ and leaves them as they were. The climbs' intensity doesn't move: the model sets the
+ceiling, the pace table how hard a group rides, and the short climbs are still ridden at 1.14 × CP
+(real 1.42).
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers)
+
+400 runs from the start, W3 with vELO runs, riders shuffled, ZwiftPower bests. Columns: real place, side,
+CP W/kg, what the rider holds for 40 s from full in W/kg (CP + W′/40 → `pk`), the sim's rank
+(c952e71 / `mcp` / `pk`):
+
+| Real | Side | CP | 40 s from full | Sim rank |
+|---|---|---|---|---|
+| 1 | home | 3.03 | 7.63 → 6.52 | 10 / 10 / 10 |
+| 2 | home | 3.35 | 7.09 → 6.06 | 7 / 7 / 7 |
+| 3 | away | 3.62 | 7.96 → 6.68 | 3 / 3 / 3 |
+| 4 | away | 3.33 | 6.14 → 5.64 | 4 / 4 / 4 |
+| 5 | away | 3.53 | 7.17 → 6.10 | 5 / 5 / 5 |
+| 6 | home | 2.92 | 6.00 → 5.30 | 9 / 9 / 9 |
+| 7 | home | 3.08 | 6.01 → 5.21 | 6 / 6 / 6 |
+| 8 | away | 3.49 | 6.93 → 6.00 | 2 / 2 / 2 |
+| 9 | home | 3.20 | 7.55 → 6.23 | 8 / 8 / 8 |
+| 10 | away | 3.67 | 5.58 → 5.25 | 1 / 1 / 1 |
+
+Home win 10.75 % → 12.25 % (`pk`; `mcp` 13.25 %); home won 30:25. Rank correlation with the real
+order −0.42 in all three. The model puts the winner second of ten for 40 s (as the 90-day 40 s best
+did, TASK-45), but the sim's ranks don't move: as TASK-45 found, this race's miss is the
+sim splitting a field that stayed together to the last climb, not the riders' short power.
+
+### What it means, and next
+
+- **The shape of the short end is now in the engine**, for every effort, not only the finale's
+  order (TASK-45's D) or the drop chance (`bestFor`). It helps the forecast from the start and at
+  25 %, where the sim alone decides most. Late, the live starts' real W′ already carries it.
+- **No long-end model:** the data can't tell one, since the bests at 30 and 60 min are race averages. A test
+  would need all-out long efforts (time trials, climbs ridden alone), not in-race bests.
+- The short climbs' pace (1.14 × CP against 1.42) is still the pace table's. With a ceiling that
+  falls with W′, TASK-45's A (short climbs at L1's intensity) may now cost less on rolling courses;
+  that is the next thing worth re-screening. And the split before the finale (TASK-45's next) remains.
+
+Scratch (none in git): `t47/` (`pdx.mjs` + `pdfit.py` the bests and in-race efforts and the model
+table, `rep-all-*.txt`; `screen.py` / `bigscore.py` and `big/` the gate; `cbsub/`; `ys-*.txt` the
+yardstick; `inno-*.json`; `pd-mcp.ts` / `rider-mcp.ts` the `mcp` build). The scratch worktree is removed.

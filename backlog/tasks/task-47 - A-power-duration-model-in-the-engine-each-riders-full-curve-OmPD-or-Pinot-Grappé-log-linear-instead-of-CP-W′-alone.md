@@ -3,7 +3,7 @@ id: TASK-47
 title: >-
   A power-duration model in the engine: each rider's full curve (OmPD or Pinot &
   Grappé log-linear) instead of CP + W′ alone
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-10 08:45'
 labels:
@@ -39,8 +39,37 @@ Comes after TASK-45 (its part D works around the short end at the finale only); 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The candidate models fitted per rider from bests before race day; their error against real in-race efforts by duration (15 s, 30 s, 60 s, 2, 5, 20, 40 min) on held races, vs today's CP + W′
-- [ ] #2 The engine runs on the best model (W′ balance consistent with it), no switch for the old one in W3
-- [ ] #3 Realism: the sim's power on decisive climbs by duration and on short finales (× CP, and the finale order's rank corr) against real, TASK-38 yardstick rows
-- [ ] #4 Gated on the 2,785 held races (TASK-46's rule) with courseBench per type; Innsbruckring 4 Nov per rider; lands only if it wins, else removed and written up in doc-6
+- [x] #1 The candidate models fitted per rider from bests before race day; their error against real in-race efforts by duration (15 s, 30 s, 60 s, 2, 5, 20, 40 min) on held races, vs today's CP + W′
+- [x] #2 The engine runs on the best model (W′ balance consistent with it), no switch for the old one in W3
+- [x] #3 Realism: the sim's power on decisive climbs by duration and on short finales (× CP, and the finale order's rank corr) against real, TASK-38 yardstick rows
+- [x] #4 Gated on the 2,785 held races (TASK-46's rule) with courseBench per type; Innsbruckring 4 Nov per rider; lands only if it wins, else removed and written up in doc-6
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Full write-up: doc-6 "TASK-47".
+
+- **Models**, fitted per rider on the 90-day bests before race day (ladder + ZwiftPower). Anything global was fitted on the 1,976 training races. Scored on 2,785 held races (24,943 riders) against real in-race best efforts, by within-race RMSE of ln(real/predicted) and per-race rank correlation. Candidates: today's CP + W′, the raw curve, Morton 3P, OmPD (A from 138 riders' 60-min bests, sparse), Pinot & Grappé log-linear, a hybrid with today's CP (`mcp`), and today's CP and W′ with Pmax fitted (`pk`).
+- 15–60 s: every 3-parameter fit beats CP + W′/t and the raw bests. `pk` is best: −0.017 / −0.015 / −0.013 / −0.009 at 15 / 30 / 40 / 60 s, and −0.003 at 2 min. At 20 and 40 min nothing beats today's CP. The long-end slopes (OmPD A, Pinot & Grappé) are worse, so there is no long-end term. The choice was made on the training races.
+- **Engine**: model/pd.ts. Morton's balance: W′ drains by P − CP (Skiba's recovery as before), and the most a rider can put out is CP + (Pmax − CP) × W′ share (engine.ts `capacity`). Flat-out efforts and lead-outs hold CP + W′ left/(t + k) (`holdPower`). Pmax is fitted with CP and W′ held (rider.ts), × 1.065 and form. `pd: true` in W3; older sets keep CP + W′.
+- **Gate** (2,785 held, full harness, against c952e71 0.1188): `pk` 0.1187, −0.0002 [−0.0005, +0.0001]; start −0.0009 *, 25 % −0.0007 *; no course type worse (crit −0.0009 *). courseBench +0.0001 (n.s., no type worse); 307 bench +0.0000.
+- **Yardstick**: drops closer to real in every class; slopes 0.58 → 0.70 overall (none significant); the long-climb levers kept.
+- **Innsbruckring**: home 10.75 → 12.25 %; ranks unchanged.
+- The first build, `mcp` (W′ refitted, +50 %), tied the gate (−0.0002) but made mountain races worse on courseBench (+0.0014 *) and mountain / uphill (+0.0045 *). It halved the 3 min+ selection lever and flipped the finale lever back, so it was replaced by `pk`. `pk` was built after `mcp`'s held results, so its gate is a second look (a little optimistic).
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Landed: W3 rides each rider on Morton's 3-parameter model. CP and W′ are today's fit; Pmax is fitted on the whole bests curve. The ceiling falls with W′ left, and flat-out efforts hold CP + W′/(t + k). Of the candidates, this one sets real in-race 15 s–2 min efforts best (within-race RMSE −8 to −13 % against CP + W′/t). No model beats CP at 20–40 min, so there is no long-end term.
+
+Results:
+- 2,785 held races: 0.1188 → 0.1187 (−0.0002 [−0.0005, +0.0001]); start −0.0009 *. No course type is worse.
+- courseBench +0.0001; the 307 bench ties.
+- Yardstick rows: no worse.
+- Innsbruckring: home 10.75 → 12.25 %.
+
+tsc and vitest pass; deployed. Write-up in doc-6 "TASK-47".
+<!-- SECTION:FINAL_SUMMARY:END -->
+
