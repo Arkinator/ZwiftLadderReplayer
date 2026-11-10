@@ -567,10 +567,15 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
   if (!w2 || !d.w2) return { finish: race.finish, rec };
   w2Finish(w2, race.finish);
   // A share of runs in vELO's order: by how far the leader is into the race.
-  const share = from ? Math.max(0, ...from.groups.map((g) => g.pos), ...[...from.finish].map((f) => (Number.isNaN(f) ? 0 : course.lengthM))) / course.lengthM : 0;
+  const share = shareOf(from, course.lengthM);
   const velo = simOptions().w2Velo !== false && w2VeloRated(d.day) && d.w2.veloU < w2VeloWeight(share, simOptions().veloWeight);
   if (velo) w2VeloOrder(d.day, race.finish, d.w2, from?.finish ?? null);
   return { finish: race.finish, rec, velo };
+}
+
+/** How far the leader is into the race from a start (a rider over the line: 1); none: 0. */
+export function shareOf(from: Start | null | undefined, lengthM: number): number {
+  return from ? Math.max(0, ...from.groups.map((g) => g.pos), ...[...from.finish].map((f) => (Number.isNaN(f) ? 0 : lengthM))) / lengthM : 0;
 }
 
 /** Riders by crossing time at a point, split where the gap is GROUP_GAP_S or more: front group first. */

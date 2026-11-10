@@ -3,6 +3,7 @@ import type { Side } from '../../kernel/model/types';
 import type { Behaviour } from '../../kernel/plan/behaviour';
 import type { SimCourse } from '../../kernel/plan/course';
 import type { Plan } from '../../kernel/plan/plan';
+import { winShown } from '../../kernel/plan/options';
 import { realChecks, type RealCheck } from '../../kernel/plan/realcheck';
 import type { SimRider } from '../../kernel/plan/rider';
 import { SEARCH_DEFAULTS, type Contender, type GenReport, type SearchConfig, type SearchResult, type Spot } from '../../kernel/plan/search';
@@ -256,7 +257,7 @@ export function SearchWindow({ s, side, team, teams, course, sim, plan, spread, 
               <>
                 <div class="pl-srch-stats">
                   <Stat k="Best gain" v={last ? pts(last.best) : '…'} sub={last ? `± ${(1.96 * last.se * 100).toFixed(1)} on ${view.last?.best.n ?? 0} runs` : ''} hi />
-                  <Stat k="Win chance" v={last ? `${pct(last.baseWin)} → ${pct(last.baseWin + last.best)}` : '…'} sub="no plan → best so far" />
+                  <Stat k="Win chance" v={last ? `${pct(winShown(last.baseWin))} → ${pct(winShown(last.baseWin + last.best))}` : '…'} sub="no plan → best so far" />
                   <Stat k="Plans tried" v={last ? last.plans.toLocaleString('en') : '0'} sub={`generation ${last?.gen ?? 0}`} />
                   <Stat k="Runs ridden" v={last ? last.runs.toLocaleString('en') : '0'} sub={runsPerS ? `${Math.round(runsPerS).toLocaleString('en')} / s` : ''} />
                   <Stat k="New kinds" v={last ? pct(last.novelty) : '–'} sub={last ? `mutation ${last.mutation.toFixed(2)}` : ''} />
@@ -369,7 +370,7 @@ function Leaders({ spots, baseWin, name, course }: { spots: Spot[]; baseWin: num
         <div key={p.id} class="pl-srch-row lead">
           <span class="pl-srch-rk mono">{i + 1}</span>
           <div class="pl-srch-txt"><PlanText p={p.plan} name={name} course={course} /></div>
-          <div class="pl-srch-num mono"><b>{pct(baseWin + p.dWin)}</b><small>{pts(p.dWin)} ± {(1.96 * p.se * 100).toFixed(1)} · {p.n} runs</small></div>
+          <div class="pl-srch-num mono"><b>{pct(winShown(baseWin + p.dWin))}</b><small>{pts(p.dWin)} ± {(1.96 * p.se * 100).toFixed(1)} · {p.n} runs</small></div>
         </div>
       ))}
     </section>
@@ -396,9 +397,10 @@ function RealFlags({ checks }: { checks: RealCheck[] }) {
 /** The contenders, ridden again on fresh draws: win chance with its 95 % bar against no plan's, the gain with its bar. */
 function Contenders({ r, name, course, sim, onOpen }: { r: SearchResult; name(id: number): string; course: RaceCourse; sim: SimCourse; onOpen(p: Plan, label: string): void }) {
   const [opened, setOpened] = useState<number[]>([]);
-  const hi = Math.min(1, Math.max(r.baseWin, ...r.contenders.map((c) => c.win + 1.96 * c.winSe)) + 0.05);
-  const lo = Math.max(0, Math.min(r.baseWin, ...r.contenders.map((c) => c.win - 1.96 * c.winSe)) - 0.05);
-  const at = (v: number) => `${((v - lo) / Math.max(0.01, hi - lo)) * 100}%`;
+  // Levels as shown (winShown, TASK-48): the bars and numbers; the gains stay as counted on the paired runs.
+  const hi = Math.min(1, winShown(Math.min(1, Math.max(r.baseWin, ...r.contenders.map((c) => c.win + 1.96 * c.winSe)))) + 0.05);
+  const lo = Math.max(0, winShown(Math.max(0, Math.min(r.baseWin, ...r.contenders.map((c) => c.win - 1.96 * c.winSe)))) - 0.05);
+  const at = (v: number) => `${((winShown(Math.min(1, Math.max(0, v))) - lo) / Math.max(0.01, hi - lo)) * 100}%`;
   return (
     <section class="pl-srch-res" aria-label="Contenders">
       <h3 class="lbl">The contenders <span class="pl-note">· ridden again {r.contenders[0]?.runs.toLocaleString('en') ?? 0} times each on fresh draws · {r.gens + 1} generations, {r.plans.toLocaleString('en')} plans, {r.runs.toLocaleString('en')} runs in {mmss(r.ms)}</span></h3>
@@ -413,14 +415,14 @@ function Contenders({ r, name, course, sim, onOpen }: { r: SearchResult; name(id
               <PlanText p={c.plan} name={name} course={course} />
               <RealFlags checks={realChecks(c.plan, sim)} />
             </div>
-            <div class="pl-srch-bar" title={`Win chance ${pct(c.win)}, 95 % from ${pct(c.win - 1.96 * c.winSe)} to ${pct(c.win + 1.96 * c.winSe)}; no plan ${pct(r.baseWin)}`}>
+            <div class="pl-srch-bar" title={`Win chance ${pct(winShown(c.win))}, 95 % from ${pct(winShown(Math.max(0, c.win - 1.96 * c.winSe)))} to ${pct(winShown(Math.min(1, c.win + 1.96 * c.winSe)))}; no plan ${pct(winShown(r.baseWin))}`}>
               <i class="base" style={{ left: at(r.baseWin) }} />
               <i class="fill" style={{ left: at(Math.min(r.baseWin, c.win)), width: `calc(${at(Math.max(r.baseWin, c.win))} - ${at(Math.min(r.baseWin, c.win))})` }} data-down={c.win < r.baseWin} />
               <i class="ci" style={{ left: at(c.win - 1.96 * c.winSe), width: `calc(${at(c.win + 1.96 * c.winSe)} - ${at(c.win - 1.96 * c.winSe)})` }} />
               <i class="pt" style={{ left: at(c.win) }} />
             </div>
             <div class="pl-srch-num mono">
-              <b>{pct(c.win)}</b>
+              <b>{pct(winShown(c.win))}</b>
               <small class={sure ? 'up' : worse ? 'down' : 'flat'}>{pts(c.dWin)} ± {(1.96 * c.dWinSe * 100).toFixed(1)}</small>
               <small title="Its gain in the search, on the runs it was picked on">search {pts(c.searchDWin, 0)}</small>
             </div>
@@ -428,7 +430,7 @@ function Contenders({ r, name, course, sim, onOpen }: { r: SearchResult; name(id
           </div>
         );
       })}
-      <p class="pl-note">Bars: win chance with its 95 % range; the line is no plan's ({pct(r.baseWin)}). Green: a gain clear of the noise. A plan's gain in the search is usually a little higher than on fresh draws: it was picked for luck as well as for being good.</p>
+      <p class="pl-note">Bars: win chance with its 95 % range; the line is no plan's ({pct(winShown(r.baseWin))}). Green: a gain clear of the noise. A plan's gain in the search is usually a little higher than on fresh draws: it was picked for luck as well as for being good.</p>
       <p class="pl-note">Real-race check, by kind of move: real moves in 2,437 ladder races, ridden in the sim from the second they started, with and without them. Where the sim said they gain, did they gain in the real race? Yes: about as much as the sim said; partly: less, or too few to tell; untested: the sim predicts almost nothing for real moves of the kind, so the real races can't back what a plan finds there. Sprint plans: in real races neither the launch nor a lead-out changed places (no effect). Orders aren't checked.</p>
     </section>
   );

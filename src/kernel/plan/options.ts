@@ -83,6 +83,11 @@ export interface SimOptions {
    * (CP + (Pmax − CP) × share left), in place of CP + W′ up to the 5 s best.
    */
   pd?: boolean;
+  /**
+   * TASK-48 (doc-6): the win chance's temperature by race share (the leader's), [share, k] points:
+   * the chance as counted, p, is shown as σ(k · logit p) (winChance). Fitted on training races.
+   */
+  winScale?: [number, number][];
 }
 
 import { W1 } from './w1';
@@ -162,6 +167,14 @@ export const REGROUP_5: NonNullable<SimOptions['regroup']> = { ...REGROUP, reach
 export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5, 0.2], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
 
 /**
+ * W3's win-chance temperature (TASK-48, winChance): early in a race the chance as counted is too
+ * timid. Fitted on 3,200 training races on the TASK-47 engine (Brier over the six checkpoints; the
+ * form, k alone by the leader's share and 1 from 75 % on, by 5-fold CV there). The 2,785 held
+ * races: mean Brier 0.1187 → 0.1185, the start 0.1685 → 0.1681 (doc-6 "TASK-48").
+ */
+export const W3_WIN_SCALE: [number, number][] = [[0, 1.05], [0.25, 1.11], [0.5, 1.1], [0.75, 1], [1, 1]];
+
+/**
  * W3 as of TASK-34 (6 Nov): W3_CP with R3 and REGROUP_5. Against W3_CP: behind a one-team break real
  * 86 % of CP, +1.5 s a minute, caught 8 %; W3_CP 114 %, −1.6 s, 29 %; this 93 %, +1.4 s, 8 %. Groups
  * at the line +0.60 → +0.26 too few, W′ 2 min after real moves 0.343 → 0.401 (real 0.423), the
@@ -179,11 +192,39 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * weight stays W3_VELO_WEIGHT: refitted on its own runs (0.45 / 0.20 / 0.10 / 0.04 / 0.02 / 0.01) it was
  * worse on the held races (mean Brier 0.1220 against 0.1211). Since TASK-47 (10 Nov) every rider rides on
  * Morton's power-duration model (pd): the 2,785 held races' mean Brier 0.1188 → 0.1187, the start
- * 0.1695 → 0.1686 (doc-6 "TASK-47").
+ * 0.1695 → 0.1686 (doc-6 "TASK-47"). Since TASK-48 its win chance is shown through W3_WIN_SCALE
+ * (winChance): 0.1187 → 0.1185 there.
  */
-export const W3: SimOptions = { ...W3_Q5, paceTable: PACE_37, climbDebt: true, pd: true };
+export const W3: SimOptions = { ...W3_Q5, paceTable: PACE_37, climbDebt: true, pd: true, winScale: W3_WIN_SCALE };
 
 let opts: SimOptions = { ...W3 };
+
+/** A [share, value] curve at a share of the race, linear between its points (flat outside them). */
+export function atShare(pts: [number, number][], share: number): number {
+  const f = Math.min(1, Math.max(0, share));
+  if (f <= pts[0][0]) return pts[0][1];
+  for (let k = 1; k < pts.length; k++) {
+    const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
+    if (f <= x1) return y0 + ((y1 - y0) * (f - x0)) / (x1 - x0);
+  }
+  return pts[pts.length - 1][1];
+}
+
+/**
+ * The win chance as shown (TASK-48): runs won, drawn and lost from a share of the race on, with the
+ * chance (a draw counted half) p taken to σ(k · logit p) by the option set's winScale; the draws stay,
+ * the win and loss shares move. The same for either side (no intercept). 0 and 1 stay.
+ */
+export function winChance<T extends { win: number; draw: number; loss: number }>(c: T, share: number, pts = opts.winScale): T {
+  const p = c.win + c.draw / 2;
+  if (!pts?.length || p <= 0 || p >= 1) return c;
+  const q = 1 / (1 + Math.pow((1 - p) / p, atShare(pts, share)));
+  const win = Math.min(1 - c.draw, Math.max(0, q - c.draw / 2));
+  return { ...c, win, loss: Math.max(0, 1 - c.draw - win) };
+}
+
+/** A win share alone (no draws: the plan search's), as shown at the start. */
+export const winShown = (p: number, share = 0): number => winChance({ win: p, draw: 0, loss: 1 - p }, share).win;
 
 export const simOptions = (): SimOptions => opts;
 export function setSimOptions(o: SimOptions): void { opts = { ...o }; }

@@ -6,6 +6,7 @@ import { RACE_SPREAD } from './hardtest';
 import { CHECKPOINTS, clusters, drawRun, FLAT_MIN_S, GROUP_GAP_S, raceRun, type Order, type Run, type RunPlan } from './racing';
 import type { SimRider } from './rider';
 import { holdPower } from './engine';
+import { winChance } from './options';
 
 // A plan: a short list of moves for one team. Each run of the race is ridden twice on the same draw
 // (form on the day, sprint luck, where everyone would attack): once with no plan (the baseline),
@@ -435,8 +436,9 @@ export function planResult(course: SimCourse, riders: SimRider[], plan: Plan, ba
   const out: PlanResult = {
     runs, side, base: summarize(riders, base),
     points: pts / runs, basePoints: bpts / runs,
-    win: win / runs, draw: draw / runs, loss: 1 - (win + draw) / runs,
-    baseWin: bwin / runs, baseDraw: bdraw / runs, baseLoss: 1 - (bwin + bdraw) / runs,
+    // As shown (TASK-48): the temperature at the start; the verdict reads the paired runs as counted.
+    ...winChance({ win: win / runs, draw: draw / runs, loss: 1 - (win + draw) / runs }, 0),
+    ...(({ win: baseWin, draw: baseDraw, loss: baseLoss }) => ({ baseWin, baseDraw, baseLoss }))(winChance({ win: bwin / runs, draw: bdraw / runs, loss: 1 - (bwin + bdraw) / runs }, 0)),
     focus: focusI < 0 ? null : { id: plan.focus!, points: rpts[focusI] / runs, basePoints: brpts[focusI] / runs },
     better: better / runs, worse: worse / runs, dPoints, dPointsSe,
     verdict: verdictOf(dWin, dPoints, dPointsSe),

@@ -6,6 +6,7 @@ import type { SimRider } from './rider';
 import { RACE_SPREAD } from './hardtest';
 import type { Behaviour } from './behaviour';
 import { drawRun, GROUP_GAP_S, raceRun, type Run } from './racing';
+import { winChance } from './options';
 
 // The baseline race: no plan. Everyone races the whole course as racing.ts rides it, at their race
 // pace, with their behaviour if given, and sprints at the end. Places, 11 − place points, the team
@@ -137,7 +138,8 @@ export function summarize(riders: SimRider[], runs: Run[]): Baseline {
       timeS: median(times[i]), gapS: median(gaps[i]), front: front[i] / N, wbalSprint: median(wb[i]),
     })),
     points: { home: sumHome / N, away: sumAway / N },
-    win: win / N, draw: draw / N, loss: 1 - (win + draw) / N,
+    // As shown (TASK-48): the temperature at the start.
+    ...winChance({ win: win / N, draw: draw / N, loss: 1 - (win + draw) / N }, 0),
     timeS: median(wins), frontSize: median(sizes),
     typical: typicalRuns(riders, runs),
   };

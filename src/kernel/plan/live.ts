@@ -7,7 +7,8 @@ import { withBests } from '../scout/bests';
 import type { PowerRace } from '../zwiftpower/history';
 import { lineupOfRace } from '../scout/fromRace';
 import { masterOf, result } from './baseline';
-import { drawRun, GROUP_GAP_S, raceRun, type RunPlan, type Start } from './racing';
+import { drawRun, GROUP_GAP_S, raceRun, shareOf, type RunPlan, type Start } from './racing';
+import { winChance } from './options';
 import { simRider, type SimRider } from './rider';
 import { hrRow, newTracker, push, type Row, type Tracker, type W2Start } from './w2';
 
@@ -177,10 +178,17 @@ export function liveRange(course: SimCourse, riders: SimRider[], bs: Behaviour[]
   return out;
 }
 
-/** A job's runs from `side`'s point of view: the share won, drawn, lost, the team's mean points and the other's; `own`: rider `i`'s mean points (NaN without one). */
+/** The race share a job rides on from (its start's leader's). */
+export const jobShare = (lp: LivePlan, job: number, lengthM: number): number => shareOf(lp.starts[lp.jobs[job].start], lengthM);
+
+/**
+ * A job's runs from `side`'s point of view: the share won, drawn, lost (as shown: winChance at the
+ * job's `share` of the race, the leader's), the team's mean points and the other's; `own`: rider
+ * `i`'s mean points (NaN without one).
+ */
 export interface Chance { win: number; draw: number; loss: number; points: number; them: number; own: number }
 
-export function chanceOf(pts: Float64Array, S: number, job: number, runs: number, side: Side, i = -1): Chance {
+export function chanceOf(pts: Float64Array, S: number, job: number, runs: number, side: Side, i = -1, share = 0): Chance {
   const c = { win: 0, draw: 0, loss: 0, points: 0, them: 0, own: 0 };
   for (let k = 0; k < runs; k++) {
     const o = S * (job * runs + k), h = pts[o], a = pts[o + 1];
@@ -189,7 +197,7 @@ export function chanceOf(pts: Float64Array, S: number, job: number, runs: number
     c.points += us; c.them += th;
     if (i >= 0) c.own += pts[o + 2 + i];
   }
-  return { win: c.win / runs, draw: c.draw / runs, loss: c.loss / runs, points: c.points / runs, them: c.them / runs, own: i >= 0 ? c.own / runs : NaN };
+  return winChance({ win: c.win / runs, draw: c.draw / runs, loss: c.loss / runs, points: c.points / runs, them: c.them / runs, own: i >= 0 ? c.own / runs : NaN }, share);
 }
 
 /**

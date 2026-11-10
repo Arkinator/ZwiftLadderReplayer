@@ -4,7 +4,7 @@ import type { RaceData, Side } from '../../kernel/model/types';
 import { behaviours } from '../../kernel/plan/behaviour';
 import { RACE_SPREAD } from '../../kernel/plan/hardtest';
 import type { PowerRace } from '../../kernel/zwiftpower/history';
-import { AFTER_S, chanceOf, livePlan, pairedOf, simOfRace, strideOf, type Chance, type Move } from '../../kernel/plan/live';
+import { AFTER_S, chanceOf, jobShare, livePlan, pairedOf, simOfRace, strideOf, type Chance, type Move } from '../../kernel/plan/live';
 import * as fmt from '../../ui/kit/format';
 import { scaledRuns } from '../../ui/kit/settings';
 import { TEAM_COLOR } from '../../ui/kit/theme';
@@ -74,16 +74,16 @@ export function JudgePanel({ race, analysis, zp, t, left, right, onPick, onClose
     client.live(lp.starts, lp.jobs, runs, RACE_SPREAD, 1, (done, of) => { if (live) setProgress({ done, runs: of }); })
       .then((d) => {
         if (!d || !live) return;
-        const pts = d.result, S = strideOf(sim.riders.length);
+        const pts = d.result, S = strideOf(sim.riders.length), at = (job: number) => jobShare(lp, job, sim.course.lengthM);
         const j: Judged = {
-          curve: lp.curve.map((c) => ({ t: c.t, home: chanceOf(pts, S, c.job, runs, 'home') })),
+          curve: lp.curve.map((c) => ({ t: c.t, home: chanceOf(pts, S, c.job, runs, 'home', -1, at(c.job)) })),
           moves: lp.moves.map((m) => {
             // The rider's own points, and their team's chance.
             const i = sim.riders.findIndex((r) => r.id === m.move.rider);
             return {
               move: m.move,
-              before: chanceOf(pts, S, m.before, runs, m.move.side, i),
-              after: chanceOf(pts, S, m.after, runs, m.move.side, i),
+              before: chanceOf(pts, S, m.before, runs, m.move.side, i, at(m.before)),
+              after: chanceOf(pts, S, m.after, runs, m.move.side, i, at(m.after)),
               worth: pairedOf(pts, S, m.forced, m.before, runs, m.move.side, i),
             };
           }),

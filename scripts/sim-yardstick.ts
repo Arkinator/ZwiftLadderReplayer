@@ -26,10 +26,10 @@ import { simOfRace, startAt } from '../src/kernel/plan/live';
 import { zpOfRace } from './zp-histories';
 import { shuffleRiders } from './shuffle-riders';
 import { behaviours } from '../src/kernel/plan/behaviour';
-import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
+import { drawRun, GROUP_GAP_S, raceRun, shareOf } from '../src/kernel/plan/racing';
 import { masterOf, result } from '../src/kernel/plan/baseline';
 import { RACE_SPREAD } from '../src/kernel/plan/hardtest';
-import { simOptions, setSimOptions } from '../src/kernel/plan/options';
+import { simOptions, setSimOptions, winChance } from '../src/kernel/plan/options';
 import { W1 } from '../src/kernel/plan/w1';
 import { forecast } from '../src/kernel/scout/forecast';
 import type { RaceDigest } from '../src/kernel/scout/digest';
@@ -115,7 +115,9 @@ async function one(id: string) {
     if (team.home > team.away) win++; else if (team.home === team.away) draw++;
     home += team.home / RUNS; front.push(inFront); groups.push(groupsAtLine(run.finish)); winT.push(run.finish[order[0]]);
   }
-  const base = { pWin: win / RUNS, pDraw: draw / RUNS, home, place: [...place], front, groups, winT: winT.sort((a, b) => a - b)[RUNS >> 1] };
+  // The chance as shown (options.ts winChance, TASK-48); raw: as counted.
+  const shown = winChance({ win: win / RUNS, draw: draw / RUNS, loss: 1 - (win + draw) / RUNS }, 0);
+  const base = { pWin: shown.win, pDraw: draw / RUNS, raw: win / RUNS, home, place: [...place], front, groups, winT: winT.sort((a, b) => a - b)[RUNS >> 1] };
 
   // Live mode: from each checkpoint.
   const streams = new Map(race.riders.map((r) => [r.id, r.stream]));
@@ -172,7 +174,8 @@ async function one(id: string) {
         front: groupOfI[i] === 0,
       };
     }).filter(Boolean);
-    return { cp: ci + 1, t, pWin: w / LIVE_RUNS, pDraw: dr / LIVE_RUNS, home: hp, nGroups: st.groups.length, lost };
+    const share = shareOf(st, course.lengthM), sh = winChance({ win: w / LIVE_RUNS, draw: dr / LIVE_RUNS, loss: 1 - (w + dr) / LIVE_RUNS }, share);
+    return { cp: ci + 1, t, pWin: sh.win, pDraw: dr / LIVE_RUNS, raw: w / LIVE_RUNS, share, home: hp, nGroups: st.groups.length, lost };
   });
   return {
     race: id, n, lengthM: course.lengthM, scaleD: scale, from: riders.map((r) => r.from[0]).join(''),

@@ -4,6 +4,7 @@ import { analyzeRace } from '../src/kernel/analysis';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { behaviours } from '../src/kernel/plan/behaviour';
 import { simCourse } from '../src/kernel/plan/course';
+import { winChance } from '../src/kernel/plan/options';
 import { chanceOf, liveRange, livePlan, pairedOf, simOfRace, startAt, strideOf } from '../src/kernel/plan/live';
 import { FORM_SPREAD } from '../src/kernel/plan/hardtest';
 import { simRider } from '../src/kernel/plan/rider';
@@ -82,5 +83,25 @@ describe.skipIf(!RACES.length)('plan: the race for the sim, with their ZwiftPowe
     expect(got.riders[0].cp).toBeGreaterThan(me.cp * 1.3);
     expect(got.riders[0].from).toBe('bests');
     expect(got.riders.slice(1)).toEqual(base.riders.slice(1));
+  });
+});
+
+describe('the win chance as shown (TASK-48 winChance)', () => {
+  it('takes the counted chance to σ(k · logit p) by race share, the draws kept, the same for either side', () => {
+    const pts: [number, number][] = [[0, 1.2], [0.5, 1.1], [0.75, 1], [1, 1]];
+    const c = winChance({ win: 0.6, draw: 0.1, loss: 0.3 }, 0, pts);
+    const p = 0.65, q = 1 / (1 + ((1 - p) / p) ** 1.2);
+    expect(c.win + c.draw / 2).toBeCloseTo(q, 9);
+    expect(c.draw).toBe(0.1);
+    expect(c.win + c.draw + c.loss).toBeCloseTo(1, 9);
+    // The other side's chance is the complement.
+    const o = winChance({ win: 0.3, draw: 0.1, loss: 0.6 }, 0, pts);
+    expect(o.win + o.draw / 2).toBeCloseTo(1 - q, 9);
+    // Halfway between points, k halfway; from 75 % on as counted; 0, ½ and 1 stay.
+    const m = winChance({ win: 0.7, draw: 0, loss: 0.3 }, 0.25, pts);
+    expect(m.win).toBeCloseTo(1 / (1 + (0.3 / 0.7) ** 1.15), 9);
+    expect(winChance({ win: 0.7, draw: 0, loss: 0.3 }, 0.9, pts).win).toBeCloseTo(0.7, 12);
+    for (const w of [0, 0.5, 1]) expect(winChance({ win: w, draw: 0, loss: 1 - w }, 0, pts).win).toBeCloseTo(w, 12);
+    expect(winChance({ win: 0.7, draw: 0, loss: 0.3 }, 0, []).win).toBe(0.7);
   });
 });
