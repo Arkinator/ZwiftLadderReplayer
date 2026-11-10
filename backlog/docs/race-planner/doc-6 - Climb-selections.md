@@ -2519,3 +2519,136 @@ Scratch (none in git): `t49/` (`ys/ys49.ts` + `an.py` the front-block yardstick,
 letGo fit, `ys/inno*.ts` Innsbruckring, `ys/out/` every run, `big/` the harness, `py/` the plan
 yardstick, `cb.sh` / `run307.sh`). The diagnostic hooks (a move log for the scripts, a drop scale, the
 drop intercept) lived in the scratch worktree only; it is removed.
+
+## TASK-52: the home side's edge since Dec 2025 (10 Nov): there is none; no sim change
+
+**Outcome.** TASK-48's intercept of about +0.1 since Dec 2025 is on the logit scale. In win share it is
+about +1.3 points, not 10, and it was the held sample's luck. A third, independent sample of 1,200
+current-epoch races, run the same way, has the opposite sign (−1.2 points, intercept −0.10). Over all
+3,492 current-epoch races the home residual is +0.004 [−0.007, +0.015] in wins and −0.02 ± 0.17 in team
+points at every checkpoint. There is no break at Dec 2025 to date: the best month split is Jan 2026,
+and it is not significant (permutation p 0.28). Every candidate cause was measured on the replays. None
+carries more than a fraction of a point, and those fractions don't add up to an edge. The one real
+epoch difference is older: **before June 2025 the sim overrated the home side at the start** (−1.7
+points *, −0.39 team points *). It is gone by halfway. No home term, intercept or route-fit feature is
+warranted. The proposed ticket instead fixes what the analysis turned up: the start checkpoint races
+riders who never started.
+
+### Data and method
+
+- The TASK-48 runs on 739281d, as counted (`raw`): 3,200 training and 2,785 held races. These were run again
+  in a scratch copy of the harness that also writes each rider's mean place from every checkpoint and the
+  real group at it. The chances reproduce TASK-48's exactly (max |Δp| 0). A third sample, 1,200 current-epoch races
+  drawn at random (seed 52) from those in neither list, ran the same way. The setup was 300 + 200 runs,
+  riders shuffled, ZwiftPower bests. TASK-49 landed after these runs; it is not in them.
+- Home residual: real result (a draw counts half) − the sim's chance (win + ½ draw). Team points:
+  real home − away margin − the sim's mean margin, with the ladder's points (11 − place). A rider
+  out of the race at a checkpoint scores 0 in the sim.
+- Per rider and side (`extract.ts`): DNS (no data), DNF, DQ, official points and team scores, the side's
+  source (the replay's home / away list or the fallback), CP, W′, Pmax and weight as the sim has them, the age of
+  the ladder and ZwiftPower data, races in 90 days, earlier races on the route, real best 15 s / 1 / 5 /
+  20 min and average power in the race, and the bests in the 30 days after race day against the 90 before.
+- Exploration was on training races; held and the third sample confirm. 95 % bootstrap CIs by race,
+  * = excludes 0.
+
+### The residual by epoch, sample and checkpoint (win share; team points below each row)
+
+| Sample | Epoch | n | start | 25 % | 50 % | 75 % | 90 % | 1.5 km |
+|---|---|---|---|---|---|---|---|---|
+| all | before Jun 2025 | 2,511 | **−0.017 ***, pts **−0.39 *** | −0.008, −0.14 | −0.003, +0.04 | +0.002, +0.22 | −0.001, +0.19 | −0.002, +0.17 |
+| all | Jun–Nov 2025 | 1,182 | −0.002, −0.05 | +0.003, +0.03 | +0.005, +0.07 | +0.007, +0.22 | +0.009, +0.21 | +0.013, +0.26 |
+| training | since Dec 2025 | 1,211 | +0.008, −0.31 | +0.012, −0.23 | +0.009, −0.34 | +0.011, −0.27 | +0.012, −0.19 | +0.007, −0.26 |
+| held | since Dec 2025 | 1,081 | +0.020, **+0.63 *** | +0.016, **+0.50 *** | +0.014, +0.39 | +0.017, **+0.35 *** | +0.016, **+0.31 *** | +0.012, +0.25 |
+| third | since Dec 2025 | 1,200 | −0.019, −0.17 | −0.014, −0.12 | −0.010, −0.12 | −0.009, −0.06 | −0.012, −0.07 | −0.008, −0.02 |
+| **all** | **since Dec 2025** | **3,492** | **+0.003**, +0.03 | +0.005, +0.03 | +0.004, −0.04 | +0.006, −0.01 | +0.005, +0.01 | +0.004, −0.02 |
+
+Win share CIs are about ±0.013 for all races since Dec 2025 and ±0.02 per sample. Team-points CIs are about
+±0.25 and ±0.45. The held and training current-epoch samples differ by +0.94 team points at the
+start [+0.27, +1.59] (re-split permutation p 0.006). The held sample is above training in 10 of the
+11 months. Both are random draws of the same epoch, and the third sample sits with training. So
+the held current-epoch slice is an unlucky draw for this question, not a different population. The
+two lists are built the same way (md5 mod 5, and a seeded draw from the rest). Calibration intercepts (TASK-48's
+fit, start / 50 % / 90 %): training +0.05 / +0.07 / +0.10, held +0.13 / +0.12 / +0.17, third −0.11 /
+−0.06 / −0.13, all since Dec 2025 +0.02 / +0.04 / +0.04, before −0.07 / −0.01 / +0.01. Since Dec 2025 − before,
+mean over checkpoints, all samples: +0.006 [−0.009, +0.020].
+
+**Dating.** By month the residual swings ±0.05–0.08 (SE ≈ 0.045 per 100 races) with no step. A scan of
+every month as a split point (t of after − before, training + held) peaks at Jan 2026 (t 2.1) and
+rises gradually from Apr 2025 on. With residuals permuted over dates the max |t| is that large 28 % of the time.
+
+**By course type and finish** (training + held, since Dec 2025): crits +0.042 [+0.008, +0.077] *
+(training +0.057 *, held +0.024). The third sample's crits are at −0.007 [−0.054, +0.039], so it
+doesn't replicate. Flat finishes +0.016 *, the third sample −0.014. Rolling +0.017, hilly +0.003,
+mountain +0.002, uphill finishes −0.010. No type stands out across all three samples.
+
+### The candidate causes, ranked by what they carry (since Dec 2025 unless stated)
+
+1. **Sampling noise (the main cause).** The edge appears in two samples and reverses in the third. Pooled, it is
+   +0.004 in wins and 0 in points. The per-month spread matches the binomial noise. By team, the spread of
+   per-team means is 0.092 against 0.077 expected, and dropping any one of the top 40 teams moves the mean
+   by 0.002 or less.
+2. **Rider data by side: home riders ~0.2 % stronger than modelled, worth +0.3 to +0.6 points of win share.**
+   In-race 20 min best / CP, home − away: +0.002 [+0.000, +0.004] * (before Jun 2025 +0.001). Average power /
+   CP: +0.002 *. Bests in the 30 days after the race against the 90 before: +0.002 at 5 and 20 min (n.s.;
+   before Jun 2025 +0.001). The sim's slope is 12.3 logit per unit ln CP/kg, so +0.2 % is +0.6 points at
+   50 %. The regression contribution at the start is +0.5 (in-race) and +0.2 (form trend). Home riders' ladder data
+   is 4 days older (21.9 v 18.0 days since their last ladder race; before June 2.6 days). They have
+   fewer ladder races in 90 days (6.2 v 6.5) and fewer with a 90-day CP fit (`ml` 90 % v 92 %). The
+   ZwiftPower data is equally fresh (5.0 v 5.0 days) and covers over 99.5 % of riders on both sides. Data age doesn't predict the residual
+   (slope +0.005 ± 0.017 per SD). Weight in the replay against the sim's: no side difference.
+3. **vELO in the blend, since Apr 2026 only (vELO exists from then; 0 % of riders before).** The blend
+   lowers the home chance at the start by 1.3 points [0.5, 2.1] * against the sim alone (training,
+   Apr–Oct 2026). The sim alone is at −0.012 there, so the blend moves the residual to 0. vELO rates home riders 30 points
+   lower (1,395 v 1,425 *) and the vELO order alone gives +0.010. It doesn't make a home edge.
+4. **Lineup: who starts. ±0.2 per race, symmetric, net −0.2 points.** Riders who never start
+   (no data) are raced from the start. In the 15.9 % of current races with a DNS (8.4 % before June), the
+   start residual is −0.22 when home has more DNS and +0.26 when away has more. Races where
+   everyone started and finished show the same epoch picture (+0.016 since Dec 2025, −0.020 before June).
+   DNS / DQ per side: home +0.007 / +0.014 * more. The contributions are −0.16 and −0.17 points of win share at the start. DQs
+   (after the line, unknowable) cost home −0.06 team points from every checkpoint. This is a real error of the start
+   checkpoint but not a home one. DNS races carry 17 % of the start's Brier (0.185 against 0.170).
+5. **Route choice and fit: home picks routes that suit it; the sim already sees it.** Home riders
+   have ridden the race's route more often (0.62 v 0.41 earlier races; before June 0.35 v 0.26).
+   Hillier routes go with a home side of higher W/kg relative to the opponent (corr(up/km, Δ CP/kg) +0.20
+   in both epochs). The residual doesn't follow fit: fit × up/km, light side × up/km and sprint ratio
+   × flatness all have slopes under 0.013 per SD (± 0.017) and contribute 0.1 points or less. Familiarity
+   doesn't predict it either (−0.008 ± 0.017). Route means: χ²/df 0.81 (training) and 0.91 (held) over routes with
+   10+ races, i.e. no route effect beyond noise.
+6. **Pacing and tactics by segment: no home gain anywhere since Dec 2025.** Team points real − sim from
+   each checkpoint (all three samples) stay at 0 ± 0.2 from the start to 1.5 km out. Within the real front group at
+   each checkpoint (training + held), home riders' places against the sim's mean place: +0.04 / +0.07 / +0.06 / +0.04 /
+   +0.01 / +0.01 places (start … 1.5 km, all n.s.). By segment (rider class: front group, groups
+   behind, DQ, DNF) nothing is significant since Dec 2025. Jun–Nov 2025 shows a finale front-group gain
+   of +0.28 points * from 90 % and 1.5 km. The before-June start overrating sits in the front group
+   (−0.42 *, places −0.09 *) and is gone by 25–50 %.
+7. **Rules and scoring: no change.** Official points are 11 − place in all three epochs (98.9 % or more of
+   riders at each place). A team's score is the sum of its riders' points (0.04 % / 2.7 % / 0.09 % mismatches). The home side comes from
+   the replay's list in 99 % of races in every epoch (the fallback is 1.0 / 1.4 / 1.1 %). Draws: 2.4 → 3.7 %.
+   The official result and the line-time result agree in 93 % (before) and 91 % (since Dec 2025) of races, symmetrically (home won
+   officially but not on the line 3.6 %, the reverse 3.7 %). Scoring by line, official result or
+   outcome-races.csv changes the residual by 0.002 or less. "Home" is the weaker side in every epoch
+   (CP/kg −0.025 / −0.019 / −0.029 *, home wins 46–49 %), so its meaning didn't change.
+8. **Sample bias: none.** 94–99 % of the ladder's result pages in every 1,000-id block (Mar 2024 →
+   Oct 2026) have a packed share. The training and held draws are random within that. The 307 bench (Oct 2026) is at −0.015.
+
+### What it means, and the proposed fix
+
+- Don't add a home or date term or an intercept, and don't add a route-fit feature for the home side. Nothing
+  in the replays carries one. TASK-48's "Next" item on the home side is closed by this. Any later
+  calibration by epoch should be read on at least two independent samples. A 1,000-race slice has a
+  win-share SE of about 0.012 and an intercept SE of about 0.1.
+- The held current-epoch slice reads +0.6 team points high at the start. Gates that compare two sims on the
+  same races (paired) are unaffected, but absolute calibration on that slice alone is not to be trusted.
+- **Proposed ticket: "The start checkpoint races only the riders who start".** In the harness and in the
+  replay's chance at the gun, riders with no data at the start (DNS) are out, as they already are
+  from 25 % on. They are 15.9 % of current races and 17 % of the start's Brier, with ±0.22–0.26 errors either way. AC: the
+  2,785 held races' start Brier, by type, and the 307 bench, gated by TASK-46's rule. The planner
+  (before the race) is unchanged, since it can't know who won't start. A second, smaller item: home
+  riders ride ~0.2 % above their modelled CP since Dec 2025 (twice the earlier gap). TASK-47's
+  model / ZwiftPower freshness ticket could test a form trend (bests in the last 30 days weighted
+  up) on training races, worth at most ~0.5 point.
+
+Scratch (none in git): `t52/` (`extract.ts` per-rider data → `ex.jsonl`; `yard52.mjs` the harness with
+places → `yp.jsonl` and `c3.jsonl`, the third sample `races-c3.txt`; `resid.py`, `pooled.py` the epoch and
+month scan; `rules*.py`, `side.py`, `reg.py`, `form.py`, `route.py`, `teams.py`, `velo*.py`, `lineup.py`,
+`places.py`, `decomp.py`, `split*.py`, `final.py`, `calc3.py`, `cover.py`). The scratch worktree is removed.
