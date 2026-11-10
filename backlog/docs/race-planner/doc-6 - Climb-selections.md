@@ -3101,3 +3101,232 @@ Scratch (none in git): `t51/` (`code.patch` / `code-head.patch` A on 426509b / f
 `py/` the plan yardstick (`ys-ybase.txt`, `ys-yA.txt`, `ys-pair.txt`); `ys/` TASK-49's front-block yardstick
 (`out/base.jsonl`, `out/A.jsonl`); `inno51.ts` + `inno-*.json` Innsbruckring per rider). The scratch worktree
 is removed.
+
+## TASK-53: followers ride in the attacker's draft (10 Nov): not landed
+
+**Outcome.** On real moves the rider on the attacker's wheel pays much less than the attacker. Over 1.37 M
+seconds of riders holding the wheel of an attacker at the front of their group, on 1,945 training races,
+they put out 0.82 of the attacker's watts and 0.83 of the attacker's power ÷ CP (1.19 against 1.42 × CP).
+The engine charges both the same air (0.99 of the attacker's watts). Fed through the engine's own physics,
+the real ratio needs the followers' air at **0.70 [0.69, 0.71]** of the front's, with the attacker at
+the front's full air. That was built (`moveDraft` 0.70). With the draft alone, R4's fight for the wheel
+(letGo 3) kept nearly every move together and the block 1 km out grew to 4.4 riders, so letGo was
+refitted on the 700 training races' moves as TASK-49 did (1.25). The move table fits better (RMSE 0.056 →
+0.045), and riders dropped by under 5 s at a climb's top come back more often, nearer real (0.37 → 0.40,
+real 0.46). The block 1 km out keeps its size (3.49 → 3.50, real 3.22). **But who is in it is forecast
+worse** (per-rider Brier 0.1973 → 0.1992 \*, AUC 0.796 → 0.786). On the 2,785 held races the mean ties
+(0.1159 → 0.1157, −0.0002 [−0.0009, +0.0005]) and flat courses gain (−0.0021 \*), **but crits are
+significantly worse (+0.0027 [+0.0008, +0.0046] \*)**, most of it at the start. So by TASK-46's rule it
+**did not land**, and the code was removed. The Innsbruckring winner is in the block 1 km out twice as
+often (0.08 → 0.16), and the home side's chance rises from 8.1 % to 10.0 %. He is still ranked last.
+
+### The draft, measured (`fol.ts`, `folan.py`, `folfit.py`; training races only)
+
+Each real move: an attack or counter interpretation from a launch group of 3+, before 90 % of the race,
+over its surge's window. Per second, each other rider of the launch group is **holding** (in the
+attacker's 2 s group, behind them, within 8 m of the wheel ahead) or **closing** (behind and not holding,
+but holding later in the window or within 10 s of its end). CP is the sim's, unscaled, from ZwiftPower
+bests. 95 % CIs by race.
+
+| Holding, attacker at the front of the group | rider-moves | follower ÷ attacker, W | attacker × CP | follower × CP | ratio of × CP | air share implied, F ÷ A |
+|---|---|---|---|---|---|---|
+| all | 81,674 | 0.819 [0.814, 0.824] | 1.42 | 1.19 | 0.834 | 0.820 [0.807, 0.835] |
+| move < 15 s | 13,445 | 0.650 | 1.56 | 1.03 | 0.658 | 0.915 |
+| 15–30 s | 21,327 | 0.762 | 1.49 | 1.16 | 0.774 | 0.843 |
+| 30–60 s | 25,100 | 0.813 | 1.45 | 1.21 | 0.833 | 0.807 |
+| 60 s+ | 21,802 | 0.867 | 1.36 | 1.20 | 0.881 | 0.807 |
+| descending (< −1 %) | 7,602 | 0.630 | 1.49 | 0.98 | 0.655 | 0.812 |
+| flat (−1 to 2 %) | 42,088 | 0.772 | 1.41 | 1.12 | 0.792 | 0.803 |
+| 2–5 % | 24,886 | 0.890 | 1.42 | 1.27 | 0.895 | 0.871 |
+| 5 %+ | 7,098 | 0.934 | 1.44 | 1.36 | 0.939 | 0.850 (noisy) |
+| 1st wheel / 2nd / 3rd+ | 12,103 / 19,087 / 50,974 | 0.868 / 0.841 / 0.806 | | | 0.870 / 0.849 / 0.825 | 0.90 / 0.85 / 0.80 |
+| opponents / teammates | 45,522 / 36,152 | 0.828 / 0.808 | | | 0.844 / 0.823 | |
+
+**Closing** on the wheel (32,731 rider-moves, median 7 s, starting on average 20 s into the move): 0.90 of the
+attacker's watts (1.25 against 1.37 × CP). Flat 0.88, 2–5 % 0.96, 5 %+ 1.00, moves under 15 s 0.67. The
+engine's jump to the wheel (JUMP_S, 8 s at the attacker's W/kg above the follower's CP) is about that.
+
+Short moves are the attacker's kick: the attacker's power holds the acceleration, and the followers come
+up to speed a second or two later, in the draft. The "air share implied" column takes each rider's own
+speed and acceleration. The engine gives a group one speed and one acceleration, so the follower's share
+is fitted on that (`folfit.py`). Per second, the group's speed and acceleration are the attacker's, the
+attacker pays the front's air (1 − 0.03 × the draft that shows in the speed), and the follower pays r ×
+that. The fitted r reproduces the real watts ratio:
+
+| | real F ÷ A, W | the engine today | r [95 % CI] |
+|---|---|---|---|
+| all | 0.819 | 0.990 | **0.703 [0.691, 0.714]** |
+| moves 15 s+ | 0.830 | 0.990 | 0.720 [0.710, 0.731] |
+| flat / 2–5 % / 5 %+ | 0.772 / 0.890 / 0.934 | 0.989 / 0.987 / 1.004 | 0.708 / 0.729 / 0.555 |
+| < 15 s / 15–30 / 30–60 / 60 s+ | | | 0.457 / 0.640 / 0.727 / 0.749 |
+| 1st wheel / 2nd / 3rd+ | | | 0.715 / 0.705 / 0.700 |
+
+So r ≈ 0.70 on the flat and up to 5 %, and for every place behind the attacker.
+
+### What was built (removed)
+
+- `engine.ts`: `Intent.front` (a move's attacker, natural or the plan's). When a rider with it sets the
+  group's pace, they pay `aeroFront` (1 − PLACE_SHARE[0] × draftNet) and every other member pays
+  `moveDraft` × that, in place of everyone paying the group's average `aeroShare`. `draft.ts` `frontShare`.
+- `options.ts`: `moveDraft` (MOVE_DRAFT 0.70) and R5 (R4 with letGo 1.25), in W3.
+
+**letGo, refitted on the training moves** (TASK-49's twelve numbers: the attacker clear, the group whole,
+the others with the attacker, at +30 / +60 / +120 / +300 s; 700 training races, 10 runs; RMSE against real):
+
+| Variant | RMSE | clear at +120 s (real 0.118) | whole at +30 s (real 0.79) |
+|---|---|---|---|
+| W3 today (R4, letGo 3) | 0.0564 | 0.107 | 0.81 |
+| draft 0.70, letGo 3 | 0.0813 | 0.040 | 0.87 |
+| draft 0.70, letGo 2 / 1.75 | 0.0635 / 0.0549 | | |
+| draft 0.70, letGo 1.5 | 0.0460 | 0.083 | 0.84 |
+| **draft 0.70, letGo 1.25** | **0.0454** | | |
+| draft 0.70, letGo 1 | 0.0668 | 0.121 | 0.75 |
+
+The front-block yardstick on the training races (60 runs) was worse than W3 for every variant: per-rider
+Brier 0.1957 against 0.1974 (draft 0.8, letGo 1.5) to 0.2062 (draft 0.7, letGo 2). Only letGo 1.25 kept the
+block's size (3.40 against W3's 3.40, real 3.09). letGo 1.25 went to the gate on its move fit.
+
+### The front block (TASK-49's yardstick, 2,785 held races, 60 runs)
+
+The head's run reproduces TASK-49's numbers exactly (3.49, 0.536, 0.1973, 0.796).
+
+| | real | W3 (head) | draft + R5 | draft alone (letGo 3) |
+|---|---|---|---|---|
+| block 1 km out, all | 3.22 | 3.49 | 3.50 | 4.44 |
+| hilly / flat / crit / uphill finish | 2.71 / 3.77 / 3.56 / 3.38 | 2.97 / 4.04 / 4.04 / 3.17 | 3.10 / 3.92 / 3.94 / 3.28 | |
+| Innsbruckring | 2.70 | 3.02 | 3.09 | |
+| P(real winner in it) | 0.96 | 0.536 | 0.507 | 0.630 |
+| per-rider Brier / within-race AUC | | 0.1973 / 0.796 | 0.1992 (+0.002 \*) / 0.786 | 0.2165 / 0.794 |
+| back in the block after a top, < 5 s / 5–15 s | 0.460 / 0.130 | 0.367 / 0.085 | **0.399 / 0.104** | 0.339 / 0.088 |
+| leaving it on early flats (→ a % mark) | 0.128 | 0.147 | 0.174 | |
+| leaving it on a climb, foot → top, mid / late | 0.146 / 0.179 | 0.101 / 0.079 | 0.099 / 0.081 | |
+| the last mark to 1 km out | 0.162 | 0.078 | 0.092 | |
+| block share at tops, 25–50 % / 50–75 % | 0.618 / 0.483 | 0.562 / 0.429 | 0.559 / 0.436 | 0.667 / 0.535 |
+
+Regrouping after tops moves a third of the way to real (TASK-51's gap). But with letGo down, more riders
+leave the block early on the flats (0.147 → 0.174, real 0.128), and these are the wrong ones: the block's
+membership is forecast worse.
+
+### The deciding gate: the 2,785 held races
+
+Six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled, ZwiftPower bests. The base is today's head run
+(TASK-55's `h-new2full`). The head bundle is byte-identical to TASK-55's, and on six races its rows
+reproduce the run exactly. The chance as shown (TASK-48's temperature) and as counted:
+
+| Checkpoint | head | new | Δ shown [95 % CI] | Δ counted [95 % CI] |
+|---|---|---|---|---|
+| start | 0.1607 | 0.1618 | +0.0011 [−0.0006, +0.0027] | +0.0014 [−0.0002, +0.0030] |
+| 25 % | 0.1465 | 0.1456 | −0.0009 [−0.0025, +0.0007] | −0.0003 [−0.0018, +0.0012] |
+| 50 % | 0.1248 | 0.1239 | −0.0009 [−0.0021, +0.0004] | −0.0006 [−0.0018, +0.0006] |
+| 75 % | 0.0978 | 0.0974 | −0.0004 [−0.0011, +0.0003] | −0.0004 |
+| 90 % | 0.0841 | 0.0839 | −0.0002 [−0.0005, +0.0002] | −0.0002 |
+| 1.5 km | 0.0812 | 0.0813 | +0.0001 [−0.0002, +0.0003] | +0.0001 |
+| **mean** | **0.1159** | **0.1157** | **−0.0002 [−0.0009, +0.0005]** | +0.0000 [−0.0007, +0.0007] (0.1158 → 0.1159) |
+
+| Type / finish | n | head | new | Δ shown [95 % CI] | Δ counted |
+|---|---|---|---|---|---|
+| hilly | 803 | 0.1073 | 0.1072 | −0.0001 [−0.0010, +0.0009] | |
+| rolling | 737 | 0.1169 | 0.1165 | −0.0005 [−0.0016, +0.0007] | |
+| flat | 690 | 0.1241 | 0.1221 | **−0.0021 [−0.0042, −0.0001] \*** | −0.0017 (n.s.) |
+| crit | 473 | 0.1250 | 0.1277 | **+0.0027 [+0.0008, +0.0046] \*** | +0.0029 \* |
+| mountain | 82 | 0.0673 | 0.0672 | −0.0001 [−0.0010, +0.0009] | |
+| flat finish | 2,516 | 0.1162 | 0.1160 | −0.0001 [−0.0009, +0.0006] | |
+| uphill finish | 269 | 0.1130 | 0.1121 | −0.0009 [−0.0026, +0.0008] | |
+| crit / flat | 463 | 0.1263 | 0.1289 | **+0.0027 [+0.0008, +0.0047] \*** | +0.0029 \* |
+| hilly / uphill | 207 | 0.1177 | 0.1160 | −0.0018 [−0.0037, +0.0001] | −0.0016 |
+| rolling / uphill | 43 | 0.1176 | 0.1196 | +0.0020 [−0.0038, +0.0081] | +0.0022 |
+| crit / uphill, mountain / uphill | 10, 9 | | | +0.0022, +0.0014 (n.s.) | |
+
+By checkpoint the crits lose +0.0077 at the start, +0.0027 at 25 %, then +0.0005 to +0.0023. Flat courses gain
+at every checkpoint up to 75 % (−0.0026 / −0.0032 / −0.0039 / −0.0020). Crits gave back TASK-49's gain
+(−0.0026 \*): there moves are the race, and with the draft and less fight the moves split the field in
+other places than the real ones.
+
+- **courseBench** (the 1,081 current-epoch races among them): 0.1130 → 0.1125 (−0.0005 [−0.0015, +0.0004]).
+  Hilly −0.0005, rolling −0.0009, flat −0.0014, crit +0.0017 [−0.0004, +0.0039], mountain −0.0011. Hilly /
+  uphill −0.0030 \*, mountain / flat −0.0017 \*, crit / uphill +0.0079 \* (n 4). No route of 15+ races is
+  significantly different; Innsbruckring +0.0001.
+- **The 307 bench**: 0.1175 → 0.1179 (+0.0004 [−0.0010, +0.0018]); start +0.0007 [−0.0014, +0.0027].
+- **TASK-52's third sample** (1,200 current-epoch races, the start): 0.1624 → 0.1618 (−0.0006 [−0.0028,
+  +0.0015]).
+
+### The plan yardstick (TASK-38's rows, held, 2,000 decisive climbs, 100 runs)
+
+| | head | new | real |
+|---|---|---|---|
+| sim's own I, < 1 min / 1–3 min / 3 min+ / finale | 1.139 / 1.109 / 1.028 / 1.083 | 1.136 / 1.097 / 1.020 / 1.081 | 1.422 / 1.163 / 1.020 / 1.081 |
+| dropped, sim's own, same classes | 0.047 / 0.195 / 0.338 / 0.256 | 0.045 / 0.195 / 0.330 / 0.251 | 0.069 / 0.207 / 0.332 / 0.307 |
+| calibration slope, all / < 1 / 1–3 / 3+ / finale | 0.41 / 0.36 / 0.27 / 0.41 / 0.78 | 0.27 / 0.28 / 0.23 / 0.09 / 0.90 | 1 |
+| place lever +0.1, 3 min+ / finale | −0.033 / +0.003 | −0.039 / +0.002 | |
+| selection lever 3 min+, +0.1 / at real I (real +0.077) | +0.009 / +0.016 | +0.012 / +0.021 | |
+| win Brier from the foot, ctx / real I / own | 0.1206 / 0.1204 / 0.1197 | 0.1204 / 0.1208 / 0.1200 | |
+
+Paired slopes (head − new): all +0.14 [−0.18, +0.44], 3 min+ +0.31 [−0.12, +0.81], finale −0.12: none
+significant. The long-climb selection lever moves a little towards real.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers)
+
+The sim alone, 400 runs, riders shuffled, ZwiftPower bests, head → new. The front block (riders within 2 s
+of the first, chained) and the winner's P(in it):
+
+| Mark | real block | block | the winner (CP 3.03) in it |
+|---|---|---|---|
+| lap 1, Leg Snapper's foot | 10 | 8.25 → 7.72 | 0.76 → 0.73 |
+| lap 1, top | 10 | 6.43 → 6.47 | 0.54 → 0.60 |
+| lap 2, foot | 8 | 5.14 → 5.03 | 0.21 → 0.30 |
+| lap 2, top | | 3.38 → 3.37 | 0.12 → 0.18 |
+| 1 km out | 8 | 3.29 → 3.43 | **0.08 → 0.16** |
+| the last top | 4 | 1.45 → 1.42 | 0.02 → 0.03 |
+
+(With the draft and letGo 3: 1 km out 4.16 riders, the winner 0.18.) Per rider, W3 with vELO runs (400),
+the expected place and rank, and the sim alone's W/kg on the three ascents (real: 5.11 / 5.09 / 7.70 for the
+winner):
+
+| Real | Side | CP | sim W/kg, head → new | P(block 1 km out) | Expected place | Rank |
+|---|---|---|---|---|---|---|
+| 1 | home | 3.03 | 4.01 / 3.60 / 5.39 → 4.19 / 3.76 / 5.36 | 0.08 → 0.16 | 7.78 → 7.53 | 10 → 10 |
+| 2 | home | 3.35 | 4.16 / 3.97 / 5.37 → 4.25 / 4.06 / 5.48 | 0.28 → 0.31 | 5.76 → 5.78 | 7 → 7 |
+| 3 | away | 3.62 | 4.35 / 4.31 / 6.11 → 4.40 / 4.36 / 6.25 | 0.54 → 0.50 | 4.42 → 4.53 | 4 → 4 |
+| 4 | away | 3.33 | 4.05 / 3.88 / 4.87 → 4.13 / 3.93 / 4.91 | 0.37 → 0.36 | 4.40 → 4.51 | 3 → 3 |
+| 5 | away | 3.53 | 4.22 / 4.12 / 5.52 → 4.27 / 4.17 / 5.62 | 0.47 → 0.46 | 4.68 → 4.77 | 5 → 5 |
+| 6 | home | 2.92 | 3.75 / 3.49 / 4.47 → 3.85 / 3.53 / 4.52 | 0.13 → 0.14 | 7.59 → 7.49 | 9 → 9 |
+| 7 | home | 3.08 | 3.81 / 3.62 / 4.61 → 3.90 / 3.66 / 4.64 | 0.29 → 0.31 | 5.65 → 5.61 | 6 → 6 |
+| 8 | away | 3.49 | 4.24 / 4.14 / 5.42 → 4.32 / 4.17 / 5.50 | 0.37 → 0.40 | 4.25 → 4.28 | 2 → 1 |
+| 9 | home | 3.20 | 4.11 / 3.92 / 5.47 → 4.19 / 4.00 / 5.59 | 0.31 → 0.36 | 6.32 → 6.16 | 8 → 8 |
+| 10 | away | 3.67 | 4.11 / 4.02 / 4.70 → 4.15 / 4.01 / 4.72 | 0.46 → 0.44 | 4.16 → 4.35 | 1 → 2 |
+
+Home win 8.1 % → 10.0 % (home won, 30:25). The weak home riders hold the wheel a little longer, and the
+winner reaches the last km in the block twice as often. But the sim's block still breaks up from lap 1's top
+(6.5 riders, real 10). The sim's riders climb the Leg Snapper a full W/kg below the real ones (1.2–1.4 ×
+CP against 1.5–1.7 × CP), and the sprint model then ranks him last.
+
+### What it means, and next
+
+- **The follower's draft is real and large, and the engine lacks it.** On a move's wheel riders pay 0.82
+  of the attacker's watts, and in the engine's physics their air is 0.70 of the attacker's. The engine
+  charges both the same. That mechanism is measured and stays true. But putting it in alone shifts how
+  moves resolve. It needs the fight for the wheel refitted with it, and the pair forecasts block
+  membership worse (training and held) and crits worse.
+- **Why the crits:** the draft makes every move cheap to follow, so with letGo 1.25 the sim's splits
+  come from who lets a move go (a coin per rider: TYPICAL follow 0.36), not from who can't follow. On
+  crits, where moves are the race, the forecast at the start leans more on that coin. Real riders who let
+  a move go mostly come back (79 % whole at +30 s). In the sim, riders now let it go and lose the wheel at
+  1.25 × their pace.
+- **Better plan:**
+  1. **Draft with the decision to follow taken from the legs, not a coin.** Keep `moveDraft` 0.70, and
+     keep letGo at 3 (no refit). Make the draws that make the block too big go instead: the attacker's
+     move length and power (TASK-49's spread) and the share of moves made at all (8.7 per race with the
+     draft against 7.3; real 8.9). Then fit who lets a move go on real moves by W′ left and CP against the
+     attacker (training digests: `follow` by rider state), in place of TYPICAL's flat 0.36. Gate:
+     TASK-49's move table and the block's per-rider Brier on training, then the 2,785.
+  2. **The draft in normal groups too.** The implied air in real moves (followers 0.78 of full, the front
+     0.95) says the engine's group average (0.88 for eight riders) is too high for those sitting in. That
+     moved the pace calibration (TASK-37), so it needs refitting with it.
+  3. Innsbruckring's miss is now mostly the climbs' intensity (TASK-51) and the block splitting at lap
+     1's top, more than the draft.
+
+Scratch (none in git): `t53/` (`fol.ts` + `fol.jsonl` the real moves, `folan.py` / `folan.txt`,
+`folfit.py` / `folfit.txt` the fit; `code.patch` the change; `ys/` the move table (`out/mv-*.jsonl`), the
+front block (`out/ys-*.jsonl`, `out/tr-*.jsonl`, `an-*.txt`, `tr-*.txt`); `big/` the gate (`new`, `b307-new`,
+`c3-new`; `base*` link to TASK-55's), `new-score.txt`, `new-nt-score.txt`, `cb-score.txt`, `critcp.py`;
+`py/` the plan yardstick; `inno53.ts` + `inno-*.json` Innsbruckring). The scratch worktrees are removed.
