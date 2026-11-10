@@ -2925,3 +2925,179 @@ Scratch (none in git): `t55/` (`run.sh` the harness on a list, start only with `
 `splice.py` the head's live checkpoints with the new start; `score55.py` the gate by type, DNS races / the
 rest; `plain.py` the 307 and the third sample; `big/`, `cbsub/`, `*-score.txt`, `chk/` the replay check).
 The scratch worktree is removed.
+
+## TASK-51: TASK-45's A again, on Morton's model and TASK-49's moves (10 Nov): not landed
+
+**Outcome.** A was rebuilt on today's W3: each listed climb under 3 min (the field's median rider at the
+levers' L1 intensity) is ridden at L1's intensity (duration × grade × dominance × finale), calibrated so the
+sim realises it, and the drops there are by required power at L1's own value with the intercept re-set on
+training races. The realism is now right. On the held decisive climbs the sim's own intensity under 1 min is
+1.139 → 1.431 × CP (real 1.422), 1–3 min 1.109 → 1.160 (real 1.163), and the share dropped is 0.047 → 0.068
+(real 0.069) and 0.195 → 0.212 (real 0.207). The front block 1 km out shrinks from 3.49 to 3.35 riders (real
+3.22), and late climbs select more. **But the forecast gets worse, as in TASK-45.** On the 2,785 held races the
+mean Brier is 0.1185 → 0.1188 (+0.0003 [−0.0000, +0.0006]) on TASK-49's head, with rolling / uphill +0.0032 \*
+and crit / uphill +0.0044 \*. Re-run on today's head (TASK-50's sprint model and TASK-55's start) it is 0.1159 →
+0.1162 (+0.0004 [+0.0001, +0.0007] \*), with mountain +0.0009 \* and uphill finishes +0.0010 \*. Morton's
+falling ceiling didn't make it cheaper. **It was removed** (no switch left in the code).
+
+### What was built (scratch worktree, removed)
+
+- `shortClimbs` (options.ts) with `w2.ts` `shortPace`: at a run's start, for every listed climb, L1's f and
+  the median rider's time up it at f (iterated four times, as `shortFinale` does). If that time is under
+  3 min, the climb's set intensity is f × cal[duration bin][finale]. `racing.ts` `setPace` rides it as
+  `climbPace` does (every group of 2+, × each rider's CP, as far as their legs go, not eased by W′). `decide`
+  draws the drops by required power at L1's own f. `needDrop`'s intercept is `shift` higher on climbs under 3 min.
+  The L1 table (both columns) came from TASK-45's bundle (`t45/combo/yard2.mjs`). Its finale column is the one
+  `shortFinale` already carries.
+- **Calibration on training races** (TASK-45's 1,374 training decisive climbs under 3 min, the sim's own
+  pace from the foot, 40 runs; front group's median power ÷ CP, share dropped):
+
+| | < 45 s | 45–90 s | 90–180 s | finale < 90 s | finale 90–180 s | all < 3 min, dropped |
+|---|---|---|---|---|---|---|
+| real | 1.413 | 1.340 | 1.140 | 1.352 | 1.108 | 0.179 |
+| W3 (426509b) | 1.125 | 1.190 | 1.102 | 1.206 | 1.099 | 0.162 |
+| A, TASK-45's cal and +0.5 | 1.386 | 1.310 | 1.132 | 1.328 | 1.091 | 0.196 |
+| A, cal one round on, +0.5 | 1.417 | 1.332 | 1.136 | 1.339 | 1.103 | 0.198 |
+| **A, the same cal, +0.25** | **1.417** | **1.335** | **1.141** | **1.346** | **1.105** | **0.180** |
+| A, the same cal, +0 | 1.419 | 1.341 | 1.143 | 1.346 | 1.109 | 0.164 |
+
+  The calibration (× by duration bin, before the finale / in it): < 45 s 1.148 / 0.983, 45–90 s 1.138 /
+  1.029, 90–180 s 0.990 / 0.945. TASK-45 needed +0.5 on the intercept; with Morton's model and TASK-49's
+  moves, +0.25 gives the real share dropped (0.180 against 0.179).
+
+### The deciding gate: the 2,785 held races
+
+Six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled, ZwiftPower bests; one bundle per head, A by
+`W2OPTS`. Both base runs reproduce their head's landed run exactly (TASK-49's `new`, TASK-55's spliced run).
+The chance as shown (TASK-48's temperature) and as counted:
+
+| Checkpoint | 426509b | A | Δ, shown [95 % CI] | Δ, counted | f680961 (today) | A | Δ, shown [95 % CI] | Δ, counted |
+|---|---|---|---|---|---|---|---|---|
+| start | 0.1675 | 0.1678 | +0.0002 [−0.0004, +0.0009] | +0.0002 | 0.1607 | 0.1610 | +0.0003 [−0.0004, +0.0009] | +0.0003 |
+| 25 % | 0.1474 | 0.1474 | −0.0000 [−0.0008, +0.0007] | −0.0000 | 0.1465 | 0.1468 | +0.0004 [−0.0004, +0.0011] | +0.0003 |
+| 50 % | 0.1261 | 0.1268 | +0.0007 [−0.0001, +0.0014] | +0.0007 \* | 0.1248 | 0.1254 | +0.0007 [−0.0000, +0.0014] | +0.0007 \* |
+| 75 % | 0.0995 | 0.0999 | +0.0004 [−0.0002, +0.0010] | +0.0004 | 0.0978 | 0.0982 | +0.0004 [−0.0002, +0.0010] | +0.0004 |
+| 90 % | 0.0863 | 0.0864 | +0.0002 [−0.0001, +0.0005] | +0.0002 | 0.0841 | 0.0844 | +0.0003 [−0.0000, +0.0006] | +0.0003 |
+| 1.5 km | 0.0840 | 0.0844 | +0.0004 [+0.0000, +0.0009] \* | +0.0004 \* | 0.0812 | 0.0816 | +0.0004 [−0.0001, +0.0008] | +0.0004 |
+| **mean** | **0.1185** | **0.1188** | **+0.0003 [−0.0000, +0.0006]** | +0.0003 [+0.0000, +0.0006] \* | **0.1159** | **0.1162** | **+0.0004 [+0.0001, +0.0007] \*** | +0.0004 [+0.0001, +0.0007] \* |
+
+As counted, the base means are 0.1184 (426509b) and 0.1158 (f680961): TASK-48's temperature now costs
+0.0001 on both heads (TASK-56 refits it).
+
+| Type / finish | n | 426509b → A, Δ [95 % CI] | f680961 → A, Δ [95 % CI] |
+|---|---|---|---|
+| hilly | 803 | +0.0000 [−0.0004, +0.0005] | +0.0002 [−0.0002, +0.0006] |
+| rolling | 737 | +0.0005 [−0.0001, +0.0012] | +0.0004 [−0.0002, +0.0011] |
+| flat | 690 | +0.0003 [−0.0003, +0.0008] | +0.0002 [−0.0004, +0.0008] |
+| crit | 473 | +0.0004 [−0.0007, +0.0015] | +0.0008 [−0.0001, +0.0017] |
+| mountain | 82 | +0.0009 [−0.0000, +0.0017] | **+0.0009 [+0.0002, +0.0017] \*** |
+| flat finish | 2,516 | +0.0003 [−0.0001, +0.0006] | **+0.0003 [+0.0000, +0.0006] \*** |
+| uphill finish | 269 | +0.0008 [−0.0001, +0.0017] | **+0.0010 [+0.0002, +0.0019] \*** |
+| rolling / uphill | 43 | **+0.0032 [+0.0001, +0.0064] \*** | +0.0029 [−0.0006, +0.0066] |
+| crit / uphill | 10 | **+0.0044 [+0.0013, +0.0076] \*** | +0.0021 [−0.0007, +0.0050] |
+| mountain / flat | 73 | +0.0010 [−0.0001, +0.0019] | **+0.0010 [+0.0002, +0.0019] \*** |
+| hilly / uphill | 207 | +0.0002 [−0.0008, +0.0010] | +0.0007 [−0.0001, +0.0014] |
+
+No type is better on either head. The cost is spread over the courses with short climbs. By the number of
+short ascents (under 800 m, 2 %+, × laps; 426509b, as counted): 1–2 +0.0005 \*, 3–5 +0.0002, 6+ +0.0003; no
+short climb +0.0004 (n.s.); no listed climb ±0.
+
+**courseBench** (the 1,081 current-epoch races among them): 426509b 0.1170 → 0.1173 (+0.0002 [−0.0002,
++0.0007]); hilly +0.0002, rolling +0.0001, flat +0.0005, crit +0.0001, mountain +0.0006; crit / uphill
++0.0047 \* (n 4); Innsbruckring −0.0017 (n.s.). f680961: 0.1130 → 0.1134 (+0.0004 [−0.0001, +0.0008]),
+mountain +0.0011 \*, mountain / flat +0.0014 \*. As counted (426509b): 0.1172 → 0.1174. **The 307-race bench**
+(426509b): 0.1201 → 0.1207 (+0.0005 [−0.0002, +0.0013]); as counted 0.1204 → 0.1209.
+
+### The plan yardstick (TASK-38's rows, held, 2,000 decisive climbs, 100 runs, 426509b)
+
+| | W3 | A | real |
+|---|---|---|---|
+| sim's own I, < 1 min / 1–3 min / 3 min+ / finale | 1.139 / 1.109 / 1.028 / 1.083 | **1.431 / 1.160** / 1.028 / 1.108 | 1.422 / 1.163 / 1.020 / 1.081 |
+| corr(real I, sim's own), < 1 min / all | 0.28 / 0.64 | 0.08 / 0.75 | |
+| dropped, sim's own, same classes | 0.047 / 0.195 / 0.338 / 0.256 | **0.068 / 0.212** / 0.339 / 0.269 | 0.069 / 0.207 / 0.332 / 0.307 |
+| place lever +0.1, < 1 min / 1–3 min / 3 min+ / finale | −0.012 / −0.003 / −0.037 / −0.001 | −0.011 / −0.001 / −0.040 / −0.003 | (v the sim at ctx) +0.004 / +0.012 / −0.077 / −0.029 |
+| selection lever +0.1, < 1 min / 1–3 min / 3 min+ | +0.007 / +0.007 / +0.009 | +0.007 / +0.006 / +0.009 | +0.004 / +0.015 / +0.077 |
+| calibration slope, all / < 1 / 1–3 / 3+ / finale | 0.48 / 0.32 / 0.38 / 0.46 / 0.80 | 0.39 / −0.00 / 0.10 / 0.57 / 0.85 | 1 |
+| order gain from the real I, < 1 min / all | +0.002 / −0.004 | **−0.020 / −0.010 \*** | |
+| front group's order, own, < 1 min / finale | 0.425 / 0.403 | 0.419 / 0.403 | |
+| win Brier from the foot, ctx / real I / own | 0.1215 / 0.1217 / 0.1208 | 0.1212 / 0.1219 / 0.1210 | |
+
+Paired slopes (W3 − A): all +0.08 [−0.15, +0.30], under 1 min +0.32 [−0.34, +0.95], 1–3 min +0.29
+[−0.21, +0.71], 3 min+ −0.10, finale −0.05. The order gain from the real intensity, W3 − A: under 1 min
++0.022 [+0.009, +0.036] \*, all +0.006 [+0.001, +0.012] \*. With A, the sim's short climbs are always ridden at
+their class's mean. Its own intensity there no longer follows the real one (correlation 0.28 → 0.08), and
+setting the real intensity makes the order worse, not better.
+
+### The front block (TASK-49's yardstick, 2,785 held races, 60 runs, 426509b)
+
+| | real | W3 | A |
+|---|---|---|---|
+| block 1 km out, all / uphill finish / Innsbruckring | 3.22 / 3.38 / 2.70 | 3.49 / 3.17 / 3.02 | **3.35** / 2.95 / 3.27 |
+| P(real winner in it) | 0.96 | 0.536 | 0.527 |
+| per-rider Brier / within-race AUC | | 0.1973 / 0.796 | 0.1973 (−0.000 [−0.001, +0.001]) / 0.797 |
+| leaving the block on a climb, foot → top: early / mid / late | 0.148 / 0.146 / 0.179 | 0.124 / 0.101 / 0.079 | 0.139 / 0.116 / 0.094 |
+| back in the block after a top, < 5 s / 5–15 s behind | 0.460 / 0.130 | 0.367 / 0.085 | 0.347 / 0.064 |
+| block share at climb tops, 25–50 % / 50–75 % | 0.618 / 0.483 | 0.562 / 0.429 | 0.539 / 0.404 |
+
+A moves the climbs' selection towards real (a sixth of TASK-54's gap late). But the groups it splits stay
+split: real riders dropped by under 5 s at a top are back 46 % of the time, the sim's 35 % (W3 37 %), and
+from 5–15 s 13 % against 6 % (W3 9 %). Membership 1 km out isn't forecast any better.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers), 426509b
+
+The Leg Snapper three times (lap 1 and 2, then the finish climb). Per rider: real mean W/kg on each
+ascent from their stream; the sim alone's mean W/kg there (400 runs, riders shuffled, ZwiftPower bests),
+W3 → A; the rank by expected place (W3 with vELO runs, 400 runs):
+
+| Real | Side | CP | Real W/kg, laps 1 / 2 / 3 | Sim W3 | Sim A | Rank W3 → A |
+|---|---|---|---|---|---|---|
+| 1 | home | 3.03 | 5.11 / 5.09 / 7.70 | 4.01 / 3.60 / 5.39 | 4.91 / 3.95 / 5.35 | 10 → 10 |
+| 2 | home | 3.35 | 5.07 / 5.27 / 7.02 | 4.16 / 3.97 / 5.37 | 5.10 / 4.45 / 5.44 | 7 → 7 |
+| 3 | away | 3.62 | 5.52 / 5.43 / 7.34 | 4.35 / 4.31 / 6.11 | 5.56 / 4.86 / 6.24 | 3 → 3 |
+| 4 | away | 3.33 | 5.15 / 5.04 / 6.92 | 4.05 / 3.88 / 4.87 | 4.84 / 4.32 / 4.93 | 4 → 4 |
+| 5 | away | 3.53 | 5.35 / 5.09 / 6.08 | 4.22 / 4.12 / 5.52 | 5.24 / 4.60 / 5.66 | 5 → 5 |
+| 6 | home | 2.92 | 5.02 / 4.84 / 5.80 | 3.75 / 3.49 / 4.47 | 4.29 / 3.79 / 4.52 | 9 → 9 |
+| 7 | home | 3.08 | 4.85 / 4.70 / 5.07 | 3.81 / 3.62 / 4.61 | 4.42 / 3.98 / 4.66 | 6 → 6 |
+| 8 | away | 3.49 | 4.99 / 5.02 / 4.66 | 4.24 / 4.14 / 5.42 | 5.26 / 4.62 / 5.52 | 2 → 2 |
+| 9 | home | 3.20 | 4.93 / 5.32 / 5.13 | 4.11 / 3.92 / 5.47 | 5.15 / 4.38 / 5.57 | 8 → 8 |
+| 10 | away | 3.67 | 4.67 / 3.93 / 3.36 | 4.11 / 4.02 / 4.70 | 4.80 / 4.42 / 4.78 | 1 → 1 |
+
+Median W/kg ÷ CP on the three ascents: real 1.53 / 1.52 / 1.85, W3 1.23 / 1.19 / 1.56, A 1.50 / 1.30 / 1.59.
+Home win 7.4 % → 7.9 % (home won 30:25); rank correlation with the real order −0.42 both. A makes lap 1 real.
+On lap 2 the sim's riders are already spread over groups with W′ down, so the set intensity is capped by
+Morton's falling ceiling (1.30 against 1.52). On the finish climb it barely moves (the sprint launch decides
+the last 60 s). In the real race every rider rode lap 1 and 2 at 4.7–5.5 W/kg and stayed together. The
+winner (CP 3.03) rode 5.1 W/kg twice, 1.7 × CP, and then 7.7 W/kg on the finish climb. In the sim that pace
+costs him the wheel. A rides lap 1 at the real pace and leaves him a little emptier (lap 2 3.95 W/kg).
+His expected place and rank don't change.
+
+### What it means, and next
+
+- **The short climbs' intensity is a realism miss that the forecast can't yet use.** This is the third try
+  (TASK-44 L1r, TASK-45 A, now). Each made the climbs real, and each cost the forecast 0.0002–0.0004 with
+  some type significantly worse. The engine since TASK-45 (Morton, TASK-49's moves, TASK-50's sprint) didn't change that.
+- **Why:** A rides every short climb at its class's mean, so the race's own state no longer sets how hard
+  it goes. In the sim the hard climb splits groups, and the splits stay. Real riders less than 5 s behind
+  the block at a climb's top (any climb; the yardstick doesn't split them by length) are back in it by the
+  next mark nearly half the time (0.46), the sim's a third (0.35 with A). So A's extra drops carry through to the
+  line in the sim and not in real races. Where real races are decided on short climbs (uphill finishes,
+  mountain courses' run-ins), that is the cost.
+- **Better plan, in order:**
+  1. **Regrouping after a climb's top** (sim 0.37 / 0.085 back from < 5 s / 5–15 s, real 0.46 / 0.13). Dropped
+     riders over a short climb's top come back on the descent and flat in real races (the draft at speed,
+     the front easing over the top). Measure the front's power and the chasers' gap closing in the 30–60 s
+     after real tops on training races, then set the sim's post-top pace or regroup reach from it. Gate it on
+     the comebacks rows and the 2,785. This belongs with TASK-54 (late-climb selection). Selecting more on
+     climbs only pays if the sim also lets riders back as real races do.
+  2. Then **A again, varying with the race**: the set intensity as L1 × the pace table's own variation (race
+     share, group size, W′ state), not a constant per class, so the order gain from the real intensity
+     stays positive. Gate it on the yardstick's "order gain" row (W3 +0.002 under 1 min) as well as the 2,785.
+  3. The Innsbruckring winner needs TASK-53 (the follower's draft) more than a harder lap 1. On lap 2 the
+     sim's weak riders are already off the wheel.
+
+Scratch (none in git): `t51/` (`code.patch` / `code-head.patch` A on 426509b / f680961; `cal.py` and
+`py/y-tr*.jsonl` the training calibration; `runbig.sh`, `run307.sh`, `cb.sh`, `bigscore.py`, `big/` the gate
+(`base`, `A`, `base2`, `A2`, `*-nt` as counted), `A*-score.txt`; `diag.py` the split by short climbs;
+`py/` the plan yardstick (`ys-ybase.txt`, `ys-yA.txt`, `ys-pair.txt`); `ys/` TASK-49's front-block yardstick
+(`out/base.jsonl`, `out/A.jsonl`); `inno51.ts` + `inno-*.json` Innsbruckring per rider). The scratch worktree
+is removed.
