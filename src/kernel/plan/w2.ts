@@ -3,6 +3,7 @@ import type { SimCourse } from './course';
 import type { SimRider } from './rider';
 import { aeroShare, DEBT, speedAt } from './engine';
 import { climbPaceAt, lookup, simOptions } from './options';
+import type { PowerRace } from '../zwiftpower/history';
 import models from './w2-models.json';
 
 // W2 (4 Nov): the Ladder HUD's sprint model inside the sim, as fitted there (ml/live.py) and
@@ -130,9 +131,9 @@ function fitCP(points: { t: number; p: number }[]): { cp: number; wPrime: number
 }
 
 /** Best power by duration over the races 1 to `days` days before the race day, W. */
-function bestCurve(p: RiderProfile, day: number, kg: number, days: number): Record<number, number> {
+function bestCurve(races: PowerRace[], day: number, kg: number, days: number): Record<number, number> {
   const best: Record<number, number> = {};
-  for (const r of p.races ?? []) {
+  for (const r of races) {
     const age = (day - Date.parse(r.date)) / DAY_MS;
     if (!(age >= 1 && age <= days)) continue;
     for (const [k, w] of Object.entries(r.curveW ?? {})) if (w > 0) best[+k] = Math.max(best[+k] ?? 0, w);
@@ -160,13 +161,15 @@ function veloBefore(p: RiderProfile, day: number): number | null {
   return best?.value ?? null;
 }
 
-/** The rider for the models, from their profile as it stood before the race day (ISO date); null without a 90-day CP fit (the HUD leaves those out too). */
-export function mlBasis(p: RiderProfile | null | undefined, raceDay: string, kg: number): MlBasis | null {
+/** The rider for the models, from their profile as it stood before the race day (ISO date) and their ZwiftPower races (`zp`, any date: only those before it count); null without a 90-day CP fit (the HUD leaves those out too). */
+export function mlBasis(p: RiderProfile | null | undefined, raceDay: string, kg: number, zp: PowerRace[] = []): MlBasis | null {
   if (!p || !(kg > 0)) return null;
   const dayS = raceDay.slice(0, 10), day = Date.parse(dayS);
   kg = Math.round(kg * 10) / 10;
   const fitBest: Record<number, number> = {};
-  for (const r of p.races ?? []) {
+  // TASK-50: the bests (and the CP fit on them) from the ladder and ZwiftPower races before the race day, as the rest of the sim's (TASK-36).
+  const all: PowerRace[] = [...(p.races ?? []), ...zp];
+  for (const r of all) {
     const age = (day - Date.parse(r.date)) / DAY_MS;
     if (!(age >= 1 && age <= BEST_DAYS)) continue;
     for (const t of FIT_DURATIONS) {
@@ -191,7 +194,7 @@ export function mlBasis(p: RiderProfile | null | undefined, raceDay: string, kg:
   const lw = last?.avgWkg ?? 0;
   a.last_wkg_rel = lw > 0 && lw <= MAX_RACE_WKG ? lw / (cp0 / kg) : null;
   for (const [tag, days] of [['b90', 90], ['b180', 180], ['b365', 365]] as const) {
-    const curve = bestCurve(p, day, kg, days);
+    const curve = bestCurve(all, day, kg, days);
     for (const d of DURS) {
       const wkg = (bestAt(curve, d) ?? NaN) / kg;
       a[`${tag}_${d}`] = wkg > (MAX_BEST_WKG[d] ?? Infinity) ? NaN : wkg;
@@ -383,10 +386,15 @@ function rows(ms: Member[], extra: Row): Row[] {
   });
 }
 
-/** Each known member's sprint score (same order), at `speed` m/s. */
+/**
+ * Each known member's sprint score (same order), at `speed` m/s. TASK-50: the model is refitted on
+ * the training races' groups 1 km out (doc-6), its inputs from ladder + ZwiftPower bests, and it
+ * weighs the last km's grade (% uphill) by the rider's CP W/kg and ln(kg): on a rising finish the
+ * stronger, lighter rider's sprint counts more.
+ */
 export function sprintScores(ms: Member[], finale: Row, speed: number): number[] {
   const w60 = ms.map((m) => meanLast(m.x, 60) / m.b.kg), w60m = median(w60) ?? 0;
-  const rs = rows(ms, finale);
+  const rs = rows(ms, finale), up = Math.max(0, Number(finale.seg_grade) || 0) * 100;
   return rs.map((r, k) => {
     // Where in the group they ride: a live start's (as at the start, w2Pos), else all together at the front.
     r.gap_front_30s ??= 0;
@@ -395,6 +403,7 @@ export function sprintScores(ms: Member[], finale: Row, speed: number): number[]
       group_n: ms.length, group_speed: speed,
       mates: ms.filter((m) => m !== ms[k] && m.mate === ms[k].mate).length,
       draft_ratio: w60m > 0 ? w60[k] / w60m : null,
+      g_cp: (r.cp_wkg as number) * up, g_lnkg: Math.log(ms[k].b.kg) * up,
     });
     return linear(W2M.sprint, r);
   });
@@ -505,10 +514,12 @@ export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: 
  * the top 0.3–1.5 km out; all-time bests 0.36 / 0.26, the sim 0.17 / 0.19 on held races). A rank-
  * ordered logit on the training races gives β 5.44 / 3.55 per ln(W/kg); on top of the sprint model's
  * score, which already reads short bests, half that was best of ×1, ×½ and ×¼ on the 2,785 held races.
+ * TASK-50: refitted jointly with the sprint model on the training races (ladder + ZwiftPower bests):
+ * 1.37 on an uphill finish, 0.14 with the top 0.3–1.5 km out.
  * The climb's duration: the field's median rider up it at the levers' finale intensity (doc-6 "Climb
  * levers", the finale column of L1, by duration × grade × dominance).
  */
-export const SHORT_FINALE = { maxS: 90, fromEndM: 1500, uphillM: 300, uphill: 2.72, finale: 1.78 };
+export const SHORT_FINALE = { maxS: 90, fromEndM: 1500, uphillM: 300, uphill: 1.37, finale: 0.14 };
 /** The levers' L1 finale intensity (power ÷ CP) by duration (< 45, 45–90, 90–180, 180 s+) × grade (< 3, 3–5, 5 %+) × dominant (no, yes). */
 const L1_FINALE = [
   [[1.391039627039627, 1.320489851150203], [1.387900855920114, 1.4984999999999997], [1.38112987012987, 1.5023787878787878]],

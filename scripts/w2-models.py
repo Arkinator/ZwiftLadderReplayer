@@ -6,6 +6,8 @@ conditional logit, refitted as its live.py export() fits them, with two changes:
 Also the route table (how often each climb is raced hard), without the held races' entries and
 keyed by route name (Wattson knows the route by name), and the HUD's vELO weight by race share.
 Ladder Buddy's code and data are only read.
+The sprint model is not refitted here: since TASK-50 (doc-6) it is fitted on this repo's own rows
+(the training races' groups 1 km out, ladder + ZwiftPower bests), and the file's entry is kept.
 
   ../zwiftLadderBuddy/ml/.venv/bin/python scripts/w2-models.py
 """
@@ -40,9 +42,7 @@ def main():
     df = PV.rebuild(df, past)
     df = df.reset_index().merge(by_event[["event", "rider"] + LV.VELO], on=["event", "rider"], how="left").set_index("index")
     st, df = st[st.split.astype(str) != "held"], df[df.split.astype(str) != "held"]
-    S = LV.sprint_feats(feats) + LV.VELO
     dm = Logistic(D, 0.05).fit_drop(st)
-    sm = Logistic(S, 0.05).fit_sprint(train_rows(df, "sprint"))
     rel = sorted({f.removesuffix(REL) for f in D if f.endswith(REL)})
     default = past(0, "9999-12-31")
 
@@ -62,10 +62,10 @@ def main():
         "note": "Ladder Buddy's live models refitted for W2 (scripts/w2-models.py): default rider, training races only.",
         "veloT": LV.VELO_T, "veloWeight": LV.velo_weight(), "hardBase": route["hardBase"],
         "past": {k: (None if pd.isna(default[k]) else float(default[k])) for k in PAST},
-        "relative": rel, "drop": dm.export(), "sprint": sm.export(), "routes": routes,
+        "relative": rel, "drop": dm.export(), "sprint": json.loads(OUT.read_text())["sprint"], "routes": routes,
     }
     OUT.write_text(json.dumps(out, separators=(",", ":"), default=float))
-    print(f"drop {len(D)} inputs ({len(st)} rows), sprint {len(S)} ({len(df)} rows), {len(rel)} relative; "
+    print(f"drop {len(D)} inputs ({len(st)} rows), sprint kept, {len(rel)} relative; "
           f"routes {len(routes)}, {cut} held entries left out; default past {out['past']} → {OUT} ({OUT.stat().st_size // 1024} KB)")
 
 

@@ -624,7 +624,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
 
   return (
     <>
-    {(planOn || planning) && !planWhy && <Planner course={planIn.course} distanceKm={planIn.planKm} riders={planIn.racing} profiles={planIn.profiles} digests={planIn.digests} mine={mine} before={past} teams={planTeams}
+    {(planOn || planning) && !planWhy && <Planner course={planIn.course} distanceKm={planIn.planKm} riders={planIn.racing} profiles={planIn.profiles} zp={zp} digests={planIn.digests} mine={mine} before={past} teams={planTeams}
       onBack={() => setPlanning(false)} shown={planning && !hidden} go={planGo} onCard={setPlanCard}
       race={{ date: lineup.startsAt ?? lineup.date, world: lineup.world, route: lineup.route }} />}
     <div class="scout" hidden={hidden || planning}>

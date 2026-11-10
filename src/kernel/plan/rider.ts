@@ -2,6 +2,7 @@ import type { Bests, Dated, RiderProfile, Side } from '../model/types';
 import type { LineupRider } from '../model/lineup';
 import { fitCriticalPower } from '../model/wbal';
 import { fitPmax, mortonThrough } from '../model/pd';
+import type { PowerRace } from '../zwiftpower/history';
 import { gaussian, type Random } from './random';
 import { simOptions } from './options';
 import { CURVE_S, mlBasis, veloOf, type MlBasis } from './w2';
@@ -86,11 +87,11 @@ function weightOf(r: LineupRider, p?: RiderProfile, before?: string): number | n
 /**
  * The rider for the simulation, from their bests; else from their profile (as it stood `before` a
  * race already ridden). `raceDay` (ISO date, default today): what W2's models know of them is from
- * the races before it.
+ * the races before it, their ZwiftPower races (`zp`) too.
  */
-export function simRider(r: LineupRider, p?: RiderProfile, before?: string, raceDay = new Date().toISOString().slice(0, 10)): SimRider {
+export function simRider(r: LineupRider, p?: RiderProfile, before?: string, raceDay = new Date().toISOString().slice(0, 10), zp: PowerRace[] = []): SimRider {
   const s = bare(r, p, before);
-  return { ...s, ml: mlBasis(p, raceDay, s.weightKg), velo: veloOf(p, raceDay) };
+  return { ...s, ml: mlBasis(p, raceDay, s.weightKg, zp), velo: veloOf(p, raceDay) };
 }
 
 function bare(r: LineupRider, p?: RiderProfile, before?: string): SimRider {

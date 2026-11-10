@@ -13,6 +13,7 @@ import { replayPage, watchRun } from '../../kernel/plan/watch';
 import { handOverTo } from '../../shell/start';
 import { simRider, type SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
+import type { PowerRace } from '../../kernel/zwiftpower/history';
 import { Logo } from '../../ui/kit/Chrome';
 import { tipHandlers } from '../../ui/kit/Info';
 import { scaledRuns, useSettings } from '../../ui/kit/settings';
@@ -71,13 +72,15 @@ export interface PlanCardData {
 /** Opening the planner from the scouting page: on a climb (a hard test there), or as it was. */
 export interface PlanGo { n: number; climb: number | null }
 
-export function Planner({ course: course0, distanceKm, riders, profiles, digests, mine, before, teams, onBack, shown: visible = true, go, onCard, race: about }: {
+export function Planner({ course: course0, distanceKm, riders, profiles, zp, digests, mine, before, teams, onBack, shown: visible = true, go, onCard, race: about }: {
   /** The route's profile; null: none, the course is taken as flat at `distanceKm`. */
   course: RaceCourse | null;
   distanceKm: number;
   /** The racing riders, with their power bests; their profiles, for those without. */
   riders: LineupRider[];
   profiles: Map<number, RiderProfile>;
+  /** Their ZwiftPower races, where had (the sprint model's bests too). */
+  zp?: ReadonlyMap<number, PowerRace[]>;
   /** The scouted races: how the riders race. */
   digests: RaceDigest[];
   /** The user's team: the plans are theirs. Null: either team's. */
@@ -97,7 +100,7 @@ export function Planner({ course: course0, distanceKm, riders, profiles, digests
   const course = useMemo(() => course0 ?? flatCourse(distanceKm), [course0, distanceKm]);
   const L = course.distanceKm * 1000;
   const day = before ?? about?.date?.slice(0, 10) ?? undefined, route = about?.route ?? null;
-  const sim = useMemo(() => ({ course: simCourse(course, route), riders: riders.map((r) => simRider(r, profiles.get(r.id), before, day)) }), [course, route, riders, profiles, before, day]);
+  const sim = useMemo(() => ({ course: simCourse(course, route), riders: riders.map((r) => simRider(r, profiles.get(r.id), before, day, zp?.get(r.id))) }), [course, route, riders, profiles, zp, before, day]);
   const nameOf = useMemo(() => new Map(sim.riders.map((r) => [r.id, r.name])), [sim]);
   const name = (id: number) => nameOf.get(id) ?? `#${id}`;
 
