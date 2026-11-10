@@ -88,6 +88,12 @@ export interface SimOptions {
    * the chance as counted, p, is shown as σ(k · logit p) (winChance). Fitted on training races.
    */
   winScale?: [number, number][];
+  /**
+   * TASK-49 (doc-6): each natural move's length and power drawn around the rider's medians (behaviour.ts
+   * attackS, attackPower): ln(length) with sd lnDur, ln(power) with sd lnPow, correlated rho (longer moves
+   * easier). None: every move at the medians.
+   */
+  attackSpread?: { lnDur: number; lnPow: number; rho: number };
 }
 
 import { W1 } from './w1';
@@ -163,6 +169,24 @@ export const R3: NonNullable<SimOptions['react']> = { ...R2, chase: 0 };
  */
 export const REGROUP_5: NonNullable<SimOptions['regroup']> = { ...REGROUP, reachS: 5, sitters: true };
 
+/**
+ * TASK-49 (doc-6): moves as real ones spread. Real moves on the training races (34,426 in the digests):
+ * sd of ln(length) 0.84 (p10 9 s, median 27 s, p90 83 s), of ln(power) 0.148, correlation −0.40.
+ */
+export const ATTACK_SPREAD: NonNullable<SimOptions['attackSpread']> = { lnDur: 0.84, lnPow: 0.148, rho: -0.4 };
+
+/**
+ * R4 (TASK-49): a rider letting a move go holds its wheel up to (1 + 3) × their own pace at first
+ * (R3: 1 + 1), the fight falling by e every 30 s as before. Since TASK-37's calibrated pace (12 % easier
+ * on the flat) R3's fight let moves go within seconds: a real move's group is still together 30 s on in
+ * 79 % of moves, W3's in 46 %, and the sim lost riders from the front block at 1.8 × the real rate, on
+ * early flats 2.5 ×. With ATTACK_SPREAD, fitted on 700 training races' moves (the group whole, the
+ * others with the attacker, the attacker clear of every opponent, 30 s to 5 min on; letGo 1 to 4: 3).
+ * The 2,785 held races tie (0.1185), crits better (−0.0026); the front block 1 km out is forecast
+ * better (per-rider Brier 0.2018 → 0.1968).
+ */
+export const R4: NonNullable<SimOptions['react']> = { ...R3, letGo: 3 };
+
 /** W3's share of runs in vELO's order, fitted on its own runs (winchance-bench.py w3q5-velo-weight). */
 export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5, 0.2], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
 
@@ -193,9 +217,9 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * worse on the held races (mean Brier 0.1220 against 0.1211). Since TASK-47 (10 Nov) every rider rides on
  * Morton's power-duration model (pd): the 2,785 held races' mean Brier 0.1188 → 0.1187, the start
  * 0.1695 → 0.1686 (doc-6 "TASK-47"). Since TASK-48 its win chance is shown through W3_WIN_SCALE
- * (winChance): 0.1187 → 0.1185 there.
+ * (winChance): 0.1187 → 0.1185 there. Since TASK-49 its moves are R4's with ATTACK_SPREAD (doc-6 "TASK-49").
  */
-export const W3: SimOptions = { ...W3_Q5, paceTable: PACE_37, climbDebt: true, pd: true, winScale: W3_WIN_SCALE };
+export const W3: SimOptions = { ...W3_Q5, react: R4, attackSpread: ATTACK_SPREAD, paceTable: PACE_37, climbDebt: true, pd: true, winScale: W3_WIN_SCALE };
 
 let opts: SimOptions = { ...W3 };
 

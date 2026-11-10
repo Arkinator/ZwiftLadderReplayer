@@ -258,10 +258,18 @@ function naturalAttack(race: Race, i: number, g: Group, lineM: number, sprintAt:
   while (s.next[i] < at.length && at[s.next[i]] <= g.pos) s.next[i]++;
   if (!s.bs || (s.roled[i] && !simOptions().roledAttack) || g.members.length < 2 || race.t < s.until[i] || race.wbal[i] < ATTACK_WBAL * r.wPrime || lineM - g.pos < sprintAt + ATTACK_CLEAR_M) return;
   const b = s.bs[i];
+  // TASK-49 (attackSpread): each move's length and power drawn around the rider's medians, as real moves spread.
+  const sp = simOptions().attackSpread;
+  let durK = 1, powK = 1;
+  if (sp) {
+    const z1 = gaussian(s.rnd), z2 = gaussian(s.rnd);
+    durK = Math.exp(sp.lnDur * z1);
+    powK = Math.exp(sp.lnPow * (sp.rho * z1 + Math.sqrt(1 - sp.rho * sp.rho) * z2));
+  }
   s.since[i] = race.t;
-  s.until[i] = race.t + b.attackS;
+  s.until[i] = race.t + b.attackS * durK;
   movesChanged(race);
-  s.power[i] = b.attackPower * r.cp;
+  s.power[i] = b.attackPower * powK * r.cp;
   react(race, s, [i], g, false, s.power[i] / r.weightKg);
 }
 
