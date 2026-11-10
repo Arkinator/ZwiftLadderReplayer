@@ -7,6 +7,7 @@ import { withBests } from '../scout/bests';
 import type { PowerRace } from '../zwiftpower/history';
 import { lineupOfRace } from '../scout/fromRace';
 import { masterOf, result } from './baseline';
+import { startRace } from './engine';
 import { drawRun, GROUP_GAP_S, raceRun, shareOf, type RunPlan, type Start } from './racing';
 import { winChance } from './options';
 import { simRider, type SimRider } from './rider';
@@ -92,6 +93,21 @@ export function startAt(race: RaceData, riders: SimRider[], lengthM: number, t: 
   const start: Start = { t, groups, wbal, finish, spent };
   if (course && riders.some((r) => r.ml)) start.ml = w2Start(race, riders, course, start);
   return start;
+}
+
+/**
+ * The race at the gun for the riders who start (TASK-55): one group at the line, everyone fresh, those
+ * with no data (never started) in no group, scoring nothing, as startAt has them from 25 % on. Null:
+ * everyone started, or no one did (the race from scratch, as the planner rides it, which can't know).
+ */
+export function gunStart(race: RaceData, riders: SimRider[], course: SimCourse): Start | null {
+  const started = riders.map((sr) => !!race.riders.find((x) => x.id === sr.id)?.stream?.t.length);
+  if (started.every(Boolean) || !started.some(Boolean)) return null;
+  const n = riders.length, start = startRace(course, riders);
+  return {
+    t: 0, groups: start.groups.map((g) => ({ ...g, members: g.members.filter((i) => started[i]) })),
+    wbal: new Float64Array(n).fill(1), finish: new Float64Array(n).fill(NaN),
+  };
 }
 
 /** A sample stands for this long (the HUD's): after it, no power. */

@@ -5,7 +5,9 @@ import { parseReplay } from '../src/kernel/ladder/replay';
 import { behaviours } from '../src/kernel/plan/behaviour';
 import { simCourse } from '../src/kernel/plan/course';
 import { winChance } from '../src/kernel/plan/options';
-import { chanceOf, liveRange, livePlan, pairedOf, simOfRace, startAt, strideOf } from '../src/kernel/plan/live';
+import { chanceOf, gunStart, liveRange, livePlan, pairedOf, simOfRace, startAt, strideOf } from '../src/kernel/plan/live';
+import { drawRun, raceRun } from '../src/kernel/plan/racing';
+import { masterOf, result } from '../src/kernel/plan/baseline';
 import { FORM_SPREAD } from '../src/kernel/plan/hardtest';
 import { simRider } from '../src/kernel/plan/rider';
 import { withBests } from '../src/kernel/scout/bests';
@@ -36,6 +38,21 @@ describe.skipIf(!RACES.length)('plan: a race ridden, judged as it went', () => {
     const end = Math.max(...race.riders.map((r) => r.lineTime ?? 0));
     const over = startAt(race, riders, course.lengthM, end + 1);
     expect(over.groups.length).toBe(0);
+  });
+
+  it('races at the gun only the riders who start (TASK-55): one with no data is in no group and scores nothing', async () => {
+    const { race, riders, course, bs } = await load(RACES[0]);
+    expect(gunStart(race, riders, course)).toBeNull();
+    const out = race.riders.find((r) => r.id === riders[0].id)!;
+    out.stream = null;
+    const gun = gunStart(race, riders, course)!;
+    expect(gun.t).toBe(0);
+    expect(gun.groups.flatMap((g) => g.members).sort((a, b) => a - b)).toEqual(riders.map((_, i) => i).slice(1));
+    const master = masterOf(riders, 1);
+    for (let k = 0; k < 5; k++) {
+      const { pts } = result(riders, raceRun(course, drawRun(course, riders, bs, FORM_SPREAD, master), bs, null, null, gun).finish);
+      expect(pts[0]).toBe(0);
+    }
   });
 
   it('rides on from every moment: the curve, and each move before, after and forced', async () => {

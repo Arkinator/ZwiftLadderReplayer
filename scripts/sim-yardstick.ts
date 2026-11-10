@@ -22,7 +22,7 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { parseReplay } from '../src/kernel/ladder/replay';
 import { unpackShare } from '../src/kernel/share/gist';
-import { simOfRace, startAt } from '../src/kernel/plan/live';
+import { gunStart, simOfRace, startAt } from '../src/kernel/plan/live';
 import { zpOfRace } from './zp-histories';
 import { shuffleRiders } from './shuffle-riders';
 import { behaviours } from '../src/kernel/plan/behaviour';
@@ -104,12 +104,13 @@ async function one(id: string) {
   const velo = fc ? { pWin: fc.win, pDraw: fc.draw, rated: fc.riders.filter((r) => !r.guessed).length } : null;
   const L = race.course.total || course.lengthM, scale = course.lengthM / L;
 
-  // The whole race from the start.
+  // The whole race from the start, for the riders who start (TASK-55: those with no data are out, as from 25 % on).
+  const gun = gunStart(race, riders, course);
   const master = masterOf(riders, SEED);
   let win = 0, draw = 0, home = 0;
   const place = new Float64Array(n), front: number[] = [], groups: number[] = [], winT: number[] = [];
   for (let k = 0; k < RUNS; k++) {
-    const run = raceRun(course, drawRun(course, riders, bs, SPREAD, master), bs);
+    const run = raceRun(course, drawRun(course, riders, bs, SPREAD, master), bs, null, null, gun);
     const { order, team, inFront } = result(riders, run.finish);
     order.forEach((i, at) => { place[i] += (at + 1) / RUNS; });
     if (team.home > team.away) win++; else if (team.home === team.away) draw++;
