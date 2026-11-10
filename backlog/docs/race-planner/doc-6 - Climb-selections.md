@@ -1582,3 +1582,27 @@ rank old → new): 1 home 3.03, 10 → 10; 2 home 3.35, 7 → 7; 3 away 3.62, 2 
 
 Scratch (none in git): `t42/` (`t42diag.ts` the selection parts, `dan.py` its report, `modlev.py` the
 drop model's lever on real climbs, `fitD.py` D1, `y-*.jsonl` yardstick runs, `bench/`, `cbd/`).
+
+## TASK-43: T1 on top of TASK-42 (10 Nov): not landed
+
+T1 (at the line only riders dropped on a climb topping out in the last km keep their gap; the rest
+of the sprint block finishes by the sprint model, in place of `together`) was built on 0de141a and
+re-scored (riders shuffled, ZwiftPower bests; it reproduces the prototype exactly):
+
+| | courseBench (1,081) | 307 bench |
+|---|---|---|
+| W3 before TASK-42 | 0.1185 | 0.1211 |
+| W3 as landed (0de141a, TASK-42) | 0.1185 | 0.1208 |
+| + T1 | **0.1174** (−0.0011 [−0.0025, +0.0002]) | 0.1210 (+0.0003 [−0.0022, +0.0026]) |
+
+T1 against 0de141a: better on every course type on courseBench (hilly −0.0019, rolling −0.0012,
+mountain −0.0041; uphill finishes −0.0061; mountain / flat and rolling / uphill significantly
+better, mountain / uphill significantly worse, +0.0027, n 8), but worse on the 307 races, all of it
+late (75 %: 0.1089 → 0.1112; 1.5 km out better, 0.0838 → 0.0821). The gate was "neither bench worse
+than 0de141a", so **it did not land** and the code is gone again. The earlier "passes both" (TASK-42)
+was against the W3 before TASK-42 (0.1211); against the W3 that TASK-42 landed (0.1208) it doesn't.
+
+T1 has now won courseBench twice by about 0.001 (n.s.) and lost the 307 bench twice by 0.0001–0.0003
+(n.s.), with the loss at 75 % each time. The 307 races can't tell it apart; a decision on it needs
+either a larger second bench (the 2,785 held races, TASK-37's) or a look at the 75 % checkpoint's
+races, where the live start puts riders in a block whose real gaps T1 then erases.
