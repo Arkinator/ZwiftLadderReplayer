@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestFor, LONG_S, mlBasis, needChances, needDrop, newTracker, push, stateRow, together, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
+import { bestFor, LONG_S, mlBasis, needChances, needDrop, newTracker, push, stateRow, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
 import { lookup, setSimOptions, W3, W3_Q5 } from '../src/kernel/plan/options';
 import { drawRun, raceRun } from '../src/kernel/plan/racing';
 import { masterOf } from '../src/kernel/plan/baseline';
@@ -40,7 +40,7 @@ describe('plan: W2', () => {
 
   it('places a group that sprints together by score, on its own times', () => {
     const known = { cp0: 1 } as never;
-    const st = { basis: [known, known, null, known], block: Int32Array.from([0, 0, 0, 1]), score: Float64Array.from([0, 2, 1, 0]), d: draw(4) } as unknown as W2Run;
+    const st = { basis: [known, known, null, known], block: Int32Array.from([0, 0, 0, 1]), score: Float64Array.from([0, 2, 1, 0]), d: draw(4), dropTop: new Float64Array(4).fill(NaN), lengthM: 10000 } as unknown as W2Run;
     const finish = Float64Array.from([100, 100.5, 101, 130]);
     w2Finish(st, finish);
     expect([...finish]).toEqual([101, 100, 100.5, 130]);
@@ -82,13 +82,13 @@ describe('plan: W2', () => {
     for (const x of p) { expect(x).toBeGreaterThan(0); expect(x).toBeLessThan(1); }
   });
 
-  it('TASK-37: only riders still together at the line share out places; a gap of 2 s+ stands', () => {
+  it('T1: at the line only riders dropped on a finale climb keep their gap; the rest of the block sprints by score', () => {
     const finish = Float64Array.from([100, 100.5, 104, 104.8, 110]);
-    expect(together([4, 2, 0, 3, 1], finish)).toEqual([[0, 1], [2, 3], [4]]);
-    // One sprint block of five: the 4 s split stays; inside each cluster the order is by score.
-    const st = { basis: [], block: Int32Array.from([0, 0, 0, 0, 0]), score: Float64Array.from([0, 1, 0, 1, 5]), d: draw(5) } as unknown as W2Run;
+    // One sprint block of five; rider 4 was dropped on a climb topping out 500 m from the line, rider 2 on one 3 km out.
+    const dropTop = Float64Array.from([NaN, NaN, 7000, NaN, 9500]);
+    const st = { basis: [], block: Int32Array.from([0, 0, 0, 0, 0]), score: Float64Array.from([0, 1, 0, 1, 5]), d: draw(5), dropTop, lengthM: 10000 } as unknown as W2Run;
     w2Finish(st, finish);
-    expect([...finish]).toEqual([100.5, 100, 104.8, 104, 110]);
+    expect([...finish]).toEqual([104, 100, 104.8, 100.5, 110]);
   });
 
   it('TASK-37: the calibrated pace table: easier on the flat and down, harder up steep climbs than W1\'s', () => {

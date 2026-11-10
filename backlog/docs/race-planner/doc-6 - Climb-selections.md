@@ -1702,3 +1702,54 @@ minute); the sprint model ranks him last either way.
 
 Scratch (none in git): `t44/` (`l1.json` the table, `cal.py` the calibration, `y-*.jsonl`, `bench/`,
 `cbd/`, `inno-*.json`).
+
+## TASK-46: the gate for sim changes is the 2,785 held races; T1 decided there (10 Nov): landed
+
+**The rule (the user's decision).** The 307-race bench can't tell changes of ±0.0003 apart (T1: four
+runs within that of W3, courseBench −0.0011 each time). From now on the **deciding gate** is the
+win-chance harness on all **2,785 held races** (md5(race id) mod 5 == 0, every epoch; TASK-37's
+list): six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled, ZwiftPower bests, mean Brier over the
+checkpoints paired against the current sim. A change lands when it is not worse there and **no course
+type is significantly worse** (courseBench's types, scored on the same races). courseBench (1,081, the
+current epoch) stays for the per-type breakdown; the 307-race bench is only a check against the HUD's
+numbers. (`scripts/coursebench.py`'s docstring says the same.)
+
+```sh
+T=…/tmp; ZP=$LB/data/ladder/zp/history:$T/zp/history
+node_modules/.bin/rolldown scripts/sim-yardstick.ts --platform node --format esm --file $T/yard.mjs
+# 14 slices in parallel, ~15 min on 14 cores
+RACES=$T/w37/races-held.txt SHARES=$LB/data/ladder/shares-crawled OUT=…/name-k.jsonl RUNS=300 LIVE_RUNS=200 \
+  SLICE=k/14 W2=1 W2OPTS='{}' ZP_DIRS=$ZP node $T/yard.mjs
+```
+
+**T1 against 0de141a on the 2,785** (the T1 bundle built from 5e8dd6e in a scratch worktree):
+
+| Checkpoint | 0de141a | T1 | T1 − 0de141a [95 % CI] |
+|---|---|---|---|
+| start | 0.1692 | 0.1697 | +0.0005 [−0.0002, +0.0011] |
+| 25 % | 0.1481 | 0.1479 | −0.0002 [−0.0010, +0.0006] |
+| 50 % | 0.1268 | 0.1262 | −0.0006 [−0.0016, +0.0003] |
+| 75 % | 0.0998 | 0.0999 | +0.0001 [−0.0010, +0.0012] |
+| 90 % | 0.0865 | 0.0860 | −0.0005 [−0.0019, +0.0009] |
+| 1.5 km | 0.0842 | 0.0839 | −0.0003 [−0.0017, +0.0012] |
+| **mean** | **0.1191** | **0.1189** | **−0.0002 [−0.0010, +0.0006]** |
+
+| Type | n | 0de141a | T1 | Δ [95 % CI] |
+|---|---|---|---|---|
+| hilly | 803 | 0.1103 | 0.1095 | −0.0007 [−0.0026, +0.0011] |
+| rolling | 737 | 0.1196 | 0.1194 | −0.0003 [−0.0015, +0.0010] |
+| flat | 690 | 0.1265 | 0.1264 | −0.0002 [−0.0017, +0.0012] |
+| crit | 473 | 0.1309 | 0.1322 | +0.0013 [−0.0006, +0.0032] |
+| mountain | 82 | 0.0705 | 0.0681 | −0.0024 [−0.0063, +0.0002] |
+| flat finish | 2,516 | 0.1192 | 0.1195 | +0.0003 [−0.0004, +0.0010] |
+| uphill finish | 269 | 0.1184 | 0.1138 | −0.0046 [−0.0101, +0.0004] |
+
+By type and finish: hilly / uphill −0.0052 (n 207), rolling / uphill −0.0045 (43), mountain / flat
+−0.0030 * (73), mountain / uphill +0.0024 * (n 9, the same few races as on courseBench), crit / flat
++0.0013 (463, n.s.).
+
+T1 is not worse on the 2,785 and no course type is significantly worse, so it **landed** (w2.ts
+`w2Finish`: only riders dropped on a climb topping out in the last km keep their gap; the rest of
+the sprint block finishes by the sprint model; `together` is gone, for every option set). Its gain
+is where the finale climbs are (uphill finishes −0.005); its cost, n.s., on crits. With it, the
+yardstick's finale place lever turns to the real sign (TASK-44: +0.010 → −0.004).

@@ -613,19 +613,18 @@ export function w2Spent(st: W2Run, i: number, pos: number): boolean {
  */
 export const w2Glued = (st: W2Run, i: number, pos: number) => !(pos >= st.dropAt[i] && pos < st.dropTop[i]);
 
-/** Riders crossing the line within 2 s of the one before them, as clusters (in order of crossing). */
-export function together(ids: number[], finish: ArrayLike<number>): number[][] {
-  const s = [...ids].sort((a, b) => finish[a] - finish[b]), out: number[][] = [];
-  s.forEach((i, k) => { if (k === 0 || finish[i] - finish[s[k - 1]] >= 2) out.push([]); out[out.length - 1].push(i); });
-  return out;
-}
-
-/** The line: inside each group that sprinted together, the places by score and luck, on the group's own times. */
+/**
+ * The line: inside each group that sprinted together (its block at 1 km to go), the places by score
+ * and luck, on the group's own times. Riders dropped on a climb that tops out in the last km keep
+ * their place behind (T1, TASK-41/43/46: the split a finale climb makes is real; the sim's own
+ * few-second gaps in a sprint are not, and the fitted sprint model orders them better).
+ */
 export function w2Finish(st: W2Run, finish: Float64Array): void {
   const by = new Map<number, number[]>();
   finish.forEach((t, i) => { if (!Number.isNaN(t) && st.block[i] >= 0) (by.get(st.block[i]) ?? by.set(st.block[i], []).get(st.block[i])!).push(i); });
-  // Only riders still together at the line (TASK-37): a split on a final climb after 1 km to go stands.
-  for (const all of by.values()) for (const ids of together(all, finish)) {
+  const fin = st.lengthM - SPRINT_FROM_M;
+  for (const all of by.values()) {
+    const ids = all.filter((i) => !(st.dropTop[i] > fin));
     if (ids.length < 2) continue;
     const times = ids.map((i) => finish[i]).sort((a, b) => a - b);
     const order = [...ids].sort((a, b) => st.score[b] + st.d.gumbel[b] - (st.score[a] + st.d.gumbel[a]));
