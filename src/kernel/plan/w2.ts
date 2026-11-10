@@ -465,6 +465,8 @@ export interface W2Run {
   wbal: Float64Array;
   /** Each climb's duration as its drop chances were worked out (needPace's S), s; NaN: not yet. */
   climbS: Float64Array;
+  /** A short finale climb's weight on the 40 s best at the line (shortFinale; 0: none). */
+  b40: number;
 }
 
 interface Who { members: number[]; pos: number; v: number }
@@ -480,6 +482,7 @@ export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: 
     dropAt: new Float64Array(n).fill(NaN), dropTop: new Float64Array(n).fill(NaN),
     block: new Int32Array(n).fill(-1), score: new Float64Array(n), blocks: 0,
     finale: finaleSeg(course), lengthM: course.lengthM, d, hr: from?.ml?.hr ?? null, riders, wbal, climbS: new Float64Array(climbs.length).fill(NaN),
+    b40: shortFinale(course, riders, climbs),
   };
   if (from) {
     for (const g of from.groups) {
@@ -493,6 +496,44 @@ export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: 
     }
   }
   return st;
+}
+
+/**
+ * TASK-45 (doc-6): a short climb in the finale sorts the sprint by 30–60 s power. On real races whose
+ * last climb (under 90 s, topping out in the last 1.5 km) is ridden by the front group, the order at
+ * the line follows the riders' 90-day 40 s best (rank correlation 0.40 on uphill finishes, 0.31 with
+ * the top 0.3–1.5 km out; all-time bests 0.36 / 0.26, the sim 0.17 / 0.19 on held races). A rank-
+ * ordered logit on the training races gives β 5.44 / 3.55 per ln(W/kg); on top of the sprint model's
+ * score, which already reads short bests, half that was best of ×1, ×½ and ×¼ on the 2,785 held races.
+ * The climb's duration: the field's median rider up it at the levers' finale intensity (doc-6 "Climb
+ * levers", the finale column of L1, by duration × grade × dominance).
+ */
+export const SHORT_FINALE = { maxS: 90, fromEndM: 1500, uphillM: 300, uphill: 2.72, finale: 1.78 };
+/** The levers' L1 finale intensity (power ÷ CP) by duration (< 45, 45–90, 90–180, 180 s+) × grade (< 3, 3–5, 5 %+) × dominant (no, yes). */
+const L1_FINALE = [
+  [[1.391039627039627, 1.320489851150203], [1.387900855920114, 1.4984999999999997], [1.38112987012987, 1.5023787878787878]],
+  [[1.1099402985074625, 1.1833019390581718], [1.3012079207920793, 1.2201153846153847], [1.3389753086419753, 1.4403693181818182]],
+  [[0.9897337662337661, 1.0906479217603913], [1.1126553398058252, 1.1055188679245285], [1.2064573170731707, 1.1800149253731342]],
+  [[1.019758064516129, 1.003725], [1.0501421725239615, 1.0456202531645569], [1.039909090909091, 1.0295298507462687]],
+];
+const binOf = (x: number, edges: number[]) => { let k = 0; while (k < edges.length && x >= edges[k]) k++; return k; };
+
+/** The weight on ln(40 s best, W/kg) at the line for a course whose last climb is short and tops out in the finale; 0: none. */
+export function shortFinale(course: SimCourse, riders: SimRider[], climbs: W2Climb[]): number {
+  const c = climbs.at(-1), L = course.lengthM, sf = SHORT_FINALE;
+  if (!c || !(c.toM > L - sf.fromEndM) || !riders.length) return 0;
+  const gains = climbs.map((x) => Number(x.seg.seg_gain_m) || 0), gain = gains[gains.length - 1];
+  const grade = Math.max(0, gain / Math.max(1, c.toM - c.fromM));
+  const others = gains.filter((g) => Math.abs(g - gain) > Math.max(3, 0.2 * gain));
+  const dom = gain / Math.max(5, others.length ? Math.max(...others) : 5) >= 1.5 ? 1 : 0;
+  const mid = [...riders].sort((a, b) => a.cp / a.weightKg - b.cp / b.weightKg)[riders.length >> 1];
+  let f = 1.1, s = 60;
+  for (let it = 0; it < 4; it++) {
+    s = Math.max(25, c.toM - c.fromM) / speedAt(mid, f * mid.cp, grade, aeroShare(riders.length, grade));
+    f = L1_FINALE[binOf(s, [45, 90, 180])][binOf(grade, [0.03, 0.05])][dom];
+  }
+  if (s > sf.maxS) return 0;
+  return c.toM >= L - sf.uphillM ? sf.uphill : sf.finale;
 }
 
 const membersOf = (st: W2Run, ids: number[]): Member[] => ids.filter((i) => st.basis[i] && st.x[i]).map((i) => ({ i, b: st.basis[i]!, x: st.x[i]!, mate: st.mate[i], hr: st.hr?.[i] }));
@@ -617,7 +658,8 @@ export const w2Glued = (st: W2Run, i: number, pos: number) => !(pos >= st.dropAt
  * The line: inside each group that sprinted together (its block at 1 km to go), the places by score
  * and luck, on the group's own times. Riders dropped on a climb that tops out in the last km keep
  * their place behind (T1, TASK-41/43/46: the split a finale climb makes is real; the sim's own
- * few-second gaps in a sprint are not, and the fitted sprint model orders them better).
+ * few-second gaps in a sprint are not, and the fitted sprint model orders them better). After a
+ * short finale climb the 40 s best counts on top of the score (shortFinale, TASK-45).
  */
 export function w2Finish(st: W2Run, finish: Float64Array): void {
   const by = new Map<number, number[]>();
@@ -627,7 +669,9 @@ export function w2Finish(st: W2Run, finish: Float64Array): void {
     const ids = all.filter((i) => !(st.dropTop[i] > fin));
     if (ids.length < 2) continue;
     const times = ids.map((i) => finish[i]).sort((a, b) => a - b);
-    const order = [...ids].sort((a, b) => st.score[b] + st.d.gumbel[b] - (st.score[a] + st.d.gumbel[a]));
+    // A short finale climb: the 40 s best on top of the sprint score (TASK-45).
+    const sc = (i: number) => st.score[i] + st.d.gumbel[i] + (st.b40 ? st.b40 * Math.log(bestFor(st.riders[i], 40) / st.riders[i].weightKg) : 0);
+    const order = [...ids].sort((a, b) => sc(b) - sc(a));
     order.forEach((i, k) => { finish[i] = times[k]; });
   }
 }

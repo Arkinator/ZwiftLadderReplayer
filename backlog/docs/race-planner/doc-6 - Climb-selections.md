@@ -1753,3 +1753,181 @@ T1 is not worse on the 2,785 and no course type is significantly worse, so it **
 the sprint block finishes by the sprint model; `together` is gone, for every option set). Its gain
 is where the finale climbs are (uphill finishes −0.005); its cost, n.s., on crits. With it, the
 yardstick's finale place lever turns to the real sign (TASK-44: +0.010 → −0.004).
+
+## TASK-45: the fixes combined (climb intensity, route habit, T1, short finales sorted by 40 s bests) (10 Nov): D landed, A and B not
+
+**Outcome.** On today's W3 (b256eff, with T1 = part C already landed by TASK-46) the other three
+fixes were rebuilt in one scratch worktree and scored as a factorial: A, the levers' L1 intensity on
+climbs under 3 min, with the drop intercept for those climbs re-set on training races; B, the route's
+habit per climb; D, short-finale climbs sorted by 30–60 s bests. **D's premise, as the user put it
+(all-time bests), doesn't hold.** The finale on short finishing climbs does follow short bests,
+but the **90-day** 40 s best ranks it better than the all-time one, and far better than the sim.
+Sorting the block at the line by 40 s bests alone made the forecast worse. Adding the 90-day 40 s
+best to the sprint model's score, at half the weight a rank-ordered logit gives it, ties on the 2,785
+held races (0.1189 → 0.1188, −0.0001 [−0.0004, +0.0002]) with no course type worse, so it
+**landed**. A makes short climbs real (under 1 min 1.14 → 1.40 × CP, real 1.42) but costs on
+rolling courses (+0.0009 *), and B adds nothing, so **both were removed**.
+
+### D's premise: who wins a short finale climb
+
+Every crawled race whose last listed climb tops out in the last 1.5 km. Riders are the front group
+at its foot (riders within 2 s, the first group of 3+), in their real order at the line. Bests come
+from ladder and ZwiftPower races strictly before the race day. There is no 40 s point in either
+source: 40 s is log-interpolated between 30 and 60 s. Mean Spearman per race [95 % CI]:
+
+| Finale (front group's climb time) | Races | all-time 30 / 40 / 60 s | 90-day 30 / 40 / 60 s | the sim (W3, 0de141a) | the rider's W/kg on the climb |
+|---|---|---|---|---|---|
+| uphill finish, ≤ 90 s, all crawled | 726 | 0.369 / 0.357 / 0.302 | 0.403 / **0.403** / 0.337 | | 0.776 |
+| the same, held races | 130 | 0.301 / 0.294 / 0.289 | 0.351 / **0.347** / 0.307 | **0.166** | 0.786 |
+| climb ≤ 90 s, top 0.3–1.5 km out, all | 1,515 | 0.268 / 0.262 / 0.227 | 0.305 / **0.305** / 0.269 | | 0.269 |
+| the same, held | 290 | 0.256 / 0.253 / 0.214 | 0.281 / 0.272 / 0.226 | 0.189 | 0.319 |
+| uphill finish, 90–180 s, all | 320 | 0.211 / 0.234 / 0.221 | 0.291 / 0.322 / 0.346 | (held 0.237) | 0.748 |
+| uphill finish, 3 min+, all | 851 | 0.120 / 0.137 / 0.184 | 0.205 / 0.253 / 0.307 (120 s 0.395) | (held 0.418) | 0.758 |
+| short finales, relaxed before (front group < 0.85 × CP over the 5 min before the foot) | 1,198 | 0.308 / 0.295 / 0.243 | 0.346 / 0.348 / 0.304 | | |
+| Innsbruckring | 37 | 0.505 / 0.471 / 0.417 | 0.498 / 0.484 / 0.502 | | 0.885 |
+
+- **All-time against 90-day 40 s:** −0.046 [−0.078, −0.015] on uphill finishes, −0.043 [−0.064,
+  −0.022] on the other short finales. All-time is worse in every class, also in races ridden easy
+  until the climb, where everyone goes all out. On Innsbruckring the two tie (+0.02 [−0.12, +0.16]).
+- **30 and 40 s are the right durations** for climbs under 90 s; 60 s is 0.04–0.07 worse, and 15 s
+  ties. From 90 s, 60–120 s take over.
+- **The sim ranks the short finales far worse than one number does:** 0.166 against 0.347 on
+  uphill finishes (−0.18 [−0.27, −0.09]). The real power on the climb ranks them at 0.78. Most of it
+  is that day's punch, which no best can predict.
+- A rank-ordered (Plackett–Luce) logit on the training races, the order on ln(90-day 40 s W/kg):
+  β 5.44 on uphill finishes and 3.55 with the top 0.3–1.5 km out. On all-time bests: 4.41 / 2.60,
+  with a worse fit.
+
+### What was built (scratch worktree, A and B removed)
+
+- **A:** every listed climb shorter than 3 min, at the field's median rider's pace, is ridden at
+  the levers' L1 intensity (duration × grade × dominance × finale). It is set as `climbPace` is,
+  with TASK-44's calibration (×1.13 under 45 s … ×0.93 at 90–180 s in the finale). The drops there
+  are by need at L1's uncorrected value, with the intercept for climbs under 3 min re-set on 1,374
+  training races' decisive climbs (the sim's own pace, 40 runs). Share dropped, all under 3 min:
+  real 0.179; W3 0.161; A at +0 0.146, +0.25 0.163, **+0.5 0.181**.
+- **B:** each climb's pace (the table's factor, or A's) × exp(the route's habit) from levers.json
+  (fitted on the training races), and the drop pace with it.
+- **D:** where the last climb tops out in the last 1.5 km and takes the field's median rider 90 s
+  or less at L1's finale intensity, the block at the line (T1's riders) is ordered by
+  β · ln(the 40 s best W/kg, × form on the day) + Gumbel, in place of the sprint score (D) or on top
+  of it (Da). β is 5.44 on an uphill finish (top within 300 m) and 3.55 otherwise, or a share of
+  them. Variants: uphill finishes only (Du); all-time bests (Dall).
+
+### Screening: the sim alone from the start, 2,785 held races (200 runs, riders shuffled, ZwiftPower bests)
+
+Against b256eff alone: Brier 0.1712, rank correlation with the real order 0.4886, team result
+right 73.0 %.
+
+| Variant | Δ Brier [95 % CI] | Δ rank corr [95 % CI] |
+|---|---|---|
+| A | −0.0002 [−0.0011, +0.0007] | **+0.0036 [+0.0012, +0.0061]** |
+| B | −0.0003 [−0.0009, +0.0004] | +0.0006 [−0.0013, +0.0025] |
+| D (40 s best in place of the score) | **+0.0013 [+0.0004, +0.0021]** | **−0.0027 [−0.0054, −0.0002]** |
+| D, all-time bests | **+0.0013 [+0.0003, +0.0023]** | **−0.0047 [−0.0072, −0.0020]** |
+| D, uphill finishes only | **+0.0005 [+0.0001, +0.0009]** | +0.0002 |
+| AB | −0.0004 | **+0.0034** |
+| AD / BD / ABD | +0.0007 / **+0.0011** / +0.0006 | +0.0019 / −0.0022 / +0.0014 |
+| Da (on top of the score), uphill only, β ×1 / ×½ | −0.0001 / −0.0001 | **+0.0019 / +0.0011** |
+| **Da, both, β ×½** | −0.0002 [−0.0006, +0.0001] | **+0.0032 [+0.0018, +0.0046]** |
+| Da, both, β ×1 | −0.0003 | **+0.0050 [+0.0030, +0.0069]** |
+| B + Da / A + Da / AB + Da | −0.0005 / −0.0004 / −0.0006 | **+0.0044 / +0.0062 / +0.0060** |
+
+On the front group at a short finale's foot (the premise's riders), the sim alone's order: uphill
+finishes 0.162 → 0.202 (Da ×½), 0.221 (×1); 0.3–1.5 km out 0.190 → 0.204 / 0.213. With D in place of
+the score: 0.171 / 0.160. The sprint model's score carries more than the 40 s best (it reads short
+bests, vELO, the race so far), so the best goes on top of it, not in its place.
+
+### The deciding gate: the full harness on the 2,785 held races
+
+Six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled, ZwiftPower bests; mean Brier, paired
+against b256eff (0.1189):
+
+| Variant | start | 25 % | 50 % | 75 % | 90 % | 1.5 km | mean | Δ mean [95 % CI] | a type significantly worse |
+|---|---|---|---|---|---|---|---|---|---|
+| b256eff | 0.1697 | 0.1479 | 0.1262 | 0.0999 | 0.0860 | 0.0839 | 0.1189 | | |
+| A | 0.1696 | 0.1484 | 0.1268 | 0.1000 | 0.0862 | 0.0841 | 0.1192 | +0.0003 [−0.0001, +0.0006] | rolling +0.0009 * |
+| B | 0.1695 | 0.1484 | 0.1263 | 0.0999 | 0.0860 | 0.0838 | 0.1190 | +0.0000 [−0.0001, +0.0002] | |
+| Da β ×1 | 0.1695 | 0.1474 | 0.1259 | 0.0998 | 0.0865 | 0.0844 | 0.1189 | −0.0000 [−0.0006, +0.0006] | |
+| **Da β ×½** | 0.1695 | 0.1477 | 0.1259 | 0.0998 | 0.0861 | 0.0841 | **0.1188** | **−0.0001 [−0.0004, +0.0002]** | none (mountain better, −0.0005 *) |
+| Da β ×¼ | 0.1695 | 0.1478 | 0.1260 | 0.0998 | 0.0861 | 0.0839 | 0.1189 | −0.0001 [−0.0003, +0.0001] | |
+| B + Da ×½ | 0.1693 | 0.1482 | 0.1261 | 0.0998 | 0.0861 | 0.0839 | 0.1189 | −0.0000 [−0.0004, +0.0003] | |
+| A + Da ×1 | 0.1695 | 0.1480 | 0.1266 | 0.0999 | 0.0866 | 0.0847 | 0.1192 | +0.0003 [−0.0004, +0.0009] | |
+| AB + Da ×1 | 0.1694 | 0.1485 | 0.1264 | 0.0999 | 0.0867 | 0.0847 | 0.1193 | +0.0003 [−0.0004, +0.0010] | |
+
+Da ×½ by type: hilly −0.0002, rolling −0.0001, flat −0.0004, crit +0.0005 (n.s.), mountain −0.0005 * (better);
+flat finish −0.0001, uphill finish −0.0000; rolling / uphill −0.0007 * (better), hilly / uphill +0.0001 (n.s.).
+Its gain is early (start to 50 %, −0.0002 to −0.0003). The last two checkpoints get a little worse
+(+0.0001 / +0.0002), more so at β ×1 (+0.0005). Late, the sprint model's live inputs already order
+the block, and the best on top counts twice. The β ×½ was picked among three on these races,
+which is a little optimistic; the three differ by under 0.0001.
+
+**courseBench** (the 1,081 current-epoch races among them): 0.1174 → 0.1172 (−0.0002 [−0.0007,
++0.0003]). hilly −0.0001, rolling −0.0000, flat −0.0007, crit +0.0002, mountain −0.0001. Flat
+finish −0.0002, uphill finish +0.0002 [+0.0000, +0.0005], Innsbruckring +0.0003 (n.s.). **The
+307-race bench**, a check against the HUD: 0.1210 → 0.1211 (+0.0001 [−0.0009, +0.0010]).
+
+### The plan yardstick (TASK-38's rows, held, 2,000 decisive climbs, 100 runs)
+
+| | b256eff | Da (landed) | A |
+|---|---|---|---|
+| sim's own I, under 1 min / 1–3 min / finale (real 1.422 / 1.163 / 1.081) | 1.142 / 1.101 / 1.089 | the same | **1.401 / 1.156 / 1.106** |
+| dropped, sim's own, under 1 min / 1–3 min / finale (real 0.069 / 0.207 / 0.307) | 0.048 / 0.186 / 0.248 | the same | **0.069 / 0.213** / 0.271 |
+| place lever +0.1, finale (real −0.070 / −0.042 v the sim) | −0.004 | +0.001 | −0.004 |
+| calibration slope < 1 min / 1–3 min / 3 min+ / finale | 0.71 / 0.46 / 0.53 / 0.83 | 0.75 / 0.43 / 0.52 / 0.87 | 0.42 / 0.70 / 0.33 / 0.76 |
+| finale front group's order, at ctx / sim's own | 0.386 / 0.389 | 0.395 / 0.403 | 0.390 / 0.403 |
+| selection lever 3 min+ (real +0.077) | +0.011 | +0.011 | +0.011 |
+
+A makes the short climbs real in intensity and drops. That is a realism win, but its yardstick slopes
+move both ways and the forecast doesn't gain. Da leaves the climbs as they are and orders the finale's
+front group a little better.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers)
+
+400 runs from the start, W3 with vELO runs, riders shuffled, ZwiftPower bests. Columns: real place,
+side, CP W/kg, 90-day 40 s best W/kg (all-time), then the sim's rank for b256eff → Da / A / D in
+place of the score / all-time D:
+
+| Real | Side | CP | 40 s, 90 d (all time) | b256eff | Da | A | D | D all-time |
+|---|---|---|---|---|---|---|---|---|
+| 1 | home | 3.03 | 7.06 (7.06) | 10 | 10 | 10 | 10 | 10 |
+| 2 | home | 3.35 | 6.58 (6.58) | 7 | 7 | 8 | 7 | 7 |
+| 3 | away | 3.62 | 7.42 (7.63) | 4 | 3 | 3 | 3 | 4 |
+| 4 | away | 3.33 | 5.45 (7.15) | 3 | 4 | 4 | 4 | 3 |
+| 5 | away | 3.53 | 6.18 (6.99) | 5 | 5 | 5 | 5 | 5 |
+| 6 | home | 2.92 | 5.54 (7.05) | 9 | 9 | 9 | 9 | 9 |
+| 7 | home | 3.08 | 5.65 (5.99) | 6 | 6 | 6 | 6 | 6 |
+| 8 | away | 3.49 | 6.18 (9.19) | 2 | 2 | 2 | 2 | 2 |
+| 9 | home | 3.20 | 6.92 (8.04) | 8 | 8 | 7 | 8 | 8 |
+| 10 | away | 3.67 | 5.73 (6.93) | 1 | 1 | 1 | 1 | 1 |
+
+Home win 10.5 % → 10.7 % (Da). Rank correlation with the real order −0.43 → −0.42 (A −0.50, D
+−0.42, D all-time −0.43). The 90-day 40 s best puts the winner second of ten (and the all-time
+best eighth), but no finale order lifts him in the sim. In the sim alone he is in the winner's
+sprint block in 9 % of runs: his last drop is on the Leg Snapper in 8 / 17 / 18 % of runs (laps 1–3),
+and in most of the rest the field has split before the last km. The winning block holds 3 of 10
+riders on average; in the real race the field reached the last climb together. Across the races
+with a short finale the sim's front group at the line is as big as the real one (uphill ≤ 90 s:
+2.4 against 2.2), so this race's miss is its own: the sim splits a field that stayed together until
+the finish. It is not the finale's order.
+
+### What it means, and next
+
+- **"The riders exceed their bests" is not a bug to fix with all-time bests.** Real finales do go
+  by short power, but the recent 30–40 s best predicts them better than the all-time one.
+  Whoever is strongest on the day is a draw no best can forecast: the real power on the climb
+  ranks them at 0.78, the best bests at 0.35–0.40.
+- **The sim's finale order is held back by who is in the block, not by how the block is ordered.**
+  With the 40 s best alone ordering it, the front group's order moves only 0.16 → 0.17 on uphill
+  finishes; the block's membership is set by drops and splits before it.
+- **A's realism doesn't pay in the forecast.** Short climbs ridden as hard as real ones, with real
+  drop rates, cost on rolling courses and leave the order no better. It joins TASK-44's L1 as a
+  realism change that the forecast can't use yet.
+- Next (TASK-47 is queued): the race's split before the finale (Innsbruckring: a field together
+  until the last climb, the sim splits it). Membership of the sprint block against real races, by
+  course type, would be the yardstick for that.
+
+Scratch (none in git): `t45/combo/` (`d/dprem.ts` + `d/prem.py` D's premise, `d/fitpl.py` the
+Plackett–Luce fit, `cal.py` A's intercept, `screen.py` / `dfront.py` the screening, `bigscore.py`
+the gate, `y-*.jsonl` / `ys-*.txt` the yardstick, `inno-*.json` / `diag.mjs` Innsbruckring; the
+bundles `yard2.mjs` / `py2.mjs` hold A, B and the variants, the scratch worktree is removed).

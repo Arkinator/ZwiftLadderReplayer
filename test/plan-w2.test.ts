@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestFor, LONG_S, mlBasis, needChances, needDrop, newTracker, push, stateRow, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
+import { bestFor, LONG_S, mlBasis, needChances, needDrop, newTracker, push, SHORT_FINALE, shortFinale, stateRow, w2Climbs, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
 import { lookup, setSimOptions, W3, W3_Q5 } from '../src/kernel/plan/options';
 import { drawRun, raceRun } from '../src/kernel/plan/racing';
 import { masterOf } from '../src/kernel/plan/baseline';
@@ -89,6 +89,25 @@ describe('plan: W2', () => {
     const st = { basis: [], block: Int32Array.from([0, 0, 0, 0, 0]), score: Float64Array.from([0, 1, 0, 1, 5]), d: draw(5), dropTop, lengthM: 10000 } as unknown as W2Run;
     w2Finish(st, finish);
     expect([...finish]).toEqual([104, 100, 104.8, 100.5, 110]);
+  });
+
+  it('TASK-45: a short finale climb: the 40 s best counts on top of the sprint score; long, early or no climbs leave the sprint alone', () => {
+    const kg = 75, rider = (id: number, b40: number): SimRider => ({ id, name: '', side: 'home', weightKg: kg, cp: 3.5 * kg, wPrime: 20000, p5: 900, p15: 800, cda: 0.265, from: 'bests', noData: false, curve: [12, 10, b40, b40, 5, 4.2, 3.9, 3.7].map((w) => w * kg) });
+    const rs = [rider(0, 6), rider(1, 8), rider(2, 7)];
+    const beta = (legs: [number, number][], climbs: { fromM: number; toM: number }[]) => { const c = { ...stretches(legs), climbs }; return shortFinale(c, rs, w2Climbs(c)); };
+    expect(beta([[10000, 0], [300, 0.08]], [{ fromM: 10000, toM: 10300 }])).toBe(SHORT_FINALE.uphill);
+    expect(beta([[9000, 0], [300, 0.08], [700, 0]], [{ fromM: 9000, toM: 9300 }])).toBe(SHORT_FINALE.finale);
+    expect(beta([[8000, 0], [2000, 0.06]], [{ fromM: 8000, toM: 10000 }])).toBe(0);
+    expect(beta([[5000, 0], [300, 0.08], [5000, 0]], [{ fromM: 5000, toM: 5300 }])).toBe(0);
+    expect(beta([[10000, 0]], [])).toBe(0);
+    // One block, equal scores: the order follows the 40 s best; without the weight, the score (all 0, so the riders' own times).
+    const st = (b40: number) => ({ basis: [], block: Int32Array.from([0, 0, 0]), score: new Float64Array(3), d: draw(3), dropTop: new Float64Array(3).fill(NaN), lengthM: 10000, riders: rs, b40 } as unknown as W2Run);
+    const f1 = Float64Array.from([100, 100.2, 100.4]);
+    w2Finish(st(SHORT_FINALE.uphill), f1);
+    expect([...f1]).toEqual([100.4, 100, 100.2]);
+    const f0 = Float64Array.from([100, 100.2, 100.4]);
+    w2Finish(st(0), f0);
+    expect([...f0]).toEqual([100, 100.2, 100.4]);
   });
 
   it('TASK-37: the calibrated pace table: easier on the flat and down, harder up steep climbs than W1\'s', () => {
