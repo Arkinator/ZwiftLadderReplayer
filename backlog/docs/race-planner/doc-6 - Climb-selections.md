@@ -2835,3 +2835,93 @@ Scratch (none in git): `t50/` (`x/rows.ts` the rows 1 km out → `rows/train.jso
 `x/fit.py`, `cv*.py`, `final.py` the fits and `model-z.json`; `x/heldrep.py` the held sprint order;
 `big/` the harness, `bigscore.py` (RAW=1: as counted), `cb.sh`, `run307.sh`; `x/inno.ts`
 Innsbruckring). The scratch worktree is removed.
+
+## TASK-55: the start checkpoint races only the riders who start (10 Nov): landed
+
+**Outcome.** The harness raced the start from scratch with every rider on the list, including those
+who never started (no data, DNS). From 25 % on, `startAt` already leaves them out. Now the start does
+the same: `live.ts` `gunStart` is the race at the gun with the starters in the one group at the line,
+everyone fresh, and a rider with no data in no group, scoring nothing. When everyone started (or no one
+did) it is null and the start is ridden from scratch exactly as before, so those races don't change at all.
+On the 2,785 held races (on TASK-50's head) the start's Brier goes 0.1677 → 0.1607 (−0.0070 *), and the
+mean over the checkpoints 0.1170 → 0.1159 (−0.0012 *). In the 337 races with a DNS the start goes
+0.1906 → 0.1328. That is now below the other races' 0.1646, where it was 16 % above them. No type or
+finish is worse. courseBench: 0.1151 → 0.1130 *. TASK-52's third sample: 0.1780 → 0.1624 *. The 307 bench
+has 19 DNS races: +0.0023 at the start, n.s. It **landed**.
+
+- **The replay page was already right.** Its chance at the gun is the curve's first moment,
+  `startAt(t = 0)`, which never put a rider without data in a group. On race 5716902 (one away
+  rider DNS) the starters at t = 0 are the nine with data. Home's share is 0.483 from there,
+  0.490 from `gunStart`, and 0.113 from scratch with the DNS rider raced. Only the harness and the
+  numbers scored on it (the 2,785, courseBench, the 307, the training races of TASK-48) carried the error.
+  This was checked with the kernel's own `simOfRace` / `livePlan` on the shared replay, not in a browser.
+- **The planner is unchanged.** Before the race it can't know who won't start. `baseline.ts`,
+  `plan.ts` and the search ride from scratch as before.
+
+### The gate (TASK-46's rule; 300 + 200 runs, riders shuffled, ZwiftPower bests)
+
+The change touches only the start of races with a DNS. So the new bundle ran the start alone
+(`LIVE_RUNS=0`), and the five live checkpoints were taken from the head's full run. The head's run on
+the 2,785 is TASK-50's (`t50/big/t50.jsonl`, the same bundle as dab4120's but for a path comment). The
+splice is exact: the start of all 2,448 races without a DNS reproduces the head's bit for bit. Two DNS
+races run in full give the same live checkpoints. The 337 races whose start changed are exactly the held
+races with a rider without data (TASK-52's `ex.jsonl`). First gated on f1be07c, then rebased onto
+TASK-50 and gated again. Both give the same picture (f1be07c: start −0.0067 *, mean −0.0011 *, courseBench
+−0.0021 *, the third sample −0.0159 *, the 307 +0.0021 n.s.).
+
+| Checkpoint (2,785 held) | head (dab4120) | TASK-55 | Δ [95 % CI] |
+|---|---|---|---|
+| start | 0.1677 | 0.1607 | −0.0070 [−0.0102, −0.0037] * |
+| start, DNS races (337) | 0.1906 | 0.1328 | −0.0578 [−0.0842, −0.0307] * |
+| start, the rest (2,448) | 0.1646 | 0.1646 | 0 (identical) |
+| 25 % / 50 % / 75 % / 90 % / 1.5 km | 0.1465 / 0.1248 / 0.0978 / 0.0841 / 0.0812 | the same | 0 |
+| **mean** | **0.1170** | **0.1159** | **−0.0012 [−0.0017, −0.0006] *** |
+
+| Type / finish | n | mean, head → new | Δ mean | Δ start | start, DNS races: n, head → new |
+|---|---|---|---|---|---|
+| hilly | 803 | 0.1087 → 0.1073 | −0.0014 * | −0.0086 * | 110, 0.184 → 0.122 * |
+| rolling | 737 | 0.1182 → 0.1169 | −0.0012 * | −0.0073 * | 93, 0.198 → 0.140 * |
+| flat | 690 | 0.1250 → 0.1241 | −0.0009 | −0.0052 | 74, 0.200 → 0.151 |
+| crit | 473 | 0.1261 → 0.1250 | −0.0011 | −0.0064 | 46, 0.202 → 0.136 |
+| mountain | 82 | 0.0685 → 0.0673 | −0.0012 | −0.0074 | 14, 0.103 → 0.060 |
+| flat finish | 2,516 | 0.1173 → 0.1162 | −0.0011 * | −0.0065 * | 296, 0.194 → 0.139 * |
+| uphill finish | 269 | 0.1149 → 0.1130 | −0.0019 * | −0.0112 * | 41, 0.163 → 0.090 * |
+| rolling / flat | 694 | 0.1180 → 0.1169 | −0.0011 | −0.0068 | 87, 0.199 → 0.144 |
+| flat / flat | 690 | 0.1250 → 0.1241 | −0.0009 | −0.0052 | 74, 0.200 → 0.151 |
+| hilly / flat | 596 | 0.1050 → 0.1037 | −0.0013 * | −0.0078 * | 79, 0.191 → 0.132 * |
+| crit / flat | 463 | 0.1273 → 0.1263 | −0.0011 | −0.0065 | 46, 0.202 → 0.136 |
+| hilly / uphill | 207 | 0.1195 → 0.1177 | −0.0018 * | −0.0109 * | 31, 0.169 → 0.096 * |
+| mountain / flat | 73 | 0.0727 → 0.0716 | −0.0011 | −0.0066 | 10, 0.111 → 0.063 |
+| rolling / uphill | 43 | 0.1201 → 0.1176 | −0.0025 | −0.0149 | 6, 0.189 → 0.083 |
+| crit / uphill | 10 | 0.0680 → 0.0680 | 0 | 0 | 0 |
+| mountain / uphill | 9 | 0.0347 → 0.0325 | −0.0022 | −0.0132 | 4, 0.083 → 0.053 |
+
+- **courseBench** (the 1,081 current-epoch races among them, 539 with vELO): 0.1151 → 0.1130, −0.0021
+  [−0.0032, −0.0011] *. Hilly −0.0028 *, crit −0.0030 *, rolling −0.0018, flat −0.0013, mountain −0.0014;
+  uphill finishes −0.0030 *. No route of 15+ races is significantly worse. Glasgow Crit Six is +0.0066,
+  at the edge of 0, with 7 races.
+- **TASK-52's third sample** (1,200 current-epoch races, start only; head and new both run): 0.1780 →
+  0.1624, −0.0156 [−0.0212, −0.0101] *. The 202 DNS races go 0.2138 → 0.1210. The current epoch has more DNS
+  (17 % of these races, 12 % of the held).
+- **The 307 bench** (Oct 2026, 19 DNS races): start 0.1523 → 0.1546, +0.0023 [−0.0022, +0.0074]; mean
+  over the checkpoints 0.1171 → 0.1175, +0.0004 [−0.0004, +0.0012]. Both n.s. With 19 races this is noise
+  (the DNS races' CI is ±0.075).
+- **By side** (held, f1be07c's run): in races where home had more DNS, the start residual (real − the
+  sim's home share) goes −0.189 → +0.077 (n 174, SE 0.029); where away had more, +0.246 → −0.017 (n 144).
+  The error that pointed the other way per race is gone. The +0.08 left on the home side fits the held
+  sample's current-epoch lean towards home (TASK-52: +0.9 team points, not seen in the third sample).
+
+### What landed
+
+- `live.ts` `gunStart(race, riders, course)`: the start at the gun for the riders with data (null when
+  all or none have data). `sim-yardstick.ts` rides the start from it. A test in `test/plan-live.test.ts`
+  checks that a race where everyone started gives null, and that a rider without data is in no group and
+  scores nothing.
+- TASK-48's temperature (k 1.05 at the start) was fitted on training runs that still raced the DNS. With
+  the start sharper now, the start's k may want a refit. TASK-56 (the temperature refit) should run its
+  training races on this head.
+
+Scratch (none in git): `t55/` (`run.sh` the harness on a list, start only with `LIVE_RUNS=0`;
+`splice.py` the head's live checkpoints with the new start; `score55.py` the gate by type, DNS races / the
+rest; `plain.py` the 307 and the third sample; `big/`, `cbsub/`, `*-score.txt`, `chk/` the replay check).
+The scratch worktree is removed.
