@@ -1432,3 +1432,153 @@ no split 0.1214. Worse in the mean, so under the rule T1 doesn't land.
 
 Scratch (none in git): `t41/` (`run.sh`, `cmp.py` / `calib.py` / `front.py` / `gains.py` the split and
 checks, `sigfit.ts` the surge fit, `out/` every run).
+
+## TASK-42: who gets dropped on long climbs: a harder pace must drop the weaker climbers first (10 Nov)
+
+**Outcome.** The inversion on long climbs has two parts, both in the selection mechanics: (1) the
+**glue is free at W′ 0**, so the weakest riders hold any pace without paying for it, and (2) the
+sim's **moves** do much of its sorting on long climbs, and a harder pace switches them off (an
+attack needs half a W′). The fix (`climbDebt`, on in W3): holding the wheel runs W′ into a debt of
+up to a full W′, a rider in full debt on a climb of 3 min+ is let go, and the drop chance there is
+0.9 lower in its intercept (set on training races so the sim's own pace drops as many riders as real
+races). On TASK-38's yardstick the 3 min+ levers now have the real sign (place +0.068 → −0.039,
+selection −0.015 → +0.011) and the calibration slope rises 0.35 → 0.59; the finale's place lever
+shrinks but keeps its wrong sign (+0.029 → +0.010). Both benches are no worse (courseBench 0.1185 →
+0.1185, −0.00004; the 307 races 0.1211 → 0.1208), so it **landed**.
+
+### The mechanism
+
+Plan yardstick, climbs of 3 min+ (held, 1,192 decisive climbs of 3 min+ or in the finale, 60 runs,
+the climb at its context and +0.1 × CP), each front-group rider's runs split into: dropped by the
+drop draw at the foot (`drawn`), kept although drawn, and **lost though not drawn** (not in the first
+cluster of 2+ at the top without a drop draw). By fifths of relT (the uphill best against the
+group's median):
+
+| Fifth | Real kept | Drawn (ctx / +0.1) | Lost, not drawn | Kept | W′ at the top | Glued at W′ 0 above CP, s |
+|---|---|---|---|---|---|---|
+| 1 (−0.080) | 0.40 | 0.40 / 0.49 | 0.17 / 0.11 | 0.45 / 0.42 | 0.34 / 0.33 | 84 / 113 |
+| 2 (−0.025) | 0.60 | 0.33 / 0.42 | 0.12 / 0.08 | 0.57 / 0.53 | 0.36 / 0.31 | 62 / 97 |
+| 3 (0.000) | 0.67 | 0.29 / 0.38 | 0.09 / 0.06 | 0.63 / 0.58 | 0.38 / 0.31 | 52 / 90 |
+| 4 (+0.025) | 0.77 | 0.26 / 0.34 | 0.08 / 0.05 | 0.69 / 0.63 | 0.41 / 0.31 | 41 / 77 |
+| 5 (+0.080) | 0.84 | 0.20 / 0.28 | 0.05 / 0.04 | 0.77 / 0.71 | 0.47 / 0.34 | 29 / 62 |
+
+- **The drop draw rises about evenly** (+8–9 points in every fifth): its formula's interaction with
+  how good a rider is uphill is small (+0.010 per 0.1 relT and 0.1 × CP).
+- **Riders lost without a drop draw are the weak ones, and a harder pace saves them**: 17 → 11 %
+  in the weakest fifth, 5 → 4 % in the best. They are lost to moves: an attack on the climb takes the
+  glue off ("legs decide"), and the weakest, at W′ 0 from holding the wheel for free, can't follow
+  (W′ 25 %+ needed) or hold. With moves off (diagnostic) nobody is lost undrawn and the kept lever
+  turns positive (+0.008). A harder pace drains W′ below the 50 % an attack needs: fewer moves,
+  fewer weak riders split off. Net: kept −3 points in the weakest fifth, −6 in the best.
+- **W′:** the best fifth reaches the top with 0.47 → 0.34, the weakest 0.34 → 0.33: they were at 0
+  already and held the wheel at no cost (84 → 113 s glued at W′ 0 above CP).
+- Places follow the selection: the best climbers lose places (+0.066), the weakest gain (−0.069).
+
+**The drop model can't carry the real lever on its own.** Applied to the real riders on the real
+decisive climbs, the drop chance by required power gives a selection lever of +0.012 on climbs of
+3 min+ (real +0.074 held, +0.052 all): the real lever is far steeper than a logistic in ln(need)
+gives at these drop rates. Refitted with the need slope by duration (D1: + 1.99 · ln(need) ·
+ln(S / 180), training races, held log loss 0.2977 → 0.2941) it gives +0.018. So the fix has to come
+from the pace, not the draw.
+
+### What was tried (scratch worktree, removed)
+
+Yardstick, held races (2,000; the sim's lever: ctx + 0.1 against ctx; real: held, place against W3's
+pre-race expectation / against the sim at ctx), and the 307-race bench:
+
+| Variant | Place 3 min+ | Place finale | Selection 3 min+ | Selection finale | Calibration 3 min+ / finale | 307 bench |
+|---|---|---|---|---|---|---|
+| real | +0.026 / −0.056 | −0.070 / −0.039 | +0.077 | +0.002 | 1 | |
+| landed | +0.068 | +0.029 | −0.015 | +0.001 | 0.35 / 0.72 | 0.1211 |
+| debt (glue costs W′ to −1 W′) | +0.064 | +0.025 | −0.015 | +0.001 | 0.51 / 0.71 | 0.1211 |
+| D1 (need slope by duration) | +0.043 | +0.022 | −0.010 | +0.003 | 0.26 / 0.71 | 0.1210 |
+| debt + let go at −1 W′, every climb | −0.023 | +0.009 | +0.002 | +0.006 | 0.60 / 0.65 | 0.1214 |
+| the same at −0.5 W′ | −0.056 | −0.013 | −0.001 | +0.010 | 0.38 / 0.61 | 0.1214 |
+| the same at −2 W′ | +0.031 | +0.023 | −0.007 | +0.001 | 0.57 / 0.74 | |
+| let go at −1 W′, climbs of 3 min+ only | −0.022 | +0.012 | +0.002 | +0.005 | 0.62 / 0.65 | 0.1212 |
+| D1 + that | −0.018 | +0.009 | −0.003 | +0.006 | 0.31 / 0.65 | 0.1210 |
+| **that, the drop intercept −0.9 on 3 min+ (landed)** | **−0.039** | **+0.010** | **+0.011** | **+0.006** | **0.59 / 0.84** | **0.1208** |
+
+courseBench (all 1,081) for the main ones: let go everywhere 0.1186 (+0.0001), 3 min+ only 0.1186
+(+0.0001), D1 + 3 min+ only 0.1186 (+0.00003), D1 alone 0.1184 (−0.0001; but its yardstick levers
+keep the wrong sign and its slope falls to 0.26, so it fails the yardstick gate).
+
+Letting riders go adds drops: on 3 min+ decisive climbs the sim's own pace dropped 0.383 (landed,
+real 0.332) and 0.401 with the release. The intercept for 3 min+ climbs was set on 1,000 training
+races' long decisive climbs (40 runs, the sim's own pace): −0.3 → 0.376, −0.6 → 0.349, −0.9 → 0.324,
+real 0.319. Held: 0.318 against real 0.332.
+
+### What landed
+
+`climbDebt` in W3 (`options.ts`; W3_Q5 and older sets unchanged):
+- `engine.ts`: a rider holding the wheel by the glue pays above CP into a W′ debt of up to a full W′
+  (`DEBT`); they recover from it as from any deficit (Skiba). Pace choices read W′ as no lower than 0;
+  the replay's W′ trace too.
+- `w2.ts`: each climb's duration as decided (`needPace`, `climbS`); on a climb of 3 min+ (`LONG_S`)
+  a rider in full debt is let go (`w2Spent`: the glue off, they hold CP at most), and the drop chance
+  there is 0.9 lower in its intercept (`LONG_SHIFT`). Unit test in `test/plan-w2.test.ts`.
+
+The landed code reproduces the prototype exactly on the 307 races.
+
+Yardstick, held races, landed → new:
+
+| Decisive climb | Place lever, +0.1 | Place lever, at real I | Selection, +0.1 | Selection, at real I | Calibration slope | Dropped, sim's own (real) |
+|---|---|---|---|---|---|---|
+| under 1 min | −0.014 → −0.012 | −0.010 → −0.008 | +0.008 → +0.008 | +0.006 → +0.006 | +1.00 → +0.61 | 0.048 → 0.048 (0.069) |
+| 1–3 min | −0.005 → −0.011 | −0.015 → −0.016 | +0.008 → +0.008 | +0.012 → +0.013 | +0.57 → +0.65 | 0.192 → 0.186 (0.207) |
+| 3 min+ | **+0.068 → −0.039** | **+0.033 → −0.030** | **−0.015 → +0.011** | +0.001 → **+0.023** | **+0.35 → +0.59** | 0.383 → 0.318 (0.332) |
+| finale | +0.029 → +0.010 | +0.005 → +0.003 | +0.001 → +0.006 | +0.002 → +0.003 | +0.72 → +0.84 | 0.266 → 0.248 (0.307) |
+
+Paired (plan-yardstick.py pair, new − landed), calibration slope: 3 min+ +0.24 [−0.34, +0.80],
+finale +0.12 [−0.34, +0.56], under 1 min −0.38 [−0.87, +0.08] (n.s.; the short climbs' levers are
+unchanged, the climbs after them in the race are not). By fifth on 3 min+, kept at ctx / +0.1: 0.46 /
+0.38, 0.62 / 0.54, 0.69 / 0.61, 0.75 / 0.68, 0.83 / 0.77 (real 0.40, 0.60, 0.67, 0.76, 0.84); place
+shift +0.028 … −0.036 (the best fifth now gains).
+
+courseBench, new − landed:
+
+| type | n | landed | new | new − landed [95 % CI] |
+|---|---|---|---|---|
+| hilly | 310 | 0.1063 | 0.1063 | +0.0000 [−0.0012, +0.0013] |
+| rolling | 285 | 0.1287 | 0.1289 | +0.0002 [−0.0005, +0.0010] |
+| flat | 283 | 0.1223 | 0.1225 | +0.0002 [−0.0003, +0.0007] |
+| crit | 165 | 0.1266 | 0.1265 | −0.0002 [−0.0008, +0.0005] |
+| mountain | 38 | 0.0783 | 0.0746 | −0.0037 [−0.0081, +0.0002] |
+| flat finish | 961 | 0.1190 | 0.1189 | −0.0001 [−0.0005, +0.0003] |
+| uphill finish | 120 | 0.1146 | 0.1152 | +0.0007 [−0.0017, +0.0034] |
+| mountain / uphill | 8 | 0.0538 | 0.0391 | −0.0147 * |
+| **all** | 1,081 | 0.1185 | 0.1185 | −0.0000 [−0.0005, +0.0004] |
+
+No type significantly worse. The 307-race bench: 0.1211 → 0.1208 (−0.0003 [−0.0011, +0.0004]; start
+−0.0008 [−0.0018, +0.0002]). Start sharpness on the 1,081 (mean |p − ½|) 0.204 → 0.208, its
+calibration slope 1.27 → 1.24 (TASK-41's timid start, a little less timid).
+
+**With TASK-41's T1** (only riders dropped on a finale climb stay split at the line) on top:
+courseBench 0.1174 (−0.0012 [−0.0025, +0.0002] against landed; mountain −0.0078 *), the 307 races
+0.1210 (−0.0001 against landed, +0.0002 against the new W3). T1 failed the 307 bench by 0.0002
+before; on top of this it passes both benches against the landed W3. Not landed here (a separate
+decision, TASK-41's plan item 2).
+
+**Innsbruckring, 4 Nov** (Pampilho v SRT Gold Diggers): unchanged. Its climbs are under 3 min, so
+nothing here touches them: home win 10.8 % → 10.5 % (riders shuffled; 12 % → 11 % in the file's
+order), rank correlation with the real order −0.36 → −0.36. Per rider (real place: side, CP W/kg, sim
+rank old → new): 1 home 3.03, 10 → 10; 2 home 3.35, 7 → 7; 3 away 3.62, 2 → 2; 4 away 3.33, 4 → 4;
+5 away 3.53, 5 → 5; 6 home 2.92, 9 → 9; 7 home 3.08, 6 → 6; 8 away 3.49, 3 → 3; 9 home 3.20, 8 → 8;
+10 away 3.67, 1 → 1. Its miss is the short finishing climb's punch (TASK-38: short climbs ridden at
+1.14 × CP against 1.42), not long-climb selection.
+
+### What it means, and next
+
+- A plan's "drive the long climb" now answers in the right direction: the better climbers are kept
+  more and gain places. The size is still short of real (selection +0.011 against +0.077), and the
+  real lever is steeper than any per-rider drop chance gives; part of it may not be causal.
+- **The finale's place lever keeps its wrong sign** (+0.010; real −0.07). Finale climbs are mostly
+  short and end in the sprint block: the line (the sprint split, T1) and the short climbs' pace
+  (1.14 against 1.42 × CP) are the levers there.
+- Next, in order: (1) T1 on top of this (passes both benches now); (2) the short and finale climbs'
+  intensity by duration (the pace table doesn't know a climb's length), gated on this yardstick's
+  under-1-min and finale rows; (3) the moves' W′ gate on climbs (an attack needs half a W′, so a hard
+  pace silences them) checked against real attacks by climb intensity.
+
+Scratch (none in git): `t42/` (`t42diag.ts` the selection parts, `dan.py` its report, `modlev.py` the
+drop model's lever on real climbs, `fitD.py` D1, `y-*.jsonl` yardstick runs, `bench/`, `cbd/`).

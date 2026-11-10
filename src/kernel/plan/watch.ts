@@ -60,7 +60,7 @@ export function watchRun(course: SimCourse, riders: SimRider[], bs: Behaviour[],
       order.forEach((i, slot) => {
         // The offset goes with the rider into a group of their own or one they join, and moves towards their slot in it.
         off[i] += Math.max(-SHUFFLE_MS, Math.min(SHUFFLE_MS, slot * SLOT_M - off[i]));
-        tr.pos[i].push(g.pos - off[i] * fade); tr.v[i].push(g.v); tr.power[i].push(race.power[i]); tr.wbal[i].push(race.wbal[i]);
+        tr.pos[i].push(g.pos - off[i] * fade); tr.v[i].push(g.v); tr.power[i].push(race.power[i]); tr.wbal[i].push(Math.max(0, race.wbal[i]));
       });
     }
   };

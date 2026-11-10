@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bestFor, mlBasis, needChances, needDrop, newTracker, push, stateRow, together, w2Finish, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
-import { lookup, setSimOptions, W3 } from '../src/kernel/plan/options';
+import { bestFor, LONG_S, mlBasis, needChances, needDrop, newTracker, push, stateRow, together, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
+import { lookup, setSimOptions, W3, W3_Q5 } from '../src/kernel/plan/options';
 import { drawRun, raceRun } from '../src/kernel/plan/racing';
 import { masterOf } from '../src/kernel/plan/baseline';
 import { stretches } from '../src/kernel/plan/course';
@@ -124,5 +124,21 @@ describe('plan: W2', () => {
     expect(onClimb(1.0)).toBeCloseTo(1.0, 1);
     expect(onClimb(1.3)).toBeGreaterThan(1.2);
     expect(onClimb(1.3)).toBeGreaterThan(onClimb(null));
+  });
+  it('climbDebt (TASK-42): lets a rider go only on a climb of 3 min+ with W′ in full debt, and drops less by need there', () => {
+    const riders = [{ wPrime: 20000 }, { wPrime: 20000 }] as SimRider[];
+    const climbs = [{ fromM: 1000, toM: 2000, seg: {} }, { fromM: 3000, toM: 3500, seg: {} }];
+    const st = { climbs, riders, wbal: Float64Array.from([-20000, -19000]), climbS: Float64Array.from([LONG_S + 60, 90]) } as unknown as W2Run;
+    setSimOptions(W3);
+    expect(w2Spent(st, 0, 1500)).toBe(true);
+    expect(w2Spent(st, 1, 1500)).toBe(false);
+    expect(w2Spent(st, 0, 3200)).toBe(false);
+    expect(w2Spent(st, 0, 2500)).toBe(false);
+    const long = needDrop(1, 0.5, 300);
+    setSimOptions(W3_Q5);
+    expect(w2Spent(st, 0, 1500)).toBe(false);
+    expect(needDrop(1, 0.5, 300)).toBeGreaterThan(long);
+    expect(needDrop(1, 0.5, 120)).toBe((setSimOptions(W3), needDrop(1, 0.5, 120)));
+    setSimOptions(W3);
   });
 });

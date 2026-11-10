@@ -6,7 +6,7 @@ import { gaussian, mulberry32, type Random } from './random';
 import { onTheDay, type SimRider } from './rider';
 import type { Behaviour } from './behaviour';
 import { climbPaceAt, lookup, simOptions } from './options';
-import { DROP_EASE, w2Begin, w2Climbs, w2Draw, w2Dropped, w2Finish, w2Glued, w2Second, w2VeloOrder, w2VeloRated, w2VeloWeight, type W2Draw, type W2Run, type W2Start } from './w2';
+import { DROP_EASE, w2Begin, w2Climbs, w2Draw, w2Dropped, w2Finish, w2Glued, w2Second, w2Spent, w2VeloOrder, w2VeloRated, w2VeloWeight, type W2Draw, type W2Run, type W2Start } from './w2';
 
 // One race over the whole course, as the baseline and the plans ride it. Everyone rides at their race
 // pace (PACE of CP), harder up the climbs and easier down, and holds the wheel ahead as long as their
@@ -125,6 +125,7 @@ const paceCp = (r: SimRider) => { const o = simOptions(); return o.paceOnScouted
 /** How hard a rider rides on a grade, against their pace on the flat: harder up, easier down, the extra above CP as far as W′ lasts. */
 const onGrade = (r: SimRider, wbal: number, grade: number, f: number | null = null) => {
   const cp = paceCp(r);
+  wbal = Math.max(0, wbal);
   if (f !== null) {
     // W1.1: the fitted pace (paceF), power ÷ CP; above CP only as far as W′ lasts.
     return f > 1 ? cp + (f - 1) * cp * (wbal / r.wPrime) : cp * f;
@@ -450,7 +451,8 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2R
     const o = s ? orderOf(s, i, g.pos) : null;
     const waiting = o?.kind === 'protect' && groupOf(race, o.rider) > race.groups.indexOf(g);
     // W2: on the wheel whatever it costs where the models say so, but not while a move is under way in the group: then legs decide.
-    const glue = !!w2 && !waiting && !letting && w2Glued(w2, i, g.pos) && !(s && attackIn(race, s, g));
+    // climbDebt: nor with W′ in full debt on a climb of 3 min+.
+    const glue = !!w2 && !waiting && !letting && w2Glued(w2, i, g.pos) && !w2Spent(w2, i, g.pos) && !(s && attackIn(race, s, g));
     // R1: letting it go still fights for the wheel: everyone alike (the riders' own readiness to close gaps predicts no better), scaled by the team's reaction level.
     // R2: less so the longer the move has gone on (fightS: the fight falls by e every fightS seconds).
     const rc = simOptions().react, age = letting ? race.t - s!.since[a] : 0;

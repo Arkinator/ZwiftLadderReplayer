@@ -17,7 +17,7 @@ import { aeroFitted, simOptions } from './options';
 export interface Intent {
   power: number;
   hold: number;
-  /** W2: keeps the wheel whatever it costs (W′ run dry or not): the models say they survive the climb. */
+  /** W2: keeps the wheel whatever it costs (W′ run dry or not): the models say they survive the climb. With climbDebt the cost runs into a W′ debt (DEBT). */
   glue?: boolean;
 }
 
@@ -109,6 +109,10 @@ export function startRace(course: SimCourse, riders: SimRider[], at = 0, v = 10)
 
 /** Scratch for step(): what each member of a group will pay to hold the pace. */
 let holdBuf = new Float64Array(64);
+let glueBuf = new Uint8Array(64);
+
+/** climbDebt (TASK-42): how far below empty a rider holding the wheel can run W′, share of W′. */
+export const DEBT = 1;
 
 /** One second of the race (or `dt` of one: a sub-step, options.ts subSteps). */
 export function step(race: Race, policy: Policy, dt = 1): void {
@@ -120,12 +124,13 @@ export function step(race: Race, policy: Policy, dt = 1): void {
     const v = Math.max(V_MIN, g.v);
     // The pace: the fastest any member would make it at their power.
     let setter = -1, v1 = V_MIN;
-    if (holdBuf.length < n) holdBuf = new Float64Array(2 * n);
-    const hold = holdBuf;
+    if (holdBuf.length < n) { holdBuf = new Float64Array(2 * n); glueBuf = new Uint8Array(2 * n); }
+    const hold = holdBuf, glued = glueBuf, debt = !!simOptions().climbDebt;
     for (let k = 0; k < n; k++) {
       const i = g.members[k], r = riders[i], cap = capacity(race, i), it = policy(race, i, g);
       const want = Math.min(it.power, cap);
       hold[k] = it.glue ? Infinity : Math.min(it.hold, cap);
+      glued[k] = it.glue ? 1 : 0;
       const a = Math.min(A_MAX, (want / v - force(r, v, slope, aero)) / (r.weightKg + BIKE_KG));
       const vk = Math.max(V_MIN, v + a * dt);
       if (vk > v1 || setter < 0) { v1 = vk; setter = k; }
@@ -138,7 +143,7 @@ export function step(race: Race, policy: Policy, dt = 1): void {
       const p = Math.max(0, (force(r, vm, slope, aero) + (r.weightKg + BIKE_KG) * acc) * vm);
       if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); continue; }
       stay.push(i);
-      spend(race, i, p, dt);
+      spend(race, i, p, dt, debt && glued[k] ? -DEBT * r.wPrime : 0);
     }
     if (drop) queue.push({ pos: g.pos, v: g.v, members: drop });
     const from = g.pos;
@@ -154,13 +159,13 @@ export function step(race: Race, policy: Policy, dt = 1): void {
   race.groups = merge(moved);
 }
 
-/** Skiba's balance over one second (or dt) at power p. */
-function spend(race: Race, i: number, p: number, dt = 1) {
+/** Skiba's balance over one second (or dt) at power p; above CP it falls to `floor` at most (0, or a debt below it), and a debt already run up stays. */
+function spend(race: Race, i: number, p: number, dt = 1, floor = 0) {
   const r = race.riders[i], cp = cpNow(race, i);
   race.power[i] = p;
   const bal = race.wbal[i];
   if (p > cp) race.spent[i] += (p - cp) * dt;
-  race.wbal[i] = p > cp ? Math.max(0, bal - (p - cp) * dt) : bal + ((cp - p) * dt * (r.wPrime - bal)) / r.wPrime;
+  race.wbal[i] = p > cp ? Math.max(Math.min(floor, bal), bal - (p - cp) * dt) : bal + ((cp - p) * dt * (r.wPrime - bal)) / r.wPrime;
 }
 
 /** Front first, a group that has caught the one ahead joined to it (or been passed by it: its riders jump on, for as long as they can hold it). */

@@ -1,7 +1,7 @@
 import type { RiderProfile } from '../model/types';
 import type { SimCourse } from './course';
 import type { SimRider } from './rider';
-import { aeroShare, speedAt } from './engine';
+import { aeroShare, DEBT, speedAt } from './engine';
 import { climbPaceAt, lookup, simOptions } from './options';
 import models from './w2-models.json';
 
@@ -463,6 +463,8 @@ export interface W2Run {
   /** The riders on the day (their bests curve, CP, W′) and their W′ left now, J (the race's own array). */
   riders: SimRider[];
   wbal: Float64Array;
+  /** Each climb's duration as its drop chances were worked out (needPace's S), s; NaN: not yet. */
+  climbS: Float64Array;
 }
 
 interface Who { members: number[]; pos: number; v: number }
@@ -477,7 +479,7 @@ export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: 
     decided: new Uint8Array(climbs.length * n),
     dropAt: new Float64Array(n).fill(NaN), dropTop: new Float64Array(n).fill(NaN),
     block: new Int32Array(n).fill(-1), score: new Float64Array(n), blocks: 0,
-    finale: finaleSeg(course), lengthM: course.lengthM, d, hr: from?.ml?.hr ?? null, riders, wbal,
+    finale: finaleSeg(course), lengthM: course.lengthM, d, hr: from?.ml?.hr ?? null, riders, wbal, climbS: new Float64Array(climbs.length).fill(NaN),
   };
   if (from) {
     for (const g of from.groups) {
@@ -501,7 +503,9 @@ function decide(st: W2Run, k: number, ids: number[], pos: number) {
   const todo = ids.filter((i) => !st.decided[k * n + i]);
   for (const i of todo) st.decided[k * n + i] = 1;
   if (todo.length < 2) return;
-  const ps = needChances(st.riders, st.wbal, todo, Number(c.seg.seg_grade) || 0, c.toM - pos, pos / st.lengthM, climbPaceAt((pos + c.toM) / 2));
+  const grade = Number(c.seg.seg_grade) || 0, set = climbPaceAt((pos + c.toM) / 2);
+  st.climbS[k] = needPace(st.riders, todo, grade, c.toM - pos, pos / st.lengthM, set).S;
+  const ps = needChances(st.riders, st.wbal, todo, grade, c.toM - pos, pos / st.lengthM, set);
   todo.forEach((i, j) => {
     if (st.d.dropU[k * n + i] < ps[j]) {
       st.dropAt[i] = pos + st.d.at[k * n + i] * (c.toM - pos);
@@ -520,11 +524,19 @@ function decide(st: W2Run, k: number, ids: number[], pos: number) {
  */
 export const NEED_DROP = { b0: -2.02644, need: 3.60519, wb: -0.92091, needWb: 2.46741, lS: 0.43811 };
 const B0_SHIFT = -0.3;
+/**
+ * climbDebt (TASK-42): climbs this long (s) let a rider go when W′ is in full debt, and their drop
+ * chance's intercept is LONG_SHIFT lower: those drops now come from the pace too. The shift was set
+ * on 1,000 training races' long decisive climbs, the sim's own pace dropping as many as real races
+ * (0.324 against 0.319; −0.3: 0.376, −0.6: 0.349).
+ */
+export const LONG_S = 180;
+const LONG_SHIFT = -0.9;
 
 /** The chance of a drop: sigmoid(b0 + need · ln(need) + wb · W′ + needWb · ln(need) · W′ + lS · ln(S)). */
 export const needDrop = (need: number, w: number, s: number) => {
-  const ln = Math.log(Math.max(0.2, need)), d = NEED_DROP;
-  return sigmoid(d.b0 + B0_SHIFT + d.need * ln + d.wb * w + d.needWb * ln * w + d.lS * Math.log(s));
+  const ln = Math.log(Math.max(0.2, need)), d = NEED_DROP, long = simOptions().climbDebt && s >= LONG_S ? LONG_SHIFT : 0;
+  return sigmoid(d.b0 + B0_SHIFT + long + d.need * ln + d.wb * w + d.needWb * ln * w + d.lS * Math.log(s));
 };
 
 /** The best a rider has for s seconds, W: log-interpolated on their curve (flat beyond its ends); with fewer than two points, CP + W′ / s. */
@@ -540,6 +552,14 @@ export function bestFor(r: Pick<SimRider, 'curve' | 'cp' | 'wPrime'>, s: number)
   return pts[pts.length - 1][1];
 }
 
+/** The group's pace up a climb (W/kg: the pace table's factor, or `set`, × its median rider's CP) and the climb's duration at it for that rider, s. */
+export function needPace(riders: SimRider[], ids: number[], grade: number, lenM: number, frac: number, set: number | null = null): { pace: number; S: number } {
+  const n = ids.length, t = simOptions().paceTable;
+  const f = set ?? (t ? lookup(t, [grade, frac, n]) : 0.97 * Math.min(1.8, Math.max(0.5, 1 + 10 * grade)));
+  const byCp = [...ids].sort((a, b) => riders[a].cp / riders[a].weightKg - riders[b].cp / riders[b].weightKg), mid = riders[byCp[n >> 1]];
+  return { pace: f * (mid.cp / mid.weightKg), S: Math.max(10, Math.max(25, lenM) / speedAt(mid, f * mid.cp, grade, aeroShare(n, grade))) };
+}
+
 /**
  * Each rider's drop chance on a climb of `lenM` at `grade` from `frac` of the race: the group's pace
  * is the pace table's factor there × its median rider's CP (W/kg); the climb takes that rider as long
@@ -547,11 +567,7 @@ export function bestFor(r: Pick<SimRider, 'curve' | 'cp' | 'wPrime'>, s: number)
  * (options.ts climbPace, TASK-38) in place of the table's.
  */
 export function needChances(riders: SimRider[], wbal: ArrayLike<number>, ids: number[], grade: number, lenM: number, frac: number, set: number | null = null): number[] {
-  const n = ids.length, t = simOptions().paceTable;
-  const f = set ?? (t ? lookup(t, [grade, frac, n]) : 0.97 * Math.min(1.8, Math.max(0.5, 1 + 10 * grade)));
-  const byCp = [...ids].sort((a, b) => riders[a].cp / riders[a].weightKg - riders[b].cp / riders[b].weightKg), mid = riders[byCp[n >> 1]];
-  const S = Math.max(10, Math.max(25, lenM) / speedAt(mid, f * mid.cp, grade, aeroShare(n, grade)));
-  const pace = f * (mid.cp / mid.weightKg);
+  const { pace, S } = needPace(riders, ids, grade, lenM, frac, set);
   return ids.map((i) => {
     const r = riders[i];
     return needDrop(pace / (bestFor(r, S) / r.weightKg), Math.min(1, Math.max(0, wbal[i] / r.wPrime)), S);
@@ -582,6 +598,13 @@ export function w2Second(st: W2Run, groups: Who[], power: Float64Array, prev: Fl
 
 /** Dropped on this climb and past the point: riding their own pace, eased, to the top. */
 export const w2Dropped = (st: W2Run, i: number, pos: number) => pos >= st.dropAt[i] && pos < st.dropTop[i];
+
+/** climbDebt: on a climb of 3 min+ (LONG_S) with W′ in full debt (DEBT): let go, the pace drops them. */
+export function w2Spent(st: W2Run, i: number, pos: number): boolean {
+  if (!simOptions().climbDebt || st.wbal[i] > -DEBT * st.riders[i].wPrime) return false;
+  for (let k = 0; k < st.climbs.length; k++) { const c = st.climbs[k]; if (pos >= c.fromM && pos < c.toM) return st.climbS[k] >= LONG_S; }
+  return false;
+}
 
 /**
  * Holding the wheel whatever it costs: everywhere but where the models drop them (the bench: W′

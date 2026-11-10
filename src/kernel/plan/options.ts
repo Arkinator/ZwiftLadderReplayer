@@ -70,6 +70,13 @@ export interface SimOptions {
    * legs go, not eased as W′ falls); the drops by required power there at that pace too. Off by default.
    */
   climbPace?: { fromM: number; toM: number; f: number }[];
+  /**
+   * TASK-42 (doc-6): long climbs select by the pace. Holding the wheel (W2's glue) costs W′ past
+   * empty, into a debt of up to a full W′ (engine.ts), and on a climb of 3 min+ a rider whose debt
+   * is full is let go; the drop chance by required power there is lower (w2.ts LONG_SHIFT) so the
+   * drops come out as real ones.
+   */
+  climbDebt?: boolean;
 }
 
 import { W1 } from './w1';
@@ -166,7 +173,7 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * weight stays W3_VELO_WEIGHT: refitted on its own runs (0.45 / 0.20 / 0.10 / 0.04 / 0.02 / 0.01) it was
  * worse on the held races (mean Brier 0.1220 against 0.1211).
  */
-export const W3: SimOptions = { ...W3_Q5, paceTable: PACE_37 };
+export const W3: SimOptions = { ...W3_Q5, paceTable: PACE_37, climbDebt: true };
 
 let opts: SimOptions = { ...W3 };
 

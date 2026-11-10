@@ -118,7 +118,7 @@ const policy = (topM: number): Policy => (race, i, g) => {
   const r = race.riders[i];
   if (g.pos >= topM) return { power: r.cp, hold: Infinity };
   const left = Math.max(15, (topM - g.pos) / Math.max(1, g.v));
-  return { power: r.cp + race.wbal[i] / left, hold: Infinity };
+  return { power: r.cp + Math.max(0, race.wbal[i]) / left, hold: Infinity };
 };
 
 /** The riders crossing together with the first one, by crossing time (NaN: never got there). */
