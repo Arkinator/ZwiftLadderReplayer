@@ -2116,3 +2116,127 @@ sim splitting a field that stayed together to the last climb, not the riders' sh
 Scratch (none in git): `t47/` (`pdx.mjs` + `pdfit.py` the bests and in-race efforts and the model
 table, `rep-all-*.txt`; `screen.py` / `bigscore.py` and `big/` the gate; `cbsub/`; `ys-*.txt` the
 yardstick; `inno-*.json`; `pd-mcp.ts` / `rider-mcp.ts` the `mcp` build). The scratch worktree is removed.
+
+## TASK-48: the win chance's calibration per checkpoint: a temperature by race share (10 Nov): landed
+
+**Outcome.** The shipped win chance (W3, its vELO runs mixed in) is a little too timid from the start
+to halfway and right from 75 % on. TASK-41's slope of 1.22 at the start was the current epoch's held
+races; on 3,200 training races of every epoch it is 1.08 (c952e71), and **1.03 after TASK-47**, whose
+power-duration model already sharpened the start. A temperature on the counted chance, p → σ(k · logit p)
+with k by the leader's share (1.05 at the start, 1.11 at 25 %, 1.10 at 50 %, 1 from 75 %), fitted on
+the training races, makes the 2,785 held races' mean Brier 0.1187 → 0.1185 (−0.0001 [−0.0003, +0.0000];
+start and 25 % better), no course type worse; courseBench 0.1173 → 0.1170 *; the 307 bench 0.1211 →
+0.1208. It **landed**, in the chance as shown: the replay's curve and moves, the planner, the search
+and the harness. Refitting the vELO weight with it adds nothing.
+
+### Data and method
+
+- **Training races:** 3,200 crawled races drawn at random (seed 48) from those not among the 2,785 held
+  (md5 mod 5 == 0, also excluded when not on that list) nor in the 307 bench's held list, all epochs,
+  every one with courseBench's course table. The full harness on them (six checkpoints, 300 + 200 runs,
+  riders shuffled, ZwiftPower bests), first on c952e71, then on 739281d (TASK-47) once it landed.
+- **Calibration:** per checkpoint, the logistic regression of the outcome on logit p (p clipped to
+  0.005; a draw counts half each way): slope 1 and intercept 0 are calibrated, a slope above 1 too timid.
+- **The rescale:** p → σ(a(s) + k(s) · logit p), k and a piecewise linear in the leader's share s
+  (as racing.ts reads it for the vELO weight; the checkpoints sit at 0, 0.25, 0.5, 0.75, 0.9 and
+  1 − 1.5 km / length). Its form was chosen by 5-fold CV on the training races alone (mean Brier):
+
+| Form (c952e71's training runs) | CV Brier − shipped |
+|---|---|
+| k only, knots 0 / .25 / .5 / .75 / .9 / 1 | −0.0001 [−0.0003, +0.0001] |
+| k only, knots 0 / .25 / .5 / .75 / 1 | −0.0001 |
+| **k only, 1 from 75 % on** | **−0.0002 [−0.0004, +0.0001]** (lowest) |
+| k only, 1 from 50 % on | −0.0001 |
+| k + intercept a(s) | −0.0000 (the intercept doesn't carry over between epochs, below) |
+| log loss instead of Brier | the same or worse |
+
+- **The vELO weight with it** (c952e71): the harness on the training races with the weight at 0 (the
+  sim alone) and at 1 (every run in vELO's order) gives the chance for any weight as their mixture.
+  Refitting the weight alone: −0.0000 in CV (0.61 / 0.36 / 0.20 → 0.45 / 0.21 / 0.12); weight and k
+  together: −0.0002, the same as k alone (0.11993 against 0.11992). The blend stays, the temperature
+  goes on top of it. On the training races the vELO runs barely help at all (sim alone 0.12028, with
+  them 0.12021), but their weight isn't where the timid start comes from.
+
+### The fit, before and after TASK-47
+
+| Engine | k at 0 / 25 % / 50 % (bootstrap 95 %) | Held 2,785, mean Brier | start | 25 % |
+|---|---|---|---|---|
+| c952e71 | 1.10 [1.03, 1.22] / 1.16 [1.08, 1.28] / 1.13 [1.04, 1.25] | 0.1188 → 0.1186, −0.0003 [−0.0005, −0.0000] * | −0.0006 * | −0.0007 * |
+| **739281d (TASK-47)** | **1.05 / 1.11 / 1.10** (refitted) | **0.1187 → 0.1185, −0.0001 [−0.0003, +0.0000]** | −0.0002 * | −0.0004 |
+| 739281d with c952e71's k | 1.10 / 1.16 / 1.13 | 0.1187 → 0.1185, −0.0002 [−0.0004, +0.0001] | −0.0004 | −0.0004 |
+
+TASK-47 took about half of the start's timidity away; the refit k is lower and the gain smaller. The
+third row is for comparison only: the shipped values are the 739281d refit, chosen on training races.
+
+### Calibration per checkpoint (739281d), slope / intercept, before → after
+
+| Checkpoint | Training 3,200 (in-sample) | Held 2,785 | courseBench 1,081 | Sharpness, held (mean \|p − ½\|) |
+|---|---|---|---|---|
+| start | 1.03 / −0.026 → 0.99 | 1.09 / +0.016 → 1.04 | 1.16 / +0.134 → 1.11 | 0.217 → 0.224 |
+| 25 % | 1.05 / +0.014 → 0.95 | 1.11 / +0.032 → 1.00 | 1.25 / +0.135 → 1.13 | 0.252 → 0.266 |
+| 50 % | 1.00 / +0.014 → 0.92 | 1.03 / +0.048 → 0.95 | 1.18 / +0.119 → 1.08 | 0.294 → 0.306 |
+| 75 % | 0.89 / +0.051 | 0.94 / +0.076 | 1.06 / +0.165 | 0.347 |
+| 90 % | 0.82 / +0.053 | 0.84 / +0.064 | 0.95 / +0.171 | 0.381 |
+| 1.5 km | 0.82 / +0.038 | 0.81 / +0.047 | 0.91 / +0.128 | 0.391 |
+
+(The intercept doesn't change: no a(s).) The same on c952e71: training 1.08 / 1.08 / 1.02 / 0.90 / 0.83
+/ 0.82, held 1.15 / 1.14 / 1.05 / 0.95 / 0.84 / 0.81, courseBench 1.20 / 1.30 / 1.20 / 1.07 / 0.96 / 0.91.
+
+- **The late slopes under 1 aren't a temperature's to fix.** They come from the tails: chances of 0 or
+  1 from 200 runs that are sometimes wrong. The Brier-best k late is 0.95–1.0 and CV keeps it at 1.
+- **The intercept is the epoch's.** Training races by epoch, intercept at the start / 50 % / 90 %:
+  before June 2025 −0.08 / −0.02 / +0.00, June–Nov 2025 −0.08 / −0.04 / +0.06, since Dec 2025
+  +0.05 / +0.06 / +0.10 (held since Dec 2025: +0.13 / +0.11 / +0.18). In the current epoch the home team
+  wins more than the sim says, before that less. Over all epochs an intercept doesn't pay (CV).
+- **TASK-41's 1.22 was partly the sample:** the current-epoch training races give 1.07 at the start
+  (c952e71), the current-epoch held races 1.20.
+
+### The gate: the 2,785 held races (739281d, one run: the chance as counted and as shown)
+
+| Checkpoint | as counted | as shown | Δ [95 % CI] |
+|---|---|---|---|
+| start | 0.1686 | 0.1684 | −0.0002 [−0.0005, −0.0000] * |
+| 25 % | 0.1470 | 0.1466 | −0.0004 [−0.0008, +0.0001] |
+| 50 % | 0.1259 | 0.1257 | −0.0002 [−0.0005, +0.0002] |
+| 75 % / 90 % / 1.5 km | 0.1001 / 0.0863 / 0.0841 | the same | 0 |
+| **mean** | **0.1187** | **0.1185** | **−0.0001 [−0.0003, +0.0000]** |
+
+| Type | n | as counted | as shown | Δ [95 % CI] |
+|---|---|---|---|---|
+| hilly | 803 | 0.1091 | 0.1089 | −0.0002 [−0.0005, +0.0001] |
+| rolling | 737 | 0.1195 | 0.1194 | −0.0002 [−0.0005, +0.0001] |
+| flat | 690 | 0.1259 | 0.1259 | −0.0000 [−0.0003, +0.0003] |
+| crit | 473 | 0.1318 | 0.1318 | +0.0000 [−0.0004, +0.0004] |
+| mountain | 82 | 0.0675 | 0.0667 | −0.0009 [−0.0015, −0.0001] * |
+| flat finish | 2,516 | 0.1192 | 0.1190 | −0.0001 [−0.0003, +0.0000] |
+| uphill finish | 269 | 0.1140 | 0.1137 | −0.0003 [−0.0007, +0.0002] |
+
+By type and finish nothing is worse (crit / flat +0.0001 n.s.; crit / uphill, mountain / uphill better *).
+**courseBench** (the 1,081 among them): 0.1173 → 0.1170 (−0.0003 [−0.0005, −0.0000] *); hilly −0.0004,
+rolling −0.0001, flat −0.0002, crit −0.0002, mountain −0.0009; hilly / flat and rolling / uphill better *.
+**The 307 bench:** 0.1211 → 0.1208 (−0.0003 [−0.0008, +0.0002]; start −0.0007 *). On c952e71 the same
+form (k 1.10 / 1.16 / 1.13) gave −0.0003 * on the 2,785, courseBench −0.0005 *, the 307 −0.0006.
+
+### What landed
+
+- `options.ts`: `winScale` ([share, k] points) and W3's `W3_WIN_SCALE`; `winChance(c, share)` takes
+  the runs won / drawn / lost to the shown chance (draws kept, the same for either side; 0 and 1 stay),
+  `winShown(p)` for a win share alone. Other option sets (W3_Q5 and older, W1) have none: as counted.
+- Where the chance is shown: `live.ts` `chanceOf(…, share)` with `jobShare` (the start's leader,
+  `racing.ts` `shareOf`, the share the vELO weight reads), so the replay's curve and each move's
+  before / after; `baseline.ts` and `plan.ts` (the planner, at the start; the verdict still reads the
+  paired runs as counted); the search's levels (`Search.tsx`, its gains as counted);
+  `sim-yardstick.ts` (pWin as shown, `raw` and `share` too). Unit test in `test/plan-live.test.ts`.
+- The paired worth of a move (`pairedOf`) stays as counted.
+
+### Next
+
+- **The current epoch's home side**: since Dec 2025 the home team beats the sim's chance by an intercept
+  of about +0.1 on training and held races alike. An intercept by date doesn't belong in a forecast,
+  but its cause might (home picks the route: a route-fit feature by side).
+- The late tails (chances of 0 / 1 that are wrong): more live runs, or a floor fitted on training races.
+
+Scratch (none in git): `t48/` (`lib.py`, `fitcal.py` the calibration and CV, `joint.py` the vELO weight
+with it, `epoch.py`, `retrans.py` the shown chance from `raw`, `bigscore.py`; `big/tr-*` training runs
+(head, v0, v1, pd), `ho-*` / `hp-*` the 2,785, `b307-*` / `b3-*` the 307; `cbd*/` courseBench). The
+scratch worktree is removed.
