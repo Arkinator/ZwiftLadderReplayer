@@ -3866,3 +3866,235 @@ Scratch (none in git): `t57/` (`cu/` the catch-up measurement: `cu.ts`, `an.py`,
 `fit2.py`, `q*.py`, `out/` real and sim runs; `runbig.sh`, `big/` the gate (`base` = TASK-55's, `A` =
 TASK-51's `A2`, `SU`, `ASU`, `b307-*`, `c3-*`), `*-score.txt`; `cb.sh`; `ys/` TASK-49's yardstick; `py/`
 the plan yardstick; `inno57.ts` + `inno-*.json`). The scratch worktrees are removed.
+
+## TASK-58: who lets a move go, from the legs, with the followers' draft (11 Nov): not landed
+
+**Outcome.** TASK-53's draft (followers at 0.70 of the attacker's air) was rebased onto today's W3 (with
+TASK-57's sit-up), with letGo kept at 3. Who goes with a move was fitted on 506,459 rider-moves of 8,343
+training races, replacing TYPICAL's flat 0.36. On the 2,785 held races the pair gains: 0.1158 → 0.1151
+(−0.0008 [−0.0013, −0.0002] \*). Flat courses gain (−0.0026 \*), and crits are +0.0011 (n.s.). **But the
+fitted let-go does nothing.** The draft alone with the old coin scores the same (0.1151; fit against coin
++0.00001 [−0.0003, +0.0003]). With letGo 3 the fight for the wheel keeps nearly everyone on it whether they
+"go" or not, so the decision barely matters: with the draft, riders who go are with the attacker at the
+move's end in 0.92 of cases, riders who let it go in 0.86 (real, all riders: 0.83). What the draft does
+instead is keep the field together. The front block 1 km out grows from 3.53 to 4.42 riders (real 3.22).
+Who is in it is forecast much worse (per-rider Brier +0.018 \*). Riders 2–5 s behind at a top come back
+less often (500 m on: 0.27 → 0.25, real 0.34). Several numbers fail TASK-46's rule:
+- the draft alone makes crits significantly worse (+0.0016 \*);
+- with the fit, mountain / uphill is significantly worse on the held races (+0.0011 \*, 9 races, shown and
+  counted);
+- courseBench's crits are significantly worse (+0.0017 \*).
+
+The yardstick fails the way TASK-49's letGo 1.5 did: the harness gains, the block is a rider too big, and
+the wrong riders are in it. So it **did not land**, and the code is removed. The other way to make the
+decision matter, fitting it through the sim's physics with a weaker fight (letGo 1.25, below), matches real
+moves better but makes crits significantly worse (+0.0023 \*). The Innsbruckring winner is in the block
+1 km out twice as often (0.08 → 0.18). He is ranked 9th, not last, and the home side's chance goes from
+7.6 % to 9.3 %.
+
+### Who goes with a real move (`fol2.ts`, `fitfol.py`; training races only)
+
+Each real move is an attack or counter interpretation from a launch group of 3+, before 90 % of the race.
+For every other rider of the launch group the script records:
+- their state at the launch: W′ left (Skiba on their stream with the sim's CP and W′) and CP W/kg against
+  the attacker's;
+- the move: the attacker's power ÷ CP, its length, grade and race share;
+- the group: front of the race or not (a 2 s chain to the front);
+- the label: the analysis's follow (or counter) reading of that move, which is what the digests' `follow`
+  and TYPICAL's 0.36 count;
+- whether they are in the attacker's 2 s group at the move's end and 30 / 60 s after.
+
+There are 506,459 rider-moves on 8,343 races (281,837 against an opponent's move, 224,622 against a
+teammate's).
+
+| | opponents | teammates |
+|---|---|---|
+| go with it (the follow reading) | 0.257 | 0.235 |
+| with the attacker at the move's end / +30 s / +60 s | 0.827 / 0.813 / 0.808 | 0.825 / 0.810 / 0.807 |
+
+Real teammates stay with a teammate's move as often as opponents do. The sim's teammates always let it go.
+
+Logistic on the follow reading, 5-fold CV by race (log loss: one rate 0.5589; + W′ 0.5544; + CP ratio
+0.5498; + power and length 0.5273; + race share, teammate, front 0.5267; AUC 0.669). Fitted on all of them
+(bootstrap sd by race):
+
+| b0 | W′ left − 0.6 | ln(CP ratio) | ln(power ÷ 1.36 CP) | ln(length ÷ 34 s) | race share | teammate | front |
+|---|---|---|---|---|---|---|---|
+| −1.203 (0.014) | +0.80 (0.02) | −2.16 (0.07) | +2.90 (0.04) | +0.546 (0.007) | +0.25 (0.02) | −0.117 (0.005) | +0.04 (0.01) |
+
+Riders weaker than the attacker "follow" more: to hold the wheel they must answer with a surge, and the
+reading counts that surge. Where riders really lose the attacker is clearer (with the attacker at the
+move's end, opponents):
+
+| | real | W3 (head) | the draft, coin | the draft + the fit (V1) | the draft, letGo 1.25 + the physics fit (V3c) |
+|---|---|---|---|---|---|
+| all | 0.828 | 0.764 | 0.873 | 0.879 | 0.822 |
+| CP ÷ attacker's < 0.85 / 0.85–1.15 / 1.15+ | 0.72 / 0.83 / 0.87 | 0.63 / 0.78 / 0.85 | 0.77 / 0.88 / 0.92 | 0.77 / 0.89 / 0.93 | 0.68 / 0.84 / 0.90 |
+| move < 30 s / 30–60 / 60–120 / 120 s+ | 0.94 / 0.80 / 0.69 / 0.49 | 0.97 / 0.82 / 0.39 / 0.17 | 0.98 / 0.93 / 0.71 / 0.36 | 0.98 / 0.93 / 0.73 / 0.43 | 0.95 / 0.81 / 0.64 / 0.52 |
+| W′ left < 0.25 / 0.9+ | 0.83 / 0.80 | 0.33 / 0.83 | 0.46 / 0.91 | 0.44 / 0.92 | |
+| going with it (opponents / teammates) | 0.257 / 0.235 | 0.35 / 0 | 0.35 / 0 | 0.30 / 0.28 | 0.70 / 0.67 |
+
+(The sim: 2,000 training races, 10 runs, riders shuffled, ZwiftPower bests, typical behaviour as in the
+harness.)
+- With the draft and letGo 3, everyone holds the wheel too well in moves of 30–60 s (0.93, real 0.80),
+  whatever they decided.
+- Real riders with an empty W′ (by Skiba on the sim's CP) are with the attacker as often as fresh ones. The
+  sim's lose it (0.33–0.46). That is the sim's W′, not the decision.
+
+**The fit through the sim's physics** (`simfol.ts`, `mixfit.py`). Take P1(x) and P0(x), the sim's chance to
+be with the attacker at the move's end having gone or let it go, as logistic fits on the sim's own rows.
+Then fit p(x) by maximum likelihood on the real rows' outcome, as p P1 + (1 − p) P0, with the same features.
+- With letGo 3 the real outcome lies below even P0 (0.85), so no p fits it.
+- With letGo 0 or 1.25 it fits, after two damped rounds (re-running the sim with the fitted p). With letGo
+  1.25 (V3c: b0 1.52, W′ −3.13, CP +2.25, power −1.74, length +0.11, race share −1.13, teammate −0.13, front
+  +0.52; 69 % go) the sim's with-the-attacker share is real (0.822 against 0.828), and so is its gradient by
+  CP and by length.
+- Its fitted W′ slope is negative: it makes up for the sim dropping riders with an empty W′.
+
+### Screening on training races
+
+TASK-49's move table and front block are on 700 training races. The harness is on the same races at 100
+runs + 70 live runs.
+
+| Variant | move table RMSE (real) | block 1 km out (real 3.09) | per-rider Brier Δ | harness Δ mean | crit |
+|---|---|---|---|---|---|
+| W3 (head) | 0.0558 | 3.44 | | | |
+| V1: the draft + the follow fit, letGo 3 | 0.0775 | 4.31 | +0.022 \* | −0.0005 | −0.0001 |
+| the draft alone, letGo 3 (TASK-53's coin) | | | | −0.0005 | −0.0013 |
+| V2c: the draft, letGo 0 + the physics fit | 0.1069 | 3.22 | +0.000 | +0.0015 \* | +0.0042 \* |
+| V3c: the draft, letGo 1.25 + the physics fit | **0.0524** | 3.60 | +0.003 \* | +0.0004 | +0.0010 |
+
+V2c's riders who let a move go are gone for good, and real groups come back together (whole at +30 s:
+the table's worst). V1 and V3c went to the gate, with the draft alone for attribution.
+
+### The deciding gate: the 2,785 held races
+
+The setup is six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled, ZwiftPower bests. The base is
+TASK-57's sit-up run (`t57/big/SU`). The head bundle differs from TASK-57's `yard-final.mjs` only in a
+path comment. With the options absent the dev bundle reproduces it bit for bit on 28 races, and the
+final V1 bundle (FOLLOW_FIT and MOVE_DRAFT in W3) reproduces the V1 run.
+
+| Checkpoint | head | V1 | Δ shown [95 % CI] | Δ counted |
+|---|---|---|---|---|
+| start | 0.1606 | 0.1592 | −0.0014 [−0.0026, −0.0002] \* | −0.0012 [−0.0024, +0.0000] |
+| 25 % | 0.1466 | 0.1453 | −0.0012 [−0.0026, +0.0001] | −0.0009 |
+| 50 % | 0.1247 | 0.1232 | −0.0015 [−0.0025, −0.0004] \* | −0.0013 \* |
+| 75 % | 0.0979 | 0.0976 | −0.0003 | −0.0003 |
+| 90 % | 0.0841 | 0.0838 | −0.0003 | −0.0003 |
+| 1.5 km | 0.0813 | 0.0813 | +0.0001 | +0.0001 |
+| **mean** | **0.1158** | **0.1151** | **−0.0008 [−0.0013, −0.0002] \*** | −0.0006 [−0.0012, −0.0001] \* |
+
+| Type / finish | n | V1 − head (shown) | counted | the draft alone − head | V3c − head |
+|---|---|---|---|---|---|
+| hilly | 803 | −0.0007 [−0.0015, +0.0001] | −0.0006 | −0.0009 \* | −0.0005 |
+| rolling | 737 | −0.0004 | −0.0003 | −0.0007 | +0.0002 |
+| flat | 690 | **−0.0026 [−0.0041, −0.0012] \*** | −0.0024 \* | −0.0025 \* | −0.0009 |
+| crit | 473 | +0.0011 [−0.0002, +0.0025] | +0.0013 [−0.0000, +0.0026] | **+0.0016 [+0.0002, +0.0031] \*** | **+0.0023 [+0.0007, +0.0039] \*** |
+| mountain | 82 | −0.0000 | +0.0000 | −0.0001 | −0.0001 |
+| flat / uphill finish | 2,516 / 269 | −0.0007 \* / −0.0013 \* | −0.0006 \* / −0.0012 | −0.0007 \* / −0.0013 | +0.0002 / −0.0008 |
+| hilly / uphill | 207 | −0.0015 \* | −0.0013 | −0.0019 \* | |
+| crit / flat | 463 | +0.0012 | +0.0013 | +0.0017 \* | |
+| mountain / uphill | 9 | **+0.0011 [+0.0001, +0.0028] \*** | **+0.0010 \*** | +0.0012 | |
+| **mean** | 2,785 | **−0.0008 \*** | −0.0006 \* | **−0.0008 \*** (0.1151) | +0.0001 (0.1159) |
+
+V1 against the draft alone: +0.00001 [−0.0003, +0.0003]; crits −0.0005 [−0.0012, +0.0002]. The fit's only
+effect is to take the crits' cost from significant to not quite.
+
+- **courseBench** (1,081 current-epoch races), V1: 0.1130 → 0.1125 (−0.0005 [−0.0013, +0.0003]).
+  - Flat −0.0021 \*, hilly / uphill −0.0021 \*, **crit +0.0017 [+0.0001, +0.0035] \***, crit / flat
+    +0.0017 \*.
+  - Innsbruckring +0.0017 [−0.0008, +0.0041]; Rolling Highlands −0.0068 \*.
+- **The 307 bench:** V1 0.1177 → 0.1178 (+0.0000 [−0.0010, +0.0010]); the draft alone +0.0002; V3c +0.0001.
+- **TASK-52's third sample** (1,200 races, the start): V1 0.1622 → 0.1612 (−0.0011 [−0.0027, +0.0005]);
+  the draft alone −0.0011; V3c +0.0004.
+
+### TASK-49's front block (2,785 held, 60 runs), TASK-57's comebacks (2,000 training, 10 runs), TASK-38's plan yardstick (2,000 held decisive climbs, 100 runs)
+
+| | real | head (sit-up) | V1 |
+|---|---|---|---|
+| block 1 km out, all / flat / crit / hilly | 3.22 / 3.77 / 3.56 / 2.71 | 3.53 / 4.06 / 4.09 / 3.00 | **4.42 / 5.38 / 5.27 / 3.55** |
+| per-rider Brier, 1 km out / within-race AUC | | 0.1968 / 0.796 | **0.2152 (+0.018 \*)** / 0.798 |
+| P(real winner in the block) | 0.96 | 0.540 | 0.632 |
+| block share at tops, 25–50 % / 50–75 % | 0.618 / 0.483 | 0.564 / 0.433 | 0.668 / 0.533 |
+| leaving the block on a climb, foot → top: early / mid / late | 0.148 / 0.146 / 0.179 | 0.124 / 0.102 / 0.081 | 0.102 / 0.093 / 0.076 |
+| back in the block after a top, < 5 s / 5–15 s | 0.460 / 0.130 | 0.399 / 0.107 | 0.357 / 0.104 |
+| TASK-57: 2–5 s behind at a top, back 500 m / 1 km / 2 km on | 0.336 / 0.388 / 0.427 | 0.271 / 0.390 / 0.399 | 0.245 / 0.341 / 0.360 |
+| TASK-57: 5–15 s, the same | 0.038 / 0.072 / 0.139 | 0.039 / 0.077 / 0.119 | 0.039 / 0.074 / 0.106 |
+| plan yardstick: sim's own I < 1 min / 1–3 / 3+ / finale | 1.422 / 1.163 / 1.020 / 1.081 | 1.139 / 1.109 / 1.028 / 1.083 | 1.136 / 1.098 / 1.022 / 1.080 |
+| dropped, sim's own, the same | 0.069 / 0.207 / 0.332 / 0.307 | 0.047 / 0.195 / 0.338 / 0.256 | 0.045 / 0.188 / 0.333 / 0.254 |
+| calibration slope all / < 1 / 1–3 / 3+ / finale | 1 | 0.46 / 0.27 / 0.46 / 0.40 / 0.79 | 0.30 / 0.57 / 0.59 / −0.05 / 0.45 |
+| selection lever 3 min+, +0.1 / at real I (real +0.077) | | +0.009 / +0.016 | +0.010 / +0.018 |
+| team Brier from the foot, ctx / real I / own | | 0.1205 / 0.1203 / 0.1198 | 0.1202 / 0.1195 / 0.1191 |
+
+- The plan yardstick's slopes, paired (head − V1): all +0.16 [−0.16, +0.51], 3 min+ +0.45 [−0.10, +1.01],
+  finale +0.34 [−0.04, +0.78]. None is significant.
+- The front block grows on every type, most on flats and crits (+1.2 to +1.3 riders). It is the size the
+  win chance likes (bunch finishes, close chances) but not the riders who are really in it.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers)
+
+The sim alone, 400 runs, riders shuffled, ZwiftPower bests, head → V1:
+- The front block at lap 1's foot / top / lap 2's foot / top / 1 km out (real 10 / 10 / 8 / – / 8): 8.25 /
+  6.43 / 5.21 / 3.43 / 3.28 → 9.33 / 7.26 / 6.38 / 3.90 / 4.24.
+- The last top (real 4): 1.45 → 1.52.
+- Per rider, W3 with vELO runs (400):
+
+| Real | Side | CP | sim W/kg on the three ascents, head → V1 | P(block 1 km out) | Expected place | Rank |
+|---|---|---|---|---|---|---|
+| 1 | home | 3.03 | 4.01 / 3.60 / 5.37 → 4.16 / 3.71 / 5.38 | **0.08 → 0.18** | 7.79 → 7.50 | 10 → 9 |
+| 2 | home | 3.35 | 4.16 / 3.96 / 5.38 → 4.26 / 4.03 / 5.46 | 0.26 → 0.41 | 5.77 → 5.73 | 7 → 7 |
+| 3 | away | 3.62 | 4.35 / 4.31 / 6.10 → 4.41 / 4.37 / 6.23 | 0.54 → 0.68 | 4.40 → 4.35 | 4 → 2 |
+| 4 | away | 3.33 | 4.05 / 3.88 / 4.86 → 4.12 / 3.90 / 4.91 | 0.37 → 0.42 | 4.39 → 4.50 | 3 → 4 |
+| 5 | away | 3.53 | 4.22 / 4.12 / 5.53 → 4.27 / 4.15 / 5.64 | 0.47 → 0.58 | 4.67 → 4.79 | 5 → 5 |
+| 6 | home | 2.92 | 3.75 / 3.49 / 4.47 → 3.86 / 3.51 / 4.53 | 0.13 → 0.18 | 7.59 → 7.54 | 9 → 10 |
+| 7 | home | 3.08 | 3.81 / 3.63 / 4.61 → 3.89 / 3.65 / 4.65 | 0.29 → 0.32 | 5.69 → 5.73 | 6 → 6 |
+| 8 | away | 3.49 | 4.24 / 4.13 / 5.41 → 4.33 / 4.20 / 5.50 | 0.36 → 0.50 | 4.23 → 4.32 | 2 → 1 |
+| 9 | home | 3.20 | 4.11 / 3.92 / 5.47 → 4.19 / 4.00 / 5.57 | 0.31 → 0.46 | 6.32 → 6.15 | 8 → 8 |
+| 10 | away | 3.67 | 4.11 / 4.03 / 4.70 → 4.17 / 4.03 / 4.73 | 0.47 → 0.52 | 4.17 → 4.40 | 1 → 3 |
+
+- The real ascents are 5.11 / 5.09 / 7.70 W/kg for the winner.
+- Home win: 7.6 % → 9.3 % (home won, 30:25).
+- Everyone holds the wheel longer, the weak home riders as much as the rest. The winner still climbs the Leg
+  Snapper at 3.7 W/kg on lap 2 against his real 5.1. His miss is the climbs' intensity (TASK-51), not who
+  lets a move go.
+
+### What it means, and next
+
+- **With letGo 3, who lets a move go doesn't matter.** The fight for the wheel (hold up to 4 × their own pace,
+  fading over 30 s) keeps riders on it whatever they decided. Fitting the decision on real moves, however
+  well, can't move the forecast (+0.00001 against the coin). The ticket's premise came from R5 (letGo 1.25),
+  where the decision matters. There, fitted through the sim's physics, it makes moves real (move table
+  0.0524, the best yet; with-the-attacker 0.822 against 0.828) but costs crits again (+0.0023 \*).
+- **The draft is what moves the forecast, and it moves it by keeping the field together.** The block 1 km
+  out becomes 1.2 riders too big, and its membership is forecast much worse. The win chance gains on flat
+  courses, where bunch finishes are the rule, and loses on crits. TASK-49 rejected letGo 1.5 for the same
+  pattern.
+- **Two misses sit under every variant.**
+  - The sim's riders with an empty W′ lose the wheel (with the attacker 0.33–0.46). Real riders with an
+    empty W′ (Skiba on the sim's CP and W′) don't (0.83). Either the sim's W′ for these riders is too small
+    or real riders recover what Skiba says they lack. Every physics fit then gives a negative W′ slope to
+    make up for it.
+  - Real moves of 30–60 s lose 20 % of the group by their end. The sim with the draft loses 7 %, and without
+    it 18 %.
+- **Better plan:**
+  1. **W′ for followers first:** real riders on a wheel with an "empty" W′ keep it. Measure W′ balance on
+     real moves against the sim's capacity rule (CP when W′ is gone), and look at the CP/W′ split from
+     ZwiftPower bests for the riders who hold on. Fit W′ (or recovery in the draft, Skiba's τ at 0.70 air)
+     on training races until a follower with a low W′ holds the wheel as a real one does. Then the
+     follow decision has a real physics under it.
+  2. **Then the draft with a weaker fight and the physics fit (V3c),** gated on crits. V3c's moves are the
+     most real yet. Its cost is at the start (+0.0026 \* on training) and on crits (+0.0023 \* held). Crits
+     need their own look: who wins a crit is decided by who is in the bunch at the end. That forecast needs the block's
+     membership right, and V3c's is +0.003 worse.
+  3. Innsbruckring stays TASK-51's: the sim's riders climb the Leg Snapper a W/kg below the real ones.
+
+Scratch (none in git): `t58/`.
+- `fol2.ts` + `fol2.jsonl`: the real moves.
+- `py/fitfol.py` + `fitfol.txt`: the follow fit.
+- `simfol.ts`, `sf/` the sim's moves, `py/mixfit.py` + `mixfit.txt`: the physics fit.
+- `variants.json`: every variant's options.
+- `ys/` (`moves.ts`, `ys49.ts`, `out/`): TASK-49's yardsticks.
+- `big/` (`V1`, `V3c`, `md`, `s-*` training screens, `b307-*`, `c3-*`) and `*-score.txt`: the gate.
+- `cb-score.txt`, `cu/`, `py/y-yV1.jsonl` + `py-score.txt`: the other yardsticks.
+- `inno58.ts` + `inno-*.json`: Innsbruckring.
+- `code.patch`: the change (draft, followFit, MOVE_DRAFT, FOLLOW_FIT in W3).
