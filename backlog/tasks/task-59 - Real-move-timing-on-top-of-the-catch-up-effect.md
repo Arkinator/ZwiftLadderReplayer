@@ -1,9 +1,10 @@
 ---
 id: TASK-59
 title: Real move timing on top of the catch-up effect
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-11 01:30'
+updated_date: '2026-11-11 06:46'
 labels:
   - race-planner
   - sim
@@ -22,7 +23,34 @@ TASK-54 found the sim's moves dry up after halfway (1.26 per tenth of the race e
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Move timing from training races, launches by climber, W′ launch chance fitted on real attempts, on the then-current W3
-- [ ] #2 TASK-54 late-climb table, TASK-49 block and comeback rows, TASK-38 rows, Innsbruckring 4 Nov per rider
-- [ ] #3 Gated on the 2,785 held races (TASK-46) by checkpoint and type × finish, courseBench, 307 bench, TASK-52's third sample; lands only if not worse and no type significantly worse; else removed and written up in doc-6
+- [x] #1 Move timing from training races, launches by climber, W′ launch chance fitted on real attempts, on the then-current W3
+- [x] #2 TASK-54 late-climb table, TASK-49 block and comeback rows, TASK-38 rows, Innsbruckring 4 Nov per rider
+- [x] #3 Gated on the 2,785 held races (TASK-46) by checkpoint and type × finish, courseBench, 307 bench, TASK-52's third sample; lands only if not worse and no type significantly worse; else removed and written up in doc-6
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Base re-checked: the head bundle reproduces TASK-57's sit-up run (t57/big/SU) bit for bit on 28 races; with A it reproduces TASK-57's A + sit-up (ASU).
+
+Real moves vs climbs (2,000 training races): real launches pile up at the foot (1.63/km in the first quarter vs 0.71 sim) and over the top (0.47/km in the 300 m past it vs 0.21). The ones over the top are short (15 s) and come on a half-empty W′. Spreading the sim's moves this way left the mix unchanged (lone fronts 0.21 -> 0.22). A surge over the top (topSurge) made the mix real (0.42 / 0.29 / 0.30, real 0.40 / 0.24 / 0.36) but added a fifth more top splits, and it lost on the 2,785 (+0.0005 *).
+
+The sit-up's chance rising with km left (0.15 + 0.02/km, ease 0.9) ties on the 2,785 (+0.00001) with no type worse. But front-block membership 1 km out is +0.00028 [+0.00001, +0.00055] *, and courseBench's uphill finishes are +0.0003 *. Not landed. Variant 0.3 + 0.015/km: rolling/flat * and courseBench * worse.
+
+Who launches (conditional logit, 25,175 real launches): W′ +0.4 to +0.9 (the head's gate gives +2.6 to +3.9); ln CP ratio -1.3 late. Real late launchers are weaker than their group, not the climbers. moveTiming + launch chance (W′ + climber lean) on top of the sit-up by km left: +0.0007 * (rolling, mountain *). A on top: +0.0005 *. All four stacked: +0.0017 *.
+
+All code removed (scratch t59/code.patch). Doc-6 'TASK-59'.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Not landed; no engine change. Four layers were built on TASK-57's sit-up and gated on the 2,785 held races, alone and stacked:
+1. Surge over the top: makes the real top-split mix, +0.0005 *.
+2. Sit-up chance rising with km left: ties, but front-block membership is +0.0003 * and courseBench uphill finishes +0.0003 *.
+3. moveTiming with a fitted W′ launch chance and the climbers' lean: +0.0007 *.
+4. TASK-51's A: +0.0005 *.
+Stacked: +0.0005 to +0.0017 *.
+Moves only spread to real climb positions leave the mix unchanged. Real late launchers are weaker than their group, not the climbers. The 307 bench and TASK-52's third sample tie for layer 2. Innsbruckring is unmoved by every layer.
+Next: ride climbs by ability so splits form from the front without extra events; do TASK-60 first. Details in doc-6 "TASK-59".
+<!-- SECTION:FINAL_SUMMARY:END -->

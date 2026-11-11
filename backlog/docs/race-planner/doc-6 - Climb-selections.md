@@ -4098,3 +4098,262 @@ Scratch (none in git): `t58/`.
 - `cb-score.txt`, `cu/`, `py/y-yV1.jsonl` + `py-score.txt`: the other yardsticks.
 - `inno58.ts` + `inno-*.json`: Innsbruckring.
 - `code.patch`: the change (draft, followFit, MOVE_DRAFT, FOLLOW_FIT in W3).
+
+## TASK-59: real move timing on top of the catch-up effect (11 Nov): not landed
+
+**Outcome.** Four layers were built and gated, alone and stacked. None passes TASK-46's rule, so none
+landed and all code is removed.
+1. **The top-split mix.** Moves placed where real ones start relative to listed climbs, with their real
+   lengths, leave the mix as it was (lone fronts 21 % → 22 %, real 40 %). A **surge over the top** does
+   make the mix real: the front group's rider surges for the last 20 s of half the climbs. Lone fronts
+   go to 42 %, 4+ chasers to 34 %, fronts of both teams to 53 % (real 40 / 34 / 51 %). It holds on every
+   course type and climb length. **But the forecast loses:** 0.1158 → 0.1163, +0.0005 \*. Hilly, rolling
+   and flat courses are all worse (\*).
+2. **The sit-up's chance rising with the distance left** (q = 0.15 + 0.02 per km left after the top,
+   ease 0.9; fitted on 2,000 training races). The comebacks over tops now rise with the race left (all
+   fronts, 1 km on: under 3 km 0.17, 15–25 km 0.21; real 0.17 → 0.27, head 0.18 → 0.19). On the 2,785 it
+   ties (+0.00001), no type worse. **But front-block membership 1 km out is significantly worse**
+   (per-rider Brier +0.00028 [+0.00001, +0.00055] \*). courseBench's uphill finishes are worse too
+   (+0.0003 \*). Both are tiny, and both break the rule.
+3. **moveTiming again**, on top of 2. This uses TASK-54's timing and no W′ gate. In its place there is a
+   launch chance fitted on 25,175 real launches (a conditional logit of who in the group launches).
+   Real late launchers are not the climbers: they are riders weaker than their group (ln CP ratio −1.3
+   on late climbs). So "leaning to the climbers" has no support in the data, and the version with the
+   lean (+1) was gated as the coordinator asked. Late climbs select more (out of the block mid-race
+   0.135 → 0.155, real 0.201). The forecast loses: +0.0007 \* (TASK-54 alone: +0.0015 \*). Rolling and
+   mountain courses are worse (\*).
+4. **TASK-51's A again**, on top of 2: +0.0005 \*, mountains and uphill finishes \*. This is the same as
+   on TASK-57's sit-up.
+
+Stacked: 1 + 2 is +0.0005 \*; 1 + 2 + 3 is +0.0012 \*; all four are +0.0017 \*, every type but crits \*.
+
+### Where real moves start relative to the climbs (`mv/top.ts`, `zones.py`, `dens.py`; 2,000 training races)
+
+The moves are the analysis's attack and counter readings from groups of 2+, against the sim's launches
+(head, 5 runs, riders shuffled, ZwiftPower bests). Zones are relative to the listed climb with the
+nearest top.
+
+| Zone | real launches per km | head | real move length, median (p25–p75) | real W′ at launch (share < ½) |
+|---|---|---|---|---|
+| 500 m before the foot | 0.54 | 0.29 | 50 s (30–80) | 0.71 (0.21) |
+| first quarter of the climb | 1.63 | 0.71 | 49 s (31–86) | 0.77 (0.15) |
+| second / third quarter | 0.83 / 0.73 | 0.70 / 0.56 | 45 / 43 s | 0.68 / 0.58 |
+| last quarter | 0.65 | 0.39 | 32 s (21–50) | 0.46 (0.56) |
+| 0–300 m past the top | 0.47 | 0.21 | 15 s (9–27) | 0.41 (0.63) |
+| 300–1,000 m past the top | 0.46 | 0.24 | 21 s (11–40) | 0.48 (0.52) |
+| off the climbs | 0.49 | 0.40 | 25 s (14–45) | 0.66 (0.28) |
+
+All launches: real 12.6 per race, head 8.8. The head's moves all last 34 s (median) and start with W′ above
+½. Real moves are concentrated at the foot and over the top. The ones over the top are short (15 s) and
+launched on a half-empty W′.
+
+- **Moves timed to the climbs (`topMoves`)** weighed attackPlan's bins by these zones (fitted in two rounds to
+  the real densities relative to off-climb) and gave each move its zone's length. The mix stayed the
+  sim's (lone fronts 0.22, events per race 1.27). Even with no fight for the wheel over the top, it only
+  reached 0.25. Real lone fronts follow a move in that climb's last 300 m in 36 % of cases (fronts of
+  4+: 22 %). Real lone fronts are mostly not "attacks". They are the strongest rider cresting first.
+  **Dropped at screening.**
+- **The surge over the top (`topSurge`, layer 1):** per run and listed climb, with chance q (by climb length
+  < 300 m / 300–800 / 800–2,000 / 2,000 m+: 0.25 / 0.5 / 0.5 / 0.7), the rider of the race's front group
+  surges from 20 s before the top to 5 s past it. The surge is 1.4 × CP (real fronts at −15 s: 1.41–1.45).
+  The rider is drawn by CP W/kg against the group's median (weight ratio²). The others go with it or let
+  it go as with any move, with no fight for the wheel. A front holding the surger sits up as a front of
+  both teams does (TASK-57).
+
+### The top-split mix and the comeback curves (TASK-57's measure; 2,000 training races, 10 runs)
+
+| Tops, chasers < 15 s | front 1 / 2–3 / 4+ | chasers 4+ | front of both teams | events per race | back 500 m / 1 km / 2 km from 2–5 s; from 5–15 s |
+|---|---|---|---|---|---|
+| real | 0.40 / 0.24 / 0.36 | 0.34 | 0.51 | 1.36 | 0.336 / 0.388 / 0.427; 0.038 / 0.072 / 0.139 |
+| head (TASK-57's sit-up) | 0.21 / 0.27 / 0.53 | 0.22 | 0.72 | 1.21 | 0.271 / 0.390 / 0.399; 0.039 / 0.077 / 0.119 |
+| 1: the surge | **0.42 / 0.29 / 0.30** | **0.34** | **0.53** | 1.65 | 0.223 / 0.367 / 0.414; 0.035 / 0.074 / 0.120 |
+| 2: the sit-up by distance left | 0.21 / 0.27 / 0.53 | 0.22 | 0.72 | 1.21 | 0.281 / 0.402 / 0.412; 0.041 / 0.084 / 0.124 |
+| 1 + 2 | 0.41 / 0.29 / 0.30 | 0.34 | 0.54 | 1.65 | 0.244 / 0.396 / 0.440; 0.037 / 0.080 / 0.124 |
+| 2 + 3 (moveTiming) | 0.19 / 0.27 / 0.54 | 0.19 | 0.73 | 1.24 | 0.271 / 0.404 / 0.422; 0.037 / 0.080 / 0.119 |
+| 2 + 4 (A) | 0.18 / 0.27 / 0.55 | 0.16 | 0.73 | 1.31 | 0.238 / 0.367 / 0.381; 0.032 / 0.069 / 0.102 |
+
+With the surge the mix is real on every type and climb length: lone fronts on crits 0.37 (real 0.44),
+hilly 0.47 (0.42), flat 0.35 (0.31), climbs < 300 m 0.40 (0.41), 2 km+ 0.61 (0.47). Lone fronts are caught
+as often as real ones (1 km on: crit 0.30 / 0.31, rolling 0.31 / 0.30). But there are a fifth more top
+splits than in real races (1.65 against 1.36 per race). The surge adds splits instead of replacing the
+sim's own.
+
+Back in the block 1 km on, chasers < 15 s, by km left after the mark (< 3 / 3–6 / 6–10 / 10–15 / 15–25):
+
+| | all fronts, tops and 1 km marks | all fronts, tops only | fronts of 2–3, tops and 1 km marks |
+|---|---|---|---|
+| real | 0.160 / 0.185 / 0.210 / 0.215 / 0.250 | 0.168 / 0.193 / 0.240 / 0.195 / 0.270 | 0.149 / 0.205 / 0.218 / 0.247 / 0.332 |
+| head | 0.196 / 0.178 / 0.178 / 0.172 / 0.179 | 0.183 / 0.177 / 0.182 / 0.169 / 0.189 | 0.164 / 0.165 / 0.191 / 0.202 / 0.229 |
+| 1 | 0.233 / 0.218 / 0.218 / 0.205 / 0.204 | 0.264 / 0.244 / 0.242 / 0.234 / 0.225 | 0.203 / 0.195 / 0.213 / 0.229 / 0.248 |
+| 2 | 0.187 / 0.175 / 0.178 / 0.175 / 0.188 | 0.171 / 0.162 / 0.185 / 0.176 / 0.214 | 0.154 / 0.160 / 0.193 / 0.208 / 0.236 |
+| 1 + 2 | 0.223 / 0.213 / 0.220 / 0.213 / 0.224 | 0.231 / 0.224 / 0.247 / 0.257 / 0.282 | 0.187 / 0.191 / 0.217 / 0.242 / 0.277 |
+
+- Half the real distance-left effect is at 1 km marks away from tops, where no sit-up acts. That is why
+  the "all" curve hardly moves with 2.
+- **Fitting 2** (`cu/fit59.py`): TASK-57's error on the top comebacks at the real mix, plus the error of the
+  comeback curve by km left. The grid was q 0–0.3, 0.015–0.04 per km, ease 0.85 / 0.9, reach 8–15 s. The
+  curve improves as the top error worsens. q 0.15 + 0.02/km with ease 0.9 is best on both together
+  (0.126 + 0.151 against the head's 0.093 + 0.190). A variant keeping SIT_UP's 0.3 / 0.85 at the line
+  (0.3 + 0.015/km) matches the tops curve best (0.097). On the 2,785 it is +0.00005 (n.s.), with rolling /
+  flat +0.00012 \*, and courseBench +0.0001 \* (hilly \*, rolling \*). It is not taken either.
+
+### Who launches, and the W′ chance (`mv/clogit.py`; conditional logit within the launch group, training races)
+
+| P(this rider launches \| a launch in the group) | n | W′ left (0–1) | ln(CP W/kg ÷ the group's median) |
+|---|---|---|---|
+| real, first half, on a climb / off | 2,630 / 9,373 | +0.87 / +0.74 | −0.67 / −0.84 |
+| real, second half, on a climb / off | 3,573 / 9,599 | +0.41 / +0.14 | **−1.30 / −1.40** |
+| head (the ½-W′ gate), second half, climb / off | | +3.65 / +2.63 | −1.09 / −0.87 |
+| moveTiming, no gate | | +0.47 / +0.27 | −0.22 / −0.20 |
+| + the launch chance (W′ 0.8 / 0.3, CP −0.8 / −1.35 by half) | | +0.48 / +0.22 late | −1.00 / −1.01 late |
+
+- Real launch W′ matters mildly: a full W′ against an empty one is e^0.4–0.9. The head's gate makes it
+  e^2.6–3.9.
+- Real late launchers are weaker than their group, not stronger. They have to surge to stay in it, and the
+  analysis reads that surge as an attack.
+- The launch chance replaced the gate as p = e^(w·(W′ − 1)) × e^(c·ln ratio) ÷ the group's largest, with the
+  count × rate. On the training screen (700 races, 100 + 70 runs) the fitted version (CP −1 / −1.7)
+  cost +0.0028 \* (start +0.0049 \*, flat +0.0066 \*). W′ alone cost +0.0009. The lean to the climbers (late
+  CP +1) cost +0.0006 (mountain \*). The last went to the gate as layer 3.
+
+### Screening (training races; TASK-49's 700, 100 + 70 runs, Δ mean Brier against the head)
+
+| Variant | Δ mean | crit |
+|---|---|---|
+| the surge, q 0.5 everywhere | +0.0004 | **+0.0027 \*** |
+| the surge, q by length (layer 1) | +0.0004 | **+0.0021 \*** |
+| the same, lean 0 / power 1.25 × CP / 15 s, lower q | +0.0005 \* / +0.0003 / +0.0004 | +0.0025 \* / +0.0017 \* / +0.0016 \* |
+| the surge + the sit-up by distance left | +0.0005 | +0.0020 \* |
+| the sit-up by distance left (layer 2) | −0.0000 | +0.0003 |
+| moveTiming (TASK-54's) + 2 | +0.0016 \* | +0.0025 |
+| + the fitted launch chance, rate 1.25 / 1.45 | +0.0028 \* / +0.0015 | +0.0011 / −0.0012 |
+| + the launch chance on W′ only / with the climbers' lean (layer 3) | +0.0009 / +0.0006 | +0.0021 / +0.0019 |
+
+### The deciding gate: the 2,785 held races
+
+Six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled, ZwiftPower bests. The base is TASK-57's sit-up
+run (`t57/big/SU`). The dev bundle with no options reproduces it bit for bit on TASK-57's 28 races. With
+A it reproduces TASK-57's A + sit-up run (`ASU`) the same way. The chance is as shown (TASK-48's
+temperature); the counted chance is in the last column.
+
+| Δ against the head | start | 25 % | 50 % | 75 % | 90 % | 1.5 km | **mean** | hilly | rolling | flat | crit | mountain | flat / uphill finish | counted |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1: the surge | +0.0004 | +0.0010 \* | +0.0008 \* | +0.0003 | +0.0001 | +0.0003 \* | **+0.0005 \*** | +0.0006 \* | +0.0004 \* | +0.0006 \* | +0.0002 | +0.0006 | +0.0005 \* / +0.0004 | +0.0004 \* |
+| 2: the sit-up by km left | −0.0000 | +0.0002 | −0.0000 | −0.0001 | −0.0000 | −0.0000 | **+0.0000** | −0.0000 | +0.0001 | −0.0001 | +0.0000 | +0.0001 | +0.0000 / +0.0000 | +0.0000 |
+| 2′: 0.3 + 0.015/km, ease 0.85 | +0.0002 | +0.0001 | −0.0000 | +0.0000 | +0.0000 | +0.0000 \* | +0.0001 | +0.0001 | +0.0001 | −0.0000 | −0.0001 | +0.0002 | +0.0001 / +0.0000 | +0.0001 |
+| 1 + 2 | +0.0004 | +0.0008 \* | +0.0009 \* | +0.0003 | +0.0001 | +0.0002 \* | **+0.0005 \*** | +0.0006 \* | +0.0004 | +0.0005 \* | +0.0002 | +0.0005 | +0.0005 \* / +0.0003 | +0.0004 \* |
+| 2 + 3: moveTiming | +0.0002 | +0.0012 \* | +0.0013 \* | +0.0009 | +0.0003 | +0.0003 | **+0.0007 \*** | +0.0004 | +0.0012 \* | +0.0009 | −0.0001 | +0.0010 \* | +0.0007 \* / +0.0008 | +0.0007 \* |
+| 2 + 4: A | +0.0005 | +0.0005 | +0.0009 \* | +0.0003 | +0.0003 \* | +0.0004 | **+0.0005 \*** | +0.0003 | +0.0004 | +0.0005 | +0.0009 | +0.0009 \* | +0.0004 \* / +0.0012 \* | +0.0005 \* |
+| 1 + 2 + 3 | +0.0010 \* | +0.0022 \* | +0.0020 \* | +0.0010 | +0.0004 | +0.0006 \* | **+0.0012 \*** | +0.0009 \* | +0.0015 \* | +0.0017 \* | +0.0003 | +0.0015 \* | +0.0012 \* / +0.0012 | +0.0011 \* |
+| 1 + 2 + 3 + 4 | +0.0018 \* | +0.0019 \* | +0.0030 \* | +0.0017 \* | +0.0009 \* | +0.0009 \* | **+0.0017 \*** | +0.0012 \* | +0.0019 \* | +0.0025 \* | +0.0009 | +0.0020 \* | +0.0017 \* / +0.0017 \* | +0.0016 \* |
+
+The head's mean is 0.1158. Layer 2 is 0.1159, and 2 + 4 against 2 is +0.0005 \*.
+
+- **courseBench** (1,081 current-epoch races), Δ against the head:
+  - 1: +0.0004 \*, hilly / flat \*.
+  - 2: +0.0000 [−0.0000, +0.0001]; **uphill finishes +0.0003 [+0.0001, +0.0006] \*** (rolling / uphill
+    +0.0012 \*, n 15); Innsbruckring +0.0002.
+  - 2′: +0.0001 \* (hilly \*, rolling \*).
+  - 1 + 2: +0.0003, flat finishes \*.
+  - 2 + 3: +0.0009 \* (rolling \*).
+  - 2 + 4: +0.0005 \* (hilly \*).
+  - All four: +0.0015 \*.
+- **The 307 bench** (2): 0.1177 → 0.1177 (−0.0000 [−0.0002, +0.0001]).
+- **TASK-52's third sample** (2; 1,200 races, the start): 0.1622 → 0.1623 (+0.0000 [−0.0003, +0.0004]).
+
+### TASK-49's front block (2,785 held, 60 runs)
+
+| | real | head | 1 | 2 | 2 + 3 | 2 + 4 |
+|---|---|---|---|---|---|---|
+| block 1 km out | 3.22 | 3.53 | 3.13 | 3.53 | 3.39 | 3.40 |
+| per-rider Brier 1 km out, Δ against the head | | 0.1968 | +0.0002 | **+0.0003 [+0.0000, +0.0006] \*** | −0.0009 [−0.0019, +0.0001] | +0.0000 |
+| back in the block after a top, < 5 s / 5–15 s | 0.460 / 0.130 | 0.399 / 0.107 | 0.361 / 0.105 | 0.403 / 0.110 | 0.393 / 0.110 | 0.397 / 0.087 |
+| leaving the block on a climb, early / mid / late | 0.148 / 0.146 / 0.179 | 0.124 / 0.102 / 0.081 | 0.237 / 0.211 / 0.142 | 0.124 / 0.103 / 0.080 | 0.117 / 0.115 / 0.095 | 0.139 / 0.117 / 0.095 |
+| block share at tops, 25–50 % / 50–75 % | 0.618 / 0.483 | 0.564 / 0.433 | 0.452 / 0.334 | 0.565 / 0.434 | 0.598 / 0.456 | 0.545 / 0.411 |
+
+The surge (1) takes the riders it leaves behind out of the block twice as often as real riders leave it on
+climbs. That is the cost of a surge on every other climb.
+
+### TASK-54's late-climb table (700 training races, 20 runs) and TASK-49's move table (10 runs)
+
+| | real | head | 2 | 2 + 3 |
+|---|---|---|---|---|
+| out of the block at the top, early / mid / late | 0.166 / 0.201 / 0.194 | 0.147 / 0.135 / 0.123 | 0.148 / 0.134 / 0.123 | 0.142 / 0.155 / 0.134 |
+| block riders with a move on the climb, early / mid / late | 0.489 / 0.528 / 0.362 | 0.473 / 0.322 / 0.193 | 0.473 / 0.321 / 0.193 | 0.448 / 0.401 / 0.235 |
+| launches per climb, early / mid / late | 0.836 / 1.141 / 0.753 | 0.625 / 0.494 / 0.283 | 0.625 / 0.493 / 0.280 | 0.616 / 0.705 / 0.368 |
+| move table RMSE (TASK-49's twelve numbers) | | 0.0558 | 0.0556 | 0.0594 |
+
+### TASK-38's plan yardstick (2,000 held decisive climbs, 100 runs; layer 2)
+
+- The calibration slope, all / < 1 min / 1–3 min / 3 min+ / finale: head 0.46 / 0.27 / 0.46 / 0.40 / 0.79,
+  2 0.38 / −0.07 / 0.43 / 0.34 / 0.82. None differs (paired head − 2: all +0.08 [−0.03, +0.20]).
+- Setting the real intensity under 1 min gains the front group's order 0.007 more with 2 (−0.0074
+  [−0.0128, −0.0023] \*). This gives back what TASK-57's sit-up cost there.
+- The climb's own rows (intensity, share dropped, selection lever) are unchanged: 2 acts after the top.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers)
+
+The sim alone, 400 runs; W3 with vELO runs for place and rank. The columns are the sim's W/kg on the
+three ascents, P(block 1 km out), and expected place (rank).
+
+| Real | Side | CP | real W/kg | head | 1: the surge | 2 | 2 + 3 | 2 + 4 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | home | 3.03 | 5.11 / 5.09 / 7.70 | 4.01 / 3.60 / 5.37; 0.08; 7.79 (10) | 4.00 / 3.59 / 5.42; 0.08; 7.78 (10) | 4.01 / 3.59 / 5.37; 0.08; 7.78 (10) | 4.06 / 3.60 / 5.32; 0.09; 7.78 (10) | 4.91 / 3.95 / 5.36; 0.10; 7.72 (10) |
+| 2 | home | 3.35 | 5.07 / 5.27 / 7.02 | 4.16 / 3.96 / 5.38; 0.26; 5.77 (7) | 0.26; 5.82 (7) | 0.26; 5.82 (7) | 0.27; 5.89 (7) | 5.10 / 4.46 / 5.44; 0.32; 5.89 (7) |
+| 3 | away | 3.62 | 5.52 / 5.43 / 7.34 | 4.35 / 4.31 / 6.10; 0.54; 4.40 (4) | 0.51; 4.33 (3) | 0.52; 4.39 (3) | 0.55; 4.45 (4) | 0.59; 4.40 (4) |
+| 4 | away | 3.33 | 5.15 / 5.04 / 6.92 | 4.05 / 3.88 / 4.86; 0.37; 4.39 (3) | 0.34; 4.43 (4) | 0.36; 4.39 (4) | 0.40; 4.32 (3) | 0.39; 4.34 (3) |
+| 5 | away | 3.53 | 5.35 / 5.09 / 6.08 | 4.22 / 4.12 / 5.53; 0.47; 4.67 (5) | 0.45; 4.71 (5) | 0.46; 4.68 (5) | 0.48; 4.66 (5) | 0.51; 4.64 (5) |
+| 6 | home | 2.92 | 5.02 / 4.84 / 5.80 | 3.75 / 3.49 / 4.47; 0.13; 7.59 (9) | 0.14; 7.61 (9) | 0.11; 7.57 (9) | 0.14; 7.52 (9) | 0.15; 7.55 (9) |
+| 7 | home | 3.08 | 4.85 / 4.70 / 5.07 | 3.81 / 3.63 / 4.61; 0.29; 5.69 (6) | 0.29; 5.61 (6) | 0.29; 5.64 (6) | 0.28; 5.65 (6) | 0.25; 5.72 (6) |
+| 8 | away | 3.49 | 4.99 / 5.02 / 4.66 | 4.24 / 4.13 / 5.41; 0.36; 4.23 (2) | 0.33; 4.28 (2) | 0.37; 4.26 (2) | 0.36; 4.24 (2) | 0.40; 4.32 (2) |
+| 9 | home | 3.20 | 4.93 / 5.32 / 5.13 | 4.11 / 3.92 / 5.47; 0.31; 6.32 (8) | 0.29; 6.28 (8) | 0.31; 6.31 (8) | 0.31; 6.30 (8) | 0.36; 6.26 (8) |
+| 10 | away | 3.67 | 4.67 / 3.93 / 3.36 | 4.11 / 4.03 / 4.70; 0.47; 4.17 (1) | 0.49; 4.16 (1) | 0.48; 4.17 (1) | 0.48; 4.21 (1) | 0.47; 4.17 (1) |
+
+- Home win: head 7.6 %, 1 7.6 %, 2 7.1 %, 2 + 3 8.1 %, 2 + 4 7.4 % (home won, 30:25).
+- No layer moves this race. Its winner still climbs lap 2's Leg Snapper at 3.6 W/kg against a real 5.1
+  (only A lifts lap 1 to 4.9). His miss is the climb itself (TASK-51, TASK-60), not the top or the
+  timing of moves.
+
+### What it means, and next
+
+- **The real mix of top splits can be made**, but only by adding splits. A surge over the top on half
+  the climbs gives the real 40 % lone fronts and comebacks as real as those of real lone fronts. But the
+  sim gets a fifth more top splits than real races have, and riders leave the block on climbs twice as
+  often. The forecast pays for both (+0.0005 \*). In real races the lone front is usually a rider cresting
+  first out of a group that rides the climb at the strongest's pace. In the sim the group shares one
+  pace up a climb and only moves or the drop draw split it. A surge on top of that is one split too many.
+- **The distance-left effect is real but small for the forecast.** Raising the sit-up with the race left
+  bends the top comebacks the right way and ties on the 2,785. It costs a hair of front-block membership
+  (+0.0003 \*) and courseBench's uphill finishes (+0.0003 \*). Half the real effect sits at plain 1 km
+  marks, which the sit-up doesn't touch.
+- **Moves timed as real ones still cost**, now +0.0007 \* (from +0.0015 \*). Late climbs select more,
+  as in real races. The fitted launch chance shows the premise behind "late launches leaning to the
+  climbers" is wrong: real late launchers are weaker than their group.
+- **A still costs** (+0.0005 \*), with or without any of this. Its cost is in the climbs, not the tops.
+- **Five tickets now say the same thing.** Every real selection added on top of a shared group pace
+  (TASK-45, 49, 51, 54, 59) loses. The sim's climbs are ridden as one group at one pace, split by draws
+  and moves. Real climbs fragment by ability from the front.
+- **Better plan:**
+  1. **Climbs ridden by ability, not as one group (replaces 1).** On listed climbs, let each rider's own
+     sustainable pace for the climb's duration (Morton's model, W′ left) set how far behind the group's
+     pace they fall, or how far ahead they ride. Then splits form by ability from the front and from
+     the back, and no extra events are added. Fit the pace spread within a group on real streams
+     (real front groups' power ÷ CP by rider, against their relT), on training races. Gate it on this
+     ticket's mix and event count (1.36 per race) as well as the 2,785.
+  2. **TASK-60 first** (followers' W′): every physics layer above leans on the sim's W′. The surge's
+     victims and moveTiming's are the riders the sim drops on an "empty" W′ that real riders still have.
+  3. Only then the distance-left comebacks (at 1 km marks too, not only over tops), moveTiming and A.
+     Each moved the yardsticks the right way here, and each cost the forecast on its own.
+
+Scratch (none in git): `t59/`.
+- `mv/` (`top.ts`, `zones.py`, `dens.py`, `tenth.py`, `clogit.py`, `lone.py`, `out/`): where moves start
+  and who launches them.
+- `cu/` (`cu.ts`, `mix.py`, `bylen.py`, `bytype.py`, `fit59.py`, `out/`, `mix-final.txt`): TASK-57's mix and
+  curves, and the fit of 2.
+- `big/` (`L1`, `L2`, `L2p`, `L12`, `L2MT`, `L2A`, `L12MT`, `ALLA`, `s-*` training screens, `b307-*`,
+  `c3-*`, `repro*`), `*-score.txt`, `cb-*.txt`: the gate.
+- `ys/` (`ys49`, `lc`, `moves`, `an-*.txt`, `lc-*.txt`, `dbr.py`): TASK-49's and TASK-54's yardsticks.
+- `py/`: the plan yardstick.
+- `inno59.ts` + `inno-*.json`: Innsbruckring.
+- `variants.sh`: every layer's options.
+- `code.patch`: the change (topMoves, topSurge, sitUpKm, moveTiming with its launch chance, shortClimbs).
