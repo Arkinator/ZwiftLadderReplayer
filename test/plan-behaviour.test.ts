@@ -133,7 +133,8 @@ describe('plan: how riders race', () => {
       } finally { setSimOptions(W3); }
     };
     const fights = minuteIn({ react: { letGo: 1 } }), fades = minuteIn({ react: { letGo: 1, fightS: 20 } });
-    expect(fades.lead).toBeGreaterThan(fights.lead + 2);
+    // TASK-64: riders letting a move go stay in the attacker's draft while near it (draft.ts gapAir), so the lead grows a little slower (+2.0 s, was more).
+    expect(fades.lead).toBeGreaterThan(fights.lead + 1.5);
     expect(fades.wbal).toBeGreaterThan(fights.wbal + 0.1);
     const regroup = { reachS: 20, closeS: 60 };
     // Regrouping holds the attacker's speed and so holds the move; letting moves go, it gets away as without regroup.

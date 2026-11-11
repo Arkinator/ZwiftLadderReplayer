@@ -540,7 +540,7 @@ export function shortFinale(course: SimCourse, riders: SimRider[], climbs: W2Cli
   const mid = [...riders].sort((a, b) => a.cp / a.weightKg - b.cp / b.weightKg)[riders.length >> 1];
   let f = 1.1, s = 60;
   for (let it = 0; it < 4; it++) {
-    s = Math.max(25, c.toM - c.fromM) / speedAt(mid, f * mid.cp, grade, aeroShare(riders.length, grade));
+    s = Math.max(25, c.toM - c.fromM) / speedAt(mid, f * mid.cp, grade, aeroShare(riders.length, f));
     f = L1_FINALE[binOf(s, [45, 90, 180])][binOf(grade, [0.03, 0.05])][dom];
   }
   if (s > sf.maxS) return 0;
@@ -609,7 +609,7 @@ export function needPace(riders: SimRider[], ids: number[], grade: number, lenM:
   const n = ids.length, t = simOptions().paceTable;
   const f = set ?? (t ? lookup(t, [grade, frac, n]) : 0.97 * Math.min(1.8, Math.max(0.5, 1 + 10 * grade)));
   const byCp = [...ids].sort((a, b) => riders[a].cp / riders[a].weightKg - riders[b].cp / riders[b].weightKg), mid = riders[byCp[n >> 1]];
-  return { pace: f * (mid.cp / mid.weightKg), S: Math.max(10, Math.max(25, lenM) / speedAt(mid, f * mid.cp, grade, aeroShare(n, grade))) };
+  return { pace: f * (mid.cp / mid.weightKg), S: Math.max(10, Math.max(25, lenM) / speedAt(mid, f * mid.cp, grade, aeroShare(n, f))) };
 }
 
 /**

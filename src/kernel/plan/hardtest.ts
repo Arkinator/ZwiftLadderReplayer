@@ -114,7 +114,7 @@ function soloPacing(c: SimCourse, r: SimRider, toM: number, v0: number): { w: nu
 /** The speed everyone reaches the foot at: the middle rider's CP, in the group. */
 const footSpeed = (c: SimCourse, riders: SimRider[]) => {
   const mid = [...riders].sort((a, b) => a.cp - b.cp)[riders.length >> 1];
-  return speedAt(mid, mid.cp, c.grade[0], aeroShare(riders.length, c.grade[0]));
+  return speedAt(mid, mid.cp, c.grade[0], aeroShare(riders.length, 1));
 };
 
 const policy = (topM: number): Policy => (race, i, g) => {

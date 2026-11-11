@@ -47,12 +47,12 @@ const ATTACK_CLEAR_M = 300;
 /** Sitting in behind a teammate: this share of their pace. Chasing: this much harder, times their readiness. */
 const SIT_IN = 0.85, CHASE = 0.15;
 /**
- * Going with an attack that comes as a surprise: the gap it opens before the rider reacts has to be
- * closed, about JUMP_S seconds at the attacker's watts per kilo (their own CP's worth free), paid
- * from W′ there and then. Teammates told beforehand (the plan's followers, on the team's voice chat)
- * are on the wheel when it goes and pay nothing extra. An assumption, not fitted to replays.
+ * A move's group reacts to it this late, s: each rider's delay drawn from an exponential with this mean (at most
+ * REACT_MAX_S), riding on at their own pace in the draft till then (engine.ts Intent.late). Real moves (TASK-64,
+ * training races): the riders who hold the wheel raise their power a median 3 s after the launch, a quarter 7 s
+ * or more, and 27 % of them not at all in a move under 15 s. Teammates told beforehand react at once.
  */
-export const JUMP_S = 8;
+export const REACT_S = 6, REACT_MAX_S = 15;
 /** Ordered to chase a rival: this much harder than their pace. Waiting for a rider they protect: this share of it. */
 const CHASE_ORDER = 0.3, WAIT = 0.6;
 /** A lead-out starts this far before the sprinter's launch. */
@@ -198,6 +198,8 @@ interface State {
   power: Float64Array;
   /** The attacker each rider lets go (−1: none): while in the attacker's group and the attack lasts, they hold no more than their own pace. */
   letGo: Int32Array;
+  /** When each rider reacts to the move under way in their group (s; REACT_S). */
+  reactAt: Float64Array;
   /** The plan's attacks: started at (s; NaN: not yet), ended (true: over). */
   planT0: Float64Array;
   planFrom: Float64Array;
@@ -238,14 +240,14 @@ function goesWith(race: Race, s: State, i: number, j: number, pos: number): bool
 }
 
 /** Everyone in the attacker's group but the attackers decides: go with it, or let it go. */
-function react(race: Race, s: State, attackers: number[], g: Group, record: boolean, wkg: number, planned = -1) {
+function react(race: Race, s: State, attackers: number[], g: Group, record: boolean, planned = -1) {
   for (const j of g.members) {
+    // Teammates told beforehand (the plan's followers, on the team's voice chat) are on the wheel when it goes.
     if (attackers.includes(j) || (planned >= 0 && s.inOn[j].includes(planned))) continue;
+    s.reactAt[j] = race.t + Math.min(REACT_MAX_S, -REACT_S * Math.log(1 - s.rnd()));
     if (goesWith(race, s, attackers[0], j, g.pos)) {
+      // Caught out, they take up its speed late and close the gap in the draft (engine.ts LAG_S).
       if (record) s.rec.followers.add(j);
-      // Caught out: the jump to the wheel.
-      const q = race.riders[j];
-      race.wbal[j] = Math.max(0, race.wbal[j] - JUMP_S * Math.max(0, wkg * q.weightKg - q.cp));
     } else s.letGo[j] = attackers[0];
   }
 }
@@ -271,8 +273,9 @@ function naturalAttack(race: Race, i: number, g: Group, lineM: number, sprintAt:
   s.since[i] = race.t;
   s.until[i] = race.t + b.attackS * durK;
   movesChanged(race);
-  s.power[i] = b.attackPower * powK * r.cp;
-  react(race, s, [i], g, false, s.power[i] / r.weightKg);
+  // A share of the scouted CP (the riders' attackPower was measured on it; the sim's CP is cpScale × that).
+  s.power[i] = b.attackPower * powK * (r.cp / (simOptions().cpScale ?? 1));
+  react(race, s, [i], g, false);
 }
 
 /** The plan's attack for rider i, if it is under way: its power this second; null otherwise. */
@@ -292,7 +295,7 @@ function planAttack(race: Race, i: number, g: Group, s: State): number | null {
     if (g.pos < p.fromM) return null;
     s.planT0[a] = race.t;
     s.planFrom[a] = g.pos;
-    react(race, s, p.riders, g, key, p.power[0] / race.riders[p.riders[0]].weightKg, a);
+    react(race, s, p.riders, g, key, a);
     if (key) s.rec.startGroup = [...g.members];
     for (const k of p.riders) { s.since[k] = race.t; s.until[k] = Infinity; }
     movesChanged(race);
@@ -402,8 +405,11 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
     // R2: not up to a group with a move under way in it (holding its speed would hold any move): the move is chased as usual, and regrouped with once over.
     const moving = !!rg.letMovesGo && next.members.some((j) => race.t < s.until[j]);
     if (!moving && gapM / Math.max(1, g.v) <= reach) {
-      const v = next.v + gapM / rg.closeS;
-      q = Math.max(q, resistance(r, v, grade, aeroShare(g.members.length, grade)) * v);
+      const v = next.v + gapM / rg.closeS, n = g.members.length;
+      // The group's draft at the intensity this takes (worked out twice: the draft falls as the effort rises).
+      let need = resistance(r, v, grade, aeroShare(n, q / r.cp)) * v;
+      need = resistance(r, v, grade, aeroShare(n, need / r.cp)) * v;
+      q = Math.max(q, need);
     }
   }
   // sitUp: and a group of both teams with a group behind within its reach eases, waiting for it.
@@ -449,13 +455,13 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2R
     const grade = gradeAt(race.course, g.pos);
     if (s) {
       const pa = plan ? planAttack(race, i, g, s) : null;
-      if (pa !== null) return { power: pa, hold: Infinity };
+      if (pa !== null) return { power: pa, hold: Infinity, front: true };
       // In on a teammate's attack: on the wheel, at their own pace, as long as their legs hold it.
       if (plan && s.inOn[i].length && following(i, g, s)) return { power: paceIn(race, i, g, gradeAt(race.course, g.pos), s).p, hold: Infinity };
       // W2: dropped on this climb, from here to its top at their own pace, eased.
       if (w2 && w2Dropped(w2, i, g.pos)) return { power: onGrade(r, race.wbal[i], grade, paceF(race, g, grade)) * DROP_EASE, hold: 0 };
       naturalAttack(race, i, g, lineM, at, s, d);
-      if (race.t < s.until[i]) return { power: s.power[i], hold: Infinity };
+      if (race.t < s.until[i]) return { power: s.power[i], hold: Infinity, front: true };
       // A lead-out: from LEAD_M before the launch, as hard as they can for what's left of it, with the sprinter in the group.
       if (sp && sp.leadOut.includes(i) && g.members.includes(sp.sprinter)) {
         const toLaunch = lineM - g.pos - sp.launchM;
@@ -494,7 +500,7 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2R
     // R2: less so the longer the move has gone on (fightS: the fight falls by e every fightS seconds).
     const rc = simOptions().react, age = letting ? race.t - s!.since[a] : 0;
     const fight = letting ? (rc?.letGo ?? 0) * (s!.bs?.[i].fight ?? 1) * (rc?.fightS ? Math.exp(-age / rc.fightS) : 1) : 0;
-    return { power, hold: waiting ? 0 : letting ? power * (1 + fight) : Infinity, glue };
+    return { power, hold: waiting ? 0 : letting ? power * (1 + fight) : Infinity, glue, late: !!s && race.t < s.reactAt[i] };
   }
   if (Number.isNaN(rec.wSprint[i])) rec.wSprint[i] = race.wbal[i] / r.wPrime;
   return { power: d.sprint[i].power, hold: 0 };
@@ -548,7 +554,7 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     if (plan.sprint) for (const i of [plan.sprint.sprinter, ...plan.sprint.leadOut]) roled[i] = 1;
   }
   const s: State | null = bs || plan ? {
-    bs, plan, next: new Int32Array(n), since: new Float64Array(n), until: new Float64Array(n), power: new Float64Array(n), letGo: new Int32Array(n).fill(-1),
+    bs, plan, next: new Int32Array(n), since: new Float64Array(n), until: new Float64Array(n), power: new Float64Array(n), letGo: new Int32Array(n).fill(-1), reactAt: new Float64Array(n),
     planT0: new Float64Array(plan?.attacks.length ?? 0).fill(NaN), planFrom: new Float64Array(plan?.attacks.length ?? 0), planDone: new Uint8Array(plan?.attacks.length ?? 0),
     inAttack, inOn, roled, protected: prot, rnd: mulberry32(d.seed ^ 0x9e3779b9), rec, counted: new Float64Array(n).fill(-1),
     paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n), sitUp: sitUpDraw(course, d.seed),

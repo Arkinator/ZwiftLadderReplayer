@@ -80,7 +80,7 @@ describe('plan: moves', () => {
     // The attacker pays for it.
     const a = lone.riders.find((x) => x.id === 1)!;
     expect(a.wKey!).toBeLessThan(a.baseWKey!);
-    // Rivals who go with every attack: mostly no split at all, unless it's so hard that the jump to the wheel (JUMP_S) cracks them.
+    // Rivals who go with every attack: mostly no split at all, unless it's too hard for them to hold.
     const covered = runPlan(course, riders, quiet(riders, 0.95), attack(1.6), 60);
     expect(covered.outcomes[0].kind).toBe('together');
     expect(covered.fails[0].reason).toBe('together');
@@ -135,8 +135,8 @@ describe('plan: moves', () => {
 });
 
 describe('plan: teammates in on an attack', () => {
-  it('go with it on the wheel, with no jump to make: in front with the attacker more often, and fresher than rivals who react', () => {
-    // Everyone goes with every attack (follow 1): home's 3 too, if in on it; rivals always, paying the jump.
+  it('go with it on the wheel: in front with the attacker more often', () => {
+    // Everyone goes with every attack (follow 1): home's 3 too, if in on it; rivals always.
     const bs = quiet(riders, 1);
     const alone = runPlan(course, riders, bs, attack(1.7), 200);
     const told: Plan = { ...attack(1.7), moves: [{ ...(attack(1.7).moves[0] as Extract<Plan['moves'][number], { type: 'attack' }>), followers: [3] }] };
@@ -145,8 +145,10 @@ describe('plan: teammates in on an attack', () => {
     // Teammate 3 lets an attack it isn't told of go; told, it's in the front group.
     const inFront = (x: typeof r) => x.outcomes.filter((o) => o.front.includes(3) || o.kind === 'together').reduce((s, o) => s + o.share, 0);
     expect(inFront(r)).toBeGreaterThan(inFront(alone));
-    // Over the top, the teammate on the wheel has more W′ left than the equal-CP rivals who jumped across.
-    expect(w(r, 3)).toBeGreaterThan(Math.max(w(r, 2), w(r, 4)) - 0.02);
+    // TASK-64: rivals caught out no longer pay a jump out of W′ (8 s at the attacker's W/kg): on real moves the
+    // riders who hold the wheel take up its speed late and close in the draft (engine.ts LAG_S), and a cost of
+    // closing on top fitted real moves worse. So the told teammate is not fresher over the top for it.
+    expect(Number.isFinite(w(r, 3))).toBe(true);
   });
 });
 

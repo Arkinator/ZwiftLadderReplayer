@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import type { Side } from '../../kernel/model/types';
 import type { Behaviour, Reaction } from '../../kernel/plan/behaviour';
 import type { Move, Order } from '../../kernel/plan/plan';
-import { JUMP_S, PACE } from '../../kernel/plan/racing';
+import { PACE } from '../../kernel/plan/racing';
 import type { SimRider } from '../../kernel/plan/rider';
 import type { RaceCourse } from '../../kernel/scout/course';
 import { pickName } from './Course';
@@ -329,7 +329,7 @@ function AttackEditor({ m, put, ours, c, pick, name }: { m: Attack; put(m: UiMov
             <summary class="pl-note">Following: {told.length === rest.length ? 'the whole team' : `${told.length} of ${rest.length}`}</summary>
             <Chips ids={rest.map((r) => r.id)} on={m.followers ?? []} name={name}
               toggle={(id) => { const f = m.followers ?? []; set({ followers: f.includes(id) ? f.filter((x) => x !== id) : [...f, id] }); }} />
-            <span class="pl-note">Told before it goes, they're on the wheel when it does; untick to leave someone in the bunch. Riders with orders or a sprint job do that instead. Anyone caught out has to jump across first: about {JUMP_S} s at the attacker's W/kg, out of their W′.</span>
+            <span class="pl-note">Told before it goes, they're on the wheel when it does; untick to leave someone in the bunch. Riders with orders or a sprint job do that instead. Anyone caught out has to jump across first, a few seconds behind, in the draft.</span>
           </details>
         );
       })()}

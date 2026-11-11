@@ -16,8 +16,6 @@ export interface BinTable {
 export interface SimOptions {
   /** W1.1: the group's pace (power ÷ CP) by grade × race progress × group size, in place of PACE × (1 + 10 · grade). */
   paceTable?: BinTable;
-  /** W1.2: the drag share a rider pays in a group of n (index n − 1, the last for bigger groups) by grade bin (edges [−2 %, 2 %]), in place of aeroShare. */
-  aeroTable?: { gradeEdges: number[]; byN: number[][] };
   /** W1.3: form on the day, one standard deviation (default RACE_SPREAD). */
   raceSpread?: number;
   /** W1.4: CP and W′ as scouted, times these. */
@@ -232,7 +230,9 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * Morton's power-duration model (pd): the 2,785 held races' mean Brier 0.1188 → 0.1187, the start
  * 0.1695 → 0.1686 (doc-6 "TASK-47"). Since TASK-48 its win chance is shown through W3_WIN_SCALE
  * (winChance): 0.1187 → 0.1185 there. Since TASK-49 its moves are R4's with ATTACK_SPREAD (doc-6 "TASK-49").
- * Since TASK-57 its fronts sit up over some climbs' tops (SIT_UP, doc-6 "TASK-57").
+ * Since TASK-57 its fronts sit up over some climbs' tops (SIT_UP, doc-6 "TASK-57"). Since TASK-64 following is
+ * the measured one (engine.ts, model/draft.ts; doc-6 "TASK-64"): the draft by intensity, place and gap, moves lined
+ * out behind the attacker part of the time, the jump closed in the draft, and moves on the scouted CP (racing.ts).
  */
 export const W3: SimOptions = { ...W3_Q5, react: R4, attackSpread: ATTACK_SPREAD, paceTable: PACE_37, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP };
 
@@ -283,12 +283,4 @@ export function lookup(t: BinTable, xs: number[]): number {
   let k = 0;
   for (let a = 0; a < t.edges.length; a++) k = k * (t.edges[a].length + 1) + binOf(xs[a], t.edges[a]);
   return t.values[k];
-}
-
-/** The fitted drag share in a group of n on a grade (fraction), or null without the switch. */
-export function aeroFitted(n: number, grade: number): number | null {
-  const a = opts.aeroTable;
-  if (!a) return null;
-  const row = a.byN[Math.min(a.byN.length, Math.max(1, n)) - 1];
-  return row[binOf(grade, a.gradeEdges)];
 }

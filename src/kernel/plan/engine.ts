@@ -1,14 +1,20 @@
 import type { SimCourse } from './course';
 import { gradeAt } from './course';
-import { draftNet, groupShare } from '../model/draft';
+import { frontAir, gapAir, groupAir, wheelAir } from '../model/draft';
 import type { SimRider } from './rider';
-import { aeroFitted, simOptions } from './options';
+import { simOptions } from './options';
 import { ceiling, holdFor } from '../model/pd';
 
 // The race, a second at a time. Riders ride in groups: a group shares one position and speed. Its
-// pace is set by whoever wants to go fastest; the others pay what that pace costs them, sitting in
-// (their drag cut by the draft) and turning at the front in turn. A rider who can't, or won't, pay
-// it drops into a group of their own behind; a group that rides up to the one ahead joins it.
+// pace is set by whoever wants to go fastest; the others pay what that pace costs them in the draft
+// (model/draft.ts, TASK-64: measured on real streams through this physics). Riding together, the
+// places churn (the front slows and is passed; real riders ride about the same power ÷ CP at the front
+// as on a wheel), so everyone pays the group's average air, less the harder the group rides. In a move
+// the attacker sets the speed and leads for LEAD of it, the group lined out behind them (each place its
+// own air); the rest of the time the work is shared as in any group. The wheels take up the attacker's
+// speed late (LAG_S): the jump to the wheel, closed in the draft. A rider who can't, or won't,
+// pay it drops into a group of their own behind, still in the draft of the one ahead while near it
+// (gapAir); a group that rides up to the one ahead joins it.
 //
 // Power goes into speed through gravity, rolling resistance and drag (Zwift's physics, roughly).
 // Above CP a rider spends W′, below it W′ comes back (Skiba's differential balance); with W′ empty
@@ -20,6 +26,10 @@ export interface Intent {
   hold: number;
   /** W2: keeps the wheel whatever it costs (W′ run dry or not): the models say they survive the climb. With climbDebt the cost runs into a W′ debt (DEBT). */
   glue?: boolean;
+  /** A move's attacker: setting the group's pace they lead it LEAD of the time, the group lined out behind them. */
+  front?: boolean;
+  /** Behind a move's attacker, not yet reacting: on at their own pace, in the draft (racing.ts REACT_S). */
+  late?: boolean;
 }
 
 export interface Group {
@@ -50,6 +60,8 @@ export interface Race {
   power: Float64Array;
   /** Seconds to the line per rider; NaN until they finish. */
   finish: Float64Array;
+  /** The speed each rider last paid for, m/s (behind a move's attacker it follows the group's LAG_S late). */
+  lag: Float64Array;
 }
 
 const G = 9.81, CRR = 0.004, RHO = 1.225, BIKE_KG = 8;
@@ -58,11 +70,25 @@ export const MERGE_M = 5;
 const V_MIN = 1, A_MAX = 1.5;
 
 /**
- * The air drag share a group's riders pay on average on a grade (a fraction), taking turns at the
- * front: Zwift's draft by place in the group, as much of it as shows in the speed (model/draft.ts;
- * planned races are all in the current era). About 12 % off in a group of eight on the flat.
+ * The air share a group's riders pay on average (a fraction of riding alone), ridden at `intensity`
+ * (power ÷ CP; the pace's): model/draft.ts groupAir. A group of eight saves 12 % at 0.7 × CP, 20 % at CP.
  */
-export const aeroShare = (n: number, grade = 0) => aeroFitted(n, grade) ?? 1 - groupShare(n) * draftNet('current', grade * 100);
+export const aeroShare = (n: number, intensity = 0.8) => groupAir(n, intensity);
+
+/**
+ * Behind a move's attacker the wheels take up the group's speed this late, s (an exponential lag, never slower
+ * than their own pace would carry them): the attacker opens a few metres, which the wheels close in the draft,
+ * the jump to the wheel. Real short moves open a median 0.5 s (p90 1.3 s) and the riders who hold the wheel
+ * react a median 3 s late, a quarter 7 s or more. Fitted on real moves (TASK-64): the followers' power ÷ CP and
+ * against the attacker's by the move's length.
+ */
+export const LAG_S = 6;
+
+/**
+ * The share of a move the attacker rides at the front (real moves, training races: 0.37–0.44 of the seconds a
+ * rider holding their wheel is in their group, whatever the move's length; the holder 0.08–0.12).
+ */
+export const LEAD = 0.4;
 
 /** Gravity and rolling resistance per kg on a grade, N/kg. */
 const slopeForce = (grade: number) => { const th = Math.atan(grade); return G * (Math.sin(th) + CRR * Math.cos(th)); };
@@ -112,12 +138,16 @@ export function startRace(course: SimCourse, riders: SimRider[], at = 0, v = 10)
     spent: new Float64Array(riders.length),
     power: new Float64Array(riders.length),
     finish: new Float64Array(riders.length).fill(NaN),
+    lag: new Float64Array(riders.length),
   };
 }
 
-/** Scratch for step(): what each member of a group will pay to hold the pace. */
+/** Scratch for step(): what each member of a group will pay to hold the pace, whether they're glued (1), a move's attacker (2) or yet to react to one (4), and their power ÷ CP. */
 let holdBuf = new Float64Array(64);
 let glueBuf = new Uint8Array(64);
+let intBuf = new Float64Array(64);
+let wantBuf = new Float64Array(64);
+let preBuf = new Float64Array(16);
 
 /** climbDebt (TASK-42): how far below empty a rider holding the wheel can run W′, share of W′. */
 export const DEBT = 1;
@@ -125,35 +155,66 @@ export const DEBT = 1;
 /** One second of the race (or `dt` of one: a sub-step, options.ts subSteps). */
 export function step(race: Race, policy: Policy, dt = 1): void {
   const { riders, course } = race;
-  const moved: Group[] = [], queue = race.groups.slice();
-  // Groups dropped riders form go on the end of the queue, and are stepped this second too (policies see race.groups as it was).
+  const moved: Group[] = [], queue = race.groups.slice(), n0 = queue.length;
+  // Where each group was at the start of the second (front first), for the draft from the group ahead.
+  if (preBuf.length < n0) preBuf = new Float64Array(2 * n0);
+  for (let q = 0; q < n0; q++) preBuf[q] = queue[q].pos;
+  // Groups dropped riders form go on the end of the queue, and are stepped this second too (policies see race.groups as it was); the group they left is just ahead.
   for (let q = 0; q < queue.length; q++) {
-    const g = queue[q], n = g.members.length, grade = gradeAt(course, g.pos), aero = aeroShare(n, grade), slope = slopeForce(grade);
+    const g = queue[q], n = g.members.length, grade = gradeAt(course, g.pos), slope = slopeForce(grade);
+    const gapM = q < n0 ? (q > 0 ? preBuf[q - 1] - g.pos : NaN) : 0;
     const v = Math.max(V_MIN, g.v);
-    // The pace: the fastest any member would make it at their power.
-    let setter = -1, v1 = V_MIN;
-    if (holdBuf.length < n) { holdBuf = new Float64Array(2 * n); glueBuf = new Uint8Array(2 * n); }
-    const hold = holdBuf, glued = glueBuf, debt = !!simOptions().climbDebt;
+    if (holdBuf.length < n) { holdBuf = new Float64Array(2 * n); glueBuf = new Uint8Array(2 * n); intBuf = new Float64Array(2 * n); wantBuf = new Float64Array(2 * n); }
+    const hold = holdBuf, flags = glueBuf, intensity = intBuf, want = wantBuf, debt = !!simOptions().climbDebt;
+    // What everyone wants, and the group's intensity: its members' power ÷ CP on average.
+    let sumI = 0;
     for (let k = 0; k < n; k++) {
-      const i = g.members[k], r = riders[i], cap = capacity(race, i), it = policy(race, i, g);
-      const want = Math.min(it.power, cap);
+      const i = g.members[k], cap = capacity(race, i), it = policy(race, i, g);
+      want[k] = Math.min(it.power, cap);
       hold[k] = it.glue ? Infinity : Math.min(it.hold, cap);
-      glued[k] = it.glue ? 1 : 0;
-      const a = Math.min(A_MAX, (want / v - force(r, v, slope, aero)) / (r.weightKg + BIKE_KG));
+      flags[k] = (it.glue ? 1 : 0) | (it.front ? 2 : 0) | (it.late ? 4 : 0);
+      intensity[k] = want[k] / cpNow(race, i);
+      sumI += intensity[k];
+    }
+    // The front pays the front's air, in the draft of the group ahead when near it; everyone the group's average.
+    const gap = gapAir(gapM, sumI / n), front = frontAir(n) * gap, aero = aeroShare(n, sumI / n) - (frontAir(n) * (1 - gap)) / n;
+    // The pace: the fastest any member would make it at their power (an attacker leading LEAD of the time).
+    let setter = -1, v1 = V_MIN;
+    for (let k = 0; k < n; k++) {
+      const r = riders[g.members[k]], air = flags[k] & 2 && n > 1 ? LEAD * front + (1 - LEAD) * (aeroShare(n, intensity[k]) - (frontAir(n) * (1 - gap)) / n) : aero;
+      const a = Math.min(A_MAX, (want[k] / v - force(r, v, slope, air)) / (r.weightKg + BIKE_KG));
       const vk = Math.max(V_MIN, v + a * dt);
       if (vk > v1 || setter < 0) { v1 = vk; setter = k; }
     }
+    // Behind an attacker setting the pace: lined out LEAD of the time (each place its own air), the work shared the rest, at the attacker's intensity.
+    const lined = n > 1 && (flags[setter] & 2) > 0, linedI = intensity[setter];
+    const shared = lined ? aeroShare(n, linedI) - (frontAir(n) * (1 - gap)) / n : aero;
     // What the pace costs each member; who can't pay it drops.
     const vm = (v + v1) / 2, acc = (v1 - v) / dt, stay: number[] = [];
-    let drop: number[] | null = null;
+    let drop: number[] | null = null, place = 2;
     for (let k = 0; k < n; k++) {
       const i = g.members[k], r = riders[i];
-      const p = Math.max(0, (force(r, vm, slope, aero) + (r.weightKg + BIKE_KG) * acc) * vm);
+      let air = aero, a = acc, u = v1, um = vm;
+      if (n === 1) air = gap;
+      else if (k === setter && lined) air = LEAD * front + (1 - LEAD) * shared;
+      else if (lined) {
+        air = LEAD * front * wheelAir(place++, linedI) + (1 - LEAD) * shared;
+        // Their own speed: the group's, LAG_S late, but at least what their own pace would make of it.
+        const m = r.weightKg + BIKE_KG, u0 = race.lag[i] > 0 ? Math.min(race.lag[i], v1) : v;
+        const free = u0 + Math.min(A_MAX, (want[k] / Math.max(V_MIN, u0) - force(r, u0, slope, air)) / m) * dt;
+        u = Math.min(v1, flags[k] & 4 ? free : Math.max(free, u0 + (v1 - u0) * Math.min(1, dt / LAG_S)));
+        um = (u0 + u) / 2;
+        a = (u - u0) / dt;
+      }
+      race.lag[i] = u;
+      const p = Math.max(0, (force(r, um, slope, air) + (r.weightKg + BIKE_KG) * a) * um);
       if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); continue; }
       stay.push(i);
-      spend(race, i, p, dt, debt && glued[k] ? -DEBT * r.wPrime : 0);
+      spend(race, i, p, dt, debt && flags[k] & 1 ? -DEBT * r.wPrime : 0);
     }
     if (drop) queue.push({ pos: g.pos, v: g.v, members: drop });
+    // Lined out: the attacker at the front, the places behind in order.
+    if (lined && stay[0] !== g.members[setter]) { const j = stay.indexOf(g.members[setter]); if (j > 0) stay.unshift(...stay.splice(j, 1)); }
     const from = g.pos;
     g.from = from;
     g.members = stay;

@@ -4603,3 +4603,279 @@ Scratch (none in git): `t60/`.
 - `inno60.mjs`, `inno-*.json`, `inno-table.txt`: Innsbruckring.
 - `variants.sh`: every variant's options.
 - `code.patch`: the change (TASK-58's draft and followFit, plus attackScouted).
+
+## TASK-64: the following model, measured and rebuilt (11 Nov): on branch following-model
+
+**Outcome.** Following was audited in every situation the engine has and measured on real streams, on
+2,000 training races (fold A, TASK-57's `sub2k`) and checked on 2,000 others (fold B: training races not in
+fold A, none of the 2,785, the 307 or TASK-52's third sample). Real and sim are read through one piece of code
+(`fm.ts`): per second each rider's power, speed, grade and group (the 2 s chain), the sim's group members placed
+in the engine's order. The air a rider pays is read through the engine's own physics: implied air share = (power −
+gravity, rolling and acceleration) ÷ the full air at their own speed, as ratios of sums.
+
+The old following was wrong in five ways, and all five are replaced (no switches; the old one is in git history):
+1. **Steady groups:** everyone paid Zwift's draft by place averaged over the group, scaled by grade
+   (`draftNet`). Real riders save more the harder the group rides, and it doesn't depend on grade or speed.
+2. **Moves:** the attacker and the followers paid the same air (0.98 of the attacker's), and the attack power
+   was a share of W3's 1.065-scaled CP. Real followers ride in the attacker's draft, the attacker leads only 40 %
+   of the time, and the attack power was measured on the scouted CP.
+3. **The jump:** every follower paid 8 s at the attacker's W/kg out of W′, with no watts. Real riders react a
+   median 3 s late, let the attacker open a few metres and close them in the draft.
+4. **Between groups:** a rider dropped 1 m behind a group, or a group 10 m behind another, got no draft at all.
+   Real riders keep most of a wheel's draft up to 20 m back and some to 80 m.
+5. The dead `aeroTable` switch (W1.2) is removed.
+
+On fold B, riders who hold a move's wheel now ride at 1.10 × CP and 0.84 of the attacker's watts (real 1.04 and
+0.79; the old engine 1.34 and 0.97), and the attack is 1.27 × CP (real 1.28; old 1.35). The rest of the model was
+not retuned (TASK-65). For information only, the 2,785 held races' mean Brier goes 0.1158 → 0.1147 (−0.0011
+[−0.0018, −0.0004] \*), but the field stays together: the front block 1 km out grows from 3.53 to 4.47 riders
+(real 3.22) and who is in it is forecast worse (per-rider Brier +0.021 \*). That is TASK-65's starting point.
+
+### What real following costs (`fm.ts`, `real.ts`, `py/fit.py`, `py/rho.py`, `py/gi.py`, `py/lone.py`; both folds agree to ±0.01)
+
+**Steady groups (no move in the group, 60 s in to 1.5 km out).** A wheel's air against the front's, by the
+front's intensity (its 5 s mean power ÷ CP) and place, grades −3 to +3 %, fold A (fold B within 0.01):
+
+| front's P/CP | 2nd | 3rd | 4–5th | 6–8th | 9th+ |
+|---|---|---|---|---|---|
+| < 0.6 | 1.02 | 1.00 | 0.98 | 0.96 | 0.94 |
+| 0.6–0.8 | 0.98 | 0.97 | 0.95 | 0.92 | 0.91 |
+| 0.8–1.0 | 0.93 | 0.91 | 0.88 | 0.86 | 0.85 |
+| 1.0–1.2 | 0.89 | 0.85 | 0.83 | 0.80 | 0.79 |
+| 1.2–1.4 | 0.89 | 0.85 | 0.82 | 0.79 | 0.77 |
+| 1.4+ | 0.89 | 0.84 | 0.80 | 0.77 | 0.75 |
+
+- Group size adds nothing beyond the places (the 2nd wheel at 0.8–1.2 × CP: 0.92–0.93 in groups of 2 to 9+).
+- Grade and speed add nothing beyond the intensity. At the same intensity the wheels on 2–5 % save 2–4 points
+  less than on the flat, where the air is a small part of the power. By speed the wheel ÷ front ratio is
+  0.90–0.92 from under 25 to over 50 km/h.
+- The front pays less than a rider alone: 0.97 / 0.95 / 0.93 / 0.92 / 0.92 in groups of 2 / 3 / 4–5 / 6–8 / 9+
+  (grade-matched).
+- **Places churn, and the cost is shared.** Real riders at the front ride the same power ÷ CP as on a wheel
+  (median per rider 0.85 against 0.82; by place 0.82 / 0.82 / 0.81 / 0.81 / 0.81 / 0.82, front to 9th+): the front
+  slows and is passed. A pull lasts a median 12 s. The front share barely depends on strength (0.15 of in-group
+  seconds below 0.95 of the race's median W/kg, 0.17 above 1.05). W′ through the race differs by 0.02–0.03
+  between the riders who are most and least at the front.
+
+**Moves** (TASK-58's: attacks and counters from a launch group of 3+, before 90 % of the race; holders: opponents
+in the attacker's group at the move's end):
+- **The attacker leads only part of the time:** 0.37 / 0.39 / 0.44 / 0.41 / 0.30 of the seconds a holder is in
+  their group, for moves under 15 / 15–30 / 30–60 / 60–120 / 120 s+; the holder leads 0.08–0.12.
+- With the attacker at the front, the wheels pay 0.91 / 0.85 / 0.79 of the attacker's air 1 / 2 / 3+ places
+  back. The attacker rides at 1.25–1.29 × CP, and the steady table gives 0.89 / 0.85 / 0.82–0.79 at that
+  intensity. **Moves are the same draft as any group ridden hard.**
+- **The jump:** 71 % of holders are on the wheel from the first second, the rest close in a median 7 s.
+- **Real holders' costs by the move's length** (fold B):
+
+| move | < 15 s | 15–30 s | 30–60 s | 60 s+ |
+|---|---|---|---|---|
+| follower ÷ attacker, W | 0.62 | 0.76 | 0.85 | 0.92 |
+| follower × CP | 0.91 | 1.03 | 1.09 | 1.10 |
+| W′ change (30 s-smoothed power) | +0.01 | −0.01 | −0.07 | −0.24 |
+
+**Between groups.** A lone rider behind one other (nobody else within 30 m ahead or 15 m behind), air against
+riding 80 m+ back, grades −3 to +3 %: 0–25 m 0.90–0.93 (behind an easy front 0.94–0.97, a hard one 0.88–0.91),
+25–40 m 0.95, 40–80 m 0.98.
+
+**Chasing back on** (a group 2–20 s behind the one ahead that joins it within 60 s): 1.01 × CP, air 0.89 (the
+wheels of chasing groups of 5+: 0.83).
+
+### Short moves, by context (`py/short.py`; the user asked: from deep? how fast and smooth the reaction? rattle or split?)
+
+Holders of real moves under 15 s, fold B (13,660 rider-moves; fold A within 0.02). P/PA and P/CP over the move,
+then over the move and 10 s after it:
+
+| class | n | P/PA | P/CP | to +10 s: P/PA | P/CP | react | lag (median) |
+|---|---|---|---|---|---|---|---|
+| all | 13,660 | 0.62 | 0.91 | 0.88 | 0.90 | 0.73 | 3 s |
+| launched from the front | 5,248 | 0.64 | 0.92 | 0.88 | 0.90 | 0.73 | 2 s |
+| mid-group | 6,204 | 0.61 | 0.91 | 0.89 | 0.90 | 0.74 | 3 s |
+| from deep (back half) | 2,208 | 0.58 | 0.87 | 0.85 | 0.89 | 0.73 | 4 s |
+| attacker already rolling (+0.5 m/s) | 582 | 0.56 | 0.88 | 0.83 | 0.90 | 0.85 | 2 s |
+| split (the attacker opens 1 s+) | 2,484 | 0.59 | 0.91 | 0.85 | 0.91 | 0.75 | 3 s |
+| rattle (under 0.5 s) | 7,041 | 0.63 | 0.90 | 0.89 | 0.90 | 0.72 | 2 s |
+| a counter within 30 s | 3,148 | 0.60 | 0.88 | 0.88 | 0.90 | 0.75 | 3 s |
+| the group's pace after above before | 6,278 | 0.61 | 0.90 | 0.88 | 0.92 | 0.85 | 3 s |
+| split × from deep | 273 | sparse, left out | | | | | |
+
+- **The context hardly changes the cost.** Every class with data has followers at 0.87–0.92 × CP. From deep the
+  wheels pay a little less over the move (0.87), not more.
+- **What makes short moves cheap is the reaction and the window.** 27 % of holders don't raise their power at all
+  (to 1.2 × their own pace within the move + 15 s). The rest react a median 3 s late (quartiles 0 / 3 / 7 s), with
+  peak 3 s power 1.35 × their mean (a ramp, not one spike). The attacker opens a median 0.5 s (p90 1.3 s, 5–15 m:
+  still in the draft) and sits up after 84 % of short moves (0.63 × CP in the 10 s after, against 0.72 before). The
+  followers' surge comes after the attacker's: over the move and 10 s after, they pay 0.88 of the attacker's watts,
+  at the same 0.90 × CP.
+- So the sim's short moves don't draw an intent or a launch position: the data gives the same cost for all of
+  them. What the engine lacked was the reaction: built as a per-rider delay and a lag (below).
+
+### What was built (`model/draft.ts`, `plan/engine.ts`, `plan/racing.ts`)
+
+- `draft.ts`: `frontAir(n)`, `wheelAir(place, intensity)` (the table above, interpolated; the 2nd wheel's 1.02 at
+  the easiest pace held at 1), `placeAir`, `groupAir(n, intensity)` (the average over the places) and `gapAir(gap,
+  intensity)` (a pair's wheel draft up to 20 m, fading by e every 25 m). `groupShare` and `PLACE_SHARE` go;
+  Zwift's own `draftShare` / `draftNet` stay for the replays.
+- `engine.ts` `step`:
+  - **Steady groups:** everyone pays `groupAir(n, the members' mean power ÷ CP)`. The group's front gets the
+    draft of the group ahead (`gapAir`) and so does a lone rider; a dropped rider starts at a gap of 0.
+  - **Moves** (`Intent.front`: a natural or a plan attack setting the pace): the attacker leads `LEAD` = 0.4 of
+    the time (measured). Lined out (the attacker at the front, each place behind at `placeAir` at the attacker's
+    intensity) for that share; shared at `groupAir` for the rest. The member order is kept attacker-first.
+  - **The reaction** (`Intent.late`, racing.ts `REACT_S` = 6 s, at most 15): at a move's launch each other rider of
+    the group draws a delay. Till then they ride on at their own pace in the draft, then take up the group's speed
+    with a lag (`LAG_S` = 6 s), never slower than their own pace would carry them, and they pay the air and
+    acceleration of their own speed. Teammates told beforehand (the plan's) react at once.
+  - `aeroShare(n, intensity)` replaces `aeroShare(n, grade)` everywhere (w2's climb durations and finale,
+    hardtest's foot speed, regroup's power, where it is worked out twice because the draft falls as the effort
+    rises).
+- `racing.ts`: the jump out of W′ (`JUMP_S`) is gone. A natural move's power is a share of the scouted CP
+  (`r.cp / cpScale`).
+- Fitted on fold A, the two reaction constants only (REACT_S 2 / 4 / 6 × LAG_S 6 / 10, and the lag alone 3–20,
+  LEAD 0.3 / 0.4 / 0.6 / 1, extra closing seconds 0 / 4 / 8), on the holders' cost by length and the reaction's
+  distribution. Extra closing seconds without the draft fitted worse and were dropped. Everything else is measured.
+- Tests: `plan-moves` pinned the old jump (rivals paid it, told teammates didn't) and now checks only that told
+  teammates are in front more often. `plan-behaviour` R2's lead difference is now +2.0 s (pinned at > 2, now > 1.5),
+  because riders letting a move go stay in its draft. 357 tests pass; tsc passes.
+
+### Real against sim, before and after (fold B, validation; the sim 3 runs per race, riders shuffled, ZwiftPower bests, typical behaviour)
+
+**Holding a move's wheel** (median over rider-moves):
+
+| | real | old | new |
+|---|---|---|---|
+| holders × CP, all | 1.042 | 1.337 | 1.099 |
+| ÷ the attacker's watts, all | 0.793 | 0.971 | 0.842 |
+| W′ change over the move | −0.058 | −0.193 | −0.100 |
+| W′ under ¼: × CP / ÷ attacker / W′ change | 1.037 / 0.745 / −0.018 | 1.344 / 0.860 / −0.156 | 1.128 / 0.746 / −0.061 |
+| × CP by length < 15 / 15–30 / 30–60 / 60 s+ | 0.91 / 1.03 / 1.09 / 1.10 | 1.48 / 1.40 / 1.29 / 1.16 | 1.03 / 1.12 / 1.12 / 1.07 |
+| ÷ attacker by length | 0.62 / 0.76 / 0.85 / 0.92 | 0.99 / 0.98 / 0.96 / 0.97 | 0.72 / 0.83 / 0.87 / 0.92 |
+| W′ change (smoothed) by length | +0.01 / −0.01 / −0.07 / −0.24 | −0.03 / −0.12 / −0.22 / −0.29 | 0.00 / −0.03 / −0.10 / −0.18 |
+| short moves: react / lag quartiles | 0.73 / 0, 3, 7 s | 0.90 / 0, 0, 0 | 0.74 / 1, 3, 6 s |
+| the attacker × CP (attacker at the front) | 1.28 | 1.35 | 1.27 |
+| fit error on fold A / B (P/PA, P/CP, 10 × W′ by length) | | 4.87 / 4.64 | 0.43 / 0.49 |
+
+**Holding the wheel by W′ left** (Skiba on the scouted CP, one reading), with the attacker at the move's end:
+
+| W′ left | < 0 | 0–¼ | ¼–½ | ½–¾ | ¾–0.9 | 0.9+ | all |
+|---|---|---|---|---|---|---|---|
+| real | 0.82 | 0.81 | 0.84 | 0.84 | 0.83 | 0.81 | 0.829 |
+| old | 0.44 | 0.56 | 0.66 | 0.76 | 0.82 | 0.85 | 0.789 |
+| new | 0.62 | 0.71 | 0.78 | 0.84 | 0.87 | 0.89 | 0.858 |
+
+The empty riders' cost against the attacker is now real (0.746 vs 0.745). What is left of the slope is who is
+empty: the sim's empty holders are weaker than the attacker (CP 0.90 of theirs, real 0.97; TASK-60), so the same
+ratio is more of their CP. And the decision is left as it was: letGo 3 and the follow coin (TASK-65). Without the
+"no following below ¼ W′" rule the curve is the same (0.57–0.89).
+
+**Steady groups**, group mean air ÷ riding alone (grade-matched, riders on a wheel or at the front):
+
+| group of | 2 | 3 | 4–5 | 6–8 | 9+ |
+|---|---|---|---|---|---|
+| real | 0.960 | 0.928 | 0.889 | 0.862 | 0.845 |
+| old | 0.960 | 0.939 | 0.917 | 0.893 | 0.878 |
+| new | 0.957 | 0.925 | 0.906 | 0.880 | 0.869 |
+
+By the others' intensity (flat), the sim now falls with it (0.89 at 0.6–0.8 × CP to 0.87 above 1.25; old 0.90
+rising to 0.96), but less than real (0.90 to 0.78). The sim rarely rides the flat hard for long, and riders it
+drops lose part of the reading's group. In P/CP by place both are flat (real 0.82–0.81; new 0.81–0.79), as the
+churn says.
+
+**Between groups**, the lone rider behind one other: real 0.92 / 0.91 / 0.95 / 0.98 at 10 / 15 / 25–40 / 40–80 m;
+old 1.00 / 1.00 / 1.01 / 1.01; new 0.91 / 0.91 / 0.95 / 0.99.
+
+**Chasing back on:** real 1.006 × CP, air 0.891; old 1.047, 0.939; new 1.008, 0.85 (chasing groups' fronts pay
+the group's average, real fronts 0.94–0.98).
+
+**W′ through the race** (Skiba, the scouted CP, median, at 25 / 50 / 75 %): real 0.57 / 0.62 / 0.68; old 0.68 /
+0.71 / 0.80; new 0.76 / 0.76 / 0.82. The riders most and least at the front differ by 0.01–0.02 in the sim, 0.02–0.03
+in real. Cheaper following leaves the sim's riders fresher; spending it is the pace's (TASK-65). On 30 s-smoothed
+power real riders read 0.70 / 0.73 / 0.79: about 0.04 of the gap is second-to-second variability that the
+engine's smooth power doesn't make. Adding it as noise would empty riders that real ones show can still hold
+the wheel, so it is left out.
+
+**What doesn't match yet:**
+- Short moves still cost the followers 1.03 × CP over the move (real 0.91; 0.96 against 0.90 over the move and
+  10 s). Their W′ effect is nil in both.
+- Moves on descents of 3 %+: followers at 0.70 × CP (real 0.86). There are few of them.
+- The sim's short moves rarely open a gap that the reading sees (the members share one position) and the
+  attacker sits up after 39 % of them (real 84 %). Moves are TASK-65's.
+
+### For information (not a gate): TASK-65's starting point
+
+**The 2,785 held races** (TASK-46's harness, 300 + 200 runs, riders shuffled, ZwiftPower bests), Δ against the
+base (`t57/big/SU`), as shown (TASK-48's temperature):
+
+| start | 25 % | 50 % | 75 % | 90 % | 1.5 km | **mean** |
+|---|---|---|---|---|---|---|
+| −0.0015 \* | −0.0027 \* | −0.0021 \* | −0.0002 | −0.0005 \* | +0.0004 | **−0.0011 [−0.0018, −0.0004] \*** (0.1158 → 0.1147) |
+
+- As counted (RAW): mean −0.0009 \*.
+- By type: hilly −0.0009, rolling −0.0010, flat −0.0029 \*, crit +0.0010, mountain −0.0003.
+- By finish: flat finish −0.0011 \*, uphill −0.0016; hilly / uphill −0.0020 \*.
+
+**The front block** (TASK-49's yardstick, the 2,785, 60 runs):
+
+| | real | base | new |
+|---|---|---|---|
+| block 1 km out, all / hilly / flat / crit | 3.22 / 2.71 / 3.77 / 3.56 | 3.53 / 3.00 / 4.06 / 4.09 | 4.47 / 3.72 / 5.30 / 5.24 |
+| per-rider Brier 1 km out / within-race AUC | | 0.1968 / 0.796 | 0.2179 (+0.021 \*) / 0.793 |
+| P(real winner in the block) | 0.96 | 0.540 | 0.629 |
+| block share at tops, < 25 / 25–50 / 50–75 / 75–90 / 90 %+ | 0.78 / 0.62 / 0.48 / 0.37 / 0.30 | 0.79 / 0.56 / 0.43 / 0.38 / 0.35 | 0.84 / 0.66 / 0.54 / 0.48 / 0.45 |
+| leaving the block, foot → top, early / mid / late | 0.148 / 0.146 / 0.179 | 0.124 / 0.102 / 0.081 | 0.102 / 0.092 / 0.073 |
+| back in the block after a top, < 5 s / 5–15 s | 0.460 / 0.130 | 0.399 / 0.107 | 0.418 / 0.134 |
+| move table RMSE (700 training races, 10 runs) | | 0.0558 | 0.0778 |
+
+**Top splits and comebacks** (TASK-57/59's, 2,000 training races, 10 runs):
+
+| | real | base | new |
+|---|---|---|---|
+| top splits: front 1 / 2–3 / 4+ | 0.40 / 0.24 / 0.36 | 0.21 / 0.27 / 0.53 | 0.16 / 0.23 / 0.61 |
+| chasers 4+ / front of both teams / per race | 0.34 / 0.51 / 1.36 | 0.22 / 0.72 / 1.21 | 0.22 / 0.79 / 1.08 |
+| 2–5 s behind at a top, back 500 m / 1 km / 2 km | 0.336 / 0.388 / 0.427 | 0.271 / 0.390 / 0.399 | 0.299 / 0.404 / 0.421 |
+| 5–15 s, the same | 0.038 / 0.072 / 0.139 | 0.039 / 0.077 / 0.119 | 0.049 / 0.089 / 0.133 |
+| back 1 km on, all fronts, km left < 3 / 3–6 / 6–10 / 10–15 / 15–25 | 0.160 / 0.185 / 0.210 / 0.215 / 0.250 | 0.196 / 0.178 / 0.178 / 0.172 / 0.179 | 0.216 / 0.191 / 0.186 / 0.190 / 0.211 |
+
+**Innsbruckring, 4 Nov** (the sim alone, 400 runs; W/kg on the three ascents; P(block 1 km out); expected place
+(rank) with vELO runs):
+
+| Real | Side | CP | real W/kg | base | new |
+|---|---|---|---|---|---|
+| 1 | home | 3.03 | 5.11 / 5.09 / 7.70 | 4.01 / 3.60 / 5.37; 0.08; 7.79 (10) | 4.18 / 3.69 / 5.41; 0.17; 7.57 (10) |
+| 2 | home | 3.35 | 5.07 / 5.27 / 7.02 | 4.16 / 3.96 / 5.38; 0.26; 5.77 (7) | 4.24 / 4.05 / 5.47; 0.40; 5.71 (6) |
+| 3 | away | 3.62 | 5.52 / 5.43 / 7.34 | 4.35 / 4.31 / 6.10; 0.54; 4.40 (4) | 4.37 / 4.36 / 6.22; 0.61; 4.46 (3) |
+| 4 | away | 3.33 | 5.15 / 5.04 / 6.92 | 4.05 / 3.88 / 4.86; 0.37; 4.39 (3) | 4.11 / 3.91 / 4.92; 0.44; 4.62 (4) |
+| 5 | away | 3.53 | 5.35 / 5.09 / 6.08 | 4.22 / 4.12 / 5.53; 0.47; 4.67 (5) | 4.25 / 4.17 / 5.63; 0.57; 4.75 (5) |
+| 6 | home | 2.92 | 5.02 / 4.84 / 5.80 | 3.75 / 3.49 / 4.47; 0.13; 7.59 (9) | 3.87 / 3.55 / 4.53; 0.19; 7.54 (9) |
+| 7 | home | 3.08 | 4.85 / 4.70 / 5.07 | 3.81 / 3.63 / 4.61; 0.29; 5.69 (6) | 3.90 / 3.67 / 4.65; 0.32; 5.74 (7) |
+| 8 | away | 3.49 | 4.99 / 5.02 / 4.66 | 4.24 / 4.13 / 5.41; 0.36; 4.23 (2) | 4.31 / 4.19 / 5.51; 0.47; 4.25 (2) |
+| 9 | home | 3.20 | 4.93 / 5.32 / 5.13 | 4.11 / 3.92 / 5.47; 0.31; 6.32 (8) | 4.19 / 4.04 / 5.54; 0.47; 6.15 (8) |
+| 10 | away | 3.67 | 4.67 / 3.93 / 3.36 | 4.11 / 4.03 / 4.70; 0.47; 4.17 (1) | 4.15 / 4.02 / 4.74; 0.53; 4.22 (1) |
+
+- The front block at lap 1's foot / top / lap 2's foot / top / 1 km out (real 10 / 10 / 8 / – / 8): base 8.25 /
+  6.43 / 5.21 / 3.43 / 3.28; new 8.65 / 7.27 / 6.31 / 4.12 / 4.16.
+- Home win 7.6 % → 8.6 % (home won, 30:25).
+
+### What it means, and next
+
+- **Following is now measured, not assumed, in every situation the engine has.** One mechanism covers groups
+  and moves: the harder the front rides, the more the wheels save. Moves are lined out behind an attacker who
+  leads 40 % of the time. The followers react late and close in the draft. The draft reaches 20–80 m back.
+- **As expected, the field stays together.** Every parameter fitted while following cost a third too much now
+  selects too little: the block 1 km out is 1.25 riders too big, and lone fronts at tops fall further (0.16, real
+  0.40). The win Brier gains (flat −0.0029 \*), crits don't. This is TASK-65: the pace table and flat-pace cut,
+  the drop rule and its intercepts, letGo and who lets a move go (the move table is 0.0778 with letGo 3), the
+  moves' rate, length, power and what the attacker does after (real attackers sit up after 84 % of short moves),
+  the sit-up, and the CP scale.
+- **Left in following:** short moves are still about 0.1 × CP too dear for the followers, and descending moves
+  too cheap. The gap a short move opens inside the group isn't a position in the engine. If TASK-65 finds short
+  moves matter, give a move's followers a position behind the attacker.
+
+Scratch (none in git): `t64/`.
+- `fm.ts` (the one reading), `real.ts`, `sim.ts` (with `mirror/`, the worktree plus a launch hook;
+  `mirror-base/`, HEAD 9c9bdf1), `mkmirror.sh`, `mkbase.sh`, `runreal.sh`, `runsim.sh`, `foldA.txt`, `foldB.txt`,
+  `excluded.txt`: the measurement.
+- `out/` (`real{A,B}`, `sim{A,B}-base`, `sim{A,B}-v9` final, `s3-*`, `s4-*`, `s7-*`, `s8-*`, `swA-*` sweeps), `py/`
+  (`an.py`, `mv.py`, `fit.py`, `rho.py`, `gi.py`, `lone.py`, `short.py`, `wsm.py`; `final-*.txt`, `finalA-an.txt`,
+  `finalB-an.txt`): the tables.
+- `big/F64.jsonl`, `bigscore.py`; `ys/` (`h-F64`, `mv-F64`); `cu/out/F64-10.jsonl`; `inno64.ts`, `inno-F64.json`:
+  for information.
