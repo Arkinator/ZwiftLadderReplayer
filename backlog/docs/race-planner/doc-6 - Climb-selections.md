@@ -4357,3 +4357,249 @@ Scratch (none in git): `t59/`.
 - `inno59.ts` + `inno-*.json`: Innsbruckring.
 - `variants.sh`: every layer's options.
 - `code.patch`: the change (topMoves, topSurge, sitUpKm, moveTiming with its launch chance, shortClimbs).
+
+## TASK-60: why real riders on an "empty" W′ keep the wheel (11 Nov): not landed
+
+**Outcome.** Measured through one reading for real and sim riders, real riders hold a move's wheel whatever
+their W′ (0.79–0.84 with the attacker at the move's end, from below 0 to full). The sim's riders hold it less
+the emptier they are (0.41 below 0, 0.53 at 0–0.25, 0.84 when full). **The cause is what holding the wheel
+costs.** Real riders who hold it ride at 1.04 × CP and lose almost no W′ over the move (−0.06; with W′
+under ¼, 1.02 × CP and −0.01). The sim's riders pay 1.34 × CP and lose a fifth of their W′ (−0.20). Two
+measured errors make up the difference:
+- **The draft.** The sim's followers pay 0.97 of the attacker's watts; real ones pay 0.79 (TASK-53's 0.70 air
+  reproduces that: 0.80).
+- **The moves' power.** Real moves average 1.31 × the sim's CP, and the sim's run 1.38, 6.5 % harder at
+  every length. TYPICAL's attackPower (1.36) was measured on the scouted reference, but the engine applies
+  it to W3's CP, which is 1.065 × the scouted one (TASK-26). On the scouted CP the sim's moves come out
+  real: 1.29.
+
+Three smaller parts:
+- **Who is empty.** The sim's riders on an empty W′ are the weak ones: 0.91 of the attacker's W/kg, where
+  real ones are 0.97. Even at the real cost, they pay 1.13 × CP, against 1.02 for real riders.
+- **The reading.** The engine's own balance reads emptier than Skiba on the same power: the jump to the wheel
+  is taken from W′ with no watts, and TASK-42's debt adds to it. Riders the engine has in debt hold only 0.21.
+  With one reading, the head's empty riders hold 0.41–0.53, not TASK-58's 0.33–0.46.
+- **Not the capacity.** CP and W′ from bests are not understated. The race's own bests reach 0.82–0.92 of
+  the model's curve. Real riders' Skiba bottoms out at a median of −0.03 W′; 6 % ever go below −½. Morton's
+  ceiling doesn't bind, because an empty rider needs only CP.
+
+Fixing the cost makes the sim's moves real but keeps the field together:
+- **The draft + moves on the scouted CP:** 2,785 held races −0.0010 \*, but crits +0.0021 \* and
+  mountain / uphill +0.0017 \*. The block 1 km out goes from 3.53 to 4.83 riders (real 3.22), per-rider
+  Brier +0.036 \*.
+- **V3c retried on top** (letGo 1.25, the physics fit refitted): ties (−0.00005), crits +0.0029 \*.
+  The fitted W′ slope is still negative (−2.98).
+- **Moves on the scouted CP alone (AS):** the only candidate to pass the 2,785. Mean −0.0004 \*, shown and
+  counted, and no type worse. courseBench −0.0003, the 307 bench +0.0004, TASK-52's third sample +0.0006
+  (none significant). **But front-block membership 1 km out is +0.004 \* worse** (3.53 → 3.79 riders), and
+  lone fronts at tops fall from 0.21 to 0.17 (real 0.40).
+
+Under TASK-46's rule nothing landed, and the code is removed.
+
+### Holding the wheel by W′ left, real against sim (`real.ts`, `sim.ts`, `skiba.ts`, `py/curve.py`; 2,000 training races)
+
+Real and sim moves are TASK-58's: real ones are the analysis's attacks and counters from a launch group
+of 3+, before 90 % of the race. The sim's are the engine's natural moves from a group of 3+ (5 runs, riders
+shuffled, ZwiftPower bests, typical behaviour). The rows are opponents of the attacker in the group. W′ left
+is **one reading for both**: Skiba's differential balance on the rider's per-second power, with the sim's
+scouted CP and W′, not clamped at 0. The outcome is whether the rider is in the attacker's 2 s group at the
+move's end. "(eng)" rows read W′ from the engine's own balance instead (on-the-day CP and W′, with the jump
+and climbDebt).
+
+| W′ left at the launch | < 0 | 0–0.25 | 0.25–0.5 | 0.5–0.75 | 0.75–0.9 | 0.9+ | all |
+|---|---|---|---|---|---|---|---|
+| real (rows) | 0.79 (1,314) | 0.83 (4,924) | 0.84 (13,621) | 0.84 (21,822) | 0.82 (13,537) | 0.81 (11,731) | 0.829 |
+| head | 0.41 | 0.53 | 0.63 | 0.74 | 0.80 | 0.84 | 0.774 |
+| head (eng) | 0.21 | 0.35 | 0.63 | 0.79 | 0.83 | 0.84 | |
+| AS: moves on the scouted CP | 0.46 | 0.58 | 0.68 | 0.78 | 0.84 | 0.86 | 0.812 |
+| F1: AS + the draft (0.70) | 0.57 | 0.70 | 0.80 | 0.87 | 0.91 | 0.93 | 0.903 |
+| F1 + letGo 1.25 | 0.51 | 0.61 | 0.70 | 0.77 | 0.81 | 0.83 | 0.805 |
+| V3R: F1 + letGo 1.25 + the physics fit | 0.54 | 0.63 | 0.74 | 0.82 | 0.85 | 0.88 | 0.850 |
+
+The cost of holding the wheel. Medians over riders with the attacker at the move's end, W′ under ¼ / all:
+
+| | power ÷ CP | ÷ the attacker's watts | W′ change over the move |
+|---|---|---|---|
+| real | 1.02 / 1.04 | 0.74 / 0.79 | −0.014 / −0.058 |
+| head | 1.35 / 1.34 | 0.86 / 0.97 | −0.160 / −0.197 |
+| AS | 1.33 / 1.28 | 0.90 / 0.98 | −0.151 / −0.164 |
+| F1 | 1.13 / 1.05 | 0.77 / 0.81 | −0.061 / −0.047 |
+| V3R | 1.07 / 1.03 | 0.74 / 0.80 | −0.035 / −0.038 |
+
+**Decomposition** for holders with W′ under ¼. Follower ÷ CP = the move's power ÷ the attacker's CP ×
+watts ratio × the attacker's CP ÷ theirs.
+- Real: 1.33 × 0.74 × 1.04.
+- Head: 1.44 × 0.86 × 1.13.
+- F1: 1.31 × 0.77 × 1.12.
+
+The draft and the moves' power close most of the gap. What is left is the CP ratio: in the sim, W′ is
+sorted by strength more strictly than in real races.
+
+**The moves' power by length** (actual mean power ÷ the sim's CP; < 15 / 15–30 / 30–60 / 60–120 / 120 s+):
+
+| | < 15 s | 15–30 s | 30–60 s | 60–120 s | 120 s+ |
+|---|---|---|---|---|---|
+| real (19,594 moves) | 1.44 | 1.34 | 1.28 | 1.23 | 1.15 |
+| head (74,279) | 1.53 | 1.45 | 1.38 | 1.29 | 1.18 |
+| AS | 1.42 | 1.34 | 1.28 | 1.21 | 1.13 |
+
+**The other candidates:**
+- *CP and W′ from bests understated:* no. On real rider-races (18,196) the race's best 1 / 5 / 20 min
+  powers are 0.89 / 0.92 / 0.88 (median) of the model's P(t). Skiba's minimum over the race has a median of
+  −0.03 W′ (q10 −0.40). 54 % dip below 0, and 6 % below −½. The head's riders: +0.07 (q10 −0.48), 41 %,
+  and 9 %.
+- *Real empty riders are stronger on the day:* only a little. Their race bests are a few % nearer the model
+  (5 min 0.94–0.99 against 0.91), and they hold the wheel as often whatever those bests are (20 min best
+  ÷ the model's under 0.88 / 0.88–0.95 / 0.95+: 0.84 / 0.84 / 0.78).
+- *TASK-42's climb debt:* a small part. The riders in engine debt at a launch are 0.8 % of the rows, and they
+  hold 0.21 (real riders below 0 by Skiba: 2 %, 0.79).
+- *Morton's ceiling:* doesn't bind. An empty follower needs about CP, and the ceiling there is CP.
+- *The engine's W′ balance:* it is Skiba's own (the same differential form, the same recovery below CP).
+  The difference is the jump (8 s at the attacker's W/kg, taken from W′ with no watts) and the debt.
+- *The reading:* real followers reach a launch with less W′ than the sim's (38 % above ¾ against 63 %). Real
+  W′ is low for riders of every strength, while the sim's is low for the weak.
+
+**The physics fit (V3c's method, `py/mixfit60.py`).** On F1 with letGo 1.25, fitted on TASK-58's 506k real
+rider-moves in two damped rounds: b0 1.61, W′ −3.03, CP +3.63, power −2.80, length −0.02, race share −1.83,
+teammate −0.11, front +0.45 (69 % go). Its with-the-attacker share is 0.850 (real 0.829). The W′ slope stays
+negative (−2.98 ± 0.10; V3c: −3.13). Fixing the cost moves the empty riders halfway to real. The rest is
+who is empty, and the fit makes up for that as before.
+
+### Screening (training races: TASK-49's 700, 100 + 70 runs; move table 10 runs; front block 60 runs)
+
+| Variant | harness Δ mean | crit | move table RMSE | block 1 km out (real 3.09) | per-rider Brier Δ |
+|---|---|---|---|---|---|
+| head | | | 0.0558 | 3.44 | (0.1960) |
+| AS | −0.0000 | −0.0001 | 0.0567 | 3.70 | +0.004 \* |
+| F1 | −0.0002 | −0.0010 | 0.1004 | 4.70 | +0.039 \* |
+| F1 + letGo 1.25 | −0.0001 | −0.0005 | 0.0491 | 3.82 | +0.009 \* |
+| F1 + letGo 1 | | | **0.0382** | 3.52 | +0.005 \* |
+| F1 + letGo 0.75 | | | 0.0602 | 3.21 | +0.005 \* |
+| F1 + letGo 1.25 + the physics fit, round 1 | | | 0.0625 | 3.91 | +0.011 \* |
+
+Every variant that makes moves cheaper to follow worsens front-block membership, including the ones that keep
+the block's size (letGo 1, 0.75). F1 with letGo 1 fits real moves best of any variant so far.
+
+### The deciding gate: the 2,785 held races
+
+Six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled, ZwiftPower bests. The base is TASK-57's sit-up run
+(`t57/big/SU`). The dev bundle with no options reproduces it on TASK-57's 28 races, all but the timing
+field. Δ against the head, as shown (TASK-48's temperature):
+
+| | start | 25 % | 50 % | 75 % | 90 % | 1.5 km | **mean** | counted |
+|---|---|---|---|---|---|---|---|---|
+| AS | −0.0003 | −0.0010 \* | −0.0008 \* | +0.0001 | −0.0001 | −0.0001 | **−0.0004 \*** (0.1155) | −0.0003 \* |
+| F1 | −0.0010 | −0.0027 \* | −0.0019 \* | −0.0003 | −0.0004 | +0.0000 | **−0.0010 \*** (0.1148) | −0.0008 \* |
+| V3R | +0.0009 | −0.0007 | −0.0004 | −0.0000 | −0.0002 | +0.0001 | **−0.0000** (0.1158) | +0.0002 |
+| F1 + letGo 1 | +0.0005 | −0.0000 | −0.0012 | −0.0004 | −0.0003 | +0.0001 | **−0.0002** (0.1157) | +0.0000 |
+
+| Type / finish | n | AS | F1 | V3R | F1 + letGo 1 |
+|---|---|---|---|---|---|
+| hilly | 803 | −0.0006 \* | −0.0010 \* | −0.0008 | −0.0003 |
+| rolling | 737 | −0.0002 | −0.0012 | +0.0001 | −0.0005 |
+| flat | 690 | −0.0009 \* | −0.0031 \* | −0.0013 | −0.0020 |
+| crit | 473 | +0.0004 | **+0.0021 \*** | **+0.0029 \*** | **+0.0031 \*** |
+| mountain | 82 | +0.0004 | −0.0002 | −0.0009 | −0.0007 |
+| flat / uphill finish | 2,516 / 269 | −0.0004 \* / −0.0003 | −0.0010 \* / −0.0015 | +0.0000 / −0.0006 | |
+| hilly / uphill | 207 | −0.0004 | −0.0021 \* | −0.0014 | |
+| mountain / uphill | 9 | +0.0001 | **+0.0017 \*** | +0.0008 | +0.0014 |
+
+The counted chance gives the same pattern: AS has no type worse; F1's crits are +0.0023 \* and mountain /
+uphill +0.0016 \*; V3R's crits are +0.0031 \*.
+
+- **courseBench** (1,081 current-epoch races):
+  - AS −0.0003 [−0.0006, +0.0001]; crit +0.0005, uphill finishes −0.0004, Innsbruckring +0.0003, none \*.
+  - F1 −0.0010 [−0.0019, +0.0001]; flat −0.0028 \*, hilly / uphill −0.0029 \*, **crit +0.0026 \***.
+  - V3R −0.0001; hilly / uphill −0.0027 \*, crit +0.0015.
+- **The 307 bench:** AS +0.0004 [−0.0000, +0.0009], F1 +0.0005, V3R +0.0002. None significant.
+- **TASK-52's third sample** (1,200 races, the start): AS 0.1622 → 0.1628 (+0.0006 [−0.0003, +0.0015]),
+  F1 −0.0010, V3R +0.0005.
+
+### TASK-49's front block (2,785 held, 60 runs), TASK-57/59's top splits and comebacks (2,000 training, 10 runs), TASK-38's plan yardstick (2,000 held decisive climbs, 100 runs)
+
+| | real | head | AS | F1 | V3R |
+|---|---|---|---|---|---|
+| block 1 km out, all / flat / crit / hilly | 3.22 / 3.77 / 3.56 / 2.71 | 3.53 / 4.06 / 4.09 / 3.00 | 3.79 / 4.42 / 4.40 / 3.20 | **4.83 / 5.89 / 5.79 / 3.85** | 3.95 / 4.55 / 4.61 / 3.34 |
+| per-rider Brier 1 km out, Δ | | 0.1973 | **+0.004 \*** | **+0.036 \*** | **+0.007 \*** |
+| P(real winner in the block) | 0.96 | 0.540 | 0.566 | 0.664 | 0.566 |
+| block share at tops, 25–50 % / 50–75 % | 0.618 / 0.483 | 0.564 / 0.433 | 0.597 / 0.464 | 0.703 / 0.578 | 0.646 / 0.502 |
+| leaving the block on a climb, foot → top: early / mid / late | 0.148 / 0.146 / 0.179 | 0.124 / 0.102 / 0.081 | 0.115 / 0.097 / 0.080 | 0.093 / 0.087 / 0.074 | 0.102 / 0.091 / 0.078 |
+| back in the block after a top, < 5 s / 5–15 s | 0.460 / 0.130 | 0.399 / 0.107 | 0.392 / 0.107 | 0.377 / 0.113 | 0.365 / 0.098 |
+| move table RMSE (700 training races) | | 0.0558 | 0.0567 | 0.1004 | 0.0582 |
+| top splits: front 1 / 2–3 / 4+ | 0.40 / 0.24 / 0.36 | 0.21 / 0.27 / 0.53 | 0.17 / 0.26 / 0.57 | 0.08 / 0.23 / 0.69 | 0.07 / 0.26 / 0.67 |
+| chasers 4+ / front of both teams / top splits per race | 0.34 / 0.51 / 1.36 | 0.22 / 0.72 / 1.21 | 0.20 / 0.77 / 1.16 | 0.15 / 0.85 / 1.05 | 0.13 / 0.85 / 1.13 |
+| 2–5 s behind at a top, back 500 m / 1 km / 2 km | 0.336 / 0.388 / 0.427 | 0.271 / 0.390 / 0.399 | 0.266 / 0.391 / 0.402 | 0.250 / 0.350 / 0.372 | 0.262 / 0.376 / 0.389 |
+| 5–15 s, the same | 0.038 / 0.072 / 0.139 | 0.039 / 0.077 / 0.119 | 0.038 / 0.077 / 0.112 | 0.036 / 0.073 / 0.107 | 0.039 / 0.079 / 0.111 |
+| back 1 km on, all fronts, by km left < 3 / 3–6 / 6–10 / 10–15 / 15–25 | 0.160 / 0.185 / 0.210 / 0.215 / 0.250 | 0.196 / 0.178 / 0.178 / 0.172 / 0.179 | 0.192 / 0.174 / 0.178 / 0.163 / 0.177 | 0.167 / 0.158 / 0.152 / 0.147 / 0.154 | 0.164 / 0.157 / 0.150 / 0.144 / 0.150 |
+| plan yardstick: sim's own I < 1 min / 1–3 / 3+ / finale | 1.422 / 1.163 / 1.020 / 1.081 | 1.139 / 1.109 / 1.028 / 1.083 | 1.136 / 1.102 / 1.024 / 1.081 | 1.134 / 1.093 / 1.019 / 1.079 | 1.134 / 1.091 / 1.016 / 1.076 |
+| dropped, sim's own, the same | 0.069 / 0.207 / 0.332 / 0.307 | 0.047 / 0.195 / 0.338 / 0.256 | 0.043 / 0.186 / 0.332 / 0.253 | 0.040 / 0.177 / 0.321 / 0.248 | 0.044 / 0.190 / 0.332 / 0.252 |
+| calibration slope, all / finale | 1 | 0.46 / 0.79 | 0.44 / 0.94 | **0.14** / 0.55 | 0.27 / 0.71 |
+| team Brier from the foot, ctx / real I / own | | 0.1205 / 0.1203 / 0.1198 | 0.1208 / 0.1204 / 0.1194 | 0.1203 / 0.1199 / 0.1187 | 0.1206 / 0.1206 / 0.1193 |
+
+- The plan yardstick's slopes, paired (head − variant), all: AS +0.02 [−0.23, +0.27], F1 **+0.32 [+0.04,
+  +0.63] \***, V3R +0.19 [−0.15, +0.50]. With AS, setting the real intensity on finale climbs gains the front
+  group's order 0.010 more (−0.0098 [−0.0186, −0.0021] \*).
+- Cheaper following moves the top splits and the comebacks away from real ones. Fronts over a top stay
+  big: lone fronts fall from 0.21 to 0.07–0.17, against a real 0.40. Comebacks don't get the real rise with
+  the race left. TASK-59's surge was the opposite case: it added splits. Here the field stays together.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers)
+
+The sim alone, 400 runs; W3 with vELO runs for place and rank. The columns are the sim's W/kg on the
+three ascents, P(block 1 km out), and expected place (rank).
+
+| Real | Side | CP | real W/kg | head | AS | F1 | V3R |
+|---|---|---|---|---|---|---|---|
+| 1 | home | 3.03 | 5.11 / 5.09 / 7.70 | 4.01 / 3.60 / 5.37; 0.08; 7.79 (10) | 4.02 / 3.61 / 5.43; 0.10; 7.78 (10) | 4.23 / 3.76 / 5.41; 0.22; 7.49 (10) | 4.17 / 3.74 / 5.43; 0.18; 7.49 (9) |
+| 2 | home | 3.35 | 5.07 / 5.27 / 7.02 | 4.16 / 3.96 / 5.38; 0.26; 5.77 (7) | 0.29; 5.78 (7) | 4.28 / 4.04 / 5.49; 0.45; 5.82 (7) | 0.40; 5.70 (7) |
+| 3 | away | 3.62 | 5.52 / 5.43 / 7.34 | 4.35 / 4.31 / 6.10; 0.54; 4.40 (4) | 0.57; 4.38 (3) | 0.67; 4.39 (2) | 0.62; 4.39 (3) |
+| 4 | away | 3.33 | 5.15 / 5.04 / 6.92 | 4.05 / 3.88 / 4.86; 0.37; 4.39 (3) | 0.40; 4.40 (4) | 0.47; 4.50 (4) | 0.43; 4.48 (4) |
+| 5 | away | 3.53 | 5.35 / 5.09 / 6.08 | 4.22 / 4.12 / 5.53; 0.47; 4.67 (5) | 0.48; 4.59 (5) | 0.61; 4.72 (5) | 0.56; 4.76 (5) |
+| 6 | home | 2.92 | 5.02 / 4.84 / 5.80 | 3.75 / 3.49 / 4.47; 0.13; 7.59 (9) | 0.14; 7.56 (9) | 0.23; 7.48 (9) | 0.17; 7.60 (10) |
+| 7 | home | 3.08 | 4.85 / 4.70 / 5.07 | 3.81 / 3.63 / 4.61; 0.29; 5.69 (6) | 0.30; 5.68 (6) | 0.34; 5.80 (6) | 0.31; 5.66 (6) |
+| 8 | away | 3.49 | 4.99 / 5.02 / 4.66 | 4.24 / 4.13 / 5.41; 0.36; 4.23 (2) | 0.37; 4.31 (2) | 0.53; 4.16 (1) | 0.48; 4.31 (1) |
+| 9 | home | 3.20 | 4.93 / 5.32 / 5.13 | 4.11 / 3.92 / 5.47; 0.31; 6.32 (8) | 0.34; 6.23 (8) | 0.49; 6.16 (8) | 0.39; 6.24 (8) |
+| 10 | away | 3.67 | 4.67 / 3.93 / 3.36 | 4.11 / 4.03 / 4.70; 0.47; 4.17 (1) | 0.49; 4.29 (1) | 0.55; 4.50 (3) | 0.51; 4.39 (2) |
+
+- The front block at lap 1's foot / top / lap 2's foot / top / 1 km out (real 10 / 10 / 8 / – / 8): head
+  8.25 / 6.43 / 5.21 / 3.43 / 3.28; AS 8.52 / 6.88 / 5.40 / 3.61 / 3.49; F1 9.31 / 7.60 / 6.67 / 4.16 /
+  4.55; V3R 9.08 / 7.14 / 6.07 / 3.88 / 4.03.
+- Home win: head 7.6 %, AS 8.8 %, F1 10.0 %, V3R 10.3 % (home won, 30:25).
+- With cheaper following, the winner is in the block 1 km out more often (0.08 → 0.22). He still climbs lap
+  2's Leg Snapper at 3.6–3.8 W/kg against a real 5.1, and he stays 9th–10th. His miss is the climbs.
+
+### What it means, and next
+
+- **Real riders keep the wheel on an empty W′ because, for them, keeping it costs about CP.** The sim
+  charged a third more: no draft behind the attacker, and moves 6.5 % too hard because TYPICAL's attackPower
+  is applied to the scaled CP. Both are now measured on real streams. The rest of the gap is who is empty: in
+  the sim, the weak riders. Real W′ (by Skiba on the model's CP) is low for riders of every strength. That is
+  why the physics fit keeps a negative W′ slope after the fix.
+- **The head's forecast leans on the error.** Expensive following stands in for the selection the sim lacks.
+  Make following real and the field stays together: a block 1.3 riders too big, lone fronts at tops gone,
+  crits significantly worse. The win Brier gains on flat and hilly courses (F1 −0.0010 \*), but the
+  per-rider yardsticks get worse. This is TASK-58's pattern again, and it is TASK-62's question.
+- **AS (moves on the scouted CP) is right on the data and passes the 2,785 (−0.0004 \*, no type worse).** It
+  fails only the front-block rule (+0.004 \*). It is the cleanest candidate to land as soon as the sim's
+  selection comes from elsewhere.
+- **Better plan:**
+  1. **TASK-61 first** (climbs ridden by ability): the selection that real races get on climbs. Then re-gate
+     AS on top (the patch is `t60/code.patch`, option `attackScouted`). It should then not grow the block.
+  2. **Then the draft with letGo 1** (F1 + letGo 1: move table 0.0382, the best yet; block size 3.52). Gate
+     it with crits' own check: the crit block (real 3.56) and who is in it. It costs crits in every variant
+     (+0.002 to +0.003 \*).
+  3. **For TASK-63's joint tuning:** attackScouted, moveDraft and letGo belong in the parameter set.
+     Front-block membership is the constraint that binds.
+  4. **For TASK-62:** AS is a clean case. It is right on real moves, gains on the win Brier and costs block
+     membership. The gate and the per-rider yardstick disagree there.
+
+Scratch (none in git): `t60/`.
+- `real.ts`, `sim.ts`, `skiba.ts`, `out/`, `py/` (`curve.py`, `a*.py`, `mixfit60.py`, `curve.txt`): the
+  measurement.
+- `big/` (`AS`, `F1`, `V3R`, `F1L1`, `s-*` training screens, `b307-*`, `c3-*`, `repro`), `*-score.txt`,
+  `cb-*.txt`, `c3score.py`: the gate.
+- `ys/` (`ys49`, `moves`, `an-*.txt`, `out/`), `cu/` (`mix-all.txt`), `py/` (`py-score*.txt`,
+  `py-pair-*.txt`): the yardsticks.
+- `inno60.mjs`, `inno-*.json`, `inno-table.txt`: Innsbruckring.
+- `variants.sh`: every variant's options.
+- `code.patch`: the change (TASK-58's draft and followFit, plus attackScouted).
