@@ -32,5 +32,7 @@ Then gate once on the 2,785 under TASK-46's rule against today's sim-w1-default.
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-
+- [ ] #1 All stale parameters retuned jointly on training races on the fixed following (common random numbers, noise floor, second fold)
+- [ ] #2 Yardsticks vs real after the retune (block, top splits, comebacks, late climbs, intensity, moves); temperature refit
+- [ ] #3 Gated on the 2,785 (TASK-46) by checkpoint and type × finish, courseBench, 307 bench, third sample, Innsbruckring; merged and deployed if it passes; doc-6
 <!-- AC:END -->

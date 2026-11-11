@@ -31,5 +31,7 @@ This step is NOT gated on the 2,785. It is right when it matches real following.
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-
+- [ ] #1 Every part of following measured on real streams (training races) and built into the engine on branch following-model: draft by position, grade and group size, the jump, chasing on, and attack power on the right CP
+- [ ] #2 Sim vs real following curves match within noise: cost by situation, holding the wheel by W′ left, follower/leader power, W′ through the race
+- [ ] #3 The 2,785, the block rows, the comebacks, top splits and Innsbruckring reported for information; doc-6 section
 <!-- AC:END -->
