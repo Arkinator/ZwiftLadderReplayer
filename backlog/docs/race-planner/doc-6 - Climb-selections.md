@@ -3571,3 +3571,298 @@ Scratch (none in git): `t54/` (`ys/lc.ts` + `lcan.py` the late-climb table, `ys/
 `big/` the gate (`new` = `moveTiming`, `v2` = parts + where; `b307-new`, `c3-new`), `*-score.txt`,
 `cb-*.txt`; `py/` the plan yardstick; `inno54.ts` + `inno-new.json` Innsbruckring). The scratch worktree is
 removed.
+
+## TASK-57: why front groups come back together over a climb's top: the catch-up effect (11 Nov): landed (the sit-up); with TASK-51's A not
+
+**Outcome.** On 7,484 training races with every rider's stream, a group 2–5 s behind the front block at a
+listed climb's top is back in it 500 m on in 36 % of cases (W3: 21 %), and a group 5–15 s behind is back 2 km on
+in 14 % (W3: 8 %). Away from climb tops the sim's catch-up is real (2–5 s, 500 m on: 0.36 against 0.37).
+**What differs is fronts of both teams over a top.** There nobody drives: where the chasers come back, the
+front's power over the first 15 s past the top is 12 % lower and the chasers' 12 % higher than where they
+don't. Behind a front of both teams, 2–5 s back, real comebacks in 500 m are 0.30, W3's 0.17. The user's
+hypothesis holds in part. Lone fronts are caught twice as often as fronts of 4+ (1 km on: 0.30 against
+0.14), and more often with more of the race left (lone fronts 0.20 with under 3 km left, 0.34 with 15–25
+km). But a lone front doesn't ease: it rides 0.86 × CP against its chasers' 0.79. And the sim already
+catches lone fronts about as often (one team in front, 2–5 s: real 0.46 at 1 km, W3 0.51). W′
+recovery doesn't explain it: the real catch rate is flat in the front's W′. Neither does the draft: more
+draft makes the sim's comebacks rarer, not more frequent.
+The engine's new **sit-up** (`SIT_UP`, in W3) models this. Per run and listed climb, with chance 0.3, to
+500 m past the top, a group of both teams with a group within 10 s behind eases to 0.85 of its pace, and
+that group rides up to it in 30 s. It was fitted on 2,000 training races. On the 2,785 held races it ties
+(0.1159 → 0.1158, −0.00001 [−0.0001, +0.0001]), with no type worse. Riders back in the block after a top
+go 0.367 → 0.399 from under 5 s (real 0.460) and 0.085 → 0.107 from 5–15 s (real 0.130). So it
+**landed**. **With TASK-51's A it still loses** (+0.00046 [+0.0002, +0.0007] \*; crit, mountain and uphill
+finishes \*). The sit-up adds nothing to A (A + sit-up against A: +0.00006, n.s.). A is not landed.
+
+### The measurement (`cu/cu.ts`, `an.py`, `ser.py`): the front block and the group behind it
+
+At every listed climb's top (laps unrolled) and every 1 km mark (before the last 1.5 km), the method is as
+follows:
+- The front block is a 2 s chain of crossing times, and the next group is the cluster behind it.
+- When that group's first rider is 2–30 s behind the block's last rider, the event follows that rider 500 m,
+  1 km and 2 km on: are they in the block?
+- Power ÷ CP is the mean over the next 500 m, for front and chasers. W′ at the mark comes from the stream
+  (Skiba, the sim's CP and W′).
+- Real data come from the streams, using only races where every rider has one. The sim is W3 alone from the
+  start: 20 runs, riders shuffled, ZwiftPower bests, the same marks and the same code.
+- The data are training races only: TASK-48's lists (md5 mod 5 ≠ 0) minus the 307 and TASK-52's third
+  sample. That is 8,430 races, 7,484 of them with every stream.
+- Sample sizes: 14,301 top events in 5,377 races and 72,859 1 km events. Sim events weigh 1 / runs.
+
+| After a top (real / W3), back in the block 500 m / 1 km / 2 km on | n real | real | W3 |
+|---|---|---|---|
+| 2–5 s behind | 4,850 | 0.365 / 0.416 / 0.450 | 0.207 / 0.340 / 0.362 |
+| 5–15 s | 5,268 | 0.040 / 0.081 / 0.141 | 0.016 / 0.040 / 0.084 |
+| 15–30 s | 4,183 | 0.000 / 0.003 / 0.014 | 0.000 / 0.000 / 0.003 |
+| at a 1 km mark, 2–5 s | 19,912 | 0.355 / 0.387 / 0.399 | 0.367 / 0.395 / 0.389 |
+| at a 1 km mark, 5–15 s | 28,331 | 0.055 / 0.092 / 0.137 | 0.041 / 0.077 / 0.129 |
+
+After a top, under 15 s behind, back 1 km on (real / W3):
+- **Grade after the top:** descending < −2 % 0.25 / 0.13; −2 to −0.5 % 0.24 / 0.14; flat 0.23 / 0.15;
+  rising 0.5–2 % 0.28 / 0.15. The miss is everywhere, largest on descents.
+- **Loneliness (the front's size):** 1 rider 0.30 / 0.20; 2–3 riders 0.27 / 0.16; 4+ riders 0.14 / 0.11.
+  - Against the chasers: chasers bigger 0.30 / 0.20; the same size 0.29 / 0.15; smaller 0.16 / 0.11.
+  - The mix differs too. Real top splits are 41 % lone fronts (W3 20 %), with 4+ chasers in 35 % (W3 22 %):
+    real tops are often a rider or two surging over the top ahead of a group. The sim's are a big front
+    shedding single riders.
+- **Distance left:** real comebacks rise with it, the sim's don't. Tops and 1 km marks together:
+  - Lone fronts: 0.20 with under 3 km left, 0.34 with 15–25 km (W3 0.26 → 0.24).
+  - Fronts of 2–3: 0.15 → 0.30 (W3 0.16 → 0.22).
+  - Fronts of 4+: 0.08 → 0.14 (W3 0.09 → 0.12).
+- **Gap:** with the sim at the real mix (per front size × chasers' size × the front one team or both ×
+  chasers with a teammate in front or not), W3's 2–5 s comebacks match by 1 km (0.42 against 0.42) but
+  lag at 500 m (0.28 against 0.37). From 5–15 s they lag throughout (1 km 0.05 against 0.08, 2 km 0.11
+  against 0.14). Half the miss is the mix, half is within the cells.
+- **Who is in front (the clearest split), back 500 m / 1 km / 2 km on, real against W3:**
+
+| Front | Chasers | Gap | n real | real | W3 |
+|---|---|---|---|---|---|
+| both teams | (a teammate in front) | 2–5 s | 2,430 | 0.30 / 0.35 / 0.37 | 0.17 / 0.30 / 0.31 |
+| both teams | | 5–15 s | 2,568 | 0.032 / 0.059 / 0.098 | 0.011 / 0.026 / 0.051 |
+| one team | with opponents in front | 2–5 s | 1,929 | 0.41 / 0.46 / 0.51 | 0.34 / 0.51 / 0.57 |
+| one team | | 5–15 s | 2,317 | 0.039 / 0.084 / 0.152 | 0.030 / 0.078 / 0.174 |
+| one team | only its teammates | 5–15 s | 383 | 0.10 / 0.20 / 0.38 | 0.013 / 0.025 / 0.049 |
+
+  Away from tops, fronts of both teams 2–5 s ahead are caught as often in the sim as in real races (0.31 /
+  0.33 / 0.33 against 0.33 / 0.35 / 0.33). One-team breaks are caught a little more often in the sim than
+  in real races (lone, 2–5 s: 1 km on 0.58 against 0.46).
+  - A one-team front with only its own teammates behind waits for them in real races (front 0.75 × CP,
+    chasers 0.82). W3's chasers sit in (SIT_IN, 0.69). These are rare, and both sides are one team.
+- **Power and W′, after a top, 2–5 s:**
+  - The real front rides 0.816 × CP over the next 500 m, its chasers 0.826. W3: 0.848 and 0.847.
+  - Over the last 500 m to the top the real front rides 1.20, the chasers 1.14. W3: 1.12 and 1.07.
+  - W′ at the top: the real front has 0.25 of it, the chasers 0.30. W3's front has 0.42, its chasers
+    0.29. Real chasers are fresher than their front, W3's emptier.
+  - The real catch rate is flat in the front's W′ (0.23–0.25 from empty to 0.75 full) and in the
+    chasers'. Real power doesn't follow W′ either. **Regeneration is not the miss.**
+- **The 30 s before to 90 s after the top** (`ser.py`, 5 s means, 2–5 s behind), split by whether the
+  chasers are back 500 m on:
+
+| s from the top | −15 | −5 | 0 | +5 | +10 | +15 | +30 | +60 |
+|---|---|---|---|---|---|---|---|---|
+| real, back: front / chasers (× CP) | 1.41 / 1.33 | 1.07 / 1.30 | 0.87 / 1.17 | 0.77 / 1.03 | 0.73 / 0.92 | 0.72 / 0.84 | 0.76 / 0.82 | 0.80 / 0.79 |
+| real, not back | 1.45 / 1.31 | 1.18 / 1.19 | 0.99 / 1.04 | 0.89 / 0.90 | 0.83 / 0.83 | 0.79 / 0.79 | 0.81 / 0.78 | 0.83 / 0.82 |
+| W3, back | 1.11 / 1.11 | 0.96 / 1.06 | 0.85 / 0.96 | 0.78 / 0.89 | 0.74 / 0.83 | 0.73 / 0.81 | 0.78 / 1.04 | 0.82 / 0.91 |
+| W3, not back | 1.23 / 1.03 | 1.10 / 0.97 | 0.99 / 0.89 | 0.90 / 0.84 | 0.85 / 0.79 | 0.82 / 0.76 | 0.83 / 0.80 | 0.84 / 0.87 |
+
+  - Real comebacks happen right over the top. The front sits up 12 % below the fronts that ride on, and
+    the chasers keep their climbing effort 10–15 s past their own top, 12 % above the chasers who don't
+    come back. The gap closes steadily from the top: 2.8 s → 1.5 s at +30 → 0.5 s at +60.
+  - W3's comebacks come later, from the regroup's chase at +25 to +55 s. Where they don't come back, W3
+    matches the real race: the gap grows 3.0 → 4.8 s in 30 s against 3.0 → 4.6 s.
+  - Real comebacks are 37 % of these events, W3's 21 %.
+
+### What was tried on the training races (2,000 of them, 10 runs; back in the block after a top)
+
+Each row gives 500 m / 1 km / 2 km after a top, 2–5 s and then 5–15 s behind; the error is the mean
+relative error of the 6 cells at the real mix.
+
+| Variant | 2–5 s | 5–15 s | rel. err | at a 1 km mark (2–5 / 5–15 s, 1 km) |
+|---|---|---|---|---|
+| real | 0.336 / 0.388 / 0.427 | 0.038 / 0.072 / 0.139 | | 0.388 / 0.088 |
+| W3 | 0.206 / 0.338 / 0.354 | 0.017 / 0.041 / 0.086 | 0.255 | 0.396 / 0.077 |
+| regroup over every top (reach 10 / 15 / 20 s, 30 s to close, 1 km) | 0.38 / 0.57 / 0.56 | 0.10–0.15 / 0.23–0.38 / 0.26–0.42 | 1.6–3.1 | |
+| the same, reach 6–7 s | 0.36–0.38 / 0.49–0.54 / 0.46–0.52 | 0.03–0.05 / 0.06–0.10 / 0.09–0.12 | 0.27–0.46 | |
+| dropped riders ride together (ease 0.85–1, hold 1–1.15 ×) | 0.20–0.22 / 0.33–0.36 / 0.34–0.37 | 0.017 / 0.04 / 0.08 | 0.26–0.28 | |
+| more draft (the saving × 1.3 / 1.6, TASK-53's measure) | 0.190 / 0.173 at 500 m | 0.016 | 0.25 / 0.22 | 0.380 / 0.355 |
+| sit-up over every top (q 0.3–0.5, either team) | 0.23–0.25 / 0.40–0.44 / 0.43–0.47 | 0.03–0.04 / 0.11–0.16 / 0.18–0.26 | 0.33–0.85 | |
+| sit-up, fronts of both teams: q 0.3, 10 s, 40 s, 1 km, 0.9 | 0.251 / 0.397 / 0.405 | 0.030 / 0.081 / 0.125 | 0.132 | 0.406 / 0.085 |
+| q 0.4, 8 s, 30 s, 500 m, 0.9 | 0.279 / 0.402 / 0.407 | 0.032 / 0.064 / 0.106 | 0.134 | |
+| q 0.5, 10 s, 30 s, 500 m, 0.85 | 0.316 / 0.427 / 0.429 | 0.052 / 0.101 / 0.142 | 0.199 | |
+| q 1, 7 s, 30 s, 500 m, 0.9 | 0.379 / 0.492 / 0.481 | 0.037 / 0.069 / 0.108 | 0.171 | |
+| **q 0.3, 10 s, 30 s, 500 m, 0.85 (SIT_UP)** | **0.271 / 0.390 / 0.399** | **0.039 / 0.077 / 0.119** | **0.093** | 0.404 / 0.083 |
+
+- **A plain regroup over every top** is deterministic. It either does nothing or brings back far too many
+  from 5–15 s. Real comebacks are a coin: either the front sits up or it rides on.
+- **The draft:** TASK-53's measure says the engine undercharges the followers' air (0.70–0.78 of full
+  against the engine's 0.88). More draft makes the sim's comebacks rarer, because its fronts are the bigger
+  groups and gain the most. Its fronts would need the real mix first.
+- **The sit-up over any front** catches one-team breaks too, and the sim already catches those a little too
+  often.
+
+With the sit-up, back in the block after a top, under 15 s behind (500 m / 1 km / 2 km; the same 2,000
+training races):
+
+| | real | W3 | sit-up | A | A + sit-up |
+|---|---|---|---|---|---|
+| front of both teams | 0.14 / 0.18 / 0.21 | 0.07 / 0.12 / 0.14 | 0.12 / 0.18 / 0.19 | 0.04 / 0.08 / 0.10 | 0.09 / 0.14 / 0.16 |
+| front of one team | 0.22 / 0.27 / 0.34 | 0.10 / 0.18 / 0.25 | 0.10 / 0.17 / 0.25 | 0.13 / 0.21 / 0.27 | 0.13 / 0.21 / 0.27 |
+| front of 1 / 2–3 / 4+, 1 km | 0.29 / 0.27 / 0.12 | 0.19 / 0.15 / 0.11 | 0.19 / 0.20 / 0.16 | 0.26 / 0.12 / 0.06 | 0.26 / 0.17 / 0.12 |
+| km left < 5 / 5–10 / 10–20 / 20+, 1 km | 0.18 / 0.24 / 0.23 / 0.28 | 0.14 / 0.13 / 0.14 / 0.14 | 0.19 / 0.18 / 0.18 / 0.18 | 0.14 / 0.12 / 0.11 / 0.10 | 0.18 / 0.17 / 0.15 / 0.16 |
+| grade after: descent / flat / rising, 1 km | 0.23 / 0.19 / 0.25 | 0.13 / 0.14 / 0.15 | 0.16 / 0.20 / 0.20 | 0.10 / 0.12 / 0.15 | 0.14 / 0.18 / 0.19 |
+
+- A makes fronts of both teams lose more riders over short climbs, and fewer come back (0.08 at 1 km
+  against W3's 0.12). The sit-up gives back most of that (0.14), short of real (0.18).
+- Neither the sit-up nor A makes the comebacks rise with the distance left, as real ones do.
+
+### The deciding gate: the 2,785 held races
+
+- Setup: six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled, ZwiftPower bests.
+- One bundle (`yard-su.mjs`) carries both options. It reproduces TASK-55's run of today's head exactly
+  (`t51/big/base2`, 28 races checked bit for bit), and TASK-51's A run (`A2`) too.
+- The landed bundle (SIT_UP in W3) reproduces the sit-up run.
+
+| Checkpoint | head | sit-up | Δ [95 % CI] | A | A + sit-up | Δ against head | Δ against A |
+|---|---|---|---|---|---|---|---|
+| start | 0.1607 | 0.1606 | −0.0001 [−0.0004, +0.0001] | 0.1610 | 0.1610 | +0.0003 [−0.0003, +0.0009] | +0.0000 |
+| 25 % | 0.1465 | 0.1466 | +0.0001 [−0.0002, +0.0004] | 0.1468 | 0.1470 | +0.0005 [−0.0003, +0.0012] | +0.0001 |
+| 50 % | 0.1248 | 0.1247 | −0.0001 [−0.0003, +0.0001] | 0.1254 | 0.1255 | +0.0007 [+0.0000, +0.0014] \* | +0.0000 |
+| 75 % | 0.0978 | 0.0979 | +0.0001 [−0.0001, +0.0002] | 0.0982 | 0.0983 | +0.0004 [−0.0001, +0.0010] | +0.0001 |
+| 90 % | 0.0841 | 0.0841 | +0.0000 [−0.0001, +0.0001] | 0.0844 | 0.0844 | +0.0004 [+0.0000, +0.0007] \* | +0.0000 |
+| 1.5 km | 0.0812 | 0.0813 | +0.0000 [−0.0001, +0.0001] | 0.0816 | 0.0817 | +0.0005 [+0.0000, +0.0009] \* | +0.0001 \* |
+| **mean** | **0.1159** | **0.1158** | **−0.0000 [−0.0001, +0.0001]** | **0.1162** | **0.1163** | **+0.0005 [+0.0002, +0.0007] \*** | +0.0001 [−0.0000, +0.0001] |
+
+- As counted (no temperature): the sit-up 0.1158 → 0.1158 (−0.00001 [−0.0001, +0.0001]); A + sit-up
+  0.1158 → 0.1163 (+0.00045 \*). A alone, as in TASK-51: +0.0004 [+0.0001, +0.0007] \*.
+
+| Type / finish | n | sit-up − head | A + sit-up − head |
+|---|---|---|---|
+| hilly | 803 | +0.0000 [−0.0001, +0.0002] | +0.0003 [−0.0001, +0.0007] |
+| rolling | 737 | +0.0000 [−0.0002, +0.0002] | +0.0003 [−0.0003, +0.0010] |
+| flat | 690 | −0.0000 [−0.0002, +0.0001] | +0.0004 [−0.0002, +0.0010] |
+| crit | 473 | −0.0001 [−0.0003, +0.0002] | **+0.0009 [+0.0000, +0.0018] \*** |
+| mountain | 82 | +0.0000 [−0.0005, +0.0004] | **+0.0010 [+0.0003, +0.0017] \*** |
+| flat finish | 2,516 | +0.0000 [−0.0001, +0.0001] | **+0.0004 [+0.0001, +0.0007] \*** |
+| uphill finish | 269 | −0.0002 [−0.0006, +0.0002] | **+0.0011 [+0.0002, +0.0020] \*** |
+| rolling / uphill | 43 | −0.0010 [−0.0028, +0.0005] | +0.0024 [−0.0010, +0.0061] |
+| crit / uphill | 10 | +0.0008 [−0.0003, +0.0020] | +0.0027 [−0.0000, +0.0057] |
+| mountain / flat | 73 | +0.0000 [−0.0005, +0.0005] | **+0.0011 [+0.0004, +0.0019] \*** |
+
+With the sit-up no type or finish is significantly worse. With A + sit-up, crits, mountains and both finishes are.
+
+- **courseBench** (the 1,081 current-epoch races among them): the sit-up 0.1130 → 0.1130 (−0.0000
+  [−0.0002, +0.0001]).
+  - By type: hilly −0.0001, rolling +0.0001, flat −0.0001, crit −0.0001, mountain −0.0001, uphill finishes
+    −0.0001; rolling / uphill −0.0013 \* (n 15).
+  - Innsbruckring −0.0005 [−0.0011, +0.0000].
+  - A + sit-up 0.1130 → 0.1134 (+0.0004 [−0.0001, +0.0008]), the same as A alone.
+- **The 307 bench:** the sit-up 0.1175 → 0.1177 (+0.0002 [−0.0000, +0.0004]); A +0.0009 \*; A + sit-up
+  +0.0010 \*.
+- **TASK-52's third sample** (1,200 races, start only; the head's base reproduces TASK-55's): the sit-up
+  0.1624 → 0.1622 (−0.0001 [−0.0005, +0.0002]); A +0.0006 (n.s.); A + sit-up +0.0005 (n.s.).
+
+### With TASK-54's moveTiming (its patch, `t54/code.patch`), as the coordinator asked
+
+TASK-54's move timing makes late selection real, and its splits stay split too. The sit-up was tried on top
+of it (2,785 held, the same harness; moveTiming alone is TASK-54's run):
+
+| | mean Brier | Δ against head | Δ against moveTiming |
+|---|---|---|---|
+| moveTiming | 0.1173 | +0.0015 [+0.0009, +0.0021] \* | |
+| moveTiming + sit-up | 0.1173 | +0.0015 [+0.0009, +0.0020] \* | −0.0000 [−0.0001, +0.0001] |
+| moveTiming + sit-up + A | 0.1180 | +0.0022 [+0.0014, +0.0029] \* | +0.0007 [+0.0004, +0.0010] \* |
+
+- moveTiming + sit-up is worse than the head on hilly, rolling, flat and mountain courses (all \*); crits are
+  −0.0008 (n.s.).
+- With moveTiming, back in the block after a top goes 0.342 → 0.374 from under 5 s (real 0.460) and 0.082 →
+  0.102 from 5–15 s (real 0.130). The block 1 km out is 3.08 → 3.11 riders (real 3.22), and the per-rider
+  Brier is 0.1961 (head 0.1968).
+- The sit-up gives back a third of the comebacks the new splits lose, and none of their cost.
+
+### TASK-49's front block (2,785 held, 60 runs) and TASK-38's plan yardstick (2,000 held decisive climbs, 100 runs)
+
+| | real | head | sit-up | A | A + sit-up |
+|---|---|---|---|---|---|
+| block 1 km out | 3.22 | 3.49 | 3.53 | | |
+| per-rider Brier / AUC, 1 km out | | 0.1968 / 0.796 | 0.1968 / 0.796 | 0.1968 / 0.797 | **0.1966** / 0.798 |
+| back in the block after a top, < 5 s / 5–15 s | 0.460 / 0.130 | 0.367 / 0.085 | **0.399 / 0.107** | 0.347 / 0.064 | 0.387 / 0.084 |
+| back after a % mark, < 5 s / 5–15 s | 0.418 / 0.146 | 0.427 / 0.162 | 0.431 / 0.165 | 0.421 / 0.154 | 0.424 / 0.157 |
+| leaving the block on a climb, foot → top: early / mid / late | 0.148 / 0.146 / 0.179 | 0.124 / 0.101 / 0.079 | 0.124 / 0.102 / 0.081 | 0.139 / 0.116 / 0.094 | 0.139 / 0.116 / 0.095 |
+| block share at tops, 25–50 % / 50–75 % | 0.618 / 0.483 | 0.562 / 0.429 | 0.564 / 0.433 | 0.539 / 0.404 | 0.542 / 0.409 |
+| plan yardstick: sim's own I < 1 min / 1–3 min; dropped < 1 min / 1–3 min | 1.422 / 1.163; 0.069 / 0.207 | 1.139 / 1.109; 0.047 / 0.195 | the same | 1.431 / 1.160; 0.068 / 0.212 | the same |
+| calibration slope all / < 1 min / 1–3 min / finale | 1 | 0.41 / 0.36 / 0.27 / 0.78 | 0.46 / 0.27 / 0.46 / 0.79 | 0.35 / 0.10 / 0.12 / 0.91 | 0.40 / 0.11 / 0.39 / 0.91 |
+| team Brier from the foot, ctx / real I / own | | 0.1206 / 0.1204 / 0.1197 | 0.1205 / 0.1203 / 0.1198 | 0.1202 / 0.1205 / 0.1199 | 0.1201 / 0.1203 / 0.1198 |
+
+- The sit-up acts after the top, so the climb's own rows (intensity, share dropped, selection lever) are
+  unchanged, with or without A. **A's drop intercept (+0.25) needs no re-set in the combination.**
+- Paired against the head, setting the real intensity under 1 min gains the front group's order 0.009 less
+  with the sit-up (head − sit-up +0.009 [+0.001, +0.017] \*; all climbs +0.002, n.s.). That is a small cost
+  on the yardstick's noisiest row. No slope differs.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers)
+
+The sim alone, 400 runs: mean W/kg on the three Leg Snappers; expected place and rank with vELO runs
+(head → sit-up; A → A + sit-up):
+
+| Real | Side | CP | Real W/kg | Sim head / sit-up | Sim A / A + sit-up | Place (rank): head, sit-up, A, A + sit-up |
+|---|---|---|---|---|---|---|
+| 1 | home | 3.03 | 5.11 / 5.09 / 7.70 | 4.01 / 3.60 / 5.39 (the same) | 4.91 / 3.95 / 5.35 | 7.78 (10), 7.79 (10), 7.74 (10), 7.71 (10) |
+| 2 | home | 3.35 | 5.07 / 5.27 / 7.02 | 4.16 / 3.97 / 5.37 | 5.10 / 4.45 / 5.44 | 5.76 (7), 5.77 (7), 5.90 (7), 5.88 (7) |
+| 3 | away | 3.62 | 5.52 / 5.43 / 7.34 | 4.35 / 4.31 / 6.11 | 5.56 / 4.86 / 6.24 | 4.42 (4), 4.40 (4), 4.38 (4), 4.40 (4) |
+| 4 | away | 3.33 | 5.15 / 5.04 / 6.92 | 4.05 / 3.88 / 4.87 | 4.84 / 4.32 / 4.93 | 4.40 (3), 4.39 (3), 4.37 (3), 4.35 (3) |
+| 5 | away | 3.53 | 5.35 / 5.09 / 6.08 | 4.22 / 4.12 / 5.52 | 5.24 / 4.60 / 5.66 | 4.68 (5), 4.67 (5), 4.66 (5), 4.67 (5) |
+| 6 | home | 2.92 | 5.02 / 4.84 / 5.80 | 3.75 / 3.49 / 4.47 | 4.29 / 3.79 / 4.52 | 7.59 (9), 7.59 (9), 7.54 (9), 7.55 (9) |
+| 7 | home | 3.08 | 4.85 / 4.70 / 5.07 | 3.81 / 3.62 / 4.61 | 4.42 / 3.98 / 4.66 | 5.65 (6), 5.69 (6), 5.71 (6), 5.72 (6) |
+| 8 | away | 3.49 | 4.99 / 5.02 / 4.66 | 4.24 / 4.14 / 5.42 | 5.26 / 4.62 / 5.52 | 4.25 (2), 4.23 (2), 4.30 (2), 4.28 (2) |
+| 9 | home | 3.20 | 4.93 / 5.32 / 5.13 | 4.11 / 3.92 / 5.47 | 5.15 / 4.38 / 5.57 | 6.32 (8), 6.32 (8), 6.25 (8), 6.24 (8) |
+| 10 | away | 3.67 | 4.67 / 3.93 / 3.36 | 4.11 / 4.02 / 4.70 | 4.80 / 4.42 / 4.78 | 4.16 (1), 4.17 (1), 4.16 (1), 4.19 (1) |
+
+- Home win: 8.1 % (head), 7.6 % (sit-up), 7.6 % (A), 7.6 % (A + sit-up). Home won, 30:25.
+- The sit-up doesn't move this race. Its winner (CP 3.03) loses the wheel on the Leg Snappers themselves,
+  not over their tops: on lap 2 the sim has him at 3.60 W/kg against his real 5.09.
+- This race needs riders to hold a stronger rider's wheel on the climb (TASK-58: who lets a move go, from
+  fitness). It does not need a regroup after the climb.
+
+### What landed
+
+- `options.ts`: `sitUp` and `SIT_UP` ({ q 0.3, reachS 10, closeS 30, afterM 500, ease 0.85 }) in W3.
+- `racing.ts`: the sit-up.
+  - `sitUpDraw`: per run and listed climb, from the run's seed in a stream of its own, so the run's other
+    draws are unchanged.
+  - `paceOf`: within afterM past a top where the front sits up, a group of both teams with a group within
+    reachS behind rides at ease × its pace. A group within reachS of a group of both teams ahead regroups
+    at that reach in closeS.
+- A test in `plan-behaviour.test.ts`: a rider dropped on a climb is back with a front of both teams that
+  sits up, and not with a front of one team.
+- The planner rides with it too. A plan's attack over a top is ridden as before, since the plan's
+  attackers don't take the pace from `paceOf`.
+
+### What it means, and next
+
+- **Regrouping over the top is a tactical thing between the teams.** A front of both teams over a climb
+  has nobody who wants to tow the other team. It sits up, and the riders just behind come back at once.
+  A front of one team is chased and is caught about as often in the sim as in real races.
+- **Loneliness and distance left matter in real races:** lone fronts are caught more, and more often
+  with more race left. But a lone front doesn't ease in power. The sim gets loneliness right through the
+  draft, but not the distance left.
+- **TASK-51's A still loses** with the sit-up, and the sit-up doesn't change its cost. A's cost is not
+  only in the comebacks. The sit-up gives back most of the comebacks A takes (fronts of both teams 1 km on
+  0.08 → 0.14, real 0.18), and the forecast doesn't move (+0.0001 against A).
+  - The rest of A's comeback deficit is the mix. A makes the sim's top splits even more "big front, single
+    riders shed" (lone fronts 18 %, 4+ chasers 16 %; real 41 % / 35 %).
+- **Better plan, in order:**
+  1. **Real top splits are a few riders surging over the top**, not the weak ones shed off the back. The
+     sim has half the real share of lone fronts at tops. A move over the top (attackClimb's moves timed to
+     the last part of a climb, or the strongest rider's surge as the climb ends) would make the mix real,
+     and these are the splits that come back. Gate on this ticket's mix and comebacks.
+  2. **The distance-left effect:** a front with more race ahead is caught more often. The sit-up's q could
+     rise with the distance left (real: 0.15 → 0.30 for fronts of 2–3 from under 3 km to 15–25 km). This
+     needs its own fit on training races.
+  3. Then A again, and TASK-54's moveTiming. Both make real selections whose splits stay split, and the
+     sit-up on its own doesn't rescue either (above). Their costs are not only in the comebacks. They need
+     the real mix of splits first (1).
+
+Scratch (none in git): `t57/` (`cu/` the catch-up measurement: `cu.ts`, `an.py`, `ser.py`, `fit.py`,
+`fit2.py`, `q*.py`, `out/` real and sim runs; `runbig.sh`, `big/` the gate (`base` = TASK-55's, `A` =
+TASK-51's `A2`, `SU`, `ASU`, `b307-*`, `c3-*`), `*-score.txt`; `cb.sh`; `ys/` TASK-49's yardstick; `py/`
+the plan yardstick; `inno57.ts` + `inno-*.json`). The scratch worktrees are removed.
