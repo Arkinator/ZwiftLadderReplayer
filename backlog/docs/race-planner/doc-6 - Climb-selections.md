@@ -3330,3 +3330,244 @@ Scratch (none in git): `t53/` (`fol.ts` + `fol.jsonl` the real moves, `folan.py`
 front block (`out/ys-*.jsonl`, `out/tr-*.jsonl`, `an-*.txt`, `tr-*.txt`); `big/` the gate (`new`, `b307-new`,
 `c3-new`; `base*` link to TASK-55's), `new-score.txt`, `new-nt-score.txt`, `cb-score.txt`, `critcp.py`;
 `py/` the plan yardstick; `inno53.ts` + `inno-*.json` Innsbruckring). The scratch worktrees are removed.
+
+## TASK-54: more selection on climbs after halfway (11 Nov): not landed
+
+**Outcome.** On the training races the sim loses fewer riders from the front block on listed climbs after
+halfway because **its moves dry up late in the race and real ones don't**. Real moves (the analysis's attacks
+and counters, 1,972 training races) come about evenly along the race, 0.9 to 1.3 per tenth, more of them on
+climbs after halfway. The sim makes 1.26 in the first tenth and then fewer and fewer, down to 0.51 in the last.
+Three things in the moves cause it. TYPICAL's `attackWhere` comes from 8 races and puts too few moves late:
+0.32 / 0.38 / 0.22 / 0.08, against 0.286 / 0.345 / 0.268 / 0.101 on the training races. `attackPlan` takes
+the third before the last 10 % as 0.3 long, but it is 0.23 long, so it gets 22 % fewer moves than its share.
+And a move needs half a W′ (`ATTACK_WBAL`). As W′ falls through the race, that gate rejects a quarter of the
+sim's attempts on the flat and two fifths on climbs after halfway. Real riders launch a third of their moves
+with less than half a W′ (a tenth with less than a quarter). Real moves on late climbs also split more:
+block riders with a move on the climb are out at its top in 0.31 of cases from halfway on, against 0.25 before
+it. The drop draw itself stays level along the race, and so does the real drop model's chance on real inputs.
+Moves timed as real ones (`moveTiming`: the training shares, each part at its own length, no W′ gate)
+make the real number of moves late, and the losses on climbs from 50 to 90 % rise from 4.5 to 6.0 per
+rider-hour (real 6.7). Early flats stay near real (3.09 → 2.87, real 3.09). **But on the 2,785 held races
+the forecast is worse:** 0.1159 → 0.1173, +0.0015 [+0.0009, +0.0021] \*, with rolling, flat, hilly and
+mountain all significantly worse. With the W′ gate kept (only the moves' timing), the mean ties at +0.0002
+[−0.0001, +0.0005], but rolling and flat are significantly worse (+0.0007 \* each). **Removed.**
+
+### Where real and sim riders leave the block on climbs (`lc.ts`, `lcan.py`, `attk.ts`; training races only)
+
+TASK-49's 700 training races with every rider's stream; the sim alone from the start, 20 runs each, riders
+shuffled, ZwiftPower bests. For each listed climb (laps unrolled), every rider in the front block at its foot
+(the 2 s chain from the first) who reaches its top. **out**: not in the block at the top. **pR**: the drop
+model (`needDrop`, as the sim uses it) on the real inputs. Those are W′ at the foot (Skiba on the sim's CP and
+W′), the block's pace up the climb (the median W/kg of those still in it at the top) and its duration. **p S /
+drawn**: the sim's own drop chance and its draws, worked out as `decide` does. **out ¬drawn**: lost without a
+drop draw (moves, the debt release, the sprint). **needM**: the need from the pace table that `decide` uses;
+**need**: the need from the pace actually ridden. **I blk**: the block's median power ÷ CP. Duration is the
+real one. Phase is the foot's share of the race: early under 50 %, mid 50–90 %, late 90 %+.
+
+| Cell | n real | out real | out sim | pR | p sim | drawn & out | out ¬drawn | W′ real / sim | need real / sim / needM | I blk real / sim |
+|---|---|---|---|---|---|---|---|---|---|---|
+| early | 8,320 | 0.166 | 0.147 | 0.096 | 0.073 | 0.061 | 0.086 | 0.77 / 0.73 | 0.76 / 0.71 / 0.66 | 1.21 / 1.11 |
+| early, < 1 min | 4,045 | 0.076 | 0.057 | 0.045 | 0.025 | 0.018 | 0.039 | 0.73 / 0.73 | 0.65 / 0.58 / 0.54 | 1.31 / 1.12 |
+| early, 1–3 min | 3,208 | 0.179 | 0.185 | 0.132 | 0.102 | 0.084 | 0.100 | 0.80 / 0.72 | 0.83 / 0.80 / 0.74 | 1.14 / 1.11 |
+| early, 3 min+ | 1,067 | 0.464 | 0.380 | 0.178 | 0.174 | 0.158 | 0.222 | 0.85 / 0.75 | 0.96 / 0.97 / 0.90 | 1.04 / 1.06 |
+| mid | 4,518 | 0.201 | 0.133 | 0.101 | 0.074 | 0.064 | 0.069 | 0.68 / 0.66 | 0.77 / 0.71 / 0.64 | 1.18 / 1.08 |
+| mid, < 1 min | 2,189 | 0.087 | 0.044 | 0.051 | 0.027 | 0.020 | 0.024 | 0.63 / 0.65 | 0.65 / 0.56 / 0.52 | 1.28 / 1.09 |
+| mid, 1–3 min | 1,528 | 0.208 | 0.141 | 0.138 | 0.101 | 0.088 | 0.053 | 0.71 / 0.68 | 0.85 / 0.78 / 0.71 | 1.12 / 1.09 |
+| mid, 3 min+ | 801 | 0.498 | 0.363 | 0.170 | 0.153 | 0.141 | 0.222 | 0.75 / 0.67 | 0.95 / 0.96 / 0.85 | 1.03 / 1.05 |
+| mid, < 4 % / 4–6 % / 6 %+ | 3,557 / 693 / 268 | 0.171 / 0.291 / 0.362 | 0.114 / 0.190 / 0.251 | | | | | | 1.06 / 0.80 / 0.93 (need real / needM, 6 %+) | 1.53 / 1.23 (6 %+) |
+| late | 881 | 0.194 | 0.121 | 0.109 | 0.055 | 0.043 | 0.078 | 0.66 / 0.66 | 0.77 / 0.73 / 0.59 | 1.31 / 1.29 |
+| late, < 1 min | 597 | 0.141 | 0.067 | 0.078 | 0.022 | 0.013 | 0.054 | 0.62 / 0.64 | 0.72 / 0.66 / 0.51 | 1.40 / 1.35 |
+| late, 1–3 min | 252 | 0.298 | 0.197 | 0.181 | 0.123 | 0.101 | 0.095 | 0.71 / 0.69 | 0.85 / 0.84 / 0.72 | 1.13 / 1.17 |
+
+(Early by grade: < 4 % 0.149 / 0.122, 4–6 % 0.204 / 0.210, 6 %+ 0.364 / 0.410, real / sim.)
+
+- **The drop draw is not what falls.** The sim's drop chance and its draws are the same before and after
+  halfway (0.073 / 0.074), and so is the drop model's chance on the real inputs (0.096 / 0.101). Real riders'
+  W′ at the foot falls from 0.77 to 0.68, the sim's from 0.73 to 0.66: the debt state is real. Real
+  losses rise from 0.166 to 0.201. The sim's fall from 0.147 to 0.133, all of it in losses without a draw
+  (0.086 → 0.069; 1–3 min climbs 0.100 → 0.053).
+- **The moves (`lc.ts`, a move in the rider's group launched from 20 s before the foot to the top):**
+
+  | | early | mid | late |
+  |---|---|---|---|
+  | block riders with a move on the climb, real / sim | 0.489 / 0.473 | 0.528 / 0.318 | 0.362 / 0.190 |
+  | out of the block, with a move, real / sim | 0.248 / 0.189 | 0.306 / 0.203 | 0.260 / 0.145 |
+  | out of the block, without one, real / sim | 0.087 / 0.109 | 0.084 / 0.101 | 0.157 / 0.116 |
+  | moves launched per block rider and climb, real / sim | 0.079 / 0.072 | 0.110 / 0.063 | 0.083 / 0.038 |
+
+  Without a move, real and sim riders leave the block about as often. The gap after halfway is in the moves:
+  fewer of them, and each splits less.
+- **When moves come** (all moves from groups of 2+, per race, by tenth of the race; real 1,972 training races
+  in `attk.ts`, the per-race rows on the 700):
+
+  | Tenth | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | all |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | real | 0.88 | 1.11 | 1.18 | 1.12 | 1.20 | 1.32 | 1.28 | 1.16 | 1.26 | 1.01 | 11.5 |
+  | sim (W3) | 1.26 | 1.01 | 0.92 | 0.95 | 0.97 | 1.03 | 0.84 | 0.63 | 0.62 | 0.51 | 8.7 |
+  | the parts at their own lengths | 1.18 | 0.96 | 0.87 | 0.90 | 0.92 | 0.96 | 0.87 | 0.80 | 0.77 | 0.51 | 8.7 |
+  | + training shares (`where`) | 1.06 | 0.88 | 0.81 | 0.83 | 0.85 | 0.90 | 0.90 | 0.94 | 0.89 | 0.61 | 8.7 |
+  | + W′ gate ¼ | 1.11 | 1.01 | 0.96 | 0.99 | 1.02 | 1.07 | 1.06 | 1.10 | 1.03 | 0.71 | 10.1 |
+  | + no W′ gate (`moveTiming`) | 1.13 | 1.08 | 1.04 | 1.08 | 1.11 | 1.16 | 1.15 | 1.17 | 1.09 | 0.75 | 10.8 |
+
+  Real attackers' W′ at launch: under ½ in 33 % of moves (6 % in the first tenth, 33–40 % from the third on),
+  under ¼ in 11 %, under 0.1 in 5 %. Without the gate, the sim's launches are under ½ in 22 %, under ¼ in 7 %
+  and under 0.1 in 2 %. With the gate at ½ there are none.
+- **The pace (a second, smaller cause):** `decide`'s need comes from the pace table, which is lower for
+  smaller groups (on 6 %+ grades 1.1–1.4 × CP for 2–3 riders, 1.5–2.1 for 7+). The groups on late climbs are
+  smaller, so the need it sees falls from 0.66 to 0.59, while the pace actually ridden stays at 0.71–0.73
+  (real 0.76–0.77). On mid-race 6 %+ climbs the block rides 1.23 × CP, real 1.53. Not changed here
+  (TASK-51 made the short climbs' pace real, and the forecast lost).
+
+### What was built (removed; `code.patch`)
+
+`moveTiming: { where, wbal }` in W3 (`MOVE_TIMING`: 0.286 / 0.345 / 0.268 / 0.101, wbal 0). `behaviour.ts`
+used `where` as TYPICAL's `attackWhere`. `racing.ts` `attackPlan` spread each part's share over the part's
+own length (1/3, 1/3, 0.233, 0.1), and `naturalAttack` needed `wbal` of W′ in place of ½.
+
+Training yardsticks (TASK-49's 700 training races; losses per rider-hour in the block, 5 runs; the move
+table, 10 runs):
+
+| | real | W3 | parts + where | + W′ gate ¼ | + no gate (`moveTiming`) | the same, letGo 4 / 5 |
+|---|---|---|---|---|---|---|
+| listed climb, < 50 % / 50–90 % / 90 %–1 km | 6.54 / 6.72 / 6.63 | 6.07 / 4.52 / 3.70 | | 6.35 / 5.69 / 3.94 | 6.66 / 6.01 / 4.06 | 6.38 / 5.78 / 4.08, 6.34 / 5.84 / 3.76 |
+| flat, < 50 % / 50–90 % / 90 %–1 km | 3.09 / 2.81 / 3.00 | 3.09 / 2.31 / 1.62 | | 2.83 / 2.95 / 2.23 | 2.87 / 2.96 / 2.10 | 2.49 / 2.61 / 1.81, 2.24 / 2.30 / 1.77 |
+| all | 3.61 | 3.28 | | 3.40 | 3.49 | 3.14, 2.94 |
+| move table RMSE (TASK-49's twelve numbers) | | 0.056 | | 0.062 | 0.067 | 0.065, 0.065 |
+| out of the block on a climb, early / mid / late (`lc.ts`) | 0.166 / 0.201 / 0.194 | 0.147 / 0.133 / 0.121 | 0.138 / 0.146 / 0.130 | 0.150 / 0.155 / 0.127 | 0.155 / 0.157 / 0.127 | |
+
+More moves late split the move table's groups more often at +120 and +300 s (whole 0.52 / 0.40 → 0.50 / 0.37,
+real 0.62 / 0.47). A higher letGo doesn't bring that back, and it takes the flats below real, so letGo stays at 3.
+`moveTiming` (no gate) went to the gate because it is the fit on training: real launch W′, real timing, and
+the loss rates nearest real. Parts + where (the gate at ½) went too, as the cheaper half.
+
+### The deciding gate: the 2,785 held races
+
+Six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled, ZwiftPower bests. The base is the head's run
+(TASK-55's `h-new2full`). The head bundle differs from TASK-55's only in a path comment, and on six races its
+rows reproduce the run exactly. The chance as shown (TASK-48's temperature) and as counted:
+
+| Checkpoint | head | `moveTiming` | Δ shown [95 % CI] | parts + where (gate ½) | Δ shown [95 % CI] |
+|---|---|---|---|---|---|
+| start | 0.1607 | 0.1616 | +0.0009 [+0.0001, +0.0017] \* | 0.1605 | −0.0002 [−0.0008, +0.0005] |
+| 25 % | 0.1465 | 0.1490 | +0.0025 [+0.0014, +0.0037] \* | 0.1466 | +0.0001 [−0.0007, +0.0009] |
+| 50 % | 0.1248 | 0.1274 | +0.0026 [+0.0014, +0.0039] \* | 0.1252 | +0.0004 [−0.0004, +0.0012] |
+| 75 % | 0.0978 | 0.0996 | +0.0018 [+0.0005, +0.0030] \* | 0.0986 | +0.0008 [+0.0001, +0.0015] \* |
+| 90 % | 0.0841 | 0.0846 | +0.0005 [−0.0001, +0.0012] | 0.0842 | +0.0001 [−0.0003, +0.0005] |
+| 1.5 km | 0.0812 | 0.0817 | +0.0005 [−0.0001, +0.0010] | 0.0814 | +0.0002 [−0.0001, +0.0004] |
+| **mean** | **0.1159** | **0.1173** | **+0.0015 [+0.0009, +0.0021] \*** | **0.1161** | **+0.0002 [−0.0001, +0.0005]** |
+| mean, as counted | 0.1158 | 0.1172 | +0.0014 [+0.0008, +0.0019] \* | 0.1161 | +0.0002 [−0.0001, +0.0005] |
+
+| Type / finish | n | `moveTiming` Δ [95 % CI] | parts + where Δ [95 % CI] |
+|---|---|---|---|
+| hilly | 803 | +0.0009 [+0.0000, +0.0019] \* | −0.0001 [−0.0006, +0.0004] |
+| rolling | 737 | +0.0023 [+0.0012, +0.0033] \* | +0.0007 [+0.0001, +0.0013] \* |
+| flat | 690 | +0.0028 [+0.0013, +0.0044] \* | +0.0007 [+0.0001, +0.0014] \* |
+| crit | 473 | −0.0008 [−0.0023, +0.0007] | −0.0005 [−0.0013, +0.0003] |
+| mountain | 82 | +0.0011 [+0.0001, +0.0023] \* | −0.0005 [−0.0013, +0.0003] |
+| flat finish | 2,516 | +0.0015 [+0.0009, +0.0022] \* | +0.0003 [−0.0001, +0.0006] |
+| uphill finish | 269 | +0.0009 [−0.0006, +0.0025] | +0.0001 [−0.0007, +0.0010] |
+| rolling / flat | 694 | +0.0022 \* | +0.0007 \* |
+| hilly / flat | 596 | +0.0011 \* | −0.0002 |
+| mountain / flat | 73 | +0.0014 \* | −0.0006 |
+| hilly / uphill, rolling / uphill | 207, 43 | +0.0005, +0.0041 (n.s.) | +0.0001, +0.0004 |
+
+The forecast is neither sharper nor duller (mean |p − ½| per checkpoint within 0.004). It discriminates
+less: the extra moves after halfway add spread that real races don't carry into the result. Its calibration
+slopes fall a little (start 0.99 → 0.96, 25 % 0.97 → 0.92).
+
+- **courseBench** (the 1,081 current-epoch races): `moveTiming` 0.1130 → 0.1140, +0.0010 [+0.0002, +0.0018] \*;
+  rolling +0.0020 \*, flat +0.0019, hilly +0.0008, crit −0.0017, mountain +0.0006; R.G.V. and Rolling Highlands
+  the worst routes, Innsbruckring −0.0006. Parts + where: 0.1132 (+0.0002).
+- **The 307 bench** (`moveTiming`): 0.1175 → 0.1184, +0.0008 [−0.0007, +0.0022]; start +0.0002.
+- **TASK-52's third sample** (1,200 current-epoch races, the start): 0.1624 → 0.1635, +0.0012 [+0.0001,
+  +0.0024] \*.
+
+### The front block (TASK-49's yardstick, 2,785 held races, 60 runs, `moveTiming`)
+
+| | real | W3 (head) | `moveTiming` |
+|---|---|---|---|
+| block 1 km out, all / hilly / flat / crit / uphill finish | 3.22 / 2.71 / 3.77 / 3.56 / 3.38 | 3.49 / 2.97 / 4.04 / 4.04 / 3.17 | 3.08 / 2.51 / 3.64 / 3.68 / 2.77 |
+| Innsbruckring | 2.70 | 3.02 | 2.71 |
+| P(real winner in it) | 0.96 | 0.536 | 0.497 |
+| per-rider Brier / within-race AUC | | 0.1973 / 0.796 | 0.1963 (−0.001, n.s.) / 0.797 |
+| leaving the block on a climb, foot → top: early / mid / late | 0.148 / 0.146 / 0.179 | 0.124 / 0.101 / 0.079 | 0.128 / 0.119 / 0.096 |
+| the last mark to 1 km out | 0.162 | 0.078 | 0.118 |
+| leaving it on flats to a % mark, early / mid | 0.128 / 0.171 | 0.147 / 0.177 | 0.140 / 0.190 |
+| back in the block after a top, < 5 s / 5–15 s | 0.460 / 0.130 | 0.367 / 0.085 | 0.342 / 0.082 |
+| block share at tops, 50–75 % / 75–90 % / 90 %+ | 0.483 / 0.370 / 0.302 | 0.429 / 0.374 / 0.347 | 0.411 / 0.339 / 0.307 |
+
+Late selection moves a fifth to a half of the way to real, and the block 1 km out goes from a quarter rider too
+big to a seventh too small. The early flats stay where TASK-49 put them. But fewer riders come back after a
+top than before, and the real winner is in the block less often.
+
+### The plan yardstick (TASK-38's rows, held, 2,000 decisive climbs, 100 runs)
+
+| | head | `moveTiming` | real |
+|---|---|---|---|
+| sim's own I, < 1 min / 1–3 min / 3 min+ / finale | 1.139 / 1.109 / 1.028 / 1.083 | 1.143 / 1.117 / 1.027 / 1.085 | 1.422 / 1.163 / 1.020 / 1.081 |
+| dropped, sim's own, same classes | 0.047 / 0.195 / 0.338 / 0.256 | 0.053 / 0.243 / **0.415** / 0.283 | 0.069 / 0.207 / 0.332 / 0.307 |
+| calibration slope, all / < 1 / 1–3 / 3+ / finale | 0.41 / 0.36 / 0.27 / 0.41 / 0.78 | 0.47 / 0.06 / 0.49 / 0.39 / 1.04 | 1 |
+| place lever +0.1, 3 min+ / finale | −0.033 / +0.003 | −0.019 / −0.004 | |
+| selection lever 3 min+, +0.1 / at real I (real +0.077) | +0.009 / +0.016 | **+0.002 / +0.014** | |
+| front group's rank correlation, ctx (all) | 0.421 | 0.407 | |
+
+Paired slopes (head − new): all −0.06 [−0.37, +0.27], 3 min+ +0.02, finale −0.26, none significant; the order
+gain from the real intensity under 1 min +0.024 [+0.008, +0.040] \* (worse with the change). The long climbs
+now drop a quarter more riders than real ones, mostly to moves the climb's pace doesn't decide. The selection
+lever on climbs of 3 min+ falls further from real.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers)
+
+The sim alone, 400 runs, riders shuffled, ZwiftPower bests, head → `moveTiming`. Block size at lap 1's
+Leg Snapper foot / top, lap 2's foot / top, 1 km out: 8.25 / 6.43 / 5.14 / 3.38 / 3.29 → 8.44 / 6.40 / 4.97 /
+3.17 / 3.12 (real 10 / 10 / 8 / – / 8). Per rider, W3 with vELO runs (400):
+
+| Real | Side | CP | sim W/kg on the three ascents, head → new | P(block 1 km out) | Expected place | Rank |
+|---|---|---|---|---|---|---|
+| 1 | home | 3.03 | 4.01 / 3.60 / 5.39 → 4.04 / 3.57 / 5.26 | 0.08 → 0.07 | 7.78 → 7.85 | 10 → 10 |
+| 2 | home | 3.35 | 4.16 / 3.97 / 5.37 → 4.19 / 3.94 / 5.29 | 0.28 → 0.23 | 5.76 → 5.89 | 7 → 7 |
+| 3 | away | 3.62 | 4.35 / 4.31 / 6.11 → 4.38 / 4.29 / 6.01 | 0.54 → 0.50 | 4.42 → 4.47 | 4 → 4 |
+| 4 | away | 3.33 | 4.05 / 3.88 / 4.87 → 4.07 / 3.88 / 4.82 | 0.37 → 0.35 | 4.40 → 4.27 | 3 → 2 |
+| 5 | away | 3.53 | 4.22 / 4.12 / 5.52 → 4.24 / 4.11 / 5.48 | 0.47 → 0.49 | 4.68 → 4.64 | 5 → 5 |
+| 6 | home | 2.92 | 3.75 / 3.49 / 4.47 → 3.78 / 3.47 / 4.45 | 0.13 → 0.12 | 7.59 → 7.55 | 9 → 9 |
+| 7 | home | 3.08 | 3.81 / 3.62 / 4.61 → 3.83 / 3.64 / 4.54 | 0.29 → 0.27 | 5.65 → 5.57 | 6 → 6 |
+| 8 | away | 3.49 | 4.24 / 4.14 / 5.42 → 4.28 / 4.10 / 5.33 | 0.37 → 0.34 | 4.25 → 4.30 | 2 → 3 |
+| 9 | home | 3.20 | 4.11 / 3.92 / 5.47 → 4.14 / 3.89 / 5.36 | 0.31 → 0.27 | 6.32 → 6.35 | 8 → 8 |
+| 10 | away | 3.67 | 4.11 / 4.02 / 4.70 → 4.13 / 4.01 / 4.70 | 0.46 → 0.48 | 4.16 → 4.12 | 1 → 1 |
+
+Home win 8.1 % → 7.4 % (home won, 30:25). The weak home riders lose the block a little more often on lap 2.
+This race's miss (the field together to the last climb, the climbs ridden at 1.5–1.7 × CP) is the
+opposite of more selection.
+
+### What it means, and next
+
+- **The mechanism is found, and fixing it alone costs the forecast.** The sim's late races are too
+  quiet because its moves are front-loaded (TYPICAL's shares from 8 races, the last third shortchanged, a W′
+  gate real attackers don't have). With real timing the late climbs select more, and the block 1 km out comes
+  out at about the real size. But the forecast is worse wherever moves are frequent and climbs aren't
+  decisive (rolling, flat), and even the timing alone, with the gate kept, costs rolling and flat courses.
+  The extra moves make splits that the sim keeps and real races don't. The regrouping after tops, already
+  short (0.37 against 0.46 back from < 5 s), gets shorter (0.34).
+- **Selection without regrouping doesn't pay.** That is the fourth time (TASK-45 A, TASK-49's intercept,
+  TASK-51 A, now). Each added real selection, and each forecast got worse because the sim's splits stay split.
+- **Better plan, in order:**
+  1. **TASK-57 first** (the catch-up effect after tops and after moves). Then re-run `moveTiming` on top
+     of it: the timing and W′ numbers above are measured and stay. Gate it on TASK-49's comebacks rows as well
+     as the 2,785.
+  2. **Who launches late, not just how many.** The per-rider shrinkage leans on TYPICAL with only 3 attacks'
+     worth. Real riders who attack late on climbs are the stronger climbers (check on training digests: the
+     attacker's relT on the climb against the group). The sim draws them at random, so its late moves split
+     the wrong riders. Give `attackPlan` a lean towards the rider's own climbing (their relT on the course's
+     climbs) before more moves are added.
+  3. **The W′ gate as a chance, not a wall**: P(launch | W′) fitted on real attempts (real attackers' W′ at
+     launch against the W′ of the riders around them), in place of either ½ or nothing.
+  4. The pace that `decide` reads (the table's, falling with group size) against the pace ridden is a smaller
+     second cause (late needM 0.59 against a ridden 0.73). Leave it until regrouping is in: TASK-51 shows a
+     harder climb alone costs.
+
+Scratch (none in git): `t54/` (`ys/lc.ts` + `lcan.py` the late-climb table, `ys/attk.ts` the real moves,
+`ys/out/lc-*` the variants, `ys/out/lo-*`, `mv-*` TASK-49's loss and move tables, `ys/out/ys-new.jsonl` +
+`ys/an-new.txt` the front block on the held races; `code.patch` the change with its diagnostic hooks;
+`big/` the gate (`new` = `moveTiming`, `v2` = parts + where; `b307-new`, `c3-new`), `*-score.txt`,
+`cb-*.txt`; `py/` the plan yardstick; `inno54.ts` + `inno-new.json` Innsbruckring). The scratch worktree is
+removed.
