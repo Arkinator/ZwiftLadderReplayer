@@ -8,6 +8,7 @@ labels:
   - race-planner
   - sim
 dependencies:
+  - TASK-65
   - TASK-60
   - TASK-61
 type: task

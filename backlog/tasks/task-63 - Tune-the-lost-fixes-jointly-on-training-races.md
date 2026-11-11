@@ -8,6 +8,7 @@ labels:
   - race-planner
   - sim
 dependencies:
+  - TASK-65
   - TASK-59
 type: feature
 ordinal: 63000

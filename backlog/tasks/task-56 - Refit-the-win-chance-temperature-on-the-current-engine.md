@@ -8,6 +8,7 @@ labels:
   - race-planner
   - sim
 dependencies:
+  - TASK-65
   - TASK-53
   - TASK-54
   - TASK-55
