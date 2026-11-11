@@ -192,6 +192,17 @@ export const ATTACK_SPREAD: NonNullable<SimOptions['attackSpread']> = { lnDur: 0
 export const R4: NonNullable<SimOptions['react']> = { ...R3, letGo: 3 };
 
 /**
+ * R5 (TASK-65, doc-6): with TASK-64's measured following, riders letting a move go hold its wheel up to
+ * (1 + 1.5) × their own pace at first (R4: 1 + 3). Retuned jointly with the rest of the model on training
+ * races (1,400 + 1,400, common random numbers): the only parameter that moved. Win Brier ties (fold A
+ * +0.0002, fold B −0.0003, n.s.); on 700 training races the front block 1 km out 4.46 → 4.04 (real 3.21),
+ * per-rider Brier 0.2197 → 0.2124, move table RMSE 0.075 → 0.060, lone fronts at tops 0.17 → 0.20 (real
+ * 0.40), back in the block from 2–5 s 500 m on 0.29 → 0.35 (real 0.36), and the riders who hold a move's
+ * wheel 1.10 → 1.04 × CP (real 1.04).
+ */
+export const R5: NonNullable<SimOptions['react']> = { ...R3, letGo: 1.5 };
+
+/**
  * TASK-57 (doc-6): real fronts of both teams sit up over a climb's top and the riders a few seconds behind
  * come back (training races, 7,484 with every rider's stream: 2–5 s behind at the top, back in the block
  * 500 m on 0.27 against W3's 0.18; 5–15 s, 2 km on 0.10 against 0.05). Where they do, the front's power
@@ -206,9 +217,11 @@ export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5
  * W3's win-chance temperature (TASK-48, winChance): early in a race the chance as counted is too
  * timid. Fitted on 3,200 training races on the TASK-47 engine (Brier over the six checkpoints; the
  * form, k alone by the leader's share and 1 from 75 % on, by 5-fold CV there). The 2,785 held
- * races: mean Brier 0.1187 → 0.1185, the start 0.1685 → 0.1681 (doc-6 "TASK-48").
+ * races: mean Brier 0.1187 → 0.1185, the start 0.1685 → 0.1681 (doc-6 "TASK-48"). Refitted (TASK-56, with
+ * TASK-65) on the same 3,200 training races on today's engine, the same form: 1.05 / 1.11 / 1.10 → 1.2 / 1.2 / 1.16
+ * (training mean Brier 0.11548 → 0.11536).
  */
-export const W3_WIN_SCALE: [number, number][] = [[0, 1.05], [0.25, 1.11], [0.5, 1.1], [0.75, 1], [1, 1]];
+export const W3_WIN_SCALE: [number, number][] = [[0, 1.2], [0.25, 1.2], [0.5, 1.16], [0.75, 1], [1, 1]];
 
 /**
  * W3 as of TASK-34 (6 Nov): W3_CP with R3 and REGROUP_5. Against W3_CP: behind a one-team break real
@@ -233,8 +246,9 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * Since TASK-57 its fronts sit up over some climbs' tops (SIT_UP, doc-6 "TASK-57"). Since TASK-64 following is
  * the measured one (engine.ts, model/draft.ts; doc-6 "TASK-64"): the draft by intensity, place and gap, moves lined
  * out behind the attacker part of the time, the jump closed in the draft, and moves on the scouted CP (racing.ts).
+ * Since TASK-65 the rest of the model is retuned to it: R5's fight for the wheel, W3_WIN_SCALE refitted.
  */
-export const W3: SimOptions = { ...W3_Q5, react: R4, attackSpread: ATTACK_SPREAD, paceTable: PACE_37, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP };
+export const W3: SimOptions = { ...W3_Q5, react: R5, attackSpread: ATTACK_SPREAD, paceTable: PACE_37, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP };
 
 let opts: SimOptions = { ...W3 };
 

@@ -4879,3 +4879,258 @@ Scratch (none in git): `t64/`.
   `finalB-an.txt`): the tables.
 - `big/F64.jsonl`, `bigscore.py`; `ys/` (`h-F64`, `mv-F64`); `cu/out/F64-10.jsonl`; `inno64.ts`, `inno-F64.json`:
   for information.
+
+## TASK-65: the whole model retuned to the fixed following (11 Nov): landed (letGo 1.5, the temperature refitted)
+
+**Outcome.** Every parameter fitted while following cost a third too much was searched again, jointly, on
+training races with common random numbers: the pace table and its flat cut, the CP scale, the drop rule's
+intercepts by class, the climb debt and the dropped riders' ease, letGo, the fight's fade and the follow
+coin, the moves' rate, length, spread and power, the W′ shares to attack and to follow, and the sit-up.
+**The training win Brier is flat around today's values in every direction but one: more selection makes it
+worse.** Matching the drop table to real drops costs +0.0015 \* (with the temperature refitted too), and so
+do more attacks or harder drop intercepts. Within the noise, only letGo moved: 3 → 1.5 ties on the Brier
+(fold A +0.0002, fold B −0.0003) and is better on almost every physical yardstick. Then TASK-48's
+temperature was refitted on the 3,200 training races (TASK-56). On the 2,785 held races, against
+sim-w1-default (`t57/big/SU`), the mean Brier goes 0.1158 → 0.1148 (−0.0010 [−0.0018, −0.0003] \*). No
+type is significantly worse as shown, but crits are worse by +0.0020 [−0.00004, +0.0040], on the edge.
+Without the temperature refit, and as counted, crits are significantly worse (+0.0022 \*, +0.0023 \*).
+Under TASK-46's rule it **landed**, with the crit cost as the open gap.
+
+### The harness and its noise floor
+
+- **The harness:** the win-chance harness (`sim-yardstick.ts`, six checkpoints, riders shuffled, ZwiftPower
+  bests) on two training folds of 1,400 races each (TASK-63's `foldA`, `foldB`). Neither fold contains the
+  2,785, the 307 or TASK-52's third sample. It runs 100 + 70 runs with seed 1, so every variant rides the
+  same draws (form, sprints, attack points, the drop and vELO coins).
+- **The noise floor:**
+  - The same build at four seeds scores 0.11175 / 0.11378 / 0.11278 / 0.11367 (sd 0.0009). Seed 2 against
+    seed 1 shows "+0.0020 [+0.0003, +0.0037] \*". The race bootstrap can't see that a seed's draws are shared
+    by every race, so seed against seed isn't a test.
+  - Under common random numbers, a null change (pace × 1.001) reads −0.00004 [−0.0003, +0.0002]. Real changes
+    of one parameter read with a CI of ±0.0003–0.0009.
+  - So differences under ~0.0005 are noise. Fold B checks the pick.
+- **The temperature check:** each variant was also scored with the temperature refitted to it (k per
+  checkpoint, `objk.py`), so that a variant that is only sharper or more timid isn't misread.
+- **The physical yardsticks** (`ysuite.sh`, about 2 min each) run on 700 training races (`foldA7`;
+  comebacks and W′ on 700 of TASK-57's `sub2k`), all against real on the same races:
+  - TASK-49's front block (30 runs) and move table (10 runs);
+  - TASK-54's late-climb losses (20 runs);
+  - TASK-57/59's top splits and comebacks (5 runs);
+  - TASK-64's following and W′ through the race (2 runs);
+  - TASK-37/38's drops and intensity by climb class (2 runs).
+
+### The pace table: still right
+
+TASK-37's calibration was redone on fold A: the realised power ÷ CP per cell (grade × race share × group
+size, outside the finale), real against sim. The ratio is **1.009 overall**, and every cell is within a few
+hundredths (flat 0.82 / 0.81, 4–6 % 1.17 / 1.18, descents 0.72 / 0.72 by share). With the cheaper draft
+the riders still ride the power real riders ride. So PACE_37 and its flat cut stay. Scaled ±4 % by terrain,
+the Brier doesn't move (flat −0.04 / +0.04: +0.0000 / +0.0000; up ±4 %: +0.0003 / +0.0001).
+
+**The W′ gap is not the pace's.** By terrain the sim spends as real riders do (front on climbs 1.09 × CP,
+real 1.11; flats 0.83, real 0.83). What differs is the chasers' gross spend above CP (flat 0.18 against
+0.44 of W′, climbs 0.21 against 0.45): second-to-second surging the engine's smooth power doesn't make.
+Raising the mean pace to empty riders as real 1 Hz W′ shows would ride them harder than real riders ride.
+
+### The drop rule: matching real drops costs the forecast
+
+Fold A's drop table, real against today's sim (dropped from groups of 2+ at the foot):
+
+| | < 45 s | 45–90 | 90–180 | 180 s+ | finale < 45 | 45–90 | 90–180 | 180 s+ |
+|---|---|---|---|---|---|---|---|---|
+| real | 3.8 % | 9.3 % | 14.2 % | 30.9 % | 10.0 % | 22.0 % | 28.9 % | 42.3 % |
+| today | 2.8 % | 7.4 % | 15.3 % | 26.9 % | 4.9 % | 6.5 % | 18.8 % | 32.7 % |
+| P0 (intercepts fitted) | 2.8 % | 8.5 % | 14.4 % | 30.0 % | 7.0 % | 13.6 % | 26.0 % | 40.7 % |
+
+- **P0, the intercepts fitted to this table:**
+  - B0_SHIFT −0.3 → +0.3;
+  - 90–180 s −0.7 (new);
+  - the long shift −0.9 (same, from a higher base);
+  - a finale shift +1.2 (new);
+  - the dropped riders' ease 0.85 → 0.93 (their gaps 9 → 7.6 s on 45–90 s climbs, real 5.4).
+- **P0's yardsticks are better:**
+  - per-rider block Brier 0.2197 → 0.2155;
+  - late-climb losses 0.084 → 0.120 (real 0.165);
+  - comebacks 0.29 → 0.32 (real 0.36).
+- **P0's forecast is worse:** the training Brier is **+0.0015 [+0.0006, +0.0023] \***, the same with the
+  temperature refitted to it.
+- **Each step of selection costs more:**
+  - b0 +0.6 on top of P0: +0.0007;
+  - the finale shift 2.0: +0.0010;
+  - b0 back to 0: −0.0004.
+- **Around today's values:** b0 −0.6 / 0: +0.0002 / +0.0005 \*; 90–180 s −0.4: +0.0002; long −1.3: +0.0001;
+  finale −0.5: +0.0001; ease 0.93 / 1.0: +0.0003 / +0.0002; the debt 1.5: +0.0000 (0.5 around P0: +0.0002). Nothing
+  beats today's. The drop rule, its intercepts, DROP_EASE and the debt stay.
+
+The sim's extra drops add noise, not information: they don't pick the riders the real race drops, so the
+team result gets harder to call. This is TASK-62's question (does the Brier punish realism?), now with a
+number on it.
+
+### Moves, the reaction and the sit-up
+
+Δ training Brier (fold A, against today's; yardsticks on 700 training races):
+
+| | Δ Brier | block 1 km out (real 3.21) | per-rider Brier | move table RMSE | holders × CP (real 1.04) | attacker × CP (real 1.31) |
+|---|---|---|---|---|---|---|
+| today (letGo 3) | | 4.46 | 0.2197 | 0.0752 | 1.10 | 1.32 |
+| **letGo 1.5** | **+0.0002 (fold B −0.0003)** | **4.04** | **0.2124** | **0.0598** | **1.04** | **1.32** |
+| letGo 2 / 1.25 / 4 | +0.0002 / +0.0005 / −0.0002 | 4.25 / 3.91 / 4.54 | 0.2125 / 0.2075 / 0.2224 | 0.065 / 0.058 / 0.082 | – / 1.03 / 1.12 | |
+| fightS 15 | +0.0003 | | | | | |
+| follow 0.26 / 0.46 | +0.0001 / −0.0001 | | | | | |
+| attack power 1.45 / 1.55 | +0.0001 / −0.0001 | 4.25 / 4.09 | 0.2138 / 0.2100 | 0.061 / 0.053 | 1.12 / 1.18 | 1.37 / 1.49 |
+| attack length 25 s / ln sd 0.6 | −0.0001 / +0.0000 | 5.18 / 4.86 | 0.2531 / 0.2376 | 0.108 / 0.090 | | |
+| attack rate 0.065 /km | +0.0007 | | | | | |
+| CP scale 1.03 / 1.00 | −0.0002 / +0.0005 | 4.41 / – | 0.2189 | 0.068 | 1.12 | 1.36 |
+| sit-up chance 0 / 0.5 | −0.0000 / +0.0001 | 4.42 | 0.2177 | | | |
+| W′ to follow 0 / to attack 0.3 (around P0) | +0.0001 / +0.0002 | | | | | |
+
+- **Ruled out by TASK-64's measurements:**
+  - Harder attacks shrink the block and fit the move table, but the attacker then rides 1.37–1.49 × CP
+    (real 1.31) and the holders 1.12–1.18 (real 1.04). Today's 1.36 gives the real attack.
+  - Shorter moves blow the block up to 5.2 riders.
+  - A lower CP scale puts the holders at 1.12 × CP.
+- **letGo 1.5 is the one that is right in both readings.** The decision now matters: the riders who let a
+  move go fall off its wheel. So the holders are the ones who chose to hold it, and they pay what real
+  holders pay (1.04 × CP, 0.81 of the attacker's watts; real 1.04 / 0.80; letGo 3 1.10 / 0.84).
+- **The combinations** (CP 1.03 + power 1.45 + letGo 2: +0.0003; + power 1.55: +0.0004; letGo 1.5 + long
+  shift −0.6: +0.0002, fold B −0.0000; + finale 0.6: +0.0005; + follow 0.46: +0.0006) aren't better than
+  letGo 1.5 alone on the Brier.
+- **The sprint/finale weights** weren't touched: nothing in the search moved the finale. The attacker's sit-up
+  after short moves (real 84 %, sim 39 %) needs a mechanism the engine doesn't have (a group's members share
+  one pace), so it's left.
+
+**Parameter paths:**
+- Round 1: 32 one-at-a-time variants around P0.
+- Round 2: 24 around today's.
+- Round 3: 18 more and the combinations.
+- Round 5: letGo 1.5 with the drop shifts.
+- Fold B: today's, letGo 1.5, 1.5 + long −0.6, 1.25.
+- In all: letGo 3 → 1.5. Everything else stays where it was: PACE_37, CP and W′ × 1.065, B0_SHIFT −0.3,
+  LONG_SHIFT −0.9, DROP_EASE 0.85, DEBT 1, fightS 30, TYPICAL, ATTACK_SPREAD, SIT_UP. `search.log` holds
+  every run.
+
+### The yardsticks after the retune (700 training races; letGo 3 → 1.5)
+
+| | real | today | landed |
+|---|---|---|---|
+| front block 1 km out / per-rider Brier / within-race AUC | 3.21 | 4.46 / 0.2197 / 0.782 | 4.04 / 0.2124 (−0.007 \*) / 0.781 |
+| leaving the block foot → top, early / mid / late | 0.151 / 0.172 / 0.183 | 0.098 / 0.097 / 0.073 | 0.106 / 0.100 / 0.076 |
+| late-climb losses (TASK-54), early / mid / late | 0.176 / 0.205 / 0.165 | 0.126 / 0.118 / 0.084 | 0.133 / 0.119 / 0.092 |
+| top splits front 1 / 2–3 / 4+ | 0.40 / 0.24 / 0.36 | 0.17 / 0.24 / 0.59 | 0.20 / 0.28 / 0.52 |
+| back in the block from 2–5 s, 500 m on | 0.364 | 0.294 | 0.346 |
+| move table RMSE | | 0.0752 | 0.0598 |
+| holders × CP / ÷ the attacker's watts | 1.04 / 0.80 | 1.10 / 0.84 | 1.04 / 0.81 |
+| W′ at 25 / 50 / 75 % (Skiba, 1 Hz) | 0.58 / 0.61 / 0.67 | 0.77 / 0.74 / 0.80 | 0.80 / 0.77 / 0.82 |
+| dropped, climbs < 45 s / 45–90 / 90–180 / 180 s+ | 3.8 / 9.3 / 14.2 / 30.9 % | 2.8 / 7.4 / 15.3 / 26.9 % | 2.9 / 7.3 / 15.3 / 25.2 % |
+| dropped, finale climbs, the same | 10.0 / 22.0 / 28.9 / 42.3 % | 4.9 / 6.5 / 18.8 / 32.7 % | 5.8 / 8.0 / 20.6 / 34.4 % |
+| power ÷ CP, front: climbs / flat / descents | 1.11 / 0.83 / 0.71 | 1.09 / 0.83 / 0.69 | 1.09 / 0.83 / 0.68 |
+| front group at the line (harness, fold A) | 2.58 | 4.09 | 3.75 |
+
+On the 2,785 held races (for information, 60 runs) the block 1 km out goes from 4.47 (TASK-64) to 4.09 (real
+3.22, sim-w1-default 3.53). Per-rider Brier 0.2181 → 0.2092 (−0.009 \*; sim-w1-default 0.1968).
+
+### The temperature (TASK-56)
+
+- **The data:** the landed build on TASK-48's 3,200 training races (300 + 200 runs), the same form as
+  TASK-48: k by the leader's share, 1 from 75 % on, no intercept.
+- **The fit:** k 1.05 / 1.11 / 1.10 → **1.2 / 1.2 / 1.16**. Training mean Brier 0.11548 → 0.11536
+  (−0.0001 n.s.).
+- **5-fold CV:** +0.00002 [−0.0002, +0.0002] (the fold fits 1.15–1.28): a tie.
+- **Calibration slopes:**
+  - training, start / 25 / 50 %: 1.14 / 1.01 / 0.96 → 1.00 / 0.94 / 0.92;
+  - held: 1.11 / 1.03 / 0.98 → 0.97 / 0.96 / 0.94.
+- **On the held races:** −0.00009 [−0.0003, +0.0001] (the start −0.0003).
+- **The other checks:** courseBench and TASK-52's third sample are below with the gate.
+- **Verdict:** it ties, as TASK-48 found the temperature's gain small, and the slopes at the start come to 1.
+  It lands with the change: it was fitted on this engine, before the gate was scored.
+
+### The deciding gate: the 2,785 held races (300 + 200 runs; against sim-w1-default, `t57/big/SU`)
+
+| | start | 25 % | 50 % | 75 % | 90 % | 1.5 km | **mean** |
+|---|---|---|---|---|---|---|---|
+| as shown (new temperature) | −0.0011 | −0.0026 \* | −0.0020 \* | −0.0004 | −0.0004 | +0.0003 | **−0.0010 [−0.0018, −0.0003] \*** (0.1158 → 0.1148) |
+| as counted | −0.0004 | −0.0017 \* | −0.0016 \* | −0.0004 | −0.0004 | +0.0003 | −0.0007 [−0.0015, +0.0001] |
+| old temperature on both | −0.0008 | −0.0024 \* | −0.0019 \* | −0.0004 | −0.0004 | +0.0003 | −0.0009 [−0.0018, −0.0001] \* |
+
+| | n | as shown | as counted | old temperature |
+|---|---|---|---|---|
+| hilly | 803 | −0.0011 \* | −0.0009 | −0.0010 \* |
+| rolling | 737 | −0.0010 | −0.0007 | −0.0009 |
+| flat | 690 | −0.0029 \* | −0.0026 \* | −0.0029 \* |
+| crit | 473 | **+0.0020 [−0.00004, +0.0040]** | +0.0023 \* | +0.0022 \* |
+| mountain | 82 | −0.0018 \* | −0.0008 | −0.0009 |
+| flat finish | 2,516 | −0.0009 \* | −0.0006 | −0.0008 |
+| uphill finish | 269 | −0.0019 \* | −0.0017 | −0.0019 \* |
+| hilly / uphill | 207 | −0.0025 \* | −0.0026 \* | −0.0028 \* |
+| crit / flat | 463 | +0.0020 | +0.0023 \* | +0.0022 \* |
+| mountain / flat | 73 | −0.0020 \* | −0.0011 | −0.0012 |
+| rolling / uphill, crit / uphill | 43, 10 | −0.0001, +0.0009 | +0.0007, +0.0015 | +0.0004, +0.0017 |
+
+- **Against TASK-64's following alone** (F64, letGo 3), old temperature on both: mean +0.0002 [−0.0002,
+  +0.0005], crit +0.0012 \*, mountain −0.0006 \*. The retune adds nothing to the 2,785's mean. Its cost is
+  on crits; its gain is in the physics.
+- **courseBench** (the 1,081 current-epoch races), as shown: mean −0.0013 [−0.0022, −0.0003] \*. Flat −0.0030
+  \*, mountain −0.0020 \*, hilly −0.0013, rolling −0.0010, crit +0.0015 [−0.0011, +0.0039]. As counted: mean
+  −0.0008, crit +0.0020 (n.s.).
+- **The 307 bench**, as shown: mean +0.0003 [−0.0012, +0.0017]; crit +0.0039 \* (59 races); uphill −0.0027 \*.
+  As counted: +0.0006, crit +0.0043 \*.
+- **TASK-52's third sample** (1,200, the start only): −0.0016 [−0.0037, +0.0005] as shown, −0.0010 as
+  counted. Hilly −0.0041, flat −0.0022, crit +0.0016.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers; the sim alone, 400 runs)
+
+W/kg on the three ascents; P(in the block 1 km out); expected place (rank) with vELO runs:
+
+| Real | Side | CP | real W/kg | sim-w1-default | TASK-64 | landed |
+|---|---|---|---|---|---|---|
+| 1 | home | 3.03 | 5.11 / 5.09 / 7.70 | 4.01 / 3.60 / 5.37; 0.08; 7.79 (10) | 4.18 / 3.69 / 5.41; 0.17; 7.57 (10) | 4.20 / 3.77 / 5.35; 0.20; 7.41 (9) |
+| 2 | home | 3.35 | 5.07 / 5.27 / 7.02 | 4.16 / 3.96 / 5.38; 0.26; 5.77 (7) | 4.24 / 4.05 / 5.47; 0.40; 5.71 (6) | 4.26 / 4.07 / 5.49; 0.37; 5.70 (7) |
+| 3 | away | 3.62 | 5.52 / 5.43 / 7.34 | 4.35 / 4.31 / 6.10; 0.54; 4.40 (4) | 4.37 / 4.36 / 6.22; 0.61; 4.46 (3) | 4.38 / 4.36 / 6.29; 0.56; 4.47 (3) |
+| 4 | away | 3.33 | 5.15 / 5.04 / 6.92 | 4.05 / 3.88 / 4.86; 0.37; 4.39 (3) | 4.11 / 3.91 / 4.92; 0.44; 4.62 (4) | 4.11 / 3.92 / 4.94; 0.40; 4.54 (4) |
+| 5 | away | 3.53 | 5.35 / 5.09 / 6.08 | 4.22 / 4.12 / 5.53; 0.47; 4.67 (5) | 4.25 / 4.17 / 5.63; 0.57; 4.75 (5) | 4.25 / 4.16 / 5.65; 0.52; 4.82 (5) |
+| 6 | home | 2.92 | 5.02 / 4.84 / 5.80 | 3.75 / 3.49 / 4.47; 0.13; 7.59 (9) | 3.87 / 3.55 / 4.53; 0.19; 7.54 (9) | 3.91 / 3.58 / 4.56; 0.18; 7.51 (10) |
+| 7 | home | 3.08 | 4.85 / 4.70 / 5.07 | 3.81 / 3.63 / 4.61; 0.29; 5.69 (6) | 3.90 / 3.67 / 4.65; 0.32; 5.74 (7) | 3.91 / 3.67 / 4.66; 0.33; 5.69 (6) |
+| 8 | away | 3.49 | 4.99 / 5.02 / 4.66 | 4.24 / 4.13 / 5.41; 0.36; 4.23 (2) | 4.31 / 4.19 / 5.51; 0.47; 4.25 (2) | 4.32 / 4.20 / 5.53; 0.39; 4.38 (2) |
+| 9 | home | 3.20 | 4.93 / 5.32 / 5.13 | 4.11 / 3.92 / 5.47; 0.31; 6.32 (8) | 4.19 / 4.04 / 5.54; 0.47; 6.15 (8) | 4.20 / 4.06 / 5.60; 0.41; 6.13 (8) |
+| 10 | away | 3.67 | 4.67 / 3.93 / 3.36 | 4.11 / 4.03 / 4.70; 0.47; 4.17 (1) | 4.15 / 4.02 / 4.74; 0.53; 4.22 (1) | 4.15 / 4.05 / 4.74; 0.52; 4.36 (1) |
+
+- The front block at lap 1's foot / top / lap 2's foot / top / 1 km out (real 10 / 10 / 8 / – / 8):
+  sim-w1-default 8.25 / 6.43 / 5.21 / 3.43 / 3.28; TASK-64 8.65 / 7.27 / 6.31 / 4.12 / 4.16; landed 7.80 /
+  6.94 / 5.31 / 3.85 / 3.88.
+- The winner is now 9th, not last. The home win chance is 7.6 % → 8.2 % (home won, 30:25).
+
+### What landed
+
+- `options.ts`: `R5` = R3 with letGo 1.5 (R4: 3), and W3 rides it. W3_WIN_SCALE is 1.2 / 1.2 / 1.16 / 1 / 1.
+  The tuning's plumbing (a temporary `t65` option for the drop shifts, the debt, the ease and the W′ shares)
+  is gone.
+- Everything else was searched and stays.
+- The final bundle reproduces the gate's runs exactly (14 of 14 races, all checkpoints).
+- 357 tests pass; tsc passes.
+
+### What it means, and next
+
+- **The fixed following didn't make the old parameters wrong for the forecast, only for the physics.** The
+  Brier surface around today's values is flat within ±0.0005. The one parameter whose fitted value
+  depended on the old, dear following is letGo, the fight for a move's wheel: with real following,
+  1.5 gives the real holders.
+- **Realism and the Brier pull apart on selection.** Every step toward real drop rates, more moves or more
+  late-climb losses costs the training Brier, temperature refitted or not. The sim's selections don't pick
+  the riders real races drop, so each one adds noise. That is TASK-62 and TASK-61 (climbs by each rider's
+  ability). Fixing *who* is dropped should come before raising *how many*.
+- **Left:**
+  - crits, consistently worse on every sample (+0.0015–0.0040), from letGo 1.5 (+0.0012 \* against the
+    following alone);
+  - the field still fresher than real at 1 Hz (smooth power, not the pace);
+  - finale drops and late-climb losses still at half the real rate;
+  - lone fronts at tops 0.20 (real 0.40);
+  - the attacker's sit-up after short moves.
+
+Scratch (none in git): `t65/`.
+- `run.sh`, `sweep.sh`, `opts.py`, `obj.py`, `objk.py`, `score.sh`, `search.log`, `r1–r6b.txt`, `big/`: the
+  search.
+- `ysuite.sh`, `yrep.sh`, `yrow.py`, `ys/`, `cu/`, `fm/`, `wy/`: the yardsticks.
+- `wy/out/realA`, `simA-base`, `cal.py`: the pace check.
+- `tf/` (`ws.py`, `gate.py`, `c3.py`, `fitcal.py`), `gbig/` (`tr-L15`, `L15`, `b307-L15`, `c3-L15`): the
+  temperature and the gate.
+- `inno65.ts`, `inno-L15.json`: Innsbruckring.
