@@ -174,6 +174,30 @@ describe('plan: how riders race', () => {
     expect(gapOf(mates, { regroup: { ...reach, sitters: true } })).toBeLessThan(gapOf(mates, { regroup: reach }) - 10);
   });
 
+  it('sitUp (TASK-57): over the top a front of both teams eases and a rider a few seconds behind rides back up to it', () => {
+    const riders = [rider(0, 'home'), rider(1, 'away'), { ...rider(2, 'home'), cp: 2.8 * 75, wPrime: 8000 }];
+    const course = { ...stretches([[2000, 0], [600, 0.06], [3000, -0.01], [3000, 0]]), climbs: [{ fromM: 2000, toM: 2600 }] };
+    const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
+    const gapOf = (o: SimOptions) => {
+      setSimOptions({ ...W3, ...o });
+      try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(W3); }
+    };
+    expect(W3.sitUp).toMatchObject({ q: 0.3, reachS: 10, ease: 0.85 });
+    // Dropped on the climb; with the front sitting up over every top (and a reach wide enough for this race) back on, else not.
+    const never = gapOf({ sitUp: undefined }), always = gapOf({ sitUp: { ...W3.sitUp!, q: 1, reachS: 60, afterM: 3000 } });
+    expect(never).toBeGreaterThan(30);
+    expect(always).toBeLessThan(10);
+    // Of one team the front doesn't wait.
+    const mates = riders.map((r) => ({ ...r, side: 'home' as const }));
+    setSimOptions({ ...W3, sitUp: { ...W3.sitUp!, q: 1, reachS: 60, afterM: 3000 } });
+    let oneTeam: number;
+    try { oneTeam = baseline(course, mates, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(W3); }
+    setSimOptions({ ...W3, sitUp: undefined });
+    let oneTeamNever: number;
+    try { oneTeamNever = baseline(course, mates, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(W3); }
+    expect(oneTeam).toBeCloseTo(oneTeamNever, 6);
+  });
+
   it('keeps a group closer on a climb when no one attacks', () => {
     // Without behaviour everyone climbs at their own pace and the strongest rides clear; racing, the group rides it together until it can't.
     const riders = [rider(0, 'home'), { ...rider(1, 'away'), cp: 4 * 75 }, rider(2, 'home'), rider(3, 'away')];

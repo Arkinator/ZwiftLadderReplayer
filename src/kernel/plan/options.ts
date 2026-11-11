@@ -94,6 +94,12 @@ export interface SimOptions {
    * easier). None: every move at the medians.
    */
   attackSpread?: { lnDur: number; lnPow: number; rho: number };
+  /**
+   * TASK-57 (doc-6): the front sits up over a climb's top. Per run and listed climb, with chance q: to afterM
+   * past its top, a group of both teams with a group behind within reachS eases to ease × its pace, and a
+   * group within reachS of a group of both teams ahead rides up to it in closeS (regroup's, with this reach).
+   */
+  sitUp?: { q: number; reachS: number; closeS: number; afterM: number; ease: number };
 }
 
 import { W1 } from './w1';
@@ -187,6 +193,14 @@ export const ATTACK_SPREAD: NonNullable<SimOptions['attackSpread']> = { lnDur: 0
  */
 export const R4: NonNullable<SimOptions['react']> = { ...R3, letGo: 3 };
 
+/**
+ * TASK-57 (doc-6): real fronts of both teams sit up over a climb's top and the riders a few seconds behind
+ * come back (training races, 7,484 with every rider's stream: 2–5 s behind at the top, back in the block
+ * 500 m on 0.27 against W3's 0.18; 5–15 s, 2 km on 0.10 against 0.05). Where they do, the front's power
+ * over the top is 12 % lower and the chasers' 12 % higher than where they don't. Fitted on 2,000 of them.
+ */
+export const SIT_UP: NonNullable<SimOptions['sitUp']> = { q: 0.3, reachS: 10, closeS: 30, afterM: 500, ease: 0.85 };
+
 /** W3's share of runs in vELO's order, fitted on its own runs (winchance-bench.py w3q5-velo-weight). */
 export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5, 0.2], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
 
@@ -218,8 +232,9 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * Morton's power-duration model (pd): the 2,785 held races' mean Brier 0.1188 → 0.1187, the start
  * 0.1695 → 0.1686 (doc-6 "TASK-47"). Since TASK-48 its win chance is shown through W3_WIN_SCALE
  * (winChance): 0.1187 → 0.1185 there. Since TASK-49 its moves are R4's with ATTACK_SPREAD (doc-6 "TASK-49").
+ * Since TASK-57 its fronts sit up over some climbs' tops (SIT_UP, doc-6 "TASK-57").
  */
-export const W3: SimOptions = { ...W3_Q5, react: R4, attackSpread: ATTACK_SPREAD, paceTable: PACE_37, climbDebt: true, pd: true, winScale: W3_WIN_SCALE };
+export const W3: SimOptions = { ...W3_Q5, react: R4, attackSpread: ATTACK_SPREAD, paceTable: PACE_37, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP };
 
 let opts: SimOptions = { ...W3 };
 

@@ -217,6 +217,8 @@ interface State {
   paceT: Float64Array;
   paceG: (Group | null)[];
   pace: { p: number; sits: boolean; chases: boolean }[];
+  /** sitUp: per listed climb, whether the front sits up over its top in this run (1). */
+  sitUp: Uint8Array;
 }
 
 const orderOf = (s: State, i: number, pos: number): Order | null => {
@@ -378,7 +380,10 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
   }
   const up = ahead(race, g, r.side), mate = (up & 1) > 0, opp = (up & 2) > 0;
   const k = race.groups.indexOf(g), next = k > 0 ? race.groups[k - 1] : null;
-  const rg = simOptions().regroup;
+  const rg0 = simOptions().regroup, su = simOptions().sitUp;
+  // TASK-57 (sitUp): over a top where the front sits up, chasers within its reach of a group of both teams ride up to it in its closeS.
+  const over = !!su && sitsUp(race, s, g.pos, su.afterM);
+  const rg = rg0 && over && next && mixed(race, next) ? { ...rg0, reachS: su!.reachS, closeS: su!.closeS } : rg0;
   // Within reach: regroup's, times the team's reaction level (planner's passive / aggressive; 1 as they race).
   const reach = rg ? rg.reachS * (s.bs[i].fight ?? 1) : 0;
   // Regroup's sitters: with the group ahead within reach, up to it rather than sitting in.
@@ -401,7 +406,31 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
       q = Math.max(q, resistance(r, v, grade, aeroShare(g.members.length, grade)) * v);
     }
   }
+  // sitUp: and a group of both teams with a group behind within its reach eases, waiting for it.
+  if (over) {
+    const back = race.groups[k + 1];
+    if (back && (g.pos - back.pos) / Math.max(1, back.v) <= su!.reachS && mixed(race, g)) q *= su!.ease;
+  }
   return { p: q, sits: false, chases: opp && !mate };
+}
+
+/** Whether a group holds riders of both teams. */
+const mixed = (race: Race, g: Group) => { const s0 = race.riders[g.members[0]].side; return g.members.some((j) => race.riders[j].side !== s0); };
+
+/** sitUp: whether pos is within afterM past the top of a listed climb where this run's front sits up. */
+function sitsUp(race: Race, s: State, pos: number, afterM: number): boolean {
+  const cs = race.course.climbs ?? [];
+  for (let k = 0; k < cs.length; k++) if (pos >= cs[k].toM && pos < cs[k].toM + afterM) return s.sitUp[k] === 1;
+  return false;
+}
+
+/** sitUp: per listed climb, from the run's seed (a stream of its own: the run's other draws stay as they were), whether the front sits up over its top. */
+function sitUpDraw(course: SimCourse, seed: number): Uint8Array {
+  const su = simOptions().sitUp, cs = course.climbs ?? [], out = new Uint8Array(cs.length);
+  if (!su) return out;
+  const rnd = mulberry32((seed ^ 0x51f15e) >>> 0);
+  for (let k = 0; k < cs.length; k++) out[k] = rnd() < su.q ? 1 : 0;
+  return out;
 }
 
 /** Whether someone in the group is attacking this second (their own move or the plan's). */
@@ -522,7 +551,7 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     bs, plan, next: new Int32Array(n), since: new Float64Array(n), until: new Float64Array(n), power: new Float64Array(n), letGo: new Int32Array(n).fill(-1),
     planT0: new Float64Array(plan?.attacks.length ?? 0).fill(NaN), planFrom: new Float64Array(plan?.attacks.length ?? 0), planDone: new Uint8Array(plan?.attacks.length ?? 0),
     inAttack, inOn, roled, protected: prot, rnd: mulberry32(d.seed ^ 0x9e3779b9), rec, counted: new Float64Array(n).fill(-1),
-    paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n),
+    paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n), sitUp: sitUpDraw(course, d.seed),
   } : null;
   // W2 with someone the models know; a race of strangers (no profiles) is ridden as W1.
   const w2 = d.w2 && d.day.some((r) => r.ml) ? w2Begin(course, d.day, d.w2, from, race.wbal) : null;
