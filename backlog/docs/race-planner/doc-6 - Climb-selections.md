@@ -5807,3 +5807,248 @@ Scratch (none in git): `t68/`.
 - `ysuite68.sh`, `yrep.sh`, `ys/`, `cu/`, `fm/`, `wy/`: the yardsticks. `gbig/` (`H`, `F`, `b307-*`, `c3-*`), `bigscore.py`,
   `cbscore.py`, `c3s.py`, `gate.log`: the gate. `inno/`: Innsbruckring.
 - `code.patch` (the gated change), `code-branch.patch` (the branch's commit).
+
+## TASK-62: the gate audited: the 2,785 Brier doesn't punish realism; the last kilometre counts the selection twice (12 Nov): no sim change
+
+**Outcome.** Nineteen gated pairs were re-read from their own runs on the 2,785 held races (paired, riders shuffled, no
+re-runs): the twelve realistic changes that lost or tied (TASK-51, 53, 54, 57's A, 59, 60, 61, 68), the four that won
+the mean and didn't land (on a type or a yardstick: TASK-58, TASK-60), and three landed changes as controls. **The gate
+measures what it should.** Every change, won or lost, moved discrimination, not calibration: recalibrated freely per
+checkpoint (cross-fitted), each Δ stays as it was, and the reliability term moves by 0.0003 at most (the head's
+temperature costs TASK-68 0.0005 of its 0.0023, at the start, 25 % and 50 %). The win Brier agrees with the riders'
+finishing order on the same races (Spearman of expected against real place: ρ = −0.93 over the 19 pairs, 16 of 19 with
+the same verdict). It disagrees with **structural** realism: TASK-49's per-rider block Brier 1 km out (ρ = −0.83 over 13
+changes; opposite sign in 10 of 12), the front group at the line moving towards real (ρ = −0.93). **The losses sit in
+one place: races whose last listed climb tops out inside the last kilometre** (936 of the 2,785). TASK-68 is +0.0065 \*
+there and +0.0002 on the other 1,849; TASK-51 +0.0010 \* / +0.0001; TASK-57's A +0.0012 \* / +0.0001. Inside that
+kilometre the sim orders each group by TASK-50's sprint model, which was fitted on real groups 1 km out against their
+real line order: it has learned the finale climb's selection already. T1 (TASK-46) then lets the sim's own drops on that
+climb keep their gap on top of it. **The selection is counted twice.** The oracle says the same: given the real front
+riders at the line, TASK-68 forecasts as well as the head (−0.0006, n.s.); on races whose last climb tops out earlier it
+is better with no oracle at all (−0.0013, n.s.; given the real riders −0.0024); inside the last kilometre it loses even
+given the real riders (+0.0026). On the training folds, handing the finale's climbs back to the head's draw takes back
+0.0011 \* of TASK-68's 0.0025 on fold A (−0.0029 \* on last-kilometre races) and 0.0005 on fold B (where TASK-68 was
++0.0004). The race's shape alone (the real front size) is worth nothing (0.1592 → 0.1592); inputs "on the day" (the
+race's own power added to the bests) +0.0002, n.s., for both, and leave TASK-68's loss as it was. **The gate's power:**
+a change's mean is seen from 0.0004 to 0.0017 (80 %, by how far it moves the chances; median 0.0009), a course type from
+0.0011 (hilly) to 0.0021 (crit, flat), uphill finishes 0.0020, the type × uphill cells 0.002–0.02. The type check as
+practised (five types, two finishes, the type × finish cells) fails a change with no effect at all in 23 % of gates.
+**Verdict: the foundation is wrong in one place, and the gate is right about it.** Keep TASK-46's mean on the 2,785;
+revise the type check (Holm over the five types); report the last-kilometre split and the riders' order with every gate;
+stop vetoing on block membership 1 km out. Resume TASK-68's branch with the finale left to the learned order.
+
+### The lost changes, decomposed (the 2,785 held races; each change's own gate runs, paired; `dec.py`, `summ.py`, `rank.py`, `fin2.py`)
+
+Δ mean Brier over the six checkpoints, as shown. "Recal.": both runs recalibrated per checkpoint by a logistic on
+logit p (two folds by race id, fitted on one, scored on the other): what any temperature or intercept could reach.
+AUC: of the home win, mean over the checkpoints. Sharpness: mean |p − ½|. "Last km": races whose last listed climb
+tops out within 1 km of the line (936), "rest" the other 1,849. Favourite: the base's side over ½; upsets: it lost (343–
+353 races). Front at line: the sim's front group at the line (real 2.59). The last two columns are per-rider, from the
+same runs: who is in the real front group at the line (AUC of the expected place, front against the rest) and the order
+within the real front group (Spearman).
+
+| | Δ mean [95 % CI] | start / live | recal. | AUC | sharpness | last km / rest | favourite won / upset | front at line | in the front, AUC | order within it |
+|---|---|---|---|---|---|---|---|---|---|---|
+| TASK-51 A | +0.0004 [+0.0001, +0.0007] \* | +0.0003 / +0.0004 \* | +0.0004 \* | −0.0007 | −0.0006 | **+0.0010 \*** / +0.0001 | +0.0003 \* / +0.0011 | 3.20 → 3.04 | +0.0007 | −0.0027 |
+| TASK-53 draft | −0.0002 [−0.0009, +0.0005] | +0.0011 / −0.0005 | −0.0003 | +0.0000 | −0.0080 | −0.0003 / −0.0002 | +0.0025 \* / −0.0170 \* | 3.20 → 3.21 | +0.0017 | −0.0049 |
+| TASK-54 moveTiming | +0.0015 [+0.0009, +0.0021] \* | +0.0009 \* / +0.0016 \* | +0.0013 \* | −0.0023 | +0.0016 | **+0.0022 \*** / +0.0011 \* | +0.0004 / +0.0089 \* | 3.20 → 2.80 | −0.0009 | −0.0156 \* |
+| TASK-54 parts + where | +0.0002 [−0.0001, +0.0005] | −0.0002 / +0.0003 \* | +0.0002 | −0.0005 | −0.0003 | +0.0007 \* / +0.0000 | −0.0000 / +0.0023 \* | 3.20 → 3.15 | +0.0010 | +0.0006 |
+| TASK-57 A + sit-up | +0.0005 [+0.0002, +0.0008] \* | +0.0004 / +0.0005 \* | +0.0005 \* | −0.0006 | −0.0005 | **+0.0012 \*** / +0.0001 | +0.0004 \* / +0.0013 | 3.23 → 3.07 | +0.0001 | −0.0012 |
+| TASK-58 V1 | −0.0008 [−0.0013, −0.0002] \* | −0.0014 \* / −0.0006 \* | −0.0008 \* | +0.0012 | −0.0043 | −0.0012 \* / −0.0006 | +0.0009 \* / −0.0117 \* | 3.23 → 4.00 | +0.0022 | +0.0259 \* |
+| TASK-58 draft alone | −0.0008 [−0.0014, −0.0002] \* | −0.0014 \* / −0.0007 \* | −0.0008 \* | +0.0012 | −0.0045 | −0.0010 \* / −0.0007 | +0.0011 \* / −0.0126 \* | 3.23 → 4.06 | +0.0013 | +0.0232 \* |
+| TASK-59 1: the surge | +0.0005 [+0.0003, +0.0007] \* | +0.0004 / +0.0005 \* | +0.0004 \* | −0.0008 | −0.0002 | +0.0008 \* / +0.0003 \* | +0.0004 \* / +0.0009 | 3.23 → 2.90 | −0.0014 | −0.0111 \* |
+| TASK-59 2 + 3 | +0.0007 [+0.0003, +0.0011] \* | +0.0002 / +0.0008 \* | +0.0007 \* | −0.0010 | +0.0002 | **+0.0014 \*** / +0.0004 | +0.0002 / +0.0043 \* | 3.23 → 3.07 | −0.0006 | −0.0020 |
+| TASK-59 1 + 2 + 3 | +0.0012 [+0.0007, +0.0017] \* | +0.0010 \* / +0.0012 \* | +0.0011 \* | −0.0017 | −0.0000 | **+0.0020 \*** / +0.0008 \* | +0.0006 \* / +0.0051 \* | 3.23 → 2.77 | −0.0014 | −0.0144 \* |
+| TASK-59 all four | +0.0017 [+0.0011, +0.0023] \* | +0.0018 \* / +0.0017 \* | +0.0016 \* | −0.0025 | +0.0003 | **+0.0029 \*** / +0.0011 \* | +0.0009 \* / +0.0071 \* | 3.23 → 2.70 | −0.0016 | −0.0224 \* |
+| TASK-60 AS | −0.0004 [−0.0006, −0.0001] \* | −0.0003 / −0.0004 \* | −0.0003 \* | +0.0006 | −0.0008 | −0.0004 \* / −0.0003 \* | +0.0000 / −0.0028 \* | 3.23 → 3.45 | −0.0002 | +0.0045 |
+| TASK-60 F1 | −0.0010 [−0.0018, −0.0003] \* | −0.0010 / −0.0010 \* | −0.0010 \* | +0.0018 | −0.0056 | −0.0013 \* / −0.0009 | +0.0014 \* / −0.0167 \* | 3.23 → 4.37 | +0.0013 | +0.0327 \* |
+| TASK-60 V3R | −0.0001 [−0.0008, +0.0007] | +0.0009 / −0.0002 | −0.0001 | −0.0001 | −0.0083 | −0.0001 / −0.0000 | +0.0027 \* / −0.0168 \* | 3.23 → 3.57 | +0.0032 \* | −0.0153 \* |
+| TASK-61 I2 | +0.0005 [−0.0001, +0.0012] | −0.0008 / +0.0008 \* | +0.0005 | −0.0006 | +0.0063 | −0.0002 / +0.0009 \* | −0.0007 \* / +0.0080 \* | 3.81 → 3.95 | −0.0023 \* | +0.0014 |
+| **TASK-68** | **+0.0023 [+0.0011, +0.0035] \*** | +0.0023 \* / +0.0023 \* | +0.0020 \* | −0.0030 | +0.0043 | **+0.0065 \*** / +0.0002 | +0.0011 \* / +0.0100 \* | 4.10 → 3.51 | **+0.0035 \*** | **−0.0330 \*** |
+| landed: TASK-57 sit-up | −0.0000 [−0.0001, +0.0001] | −0.0001 / +0.0000 | −0.0000 | −0.0001 | −0.0002 | −0.0001 / +0.0000 | +0.0000 / −0.0000 | 3.20 → 3.23 | +0.0009 \* | +0.0022 |
+| landed: TASK-64 + 65 | −0.0009 [−0.0018, −0.0001] \* | −0.0008 / −0.0010 \* | −0.0009 \* | +0.0017 | −0.0073 | −0.0013 / −0.0008 | +0.0019 \* / −0.0195 \* | 3.23 → 3.81 | +0.0029 \* | +0.0172 \* |
+| landed: TASK-67 | −0.0004 [−0.0012, +0.0003] | −0.0012 / −0.0003 | −0.0005 | +0.0006 | +0.0005 | −0.0005 / −0.0004 | +0.0005 / −0.0069 \* | 3.81 → 4.10 | −0.0024 | +0.0163 |
+
+The pairs reproduce their sections' numbers exactly (TASK-51 on f680961; TASK-58/59 against `t57/big/SU`; TASK-61
+against `t61/gbig/H`; TASK-68 against `t67/gbig/F`).
+
+- **Discrimination, not calibration.** The recalibrated Δ is the Δ (largest gap 0.0003); the Murphy reliability term
+  moves by −0.0002 to +0.0003, the resolution term carries the rest. ΔAUC tracks Δ Brier at ρ = −0.99. As counted (no
+  temperature) the verdicts are the same (TASK-68 +0.0018 \*: its start is +0.0009 as counted against +0.0023 as shown,
+  25 % +0.0019 against +0.0030; the head's temperature sharpens a sim that is sharper already).
+- **Sharper and less discriminating.** The changes that lose make the chances sharper (TASK-61 +0.006, TASK-68 +0.004)
+  or leave them, and lose most on upsets (TASK-68 +0.0100 \* on 343 races, +0.0011 \* where the favourite won). The ones
+  that win flatten the chances (−0.004 to −0.008) and gain on upsets (−0.012 to −0.020) at a small cost where the
+  favourite won. A few races decide every verdict: the 5 % with the largest |Δ| carry 1.2–2.8 × the total; without them
+  the sign turns for TASK-61, TASK-68, TASK-58 V1 and TASK-65 alike. No change moves the home side (|Δ chance| ≤ 0.3
+  points).
+- **The last kilometre.** TASK-51, TASK-57's A and TASK-68 lose only on races whose last climb tops out within 1 km of
+  the line; TASK-54 and TASK-59 lose twice as much there as elsewhere. By the last climb's distance from the line,
+  TASK-68: under 300 m +0.0066 \* (494 races), 300 m–1 km +0.0063 \* (442), 1–1.5 km +0.0031 (163), 1.5–5 km −0.0002
+  (806), 5 km+ −0.0002 (513), no listed climb +0.0002 (367). The changes that win the mean gain most there too (TASK-64
+  + 65 −0.0063 \* at 1–1.5 km; TASK-60 F1 the same). TASK-61's I2 kept the finale as it was and loses elsewhere (+0.0009
+  \*).
+- **Why there.** `w2Finish` orders each group by `sprintScores` from 1 km out (SPRINT_FROM_M), TASK-50's conditional
+  logit fitted on real groups 1 km out against their real line times, with the 40 s term and the grade terms for rising
+  finishes; the real finale climb's drops are in its labels. T1 keeps the gap of a rider the sim drops on a climb
+  topping out after that point. So the more realistic the sim's finale drops (TASK-68: the finale's 3 min+ out 0.43 →
+  0.63), the more of the order is decided twice: once by the learned order, once by the draw, and the draw's order wins.
+- **Per rider, TASK-68 knows better who is in the front group at the line** (AUC +0.0035 \*) and orders the real front
+  group worse (−0.033 \*; hilly −0.060 \*), on last-kilometre races and elsewhere alike (−0.032 and −0.033). The order
+  within is where its sharper selection shows in the expected places; it costs the team's win only in the last
+  kilometre.
+- **Moves.** TASK-54's and TASK-59's layers also lose away from the finale (+0.0008 to +0.0011 \*): more moves and
+  surges late, whose drops don't follow ability (TASK-61: half the sim's losses on climbs, ranked at chance). TASK-68
+  replaced that on listed climbs; the layers have never been tried on its base.
+
+### The per-rider yardsticks against the win Brier
+
+| Across the pairs (Spearman) | ρ with Δ win Brier | agrees? |
+|---|---|---|
+| Δ place order, expected against real place (same races, 19 pairs) | −0.93 | yes (16 of 19 the same verdict) |
+| Δ AUC of the win chance (19) | −0.99 | yes |
+| Δ TASK-49 per-rider Brier, block 1 km out (doc-6's numbers, 13 changes) | −0.83 | **no** (opposite sign in 10 of 12) |
+| front group at the line moving towards real (19) | −0.93 | **no** |
+| P(the sim's front size = the real one) (19) | +0.91 | **no** |
+| Δ team score, expected home points against real (19) | −0.13 | none |
+| Δ lost within 60 s of a checkpoint, per rider (the HUD's lost rule, from the real state) | | flat (0.0128–0.0135 in every pair) |
+
+- **The riders' finishing order agrees with the team's win.** It is the same thing at a finer grain: who finishes where.
+  The win Brier is not an artefact of team scoring.
+- **Structural realism disagrees, and systematically.** The changes that keep the field together (TASK-58, TASK-60 F1,
+  TASK-64 + 65: the front at the line 3.2 → 3.8–4.4, real 2.6) forecast who is in the block 1 km out worse (+0.012 to
+  +0.036) and the result better. The ones that split it (TASK-54, 59, 68) do the opposite. In a block that reaches the
+  line together the learned order decides; each split the sim adds in the last kilometre replaces it with the draw.
+- **TASK-38's team Brier from a climb's foot** agreed with the win Brier where it was run (TASK-58 V1 0.1198 → 0.1191,
+  TASK-60 F1 0.1187). **TASK-57's comebacks** don't line up either way (V1 further from real and better; TASK-68 too
+  many comebacks and worse).
+
+### The oracle (`yo-*.mjs`, `yr-*.mjs`, `cond.py`; scratch worktrees outside the repo)
+
+**Real splits at a checkpoint are the gate's own live checkpoints.** Five of the six checkpoints start the sim from the
+race as it stood: every rider's real group and position, W′ from their real power (`startAt`, `w2Start`). The gate is
+five-sixths an oracle on splits already, and the realistic changes lose there too:
+
+| Brier | start | 25 % | 50 % | 75 % | 90 % | 1.5 km |
+|---|---|---|---|---|---|---|
+| head (`t67/gbig/F`) | 0.1583 | 0.1439 | 0.1222 | 0.0973 | 0.0836 | 0.0810 |
+| TASK-68 | 0.1606 | 0.1469 | 0.1263 | 0.0990 | 0.0856 | 0.0817 |
+| Δ | +0.0023 \* | +0.0030 \* | +0.0041 \* | +0.0017 \* | +0.0020 \* | +0.0007 |
+
+From the real state at 75 % and 90 % TASK-68 still loses: what costs is how it rides the rest, the finale included.
+
+**The conditional oracle** (start, 1,000 runs per race, as counted): the sim's own runs, kept where its race came out
+with the real shape (its front group at the line as big as the real one), or the real selection (the same riders in it).
+A race counts when both sims have 5+ such runs.
+
+| | races | head | TASK-68 | TASK-68 − head |
+|---|---|---|---|---|
+| all runs | 2,785 | 0.1593 | 0.1601 | +0.0008 [−0.0007, +0.0023] |
+| runs with the real front size | 2,773 | 0.1592 (all runs 0.1592) | 0.1605 | +0.0013 [−0.0007, +0.0035] |
+| runs with the real front riders | 1,997 | 0.1287 (all runs 0.1458) | 0.1281 | −0.0006 [−0.0047, +0.0033] |
+| last climb inside the last km: all runs / the real riders | 936 / 723 | 0.1590 / 0.1388 | 0.1640 / 0.1414 | **+0.0049 \*** / +0.0026 |
+| the rest: all runs / the real riders | 1,849 / 1,274 | 0.1594 / 0.1229 | 0.1581 / 0.1205 | −0.0013 / −0.0024 |
+
+- A run with the real front size is 0.170 of the head's runs, 0.219 of TASK-68's; the real front riders 0.038 against
+  0.052 (last-kilometre races 0.048 / 0.074). TASK-68's selection is more often the real one.
+- **The race's shape is worth nothing to the forecast** (0.1592 either way). **Who is in front is worth a lot** (0.1458
+  → 0.1287, between what the real splits at 25 % and at 50 % are worth). Realism that gets the size right pays only if
+  it gets the riders.
+- **Given the real front riders TASK-68 is as good as the head**, better on crits (−0.009) and mountains (−0.018), worse
+  on hilly (+0.003), none significant. Away from the last kilometre it is better without any oracle. **Realism pays
+  under this scoring, except where the finale counts it twice:** there TASK-68 loses even given the real riders.
+
+**Inputs on the day** (`ORACLE=pre`: the race's own power curve up to 1.5 km out, 5 s–20 min, added to each rider's
+history as a race the day before; leaky by design): the head 0.1144 → 0.1146 (+0.0002 [−0.0006, +0.0010]), the riders'
+order +0.005 \*; TASK-68 0.1167 → 0.1169 (+0.0002). With the day's inputs on both, TASK-68 − head is +0.0023 [+0.0012,
++0.0035] \* as before: last km +0.0068 \*, the rest +0.0001. The day's power before the finale is over the scouted best
+for only 5–8 % of riders (15 % at 10 min); the race's own 5 min W/kg orders the result no better than the scouted best
+(Spearman 0.415 against 0.409; the sim's expected place 0.530, vELO 0.517 on the 535 races with it). Rider inputs are
+not a lever this oracle can find.
+
+**The finale handed back** (diagnostic, training folds only: TASK-63's A and B, 100 + 70 runs, seed 1, common random
+numbers; `wt68f`, `T62_FIN_HEAD`): TASK-68 as gated with the head's drop draw (TASK-37's chance, no shock, drops
+anywhere up) on climbs topping out within 1.5 km of the line, and the reverse.
+
+| Δ against the head | fold A | last km / rest | fold B | last km / rest |
+|---|---|---|---|---|
+| TASK-68 as gated | +0.0025 [+0.0007, +0.0044] \* | +0.0044 \* / +0.0016 | +0.0004 [−0.0015, +0.0023] | +0.0034 / −0.0013 |
+| finale climbs by the head's draw | +0.0014 [+0.0000, +0.0028] \* | +0.0015 / +0.0014 | −0.0000 [−0.0015, +0.0014] | +0.0016 / −0.0010 |
+| only the finale by TASK-68's draw | +0.0017 [+0.0002, +0.0034] \* | +0.0037 \* / +0.0007 | +0.0002 [−0.0015, +0.0019] | +0.0026 / −0.0012 |
+| finale by the head's against TASK-68 | **−0.0011 [−0.0019, −0.0003] \*** | −0.0029 \* / −0.0002 | −0.0005 [−0.0014, +0.0005] | −0.0017 / +0.0003 |
+
+The finale's draw alone is two-thirds of TASK-68's last-kilometre loss on fold A. What's left there comes from its other
+finale parts (moves on the climb decided by the draw, the dropped riders' own pace); fold A also loses 0.0014 elsewhere,
+which the 2,785 doesn't (+0.0002).
+
+### The gate's power (`power.py`, `rule.py`)
+
+The smallest true Δ the gate sees 80 % of the time (two-sided 5 %, 2.8 × the paired SE). The SE grows with how much a
+change moves the chances, so the range runs from the smallest change here (TASK-57's sit-up) to the largest (TASK-68);
+the median is a typical change.
+
+| | n | median | range |
+|---|---|---|---|
+| all | 2,785 | 0.0009 | 0.0001–0.0017 |
+| flat finish / uphill finish | 2,516 / 269 | 0.0009 / 0.0020 | 0.0001–0.0016 / 0.0005–0.0097 |
+| hilly | 803 | 0.0011 | 0.0002–0.0042 |
+| rolling | 737 | 0.0015 | 0.0003–0.0028 |
+| mountain | 82 | 0.0016 | 0.0007–0.0108 |
+| crit | 473 | 0.0020 | 0.0004–0.0040 |
+| flat | 690 | 0.0021 | 0.0002–0.0032 |
+| hilly / uphill, mountain / uphill | 207, 9 | 0.0022, 0.0021 | to 0.0115, to 0.0219 |
+| crit / uphill, rolling / uphill | 10, 43 | 0.0043, 0.0056 | to 0.0267, to 0.0233 |
+
+- **The type check fails changes that do nothing.** With each pair's per-race Δ sign-flipped (a change of no effect with
+  the same spread), "no course type significantly worse" fails 12 % of the time over the five types and **23 %** over
+  the types, the two finishes and the type × finish cells (n ≥ 9), as it was practised. It wasn't applied the same way
+  either: TASK-65 landed with crits +0.0020 as shown (the CI touching 0) and +0.0023 \* as counted; TASK-58's draft and
+  TASK-60's F1 didn't, for crits +0.0016 \* and +0.0021 \*.
+- **The type checks didn't stop realism.** Re-judged with Holm over the five types (one-sided, family 5 %; cells for
+  information), TASK-58 (V1 and the draft alone), TASK-60 F1 and TASK-64 + 65 pass. TASK-51, 54, 59, 61 and 68 still
+  fail: they lose the mean (TASK-61's I2 +0.0005, n.s.).
+- **The verdicts replicate.** TASK-68: the 2,785 +0.0023 \*, courseBench +0.0017, the 307 +0.0029 \*, the third sample
+  +0.0008, fold A +0.0025 \*, fold B +0.0004; the same sign on six samples.
+- **By checkpoint.** Averaging the six halves the start's SE (TASK-68 0.00061 against 0.00096; 0.4–0.5 × for most
+  pairs), and the start alone would have missed TASK-68 as counted (+0.0009). Equal weights stay.
+
+### What it means, and next
+
+- **The gate doesn't punish realism.** Its Brier is proper and its verdicts are discrimination, they agree with the
+  riders' finishing order, and they replicate. A sim with TASK-68's realism forecasts better wherever the selection is
+  not counted twice, and as well as the head given the real front riders.
+- **The foundation is wrong in one place: the last kilometre.** The learned sprint order (fitted on real groups 1 km
+  out) already holds the finale climb's selection; T1 adds the sim's own drops on top and keeps their gaps. Every change
+  that made the finale more selective (more intensity, more drops, surges, late moves) paid for it there. The structural
+  yardsticks reward exactly those changes, which is why they disagree with the win Brier.
+- **The second error is moves that select at random** (TASK-54/59 away from the finale; TASK-61's half of the losses).
+  TASK-68 replaced them on listed climbs; late moves on its base are untried.
+- **The gate, revised (proposed; TASK-46's rule was the user's decision, and so is this one):**
+  1. Keep: the 2,785, the mean over the six checkpoints with equal weights, paired, as shown and as counted. A change
+     lands when its mean is not worse (Δ ≤ 0 as shown, not significantly worse as counted).
+  2. A course type vetoes only when it is significantly worse after Holm over the five types (one-sided, family 5 %).
+     Finishes and type × finish cells are reported, not vetoes.
+  3. Every gate also reports, from the same runs: the last-kilometre split (the last listed climb inside the last km or
+     not), and the riders' order (place Spearman; in the front group at the line, AUC; the order within it).
+  4. Block membership 1 km out (TASK-49) and the front's size are realism yardsticks for the foundation's measurement,
+     not vetoes: they anti-correlate with the forecast while the finale counts the selection twice. No composite: the
+     per-rider order already agrees with the Brier, and the structural ones would pull the gate towards splits the
+     learned order then mis-scores.
+- **Resume TASK-68's branch (`task-68-selection`), in this order:**
+  1. **One selection in the last kilometre.** Within the sprint's reach, the learned order decides alone: no draw on
+     climbs topping out after 1 km out and no T1 there (dropped riders rejoin the block's order), or refit TASK-50's
+     sprint model on groups at the foot of the finale climb so the draw decides only what the labels don't. Measure on
+     fold A/B, last-km races (the head's draw there took back 0.0011 \* on fold A).
+  2. Then TASK-68's next steps 2–3 (groups with a length, comebacks), then late moves by the draw (TASK-54/59's timing
+     on TASK-68's base), retune, and gate once with the revised rule.
+
+Scratch (none in git): `t62/`.
+- `lib.py`, `pairs.txt`, `dec.py` (`dec.txt`, `dec-raw.txt`, `dec-rows.json`), `summ.py`, `tableA.txt`, `rank.py`,
+  `rank2.py`, `fin.py`, `fin2.py`, `check.py`: the decomposition. `inputs.py`, `dump.mjs`, `dump-held.jsonl`: the
+  inputs.
+- `power.py`, `rule.py` (`power.txt`, `rule.txt`): the power and the rule.
+- `yo-head.mjs`, `yo-68.mjs` (`ORACLE=pre|full`), `yr-wt.mjs`, `yr-wt68.mjs` (every run's result), `yo-68f.mjs`
+  (`T62_FIN_HEAD`), `cond.py` (`cond.txt`), `run.sh`, `chain*.sh`, `big/` (`head-Opre`, `68-Opre`, `runs-head`,
+  `runs-68`, `A|B-68fin`, `A|B-68non`, `rep*`), `diag.txt`: the oracles. `src/`
+  (`sim-yardstick-oracle.ts`, `sim-yardstick-runs.ts`, `t62-dump.ts`) and `code-68f.patch` (TASK-68's `code.patch` +
+  `T62_FIN_HEAD`) are their sources; built in scratch worktrees outside the repo, since removed (no branch).
