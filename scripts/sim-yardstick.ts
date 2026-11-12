@@ -135,6 +135,8 @@ async function one(id: string) {
     const st = startAt(race, riders, course.lengthM, t, course);
     const ms = masterOf(riders, SEED);
     let w = 0, dr = 0, hp = 0;
+    // The riders' expected places and the front group at the line from this checkpoint (TASK-62/69: the riders' order with every gate).
+    const lplace = new Float64Array(n), lfront: number[] = [];
     const lostN = HS.map(() => new Float64Array(n)), kSum = new Float64Array(n), kN = new Float64Array(n);
     // Mates: the rider's group at t, without them.
     const groupOfI = new Int32Array(n).fill(-1);
@@ -150,7 +152,9 @@ async function one(id: string) {
         for (let i = 0; i < n; i++) if (!Number.isNaN(rc.finish[i])) p[i] = course.lengthM + (rc.t - rc.finish[i]) * 10;
         pos.push(p);
       } : undefined);
-      const { team } = result(riders, run.finish);
+      const { team, order: lorder, inFront: lin } = result(riders, run.finish);
+      lorder.forEach((i, at) => { lplace[i] += (at + 1) / LIVE_RUNS; });
+      lfront.push(lin);
       if (team.home > team.away) w++; else if (team.home === team.away) dr++;
       hp += team.home / LIVE_RUNS;
       if (track) {
@@ -176,7 +180,7 @@ async function one(id: string) {
       };
     }).filter(Boolean);
     const share = shareOf(st, course.lengthM), sh = winChance({ win: w / LIVE_RUNS, draw: dr / LIVE_RUNS, loss: 1 - (w + dr) / LIVE_RUNS }, share);
-    return { cp: ci + 1, t, pWin: sh.win, pDraw: dr / LIVE_RUNS, raw: w / LIVE_RUNS, share, home: hp, nGroups: st.groups.length, lost };
+    return { cp: ci + 1, t, pWin: sh.win, pDraw: dr / LIVE_RUNS, raw: w / LIVE_RUNS, share, home: hp, nGroups: st.groups.length, lost, place: [...lplace], front: lfront };
   });
   return {
     race: id, n, lengthM: course.lengthM, scaleD: scale, from: riders.map((r) => r.from[0]).join(''),

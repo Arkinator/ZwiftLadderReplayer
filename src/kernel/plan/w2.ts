@@ -9,7 +9,7 @@ import models from './w2-models.json';
 
 // W2 (4 Nov): the Ladder HUD's sprint model inside the sim, as fitted there (ml/live.py) and
 // refitted for Wattson with every rider as the default rider, on the training races only
-// (scripts/w2-models.py → w2-models.json): at 1 km to go, each rider's score in their group's
+// (scripts/w2-models.py → w2-models.json): at 1 km to go (or a finale climb's foot, TASK-69), each rider's score in their group's
 // sprint (a conditional logit: the order is drawn as score + Gumbel noise). Its inputs are rebuilt
 // as the HUD builds them (Ladder Buddy's src/fit/ml-features.js and src/analysis/ml-live.js): the
 // rider's ability from their profile before the race day, and their state from the power they put
@@ -334,8 +334,14 @@ export function hrRow(P: ArrayLike<number>, H: ArrayLike<number>, t: number, b: 
 
 // ── The course: its climbs ─────────────────────────────────────────────────────────────────────
 
-/** The sprint's inputs are read this far from the line. */
+/** The sprint's inputs are read this far from the line (or at the foot of a finale climb: sprintFrom). */
 export const SPRINT_FROM_M = 1000;
+/**
+ * TASK-69 (doc-6): a last listed climb that tops out inside the last km with its foot before 1 km out (and no more than
+ * this far from the line) is the sprint: the groups at its foot sprint together, ordered by the sprint model refitted on
+ * real groups at such feet. Further out, the climb is a selection like any other and the sprint is read 1 km out.
+ */
+export const SPRINT_FOOT_MAX_M = 3000;
 
 export interface W2Climb {
   fromM: number;
@@ -367,8 +373,18 @@ export function w2Climbs(c: SimCourse): W2Climb[] {
   return out;
 }
 
-/** The finale's inputs for the sprint (ml-live.js: the last km). */
-export const finaleSeg = (c: SimCourse): Row => ({ ...seg(c, c.lengthM - SPRINT_FROM_M, c.lengthM - 1), seg_m: 999 });
+/**
+ * Where the sprint is read, m from the start: 1 km out, or the foot of the last listed climb when it tops out inside the
+ * last km and its foot is before 1 km out, within SPRINT_FOOT_MAX_M of the line (TASK-69).
+ */
+export function sprintFrom(c: SimCourse, climbs: W2Climb[] = w2Climbs(c)): number {
+  const L = c.lengthM, km = L - SPRINT_FROM_M;
+  const last = climbs.length ? climbs.reduce((a, x) => (x.toM > a.toM ? x : a)) : null;
+  return last && last.toM > km && last.fromM < km && last.fromM >= L - SPRINT_FOOT_MAX_M ? last.fromM : km;
+}
+
+/** The finale's inputs for the sprint (ml-live.js: the last km; from a finale climb's foot, from there: TASK-69). */
+export const finaleSeg = (c: SimCourse, from = c.lengthM - SPRINT_FROM_M): Row => ({ ...seg(c, from, c.lengthM - 1), seg_m: 999 });
 
 // ── Rows for a group ────────────────────────────────────────────────────────────────────────────
 
@@ -392,7 +408,8 @@ function rows(ms: Member[], extra: Row): Row[] {
  * Each known member's sprint score (same order), at `speed` m/s. TASK-50: the model is refitted on
  * the training races' groups 1 km out (doc-6), its inputs from ladder + ZwiftPower bests, and it
  * weighs the last km's grade (% uphill) by the rider's CP W/kg and ln(kg): on a rising finish the
- * stronger, lighter rider's sprint counts more.
+ * stronger, lighter rider's sprint counts more. TASK-69: refitted with the groups at a finale climb's foot where the sprint
+ * is read there (sprintFrom; the grade then from the foot to the line).
  */
 export function sprintScores(ms: Member[], finale: Row, speed: number): number[] {
   const w60 = ms.map((m) => meanLast(m.x, 60) / m.b.kg), w60m = median(w60) ?? 0;
@@ -463,7 +480,7 @@ export interface W2Run {
   /** Dropped: from where, to the climb's top (NaN: not dropped). */
   dropAt: Float64Array;
   dropTop: Float64Array;
-  /** The sprint: each rider's group at 1 km to go (−1: none yet), and score (a rider the models don't know: the group's median). */
+  /** The sprint: each rider's group at the sprint (sprintM; −1: none yet), and score (a rider the models don't know: the group's median). */
   block: Int32Array;
   score: Float64Array;
   blocks: number;
@@ -488,12 +505,14 @@ export interface W2Run {
   climbK: Float64Array;
   /** Per climb × rider, the shock of the group they were decided in (TASK-68); NaN: not decided. */
   z: Float64Array;
+  /** Where the groups sprint together from (sprintFrom), m. */
+  sprintM: number;
 }
 
 interface Who { members: number[]; pos: number; v: number }
 
 export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: { groups: Who[]; ml?: W2Start } | null, wbal: Float64Array, base: SimRider[] = riders): W2Run {
-  const n = riders.length, climbs = w2Climbs(course);
+  const n = riders.length, climbs = w2Climbs(course), sprintM = sprintFrom(course, climbs);
   const basis = riders.map((r) => r.ml ?? null);
   const st: W2Run = {
     climbs, basis,
@@ -502,8 +521,9 @@ export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: 
     decided: new Uint8Array(climbs.length * n),
     dropAt: new Float64Array(n).fill(NaN), dropTop: new Float64Array(n).fill(NaN),
     block: new Int32Array(n).fill(-1), score: new Float64Array(n), blocks: 0,
-    finale: finaleSeg(course), lengthM: course.lengthM, d, hr: from?.ml?.hr ?? null, riders, base, wbal, climbS: new Float64Array(climbs.length).fill(NaN),
+    finale: finaleSeg(course, sprintM), lengthM: course.lengthM, d, hr: from?.ml?.hr ?? null, riders, base, wbal, climbS: new Float64Array(climbs.length).fill(NaN),
     b40: shortFinale(course, riders, climbs), climbK: climbFactors(course, riders).k, z: new Float64Array(climbs.length * n).fill(NaN),
+    sprintM,
   };
   if (from) {
     from.groups.forEach((g, gi) => {
@@ -513,7 +533,7 @@ export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: 
         if (g.pos < c.toM) decide(st, k, g.members, g.pos, gi > 0 ? 1 : 0);
         else for (const i of g.members) st.decided[k * n + i] = 1;
       });
-      if (g.pos >= course.lengthM - SPRINT_FROM_M) sprintBlock(st, g.members, g.v);
+      if (g.pos >= sprintM) sprintBlock(st, g.members, g.v);
     });
   }
   return st;
@@ -527,11 +547,12 @@ export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: 
  * ordered logit on the training races gives β 5.44 / 3.55 per ln(W/kg); on top of the sprint model's
  * score, which already reads short bests, half that was best of ×1, ×½ and ×¼ on the 2,785 held races.
  * TASK-50: refitted jointly with the sprint model on the training races (ladder + ZwiftPower bests):
- * 1.37 on an uphill finish, 0.14 with the top 0.3–1.5 km out.
+ * 1.37 on an uphill finish, 0.14 with the top 0.3–1.5 km out. TASK-69: refitted with the sprint model read at a finale
+ * climb's foot: 1.26 / 0.09.
  * The climb's duration: the field's median rider up it at the levers' finale intensity (doc-6 "Climb
  * levers", the finale column of L1, by duration × grade × dominance).
  */
-export const SHORT_FINALE = { maxS: 90, fromEndM: 1500, uphillM: 300, uphill: 1.37, finale: 0.14 };
+export const SHORT_FINALE = { maxS: 90, fromEndM: 1500, uphillM: 300, uphill: 1.2645, finale: 0.0935 };
 /** The levers' L1 finale intensity (power ÷ CP) by duration (< 45, 45–90, 90–180, 180 s+) × grade (< 3, 3–5, 5 %+) × dominant (no, yes). */
 const L1_FINALE = [
   [[1.391039627039627, 1.320489851150203], [1.387900855920114, 1.4984999999999997], [1.38112987012987, 1.5023787878787878]],
@@ -712,10 +733,10 @@ function sprintBlock(st: W2Run, ids: number[], speed: number) {
   for (const i of ids) { st.block[i] = b; st.score[i] = of.get(i) ?? med; }
 }
 
-/** After a second of the race: every rider's state, then the models' calls for the groups that reached a climb's foot or 1 km to go. `prev`: each rider's position before it. */
+/** After a second of the race: every rider's state, then the models' calls for the groups that reached a climb's foot or the sprint (sprintM). `prev`: each rider's position before it. */
 export function w2Second(st: W2Run, groups: Who[], power: Float64Array, prev: Float64Array): void {
   for (const g of groups) for (const i of g.members) { const x = st.x[i]; if (x) push(x, st.basis[i]!, power[i]); }
-  const sprintM = st.lengthM - SPRINT_FROM_M;
+  const sprintM = st.sprintM;
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi];
     let lo = Infinity;
@@ -744,18 +765,17 @@ export function w2Spent(st: W2Run, i: number, pos: number): boolean {
 export const w2Glued = (st: W2Run, i: number, pos: number) => !(pos >= st.dropAt[i] && pos < st.dropTop[i]);
 
 /**
- * The line: inside each group that sprinted together (its block at 1 km to go), the places by score
- * and luck, on the group's own times. Riders dropped on a climb that tops out in the last km keep
- * their place behind (T1, TASK-41/43/46: the split a finale climb makes is real; the sim's own
- * few-second gaps in a sprint are not, and the fitted sprint model orders them better). After a
+ * The line: inside each group that sprinted together (its block at the sprint: 1 km to go, or a finale climb's foot),
+ * the places by score and luck, on the group's own times. One selection (TASK-69, doc-6): the sprint model was fitted on
+ * real groups there against their real line order, so it holds the finale climb's selection already. Riders the climb's
+ * draw drops after that point keep their gaps in the group's times (how many lose time), but who takes those times is
+ * the model's order: T1 (TASK-46) kept the drawn riders' own places behind, which counted the selection twice. After a
  * short finale climb the 40 s best counts on top of the score (shortFinale, TASK-45).
  */
 export function w2Finish(st: W2Run, finish: Float64Array): void {
   const by = new Map<number, number[]>();
   finish.forEach((t, i) => { if (!Number.isNaN(t) && st.block[i] >= 0) (by.get(st.block[i]) ?? by.set(st.block[i], []).get(st.block[i])!).push(i); });
-  const fin = st.lengthM - SPRINT_FROM_M;
-  for (const all of by.values()) {
-    const ids = all.filter((i) => !(st.dropTop[i] > fin));
+  for (const ids of by.values()) {
     if (ids.length < 2) continue;
     const times = ids.map((i) => finish[i]).sort((a, b) => a - b);
     // A short finale climb: the 40 s best on top of the sprint score (TASK-45).

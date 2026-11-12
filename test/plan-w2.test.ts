@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestFor, DROP_68, DROP_SHIFT, LONG_S, mlBasis, needChances, needDrop, newTracker, push, SHORT_FINALE, shortFinale, stateRow, w2Climbs, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
+import { bestFor, DROP_68, DROP_SHIFT, LONG_S, mlBasis, needChances, needDrop, newTracker, push, SHORT_FINALE, shortFinale, sprintFrom, stateRow, w2Climbs, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
 import { lookup, setSimOptions, W3, W3_Q5 } from '../src/kernel/plan/options';
 import { drawRun, raceRun } from '../src/kernel/plan/racing';
 import { masterOf } from '../src/kernel/plan/baseline';
@@ -88,13 +88,23 @@ describe('plan: W2', () => {
     for (const x of p) { expect(x).toBeGreaterThan(0); expect(x).toBeLessThan(1); }
   });
 
-  it('T1: at the line only riders dropped on a finale climb keep their gap; the rest of the block sprints by score', () => {
+  it('TASK-69: one selection: every rider of a sprint block takes the block\'s times by score, dropped on a finale climb or not', () => {
     const finish = Float64Array.from([100, 100.5, 104, 104.8, 110]);
     // One sprint block of five; rider 4 was dropped on a climb topping out 500 m from the line, rider 2 on one 3 km out.
+    // The drops keep their times in the block (how many lose time); who takes them is the score's order.
     const dropTop = Float64Array.from([NaN, NaN, 7000, NaN, 9500]);
-    const st = { basis: [], block: Int32Array.from([0, 0, 0, 0, 0]), score: Float64Array.from([0, 1, 0, 1, 5]), d: draw(5), dropTop, lengthM: 10000 } as unknown as W2Run;
+    const st = { basis: [], block: Int32Array.from([0, 0, 0, 0, 0]), score: Float64Array.from([0, 1, -1, 2, 5]), d: draw(5), dropTop, lengthM: 10000 } as unknown as W2Run;
     w2Finish(st, finish);
-    expect([...finish]).toEqual([104, 100, 104.8, 100.5, 110]);
+    expect([...finish]).toEqual([104.8, 104, 110, 100.5, 100]);
+  });
+
+  it('TASK-69: the sprint is read at the foot of a last climb topping out inside the last km, within 3 km of the line', () => {
+    const at = (legs: [number, number][], climbs: { fromM: number; toM: number }[]) => sprintFrom({ ...stretches(legs), climbs });
+    expect(at([[8500, 0], [1300, 0.06], [200, 0]], [{ fromM: 8500, toM: 9800 }])).toBe(8500);
+    expect(at([[9300, 0], [500, 0.06], [200, 0]], [{ fromM: 9300, toM: 9800 }])).toBe(9000);
+    expect(at([[6000, 0], [3800, 0.06], [200, 0]], [{ fromM: 6000, toM: 9800 }])).toBe(9000);
+    expect(at([[5000, 0], [1000, 0.06], [4000, 0]], [{ fromM: 5000, toM: 6000 }])).toBe(9000);
+    expect(at([[10000, 0]], [])).toBe(9000);
   });
 
   it('TASK-45: a short finale climb: the 40 s best counts on top of the sprint score; long, early or no climbs leave the sprint alone', () => {
