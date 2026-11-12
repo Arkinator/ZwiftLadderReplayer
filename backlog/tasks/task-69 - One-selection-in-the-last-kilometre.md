@@ -1,7 +1,7 @@
 ---
 id: TASK-69
 title: "One selection in the last kilometre"
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-12 20:00'
 labels:
@@ -30,7 +30,21 @@ Foundation step on branch `task-68-selection`, measured against real data on TAS
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The double count measured on last-km training races, A and B compared
-- [ ] #2 The better one built on the branch, no switches; the riders' order at the line against real
-- [ ] #3 Tests and tsc pass; doc-6 'TASK-69'
+- [x] #1 The double count measured on last-km training races, A and B compared
+- [x] #2 The better one built on the branch, no switches; the riders' order at the line against real
+- [x] #3 Tests and tsc pass; doc-6 'TASK-69'
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Built on branch `task-68-selection` (1383fd8, on the merge 3d74e60 of sim-w1-default); not merged, not deployed, not gated (TASK-73). doc-6 "TASK-69".
+
+**The double count:** on fold A's last-km races a fifth of the sim's sprint block (19.9 % of riders, 36 % of blocks) was placed behind by T1 in the finale draw's order, while the sprint model, fitted on real groups 1 km out (39 % of whose riders finish outside the lead chain on such races), already orders them.
+
+**Five ways of selecting once** (training folds A / B, 100 + 70 runs, Δ against the branch's foundation): T1 off only (A2) −0.0009 * / −0.0002; the ticket's A (no draw after 1 km out) −0.0015 * / −0.0011; the ticket's B (sprint read at the finale climb's foot, model refitted there, no draw) −0.0016 * / −0.0014; **C (B's foot and model, the draw kept for the gaps, T1 off) −0.0016 * / −0.0008**, last-km races −0.0040 * / −0.0019. Between candidates nothing is significant. A and B ride the finale climb without a selection: the last climb's out rate 0.23 → 0.07 (real 0.32), the block 1 km out 3.91 → 4.43 (real 3.19), the line's front 3.0 → 3.6 (real 2.4). C leaves every physical yardstick as it was and moves the order: within the real front group at the line from 90 % +0.07 * on both folds (0.28 → 0.36), place Spearman at 90 % +0.009 * on fold A. Its one per-rider loss: in-front AUC at 1.5 km on fold B −0.009 * (A and B −0.012 *).
+
+**Built:** `w2.ts` `sprintFrom` (the foot of a last climb topping out inside the last km, foot before 1 km out and within 3 km), `w2Finish` without T1 (every block rider takes the block's times by score), the sprint model refitted on 8,330 training races (no third sample) with the foot's groups (CV at the foot: Spearman 0.273 → 0.292, log loss 1.011 → 1.003; 1 km out unchanged), SHORT_FINALE 1.26 / 0.09; the harness writes each live checkpoint's expected places and front. Tests and tsc pass.
+
+**For TASK-70:** the draw's finale is still short (out 0.23 v 0.32, line front 3.0 v 2.4) and now free to be made real (groups with a length); live starts on a finale climb (fold B's late AUC); finale climbs starting 3 km+ out are still read 1 km out.
+<!-- SECTION:FINAL_SUMMARY:END -->
