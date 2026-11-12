@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LineupRider } from '../src/kernel/model/lineup';
 import type { RiderProfile } from '../src/kernel/model/types';
 import { simCourse, stretches } from '../src/kernel/plan/course';
-import { aeroShare, rideTo, speedAt, startRace, type Policy } from '../src/kernel/plan/engine';
+import { aeroShare, layOut, rideTo, riderPos, spacingS, speedAt, startRace, step, tailOf, type Policy } from '../src/kernel/plan/engine';
 import { CDA_75, onTheDay, simRider, type SimRider } from '../src/kernel/plan/rider';
 import { mulberry32 } from '../src/kernel/plan/random';
 import { GROUP_GAP_S, hardTest } from '../src/kernel/plan/hardtest';
@@ -102,11 +102,43 @@ describe('plan: engine', () => {
     expect(v).toBeLessThan(41);
   });
 
-  it('keeps equal riders together', () => {
+  it('keeps equal riders together, strung out over the group\'s length', () => {
     const race = rideTo(startRace(stretches([[5000, 0], [2000, 0.06], [5000, 0]]), [1, 2, 3, 4].map((id) => rider(id, 75, 3.5))), steady(0.9));
     expect(race.groups).toHaveLength(0);
-    const times = [...race.finish];
-    expect(Math.max(...times) - Math.min(...times)).toBeLessThan(0.01);
+    const times = [...race.finish].sort((a, b) => a - b);
+    // One group over the line, its riders in its order a few tenths of a second apart (TASK-70: real groups of four are 1.5 s long).
+    expect(times[3] - times[0]).toBeGreaterThan(0.5);
+    expect(times[3] - times[0]).toBeLessThan(2.5);
+    for (let k = 1; k < 4; k++) expect(times[k] - times[k - 1]).toBeLessThan(1);
+  });
+
+  it('gives a group a length: its riders behind its head at the real spacing, in its order', () => {
+    // Real chains (TASK-70): a pair 0.65 s apart at 32 km/h, the gaps tighter in a bigger group, longer up a climb at the same speed.
+    expect(spacingS(0, 2, 9, 0)).toBeCloseTo(0.61, 1);
+    expect(spacingS(4, 10, 9, 0)).toBeLessThan(spacingS(0, 10, 9, 0));
+    expect(spacingS(4, 10, 9, 0)).toBeLessThan(0.25);
+    expect(spacingS(0, 4, 6, 0.06)).toBeGreaterThan(spacingS(0, 4, 6, 0));
+    expect(spacingS(3, 4, 9, 0)).toBe(0);
+    const race = startRace(stretches([[8000, 0]]), [1, 2, 3, 4, 5, 6, 7, 8].map((id) => rider(id, 75, 3.5)), 1000, 11);
+    race.groups[0].members = [3, 1, 0, 2, 7, 6, 5, 4];
+    const len = layOut(race, race.groups[0]), g = race.groups[0];
+    expect(len / 11).toBeGreaterThan(1.2);
+    expect(len / 11).toBeLessThan(2.5);
+    expect(riderPos(race, g, 3)).toBe(1000);
+    expect(tailOf(race, g)).toBeCloseTo(1000 - len, 6);
+    for (let k = 1; k < 8; k++) expect(riderPos(race, g, g.members[k])).toBeLessThan(riderPos(race, g, g.members[k - 1]));
+  });
+
+  it('drops a rider from their place in the group', () => {
+    const race = startRace(stretches([[8000, 0]]), [1, 2, 3, 4, 5, 6].map((id) => rider(id, 75, 3.5)), 1000, 10);
+    layOut(race, race.groups[0]);
+    const at = riderPos(race, race.groups[0], 5);
+    // The last rider can't hold the wheel: they leave from where they rode, behind the head.
+    step(race, (r, i) => ({ power: r.riders[i].cp * 0.9, hold: i === 5 ? 0 : Infinity }));
+    const g = race.groups.find((x) => x.members.includes(5))!;
+    expect(g.members).toEqual([5]);
+    expect(g.pos).toBeLessThan(race.groups[0].pos - 5);
+    expect(Math.abs(g.pos - (at + g.v))).toBeLessThan(2 * g.v);
   });
 
   it('lets the stronger rider go on a climb ridden flat out', () => {
