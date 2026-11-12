@@ -6176,3 +6176,167 @@ Scratch (none in git): `t69/`.
 - `x/rows69.ts`, `x/runrows.sh`, `rows/train.jsonl`, `x/fit69.py` (`cv3000.txt`, `model-K.json`, `model-F3000.json`),
   `x/train69.txt`: the rows and the refit.
 - `ys/` (`ys49.ts`, `ysfin.py`, `out/y-*`): the finale yardsticks. `code.patch`: the branch's commit.
+
+## TASK-70: groups with a length (12 Nov): on branch task-68-selection
+
+**Outcome.** Real bunches were measured on TASK-63's training folds (none of the 2,785, the 307 or the third sample) and
+the sim's groups given their length: a group's place is its head's, and each rider rides behind it by the real spacing of
+their place, in the order the group last changed in. A rider who drops leaves from their own place, and the draft from
+the group ahead and catching it are to its last rider. **Real chains are 0.7 s long in a pair, 1.9 s at 6–8 riders, 2.1 s
+at 9+** (the sim's were 0.1–0.3 s). With the length the finale's short climbs drop more (< 1 min: fold A 0.12 → 0.18, fold
+B 0.10 → 0.17, real 0.19 / 0.22), the last climb of last-km races drops 0.23 → 0.27 of its foot's block (real 0.32), the
+front group at the line on last-km races is 3.0 → 2.8 (real 2.4), and the place at the foot orders the drops (0.56 →
+0.62, real 0.58–0.59). Short climbs before the finale stay short (0.05–0.06 against 0.09–0.10), and the gap share at a
+quarter overshoots (0.05 → 0.17, real 0.11–0.12): **the length was not the main reason drawn riders stay in the block.**
+60 % of the riders the draw drops on climbs under a minute still top out in it: they climb at a median 0.94 of the
+block's W/kg (those kept 0.99), real outs at 0.80. The win Brier is unchanged (fold A −0.0002, fold B −0.0002, n.s.). Committed on `task-68-selection`
+(b938713), not gated (TASK-73 gates the branch once).
+
+### Real bunch lengths (fold A, every 10 s from 60 s in to 300 m from the line; 1,240 races, 710,000 chains of 2+, 3.2 million gaps; `len/len.ts`, `py/len1–3.py`)
+
+A chain: riders ordered on the road, split where the gap to the rider ahead (distance ÷ the follower's 3 s speed) is 2 s
+or more, as `analysis/channels.ts` reads groups.
+
+| riders | 2 | 3 | 4–5 | 6–8 | 9+ |
+|---|---|---|---|---|---|
+| length, s (median; p90) | 0.66 (0.55; 1.40) | 1.13 (1.02; 2.08) | 1.51 (1.34; 2.66) | 1.92 (1.71; 3.22) | 2.16 (1.95; 3.58) |
+| length, m | 6.7 | 11.6 | 15.7 | 20.4 | 23.4 |
+| gap per place, s, < 20 / 20–30 / 30–38 / 38–45 / 45+ km/h | 0.81 / 0.69 / 0.63 / 0.64 / 0.66 | 0.73 / 0.60 / 0.54 / 0.54 / 0.56 | 0.63 / 0.48 / 0.41 / 0.43 / 0.44 | 0.46 / 0.35 / 0.30 / 0.31 / 0.33 | 0.36 / 0.27 / 0.23 / 0.25 / 0.28 |
+
+- **By place:** the gap behind the head and in front of the last rider are the longest (0.44 / 0.45 s on average), the
+  places between tighter (0.25 s; 0.18–0.20 in groups of 9–10), a pair 0.67 s. Bigger groups are tighter per place and
+  longer in all.
+- **Speed and grade:** in metres the gap grows with speed (a group of 6–8: 2.2 m below 20 km/h, 4.7 m at 45+); in seconds
+  it is longest at the lowest speeds. At a given speed the grade adds a little (0.38–0.48 s from the flat to 8 %+ at
+  30–38 km/h). On listed climbs 0.51 s per gap against 0.41 off them.
+- **The model** (`engine.ts` BUNCH, spacingS): ln(gap, s) = a by place class (a pair, the first gap, the last, the rest) +
+  b by place class × ln n + 0.091 ln(v ÷ 9 m/s) + 0.567 ln²(v ÷ 9) + 0.280 × grade (% ÷ 10), fitted on fold A's cell
+  means; on fold B it gives the means by size × speed within 0.02 s (pairs below 20 km/h 1.0 against 0.8) and by place
+  class and grade within 0.03 s.
+- **Membership follows the chain.** A real rider in a chain is still in it (with its head) 30 s later 99 % of the time
+  within 0.25 s of the rider ahead, 98 / 97.5 / 94 / 84 % at 0.25–0.5 / 0.5–1 / 1–1.5 / 1.5–2 s on the flat (on listed
+  climbs 96.5 / 95 / 92 / 85 / 75 %). Riders strung out up to 2 s behind the one ahead ride as members, so a sim group's
+  members are all its riders at the real spacing: what the 2 s chain counts as in the group is what the sim's group is.
+  The real spread of the spacing (median 0.21 s, p90 0.84) is left out: the sim lays riders out at the mean of their
+  place. On real climbs under a minute riders with 1–2 s to the rider ahead at the foot go out 29 % of the time against 9 %
+  within 0.25 s, but they are 3.5 % of the block: about a sixth of the short climbs' outs.
+
+### What was built (on `task-68-selection`, b938713; `code.patch`)
+
+- **`engine.ts`:** `Race.back` (each rider's distance behind their group's head), `layOut` (after every second: the
+  group's riders behind its head at `spacingS` × its speed, in its order), `riderPos`, `tailOf`. A rider who can't hold
+  the pace leaves from their place (the first of them), not from the head. The draft from the group ahead (`gapAir`) is
+  measured to its last rider, as TASK-64 measured it on real streams, and a group catches the one ahead at its last rider
+  (MERGE_M), joining on its back. A rider finishes at their own place.
+- **`racing.ts`:** crossing times, the climbs' drop points and holding the wheel are at the rider's own place; regroup,
+  bridging and the sit-up read the gap to the group ahead's last rider. A live start lays its groups out.
+- **`live.ts`:** a live start's group is at its head (was its riders' mean place).
+- **`watch.ts`:** draws the engine's places (its own 2 m slots by W′ go).
+- Tests: a group's length and order, a drop from its place, equal riders over the line in one strung-out group, the
+  watched line. `plan-baseline`'s eight-race guard on the racing order loosened from 0.03 to 0.05 (ρ 0.46 / 0.43, was 0.44 /
+  0.49; the folds' order unchanged). `npm test` and `tsc` pass.
+
+### Real against the sim (sel.ts on TASK-68's reading, 6 runs per race, riders shuffled, ZwiftPower bests)
+
+Out = not in the block's 2 s chain at the top, of those in it at the foot (3+ riders, all reaching the top); classes by
+the block's median time up the climb.
+
+| fold A / fold B | real | head (b. 1383fd8) | lengths |
+|---|---|---|---|
+| out, early < 1 / 1–3 / 3+ min | 0.086 / 0.180 / 0.493; 0.087 / 0.188 / 0.421 | 0.052 / 0.175 / 0.455; 0.054 / 0.181 / 0.473 | 0.055 / 0.165 / 0.441; 0.056 / 0.170 / 0.464 |
+| out, from halfway | 0.097 / 0.271 / 0.429; 0.103 / 0.257 / 0.466 | 0.050 / 0.213 / 0.399; 0.051 / 0.203 / 0.432 | 0.059 / 0.207 / 0.403; 0.056 / 0.201 / 0.425 |
+| out, finale | 0.191 / 0.357 / 0.590; 0.220 / 0.439 / 0.637 | 0.123 / 0.291 / 0.602; 0.100 / 0.318 / 0.600 | **0.179** / 0.323 / 0.627; **0.170** / 0.333 / 0.626 |
+| out, all | 0.195; 0.192 | 0.160; 0.159 | 0.164; 0.161 |
+| gap share of the final gap at ¼ / ½ (out by 5 s+, median) | 0.11 / 0.28; 0.12 / 0.29 | 0.06 / 0.34; 0.05 / 0.35 | 0.17 / 0.40; 0.18 / 0.42 |
+| final gap < 1 / 1–3 / 3+ min, s | 6.0 / 10.5 / 29.5; 5.8 / 10.9 / 27.1 | 5.7 / 13.4 / 38.9; 5.6 / 13.4 / 39.0 | 7.2 / 14.5 / 36.3; 7.1 / 14.9 / 37.2 |
+| drops ordered by ability for the climb / by place at the foot (AUC) | 0.731 / 0.592; 0.757 / 0.579 | 0.686 / 0.556; 0.688 / 0.565 | 0.696 / 0.625; 0.691 / 0.622 |
+| drawn by the climb's draw but in the block at the top: all / < 1 min | | 0.39 / 0.70; 0.40 / 0.72 | 0.37 / 0.60; 0.37 / 0.62 |
+| the block at a < 1 min climb's foot, s long (n) (fold B) | 1.76 (7.5) | 0.19 (7.0) | 2.14 (7.2) |
+| a < 1 min out's gap to the first at the foot / ¼ / ½ / ¾ / top, s (fold B) | 1.48 / 1.68 / 2.53 / 4.11 / 5.75 | 0.50 / 0.73 / 1.52 / 3.52 / 5.55 | 1.86 / 2.38 / 3.30 / 5.24 / 7.13 |
+
+The sim's chains against real (`len` on fold A, 2 runs): length by size 0.74 / 1.23 / 1.71 / 2.16 / 2.42 s against 0.67 /
+1.13 / 1.51 / 1.91 / 2.13 (the head's 0.14–0.26), per gap 0.46 s at 30–38 km/h against 0.40, 1.0 below 20 km/h against
+0.71 (the fit's ln² term at climbing speeds, and the sim's chains taking in a group within 2 s of a tail).
+
+- **The finale's short climbs drop as real now** (fold A 0.18 against 0.19), and the place at the foot orders drops as
+  real ones do (it slightly overshoots: drawn riders at the back now start behind). The quarter's gap share overshoots
+  because the outs start further back than real ones (1.86 s against 1.48: the sim's blocks at a short climb's foot are
+  2.1 s long against 1.8) and the gap opens from there as fast as before.
+- **Short climbs before the finale barely move** (0.05 → 0.06; real 0.09–0.10). The drawn riders who stay in the block on
+  climbs under a minute (0.60) ride at 0.99 of the block's W/kg (median): their own pace (the pace
+  table's cell for a rider alone behind) is the group's or more for a third of them, and they rode off its front or on with
+  it, caught again each second. Real outs climb at 0.80 of the block's W/kg at the kept riders' intensity (1.29 against
+  1.31 × CP): they are weaker riders, where the sim's drawn are average riders easing (1.2 × CP against the kept riders' 1.3).
+- Long climbs: outs a little lower (0.46 → 0.44, real 0.42–0.49), final gaps a little shorter (39 → 37 s, real 27–30).
+
+**Tried and not built** (fold B, the same reading; `ab/out/L2–L4*`):
+
+| | out, < 1 min early / half / finale | 3+ min early | final gap 1–3 / 3+ min | drawn but kept, < 1 min |
+|---|---|---|---|---|
+| lengths (built) | 0.056 / 0.056 / 0.170 | 0.464 | 14.9 / 37.2 | 0.62 |
+| + a dropped rider no faster than the group they left | 0.057 / 0.064 / 0.162 | 0.496 | 15.3 / 41.3 | 0.58 |
+| + at most real outs' share of its W/kg (0.77 at 20 s to 0.91 at 10 min) | 0.067 / 0.068 / 0.167 | 0.518 | 18.1 / 50.7 | 0.46 |
+| + as hard against their CP as the group's kept riders, no faster | 0.059 / 0.059 / 0.151 | 0.488 | 14.8 / 41.2 | 0.60 |
+
+None reached the real short-climb rates and all moved long climbs away from real (more outs, gaps to 50 s against 27);
+the real outs' share is a climb's mean over riders who were never dropped (a block split in two), so it overstates a
+dropped rider's loss. Drawing the drops later up the climb (DROP_AT 1–2 with the share) loses short-climb outs; one round
+of DROP_SHIFT against the outs (they were calibrated against the draw) moves no cell by more than 0.006. Removed.
+
+### Finale and the block (TASK-49's ys49 on 700 fold A races, 30 runs; the 235 last-km races for the finale)
+
+| | real | head | lengths |
+|---|---|---|---|
+| last climb, last-km races: out of the foot's block at the top | 0.324 | 0.231 | **0.269** |
+| the block 1 km out, last-km races / all races | 3.19 / 3.21 | 3.91 / 4.01 | 4.01 / 4.11 |
+| per-rider Brier, in the block 1 km out, last-km / all | | 0.2062 / 0.2062 | 0.2039 / 0.2079 |
+| leaving the block foot → top, early / mid / late | 0.151 / 0.172 / 0.183 | 0.113 / 0.127 / 0.124 | 0.110 / 0.130 / **0.155** |
+| back in the block foot → top, early / mid / late | 0.124 / 0.046 / 0.028 | 0.132 / 0.060 / 0.036 | 0.151 / 0.074 / 0.046 |
+| the last segment to 1 km out, late: leaving / back | 0.173 / 0.041 | 0.107 / 0.063 | 0.117 / 0.073 |
+| holders × CP / ÷ the attacker's watts; the attacker × CP (fm, 700 races) | 1.04 / 0.80; 1.31 | 1.10 / 0.82; 1.36 | 1.09 / 0.82; 1.35 |
+| W′ at 25 / 50 / 75 % | 0.58 / 0.61 / 0.67 | 0.55 / 0.55 / 0.64 | 0.56 / 0.55 / 0.64 |
+
+- **Selection late in races moves towards real** (late climbs 0.124 → 0.155, real 0.183; the last climb of last-km races
+  0.23 → 0.27), and the block 1 km out on last-km races is forecast better per rider (0.2062 → 0.2039).
+- **Comebacks rise** (into the block foot → top 0.132 → 0.151 early, real 0.124), and with them the block 1 km out over
+  all races (4.01 → 4.11, real 3.21): a group within 2 s of the block's *last* rider is in its chain now, and chasers catch
+  at the last rider. Catching at the head instead (tried, `y-hm`) leaves it as it is (4.09): the chain does it, not the
+  merge. This is TASK-71's.
+- Holders' cost and W′ unchanged.
+
+### The forecast (training harness, 100 + 70 runs, seed 1, common random numbers; Δ against the branch's head; `s69.py`)
+
+| | fold A | last km / rest (476 / 924) | fold B | last km / rest (512 / 888) |
+|---|---|---|---|---|
+| lengths | −0.0002 [−0.0009, +0.0006] | +0.0005 / −0.0005 | −0.0002 [−0.0011, +0.0006] | −0.0009 / +0.0002 |
+
+As counted −0.0001 on both. The riders' order: place Spearman from the start +0.006 (last km, both folds), rest +0.000 /
++0.007 \* (A / B), from 90 % and 1.5 km within ±0.003; in the real front group, AUC within ±0.005; the order within it
+−0.029 to +0.014 (n.s.). The front group at the line, last-km races: fold A 3.01 → 2.80 from the start (real 2.43), fold
+B 3.03 → 2.82 (real 2.19); the other races 4.01 → 3.92 (real 2.67). The base bundle reproduces TASK-69's final runs (28 of
+28 races).
+
+### What it means, and next
+
+- **Groups now have their real length, and the finale's short climbs drop as real ones do.** With the selection counted
+  once (TASK-69), the front group at the line moves towards real (3.0 → 2.8) at no cost to the forecast.
+- **What keeps short climbs short is not the length but who the draw picks.** Real riders out on a short climb are weaker
+  riders climbing as hard as the rest; the sim's drawn riders are average ones riding their own pace, which on short climbs
+  is the group's. Capping their pace drops more on short climbs only by dropping too much on long ones. The drops by
+  ability stay at 0.69–0.70 against 0.73–0.76. That is a question for the draw (whom it picks on the day's riders) and for
+  TASK-72's late moves by ability.
+- **For TASK-71 (comebacks):** with lengths, riders 2–5 s behind a group's tail are counted back once within 2 s of it,
+  and the draft and catching are to the tail. Comebacks into the block foot → top rose 0.132 → 0.151 early (real 0.124),
+  0.036 → 0.046 late (real 0.028), and the block 1 km out over all races 4.01 → 4.11 (real 3.21). The chasers' regroup and
+  sit-up were tuned with head-to-head gaps; the long-climb final gaps (37 s against 27–30) say dropped riders on long
+  climbs ride alone where real ones regroup.
+- The spacing is each place's mean; real spacing spreads (p90 0.84 s), and riders strung out 1–2 s at a short climb's foot
+  are three times as likely out. A spread drawn per rider would add about a sixth of the short climbs' outs; left for when
+  the draw picks real riders.
+
+Scratch (none in git): `t70/`.
+- `len/` (`len.ts`, `out/realA|realB|simA-base|simA-L1`), `py/` (`lenload.py`, `len1–4.py`, `memb.py`): the lengths.
+- `ab/` (`sel.ts` with the riders' own places, `sum70.py`, `traj.py`, `diag1–3.py`, `trace.ts`, `out/real*|base*|L1*|L2*|L3B|L4B`):
+  selection against real. `mk.sh` (mirror with hooks; `DROP_AT`, `DROP_SHIFT` from env for the screens).
+- `ys/` (`ys49.ts`, `out/y-base|y-L1|y-hm`), `fm/` (`sim.ts`, `out/fm-base|fm-L1`), `big/` (`A|B-L1`; base links to
+  `t69/big/*-final`), `s69.py`, `run.sh`, `chain1–2.sh`, `search.log`: the yardsticks and the harness. `code.patch`.
