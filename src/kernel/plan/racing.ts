@@ -39,8 +39,13 @@ export const GROUP_GAP_S = 2;
  * (5 replays, grades over 2 %).
  */
 const GRADE_K = 10, GRADE_MIN = 0.5, GRADE_MAX = 1.8;
-/** An attack is only launched with this share of W′ left, and followed with this much. */
-const ATTACK_WBAL = 0.5, FOLLOW_WBAL = 0.25;
+/**
+ * An attack is only launched with this share of W′ left, and followed with this much: none, but not in debt (TASK-67:
+ * on training races real attackers launch with the W′ of the riders around them, median 0.65 against 0.67, 31 % of
+ * them under half; with real W′ in the engine the old 0.5 and 0.25, set on its smooth power, held back a third of the
+ * moves; retuned with the rest, 0 and 0).
+ */
+const ATTACK_WBAL = 0, FOLLOW_WBAL = 0;
 /** A plan's flat-out attack is paced over at least this long, s: W′ isn't spent in a single kick. */
 export const FLAT_MIN_S = 15;
 /** No attacks this close to a rider's sprint, m. */

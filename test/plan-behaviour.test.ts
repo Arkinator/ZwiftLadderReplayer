@@ -7,6 +7,9 @@ import { stretches } from '../src/kernel/plan/course';
 import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
 import { normalizeDigest, type AttackMark, type RaceDigest } from '../src/kernel/scout/digest';
 
+// TASK-67: W3 rides the field's typical moves as retuned (options.ts TYPICAL_67 over behaviour.ts TYPICAL).
+const TYP = { ...TYPICAL, ...(W3.typical as Partial<typeof TYPICAL>) };
+
 const attack = (frac: number, gradePct = 0): AttackMark => ({ t: 0, frac, gradePct, durS: 60, avgWkg: null, pctRef: 150, stuck: true, followers: 0 });
 
 /** A 20 km race of rider `id`: two attacks late on a climb, every opponent's attack followed, the sprint from 500 m, 3 gaps closed. */
@@ -26,7 +29,7 @@ describe('plan: how riders race', () => {
   it('gives a rider never scouted the field’s typical racing, guessed', () => {
     const b = behaviourOf(7, []);
     expect(b).toMatchObject({ races: 0, guessed: true });
-    for (const key of ['follow', 'sprintM', 'attackPerKm', 'attackS', 'attackPower', 'latencyS'] as const) expect(b[key]).toBeCloseTo(TYPICAL[key], 6);
+    for (const key of ['follow', 'sprintM', 'attackPerKm', 'attackS', 'attackPower', 'latencyS'] as const) expect(b[key]).toBeCloseTo(TYP[key], 6);
     expect(b.chase).toBeCloseTo(1, 6);
     expect(b.attackWhere.reduce((s, x) => s + x, 0)).toBeCloseTo(1, 5);
   });
@@ -40,10 +43,10 @@ describe('plan: how riders race', () => {
     // Own: 0.1 attacks per km, all opponents' attacks followed, the sprint from 500 m.
     for (const [key, own] of [['attackPerKm', 0.1], ['follow', 1], ['sprintM', 500], ['attackClimb', 1]] as const) {
       expect(Math.abs(many[key] - own)).toBeLessThan(Math.abs(few[key] - own));
-      expect(Math.abs(few[key] - own)).toBeLessThan(Math.abs(TYPICAL[key] - own));
+      expect(Math.abs(few[key] - own)).toBeLessThan(Math.abs(TYP[key] - own));
     }
     expect(many.chase).toBeGreaterThan(3);
-    expect(many.attackWhere[3]).toBeGreaterThan(TYPICAL.attackWhere[3]);
+    expect(many.attackWhere[3]).toBeGreaterThan(TYP.attackWhere[3]);
     // Other riders' races don't count.
     expect(behaviourOf(2, [race(1, 1)])).toEqual(typicalBehaviour(2));
   });
@@ -54,18 +57,18 @@ describe('plan: how riders race', () => {
     expect(withReaction(b, 'aggressive').chase).toBeCloseTo(1.5, 5);
     expect(withReaction({ ...b, follow: 0.9 }, 'aggressive').follow).toBeLessThan(1);
     const [home, away] = behaviours([{ id: 1, side: 'home' }, { id: 2, side: 'away' }], [], 'passive', 'away');
-    expect(home.follow).toBeCloseTo(TYPICAL.follow, 5);
-    expect(away.follow).toBeCloseTo(TYPICAL.follow / 2, 5);
+    expect(home.follow).toBeCloseTo(TYP.follow, 5);
+    expect(away.follow).toBeCloseTo(TYP.follow / 2, 5);
   });
 
   it('races the plan’s team passive (defensive) or aggressive: its attacks and its readiness to follow and chase', () => {
     const team = [{ id: 1, side: 'home' as const }, { id: 2, side: 'away' as const }];
     const [home, away] = behaviours(team, [], 'realistic', 'away', 'passive');
-    expect(home.attackPerKm).toBeCloseTo(TYPICAL.attackPerKm / 4, 5);
-    expect(home.follow).toBeCloseTo(TYPICAL.follow / 2, 5);
+    expect(home.attackPerKm).toBeCloseTo(TYP.attackPerKm / 4, 5);
+    expect(home.follow).toBeCloseTo(TYP.follow / 2, 5);
     expect(home.chase).toBeCloseTo(0.5, 5);
     expect(away).toEqual({ ...behaviourOf(2, []), fight: 1 });
-    expect(behaviours(team, [], 'realistic', 'away', 'aggressive')[0].attackPerKm).toBeCloseTo(TYPICAL.attackPerKm * 1.5, 5);
+    expect(behaviours(team, [], 'realistic', 'away', 'aggressive')[0].attackPerKm).toBeCloseTo(TYP.attackPerKm * 1.5, 5);
     expect(behaviours(team, [], 'realistic', 'away')[0]).toEqual(behaviourOf(1, []));
   });
 

@@ -54,8 +54,10 @@ export function watchRun(course: SimCourse, riders: SimRider[], bs: Behaviour[],
   const off = new Float64Array(n);
   const onStep = (race: Race) => {
     for (const g of race.groups) {
-      // Freshest first: by W′ left, as a share of the rider's own.
-      const order = g.members.length > 1 ? [...g.members].sort((a, b) => race.wbal[b] / riders[b].wPrime - race.wbal[a] / riders[a].wPrime) : g.members;
+      // Freshest first: by W′ left, as a share of the rider's own, in steps of 5 % (power varies second to second, TASK-67:
+      // W′ flickers, and riders within a step keep their places).
+      const fresh = (i: number) => Math.round((20 * race.wbal[i]) / riders[i].wPrime);
+      const order = g.members.length > 1 ? [...g.members].sort((a, b) => fresh(b) - fresh(a) || off[a] - off[b]) : g.members;
       const fade = Math.min(1, Math.max(0, (course.lengthM - g.pos) / CLOSE_M));
       order.forEach((i, slot) => {
         // The offset goes with the rider into a group of their own or one they join, and moves towards their slot in it.

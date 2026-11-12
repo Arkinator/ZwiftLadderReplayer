@@ -203,6 +203,19 @@ export const R4: NonNullable<SimOptions['react']> = { ...R3, letGo: 3 };
 export const R5: NonNullable<SimOptions['react']> = { ...R3, letGo: 1.5 };
 
 /**
+ * R6 (TASK-67, doc-6): with the effort model (riders' W′ as real riders', the moves' W′ gates gone) the fight for a move's
+ * wheel retuned jointly with the rest on training races (1,400 + 1,400, common random numbers): (1 + 2) × their own pace.
+ */
+export const R6: NonNullable<SimOptions['react']> = { ...R3, letGo: 2 };
+
+/**
+ * TASK-67: the field's typical moves retuned with the effort model (TYPICAL's 0.074 attacks per km at 1.36 × the scouted CP
+ * → 0.08 at 1.45), and CP and W′ × 1.03 of the scouted (TASK-26's 1.065, set so W′ after long moves matched real on the
+ * engine's smooth power).
+ */
+export const TYPICAL_67 = { attackPerKm: 0.08, attackPower: 1.45 };
+
+/**
  * TASK-57 (doc-6): real fronts of both teams sit up over a climb's top and the riders a few seconds behind
  * come back (training races, 7,484 with every rider's stream: 2–5 s behind at the top, back in the block
  * 500 m on 0.27 against W3's 0.18; 5–15 s, 2 km on 0.10 against 0.05). Where they do, the front's power
@@ -219,9 +232,10 @@ export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5
  * form, k alone by the leader's share and 1 from 75 % on, by 5-fold CV there). The 2,785 held
  * races: mean Brier 0.1187 → 0.1185, the start 0.1685 → 0.1681 (doc-6 "TASK-48"). Refitted (TASK-56, with
  * TASK-65) on the same 3,200 training races on today's engine, the same form: 1.05 / 1.11 / 1.10 → 1.2 / 1.2 / 1.16
- * (training mean Brier 0.11548 → 0.11536).
+ * (training mean Brier 0.11548 → 0.11536). Refitted again with TASK-67's model, the same races and form: 1.25 / 1.24 / 1.19
+ * (5-fold CV −0.0005 [−0.0009, −0.0001] against none).
  */
-export const W3_WIN_SCALE: [number, number][] = [[0, 1.2], [0.25, 1.2], [0.5, 1.16], [0.75, 1], [1, 1]];
+export const W3_WIN_SCALE: [number, number][] = [[0, 1.25], [0.25, 1.24], [0.5, 1.19], [0.75, 1], [1, 1]];
 
 /**
  * W3 as of TASK-34 (6 Nov): W3_CP with R3 and REGROUP_5. Against W3_CP: behind a one-team break real
@@ -250,9 +264,10 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * the effort model is the measured one (doc-6 "TASK-67"): power varies second to second around what the race costs
  * (engine.ts NOISE), a group's work falls to the stronger (WORK), listed climbs are ridden by their duration (effort.ts)
  * whatever W′ is left, dropped riders ride on at a share of what holding the group cost (w2.ts DROP_EASE), and the pace
- * table is recalibrated to it with an early race-share edge and the front group or not (PACE_67).
+ * table is recalibrated to it with an early race-share edge and the front group or not (PACE_67); retuned on it: R6, the moves'
+ * W′ gates gone, TYPICAL_67, CP and W′ × 1.03, W3_WIN_SCALE refitted.
  */
-export const W3: SimOptions = { ...W3_Q5, react: R5, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP };
+export const W3: SimOptions = { ...W3_Q5, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP, cpScale: 1.03, wPrimeScale: 1.03, typical: TYPICAL_67 };
 
 let opts: SimOptions = { ...W3 };
 

@@ -5404,3 +5404,219 @@ Scratch (none in git): `t61/`.
 - `ysuite2.sh`, `yrep.txt`, `ys/`, `cu/`, `fm/`, `wy/`: the yardsticks.
 - `inno.mjs`, `inno-H.json`, `inno-I2.json`: Innsbruckring.
 - `code.patch`: the change (`climbAbility`).
+
+## TASK-67: the effort model, measured and rebuilt, then retuned (12 Nov): landed
+
+**Outcome.** How hard and how unevenly the sim's riders ride was measured on real streams (TASK-63's two folds of
+1,400 training races; none of the 2,785, the 307 or TASK-52's third sample) and rebuilt, read through one piece of
+code for real streams and sim runs (`ef/ef.ts`, as TASK-64's `fm.ts`). Five things were wrong and are replaced (no
+switches): the engine's power was smooth (cv 0.23 against a real 0.36 around the 3 min mean), so its riders ended
+the race fresh; every rider of a group paid the same air, where real stronger riders do more of the work; listed
+climbs were ridden by grade alone (short ones 1.12 × CP, real 1.30) and eased as W′ fell (real riders climb as hard
+whatever W′ they have); dropped riders rode 0.85 of their own pace; and the pace table was calibrated on the old
+engine. With these the sim matches real within the folds' noise on variability, intensity by climb class and
+W′ from halfway on; W′ at 25 % stays 0.04–0.06 high. Not gated alone (fold A +0.0016, fold B +0.0017, n.s.: the field
+stayed together, the block 1 km out 5.31 riders). Then retuned on top as TASK-65 was: the moves' W′ gates go (real
+attackers launch with the W′ of the riders around them), letGo 1.5 → 2, the typical moves 0.074 → 0.08 per km at
+1.36 → 1.45 × the scouted CP, CP and W′ × 1.065 → 1.03, and the temperature refitted (1.25 / 1.24 / 1.19). **On the
+2,785 held races, against sim-w1-default (`t61/gbig/H`, which reproduces `t65/gbig/L15`): mean 0.1148 → 0.1144
+(−0.0004 [−0.0013, +0.0003]), crits −0.0026 \*, no type or type × finish significantly worse.** Under TASK-46's
+rule it **landed**.
+
+### What real effort looks like, and the sim before and after (fold B; the sim 2 runs per race, riders shuffled, ZwiftPower bests)
+
+"Effort model" is the engine with the measured changes, before the retune; "landed" after it.
+
+| | real | head | effort model | landed |
+|---|---|---|---|---|
+| 1 Hz cv around the 3 min mean, all | 0.355 | 0.229 | 0.361 | 0.361 |
+| the same, flat front / chasers / alone | 0.309 / 0.329 / 0.251 | 0.197 / 0.176 / 0.096 | 0.321 / 0.310 / 0.250 | |
+| the same, listed climbs front / chasers / alone | 0.375 / 0.370 / 0.262 | 0.267 / 0.237 / 0.122 | 0.386 / 0.353 / 0.256 | |
+| the same, downhill front / chasers / alone | 0.363 / 0.402 / 0.388 | 0.198 / 0.183 / 0.134 | 0.381 / 0.374 / 0.389 | |
+| crits: listed climbs / flat / up | 0.451 / 0.308 / 0.398 | | 0.430 / 0.315 / 0.394 | |
+| correlation 1 / 5 / 20 s on (flat, front) | 0.83 / 0.36 / 0.04 | 0.84 / 0.48 / 0.08 | 0.81 / 0.41 / 0.04 | |
+| VI (NP ÷ AP per rider-race, median) | 1.096 | 1.066 | 1.097 | |
+| W′ spent above CP per hour, 1 Hz / 30 s / 3 min means | 6.01 / 3.44 / 0.92 | 3.85 / 2.54 / 0.88 | 6.63 / 3.83 / 1.22 | 6.95 / 4.06 / – |
+| W′ (Skiba 1 Hz) at 10 / 25 / 50 / 75 / 90 % / 1 km | 0.84 / 0.59 / 0.61 / 0.67 / 0.71 / 0.66 | 0.92 / 0.80 / 0.78 / 0.82 / 0.87 / 0.85 | 0.84 / 0.64 / 0.63 / 0.67 / 0.72 / 0.70 | 0.80 / 0.56 / 0.56 / 0.64 / 0.70 / 0.69 |
+| the same, front group | 0.85 / 0.59 / 0.59 / 0.61 / 0.66 / 0.63 | 0.93 / 0.79 / 0.72 / 0.73 / 0.79 / 0.80 | 0.85 / 0.65 / 0.61 / 0.62 / 0.67 / 0.65 | 0.81 / 0.58 / 0.52 / 0.56 / 0.63 / 0.63 |
+| the same, chasers | 0.83 / 0.58 / 0.61 / 0.68 / 0.70 / 0.64 | 0.90 / 0.83 / 0.83 / 0.86 / 0.89 / 0.87 | 0.82 / 0.65 / 0.68 / 0.72 / 0.76 / 0.74 | 0.76 / 0.54 / 0.60 / 0.67 / 0.74 / 0.73 |
+| W′ by CP/kg in the race at 25 %, weak / mid / strong | 0.52 / 0.59 / 0.64 | 0.72 / 0.79 / 0.85 | 0.60 / 0.64 / 0.68 | |
+| AP ÷ CP by CP/kg in the race, weak / mid / strong | 0.879 / 0.875 / 0.860 | 0.872 / 0.849 / 0.820 | 0.876 / 0.865 / 0.850 | |
+| in groups of 3+ on the flat: W/kg ÷ the group's, CP/kg < 0.93 / ≥ 1.07 of the median | 0.920 / 1.087 | 0.956 / 1.052 | 0.919 / 1.095 | |
+| front block on listed climbs, P/CP, < 1 / 1–3 / 3+ min | 1.30 / 1.13 / 1.04 | 1.12 / 1.10 / 1.04 | 1.31 / 1.13 / 1.04 | 1.31 / 1.14 / 1.05 |
+| the same, topping out in the last 1.5 km | 1.52 / 1.16 / 1.05 | 1.38 / 1.15 / 1.08 | 1.49 / 1.17 / 1.03 | 1.47 / 1.16 / 1.02 |
+| the groups behind the block, < 1 / 1–3 / 3+ min | 1.26 / 1.07 / 1.00 | 1.08 / 1.05 / 1.01 | 1.30 / 1.10 / 1.01 | 1.27 / 1.10 / 1.01 |
+| riders dropped from the block: W/kg ÷ the kept's, < 1 / 1–3 / 3+ | 0.81 / 0.87 / 0.91 | 0.74 / 0.84 / 0.88 | 0.79 / 0.87 / 0.90 | |
+| their gap at the top, median, s | 5.7 / 9.6 / 20.2 | 6.0 / 13.2 / 29.2 | 5.5 / 9.5 / 20.5 | |
+| out of the block, < 1 / 1–3 / 3+ min (finale) | 0.038 / 0.116 / 0.292 (0.072 / 0.227 / 0.438) | 0.032 / 0.137 / 0.310 | 0.021 / 0.110 / 0.257 | 0.033 / 0.146 / 0.327 (0.046 / 0.126 / 0.312) |
+
+- **The variability is real riders' at every scale.** Real 1 Hz power around its 3 min mean has a cv of a third in
+  groups (a quarter alone, 0.4 downhill, where riders coast), falling as two processes: one of a few seconds (the
+  accordion, accelerations) and one of about fifteen. Crits need no term of their own: their short climbs and
+  corners come out as the climbs' and the flats' amplitudes give them.
+- **It is what kept the sim fresh.** Real riders spend six W′ an hour above CP at 1 Hz, two-thirds of it at under
+  three minutes; the head spent four. Smoothed over 30 s real riders read 0.70 / 0.74 / 0.79 (TASK-37), and so did the
+  head on its own power.
+- **Climbs are ridden by how long they are**, not their grade: the front block rides climbs under a minute 30 % over
+  CP, longer ones at CP, the groups behind and the riders it drops alike. Kept riders with W′ under ½ at the foot
+  ride them as hard as those with W′ over 0.8 (1.33 against 1.30 under a minute).
+- **The work falls to the stronger.** In real groups a rider 10 % above the median CP/kg puts out 9 % more W/kg than
+  the group's mean, one 10 % below 8 % less (the head: ±5 %, from CdA alone). Riders' AP ÷ CP over the race is
+  nearly flat by strength (0.88 / 0.88 / 0.86), and real W′ is low for everyone.
+- **What doesn't match yet:** W′ at 25 % (real riders are emptiest ten minutes in: P/CP 0.89 in minutes 5–10; the
+  sim 0.888, W′ at 10 min 0.63 against 0.58, and its depletion is more spread, a fatter tail in debt and a fresher
+  median); chasers fresher by 0.03–0.08 after halfway; real gaps open from a climb's first quarter (0.26 of the final
+  gap at ¼ on short climbs, the sim 0.13: half the sim's losses there come from moves, not the drop draw, TASK-61);
+  hilly courses' short climbs ridden harder than real (1.34 against 1.25), flat courses' a little softer.
+
+### What was built (`engine.ts`, `effort.ts`, `racing.ts`, `w2.ts`, `pace.ts`, `watch.ts`)
+
+- **`engine.ts` NOISE:** each rider's power this second is the smooth power × (1 + amp · y), y two AR(1)
+  processes of unit variance (3 s and 15 s, weights 0.6 / 0.4), amp by terrain (listed climb / up / flat / down) and in
+  a group or alone (0.24 / 0.25 / 0.28 / 0.49; alone 0.23 / 0.23 / 0.25 / 0.53), fitted on fold A so the sim's cv
+  matches real per cell. Drawn per rider and second from the run's seed by a counter hash, so a plan and its
+  baseline (and every variant) share it. Mean-preserving, never below 0 nor above the rider's capacity; a rider
+  riding all they have rides smooth; off within 300 m of the line. It drains W′ and is the power the HUD models read;
+  the group's speed is the smooth power's. `racing.ts` gives every run its noise.
+- **`engine.ts` WORK = 0.9:** in a group (not lined out behind an attacker) each member pays the group's air × (1 +
+  0.9 × (their CP/CdA ÷ the group's mean − 1)), the mean unchanged; fitted to the W/kg by strength above.
+- **`effort.ts` CLIMB_K:** on a listed climb every rider's pace is the table's × the climb's class factor, by its
+  duration for the field's median rider (iterated): 1.267 / 1.062 / 0.991 for < 1 / 1–3 / 3+ min, in the finale
+  1.213 / 1.016 / 0.901. The drop model's required power (`needPace`) uses the same factor.
+- **`racing.ts` onGrade:** the table's pace is f × CP whatever W′ is left (the old easing above CP as W′ falls is
+  gone; capacity still falls with W′).
+- **`racing.ts`/`w2.ts` DROP_EASE = 1.05** of what holding the group's pace cost the rider where they lost it (was
+  0.85 of their own pace), as far as their legs go: the dropped riders' W/kg and gaps above.
+- **`pace.ts` PACE_67** replaces PACE_37: recalibrated four rounds from it off the listed climbs, with two new axes,
+  a race-share edge at 12 % (real races are ridden hardest 5–10 minutes in) and the front group or one behind (real
+  groups behind ride 3 % harder in the first quarter, 1 % easier late). A cell with under 3,000 rider-seconds takes
+  the ratio pooled over group sizes, or sizes and roles.
+- **`watch.ts`:** a group drawn as a line orders riders by W′ in 5 % steps (power now flickers).
+
+### Not gated alone (training harness, 100 + 70 runs, seed 1, common random numbers; Δ against the head)
+
+| | fold A | fold B | line front group (real 2.58) | block 1 km out (real 3.21, 700 races) |
+|---|---|---|---|---|
+| effort model | +0.0016 [−0.0002, +0.0035] | +0.0017 [−0.0001, +0.0036] | 4.91 (head 3.75) | 5.31 (head 4.04) |
+
+Crits were worse (+0.0036, +0.0054 \*). The field stays together: by part (block 1 km out), the moves' W′ gate
+−0.55, WORK −0.41, DROP_EASE −0.16, the noise −0.04 riders. As win Brier on fold A: WORK alone off −0.0008,
+the noise off +0.0002, CLIMB_K off +0.0006, DROP_EASE 0.85 +0.0004 \*. They stay: they are measured.
+
+### The retune (fold A to search, fold B to check; Δ against the effort model unless said; `search.log`, `r1–r4*.txt`)
+
+- **Round 1** (23 one at a time): the moves' W′ gates at 0 −0.0002 (crits −0.0020), followW 0 −0.0001, CP and
+  W′ × 1.03 −0.0003; b0 −0.6 +0.0005 \*, letGo 1 +0.0009 \*, W′ × 1.25 +0.0015 \*, 0.06 attacks per km +0.0018 \*;
+  the rest ±0.0003.
+- **The gates are measured, not tuned:** on fold A real attackers launch with W′ median 0.65 (p10 0.27; 31 % under
+  ½), the riders in their launch group 0.67: no selection by W′. TASK-60/64 found the same for following. With real
+  W′ in the engine the old 0.5 / 0.25 held back a third of the moves.
+- **Round 2** (18 around the gates at 0): CP × 1.03 −0.0007, 1.45 × CP attacks −0.0007, 0.09 per km −0.0006, letGo 2
+  −0.0005; no single one significant.
+- **Rounds 3–4** (combinations): c4 (gates 0, CP × 1.03, attacks 1.45, letGo 2) −0.0014 \* against the effort model,
+  +0.0002 against the head (fold B −0.0002); with 0.08 attacks per km (d3, landed) fold A −0.0000, fold B −0.0012
+  against the head. letGo 2.5, attacks 1.5, CP × 1.0, fightS 45, b0 −0.1, follow 0.3, sit-up 0.45 on c4: +0.0002 to +0.0007.
+- **The temperature** (TASK-56's form on TASK-48's 3,200 training races, d3): k 1.2 / 1.2 / 1.16 → 1.25 / 1.24 / 1.19
+  (5-fold CV −0.0005 [−0.0009, −0.0001] \* against none).
+- The final bundle reproduces the tuned runs exactly (14 of 14 fold B races).
+
+### The yardsticks (TASK-65's suite, 700 training races)
+
+| | real | head | effort model | landed |
+|---|---|---|---|---|
+| front block 1 km out / per-rider Brier / within-race AUC | 3.21 | 4.04 / 0.2124 / 0.781 | 5.31 / 0.2589 / 0.768 | 4.38 / 0.2166 / 0.785 |
+| leaving the block foot → top, early / mid / late | 0.151 / 0.172 / 0.183 | 0.106 / 0.100 / 0.076 | 0.080 / 0.076 / 0.066 | 0.116 / 0.099 / 0.078 |
+| late-climb losses, early / mid / late | 0.176 / 0.205 / 0.165 | 0.133 / 0.119 / 0.092 | 0.106 / 0.093 / 0.081 | 0.148 / 0.119 / 0.088 |
+| top splits front 1 / 2–3 / 4+ | 0.40 / 0.24 / 0.36 | 0.20 / 0.28 / 0.52 | 0.12 / 0.23 / 0.64 | 0.17 / 0.28 / 0.56 |
+| back in the block from 2–5 s, 500 m / 1 km / 2 km | 0.364 / 0.408 / 0.431 | 0.346 / 0.464 / 0.480 | 0.361 / 0.491 / 0.533 | 0.347 / 0.434 / 0.454 |
+| move table RMSE | | 0.0598 | 0.0789 | 0.0558 |
+| holders × CP / ÷ the attacker's watts; the attacker × CP | 1.04 / 0.80; 1.31 | 1.04 / 0.81; 1.32 | 1.05 / 0.83; 1.29 | 1.09 / 0.82; 1.36 |
+| dropped, climbs < 45 s / 45–90 / 90–180 / 180 s+ | 3.8 / 9.3 / 14.2 / 30.9 % | 2.9 / 7.3 / 15.3 / 25.2 % | 2.0 / 7.9 / 13.8 / 23.2 % | 2.7 / 9.4 / 17.4 / 29.8 % |
+| dropped, finale climbs, the same | 10.0 / 22.0 / 28.9 / 42.3 % | 5.8 / 8.0 / 20.6 / 34.4 % | 5.3 / 5.9 / 18.1 / 24.9 % | 5.3 / 7.0 / 15.8 / 25.6 % |
+| power ÷ CP, front: climbs / up / flat / descents | 1.11 / 1.07 / 0.83 / 0.71 | 1.09 / 1.11 / 0.83 / 0.68 | 1.13 / 1.07 / 0.83 / 0.69 | 1.12 / 1.07 / 0.85 / 0.71 |
+
+The landed model is nearer real than the head on the moves, the climbs' losses, the drops before the finale, the
+comebacks and every row of the effort table; further on the block 1 km out (4.38 against 4.04; real 3.21), its
+per-rider Brier (+0.004), the holders' cost (1.09 × CP) and the attack's power (1.36), and the finale's drops.
+
+### The deciding gate: the 2,785 held races (300 + 200 runs; against sim-w1-default, `t61/gbig/H`)
+
+| | start | 25 % | 50 % | 75 % | 90 % | 1.5 km | **mean** |
+|---|---|---|---|---|---|---|---|
+| as shown (new temperature) | −0.0012 | −0.0001 | −0.0005 | −0.0002 | −0.0000 | −0.0006 | **−0.0004 [−0.0013, +0.0003]** (0.1148 → 0.1144) |
+| as counted | −0.0010 | −0.0002 | −0.0003 | −0.0002 | −0.0000 | −0.0006 | −0.0004 [−0.0011, +0.0003] |
+| old temperature on both | −0.0011 | −0.0001 | −0.0005 | −0.0002 | −0.0000 | −0.0006 | −0.0004 [−0.0012, +0.0003] |
+
+| | n | as shown | as counted | old temperature |
+|---|---|---|---|---|
+| hilly | 803 | −0.0003 | | −0.0004 |
+| rolling | 737 | +0.0003 | | +0.0002 |
+| flat | 690 | +0.0002 | | +0.0002 |
+| crit | 473 | **−0.0026 [−0.0045, −0.0007] \*** | −0.0022 \* | −0.0024 \* |
+| mountain | 82 | +0.0000 | +0.0003 | +0.0003 |
+| flat / uphill finish | 2,516 / 269 | −0.0006 / +0.0007 | | |
+| crit / flat, crit / uphill | 463, 10 | −0.0025 \*, −0.0065 \* | −0.0022 \*, −0.0060 \* | |
+| hilly / flat, hilly / uphill | 596, 207 | −0.0006, +0.0005 | | |
+| rolling / uphill, mountain / flat, mountain / uphill | 43, 73, 9 | +0.0028, −0.0005, +0.0044 (all n.s.) | | |
+
+- **courseBench** (1,081 current-epoch races): −0.0005 [−0.0018, +0.0007] as shown, −0.0004 as counted; flat −0.0020,
+  crit −0.0015, hilly +0.0001, rolling +0.0006, mountain +0.0008; none significant.
+- **The 307 bench:** +0.0009 [−0.0011, +0.0029] as shown, +0.0010 as counted; crit −0.0045 \* (59 races); none worse
+  significantly (rolling +0.0041, 75 % +0.0032, both n.s.).
+- **TASK-52's third sample** (1,200, the start): −0.0007 [−0.0027, +0.0014] as shown, −0.0004 as counted; crit −0.0036,
+  mountain −0.0046.
+- **Crits, TASK-66's open gap, turn**: TASK-65's +0.0020 against sim-w1-default's predecessor is now −0.0026 \* against
+  TASK-65's model. Second-to-second accelerations were what crits lacked.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers; the sim alone, 400 runs)
+
+W/kg on the three ascents; P(in the block 1 km out); expected place (rank) with vELO runs. CP is the sim's (× 1.03
+since the retune; was × 1.065).
+
+| Real | Side | real W/kg | head (TASK-65) | landed |
+|---|---|---|---|---|
+| 1 | home | 5.11 / 5.09 / 7.70 | 4.20 / 3.77 / 5.35; 0.20; 7.41 (9) | 4.30 / 4.01 / 4.85; 0.22; 7.29 (9) |
+| 2 | home | 5.07 / 5.27 / 7.02 | 4.26 / 4.07 / 5.49; 0.37; 5.70 (7) | 4.38 / 4.21 / 4.96; 0.40; 5.78 (6) |
+| 3 | away | 5.52 / 5.43 / 7.34 | 4.38 / 4.36 / 6.29; 0.56; 4.47 (3) | 4.64 / 4.59 / 5.68; 0.67; 4.40 (2) |
+| 4 | away | 5.15 / 5.04 / 6.92 | 4.11 / 3.92 / 4.94; 0.40; 4.54 (4) | 4.20 / 4.03 / 4.46; 0.41; 4.59 (4) |
+| 5 | away | 5.35 / 5.09 / 6.08 | 4.25 / 4.16 / 5.65; 0.52; 4.82 (5) | 4.46 / 4.38 / 5.15; 0.59; 4.79 (5) |
+| 6 | home | 5.02 / 4.84 / 5.80 | 3.91 / 3.58 / 4.56; 0.18; 7.51 (10) | 3.91 / 3.67 / 4.06; 0.19; 7.48 (10) |
+| 7 | home | 4.85 / 4.70 / 5.07 | 3.91 / 3.67 / 4.66; 0.33; 5.69 (6) | 3.94 / 3.78 / 4.20; 0.33; 5.86 (7) |
+| 8 | away | 4.99 / 5.02 / 4.66 | 4.32 / 4.20 / 5.53; 0.40; 4.38 (2) | 4.46 / 4.33 / 5.02; 0.47; 4.33 (1) |
+| 9 | home | 4.93 / 5.32 / 5.13 | 4.20 / 4.06 / 5.60; 0.41; 6.13 (8) | 4.32 / 4.17 / 5.03; 0.39; 5.99 (8) |
+| 10 | away | 4.67 / 3.93 / 3.36 | 4.15 / 4.05 / 4.74; 0.52; 4.36 (1) | 4.25 / 4.14 / 4.45; 0.56; 4.51 (3) |
+
+- The front block at lap 1's foot / top / lap 2's foot / top / 1 km out (real 10 / 10 / 8 / – / 8): head 7.80 / 6.94 /
+  5.31 / 3.85 / 3.88; landed 8.47 / 6.01 / 5.51 / 4.02 / 4.21. Home win 8.2 % → 7.0 % (home won, 30:25).
+- The field climbs lap 2 0.1–0.25 W/kg harder (the winner 3.77 → 4.01, real 5.09), and still 15–20 % under real. The
+  Leg Snapper is a ~50 s climb, ridden at the class's mean (1.27 × the table); this race rode it at 1.5–1.7 × CP. What
+  is left is the race's own intensity (TASK-39's route habit), not the effort model.
+- TASK-51's A (short climbs at real intensity) is in the model now (CLIMB_K); it was not re-tested separately.
+
+### What landed
+
+- `engine.ts` NOISE, WORK; `effort.ts`; `racing.ts` (the pace whatever W′, the climbs' factor, the dropped riders' power,
+  each run's noise, the moves' W′ gates at 0); `w2.ts` (the climbs' factor in the required power, DROP_EASE); `pace.ts`
+  PACE_67; `options.ts` R6 (letGo 2), TYPICAL_67, CP and W′ × 1.03, W3_WIN_SCALE 1.25 / 1.24 / 1.19; `watch.ts`.
+- Tests: the pace table's (PACE_67's axes), R1's margin (0.37 → 0.23, was 0.42 → 0.08: rivals reach moves with less
+  W′), R2's move detection (a 20 s mean: one second over 1.5 × CP no longer marks a move), the regroup test's weak
+  rider (2.8 W/kg: the table rides a 5 % ramp at 1.1 × CP, was 1.2), the behaviour tests against TYPICAL_67; a new
+  `plan-effort.test.ts`. 360 tests pass; tsc passes.
+
+### What it means, and next
+
+- **The foundation now rides like real riders**, second to second, by strength and by climb: the sim's riders reach
+  climbs and the line with real W′, and the HUD's sprint and drop models read real-like inputs. On its own the fix
+  kept the field together (the gates on W′ were set for smooth power); retuned, it ties the 2,785 overall and gains on
+  crits (−0.0026 \*), the gap TASK-65 left and TASK-66 was opened for.
+- **Left:** the block 1 km out (4.38, real 3.21) and the holders' cost (1.09 × CP) went the wrong way in the retune
+  (harder attacks); the finale's drops are still at two-thirds of real; W′ at 25 % 0.04–0.06 high (the hard first ten
+  minutes); hilly courses' short climbs ridden too hard; gaps on climbs open late (moves, TASK-61). TASK-66 (crits)
+  should be re-measured on this base before anything is built for it.
+
+Scratch (none in git): `t67/`.
+- `ef/` (`ef.ts`, `real.ts`, `sim.ts`, `att.ts`, `inno.ts`, `mkmirror.sh`, `run.sh`, `calround.sh`, `py/`, `tab/`, `out/`,
+  `valB.txt`): the measurement and the calibration.
+- `opts67.py`, `mktune.sh`, `sweep67.sh`, `score67.sh`, `search.log`, `l1–l5.txt`, `r1–r4*.txt`, `big/`: the retune.
+- `ysuite67.sh`, `yrep.sh`, `ys/`, `cu/`, `fm/`, `wy/`: the yardsticks. `tf/`, `gbig/` (`F`, `b307-F`, `c3-F`, `tr-d3`),
+  `gate-shown.txt`, `gate-raw.txt`: the temperature and the gate.
