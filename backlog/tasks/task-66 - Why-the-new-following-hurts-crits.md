@@ -9,6 +9,8 @@ labels:
   - sim
 dependencies:
   - TASK-61
+  - TASK-67
+  - TASK-67
 type: feature
 ordinal: 66000
 ---
