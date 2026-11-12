@@ -1,9 +1,9 @@
 import type { RiderProfile } from '../model/types';
 import type { SimCourse } from './course';
 import type { SimRider } from './rider';
-import { aeroShare, DEBT, speedAt } from './engine';
+import { aeroShare, DEBT, resistance, speedAt } from './engine';
 import { climbPaceAt, lookup, simOptions } from './options';
-import { climbFactors } from './effort';
+import { CLIMB_FIN_M, climbFactors } from './effort';
 import type { PowerRace } from '../zwiftpower/history';
 import models from './w2-models.json';
 
@@ -16,12 +16,13 @@ import models from './w2-models.json';
 // out in the run, second by second. Heart rate the sim doesn't have: those inputs are taken as
 // typical (the training median, not flagged missing), or at a live start as they stood then, with
 // each rider's place in the group.
-// The climbs (TASK-37, doc-6): at the foot of every climb, the finale's too, each rider of a group
+// The climbs (TASK-37, TASK-68; doc-6): at the foot of every climb, the finale's too, each rider of a group
 // is dropped with a chance from the required power (the group's pace up it against the rider's best
-// for its duration) and their W′, fitted on real group-climbs. Until TASK-37 the HUD's drop model
-// decided them (the file's `drop` model, now unused), on climbs before the finale raced hard by a
-// coin per route. Riders hold the wheel wherever they aren't dropped (moves still split groups), and
-// a share of runs, by how far the race is, finishes in vELO's order.
+// for its duration), their W′, place in the group and bests, with one shock per group (needDrop), fitted
+// on real front blocks. Until TASK-37 the HUD's drop model decided them (the file's `drop` model, now
+// unused). Riders hold the wheel wherever they aren't dropped; a move on a climb drops whom the climb's
+// draw picks at its need (w2Move), elsewhere moves still split groups. A share of runs, by how far the
+// race is, finishes in vELO's order.
 
 export interface Logit {
   feats: string[];
@@ -423,14 +424,6 @@ export function veloWeight(share: number): number {
 
 // ── In the run ──────────────────────────────────────────────────────────────────────────────────
 
-/**
- * A dropped rider rides from where they're dropped to the top at this share of what the group's pace cost them
- * there (racing.ts; TASK-67: real riders dropped from the front block ride on at 0.80 / 0.88 / 0.90 of the kept
- * riders' W/kg on climbs under a minute / 1–3 min / longer, and the sim's do at this share; before, 0.85 of their
- * own pace, 0.71 / 0.80 / 0.86).
- */
-export const DROP_EASE = 1.05;
-
 /** One run's draws for the models (shared by a plan and its baseline): per climb × rider, the drop draw and where on the climb a drop happens; per rider the sprint's Gumbel noise. */
 export interface W2Draw {
   dropU: Float64Array;
@@ -439,6 +432,8 @@ export interface W2Draw {
   /** Whether this run's order is vELO's (veloU below the weight), and that order's noise. */
   veloU: number;
   veloGumbel: Float64Array;
+  /** TASK-68: per climb × rider a standard normal: a group's shock on a climb is its first rider's. */
+  climbZ: Float64Array;
 }
 
 export function w2Draw(climbs: number, n: number, rnd: () => number): W2Draw {
@@ -446,7 +441,8 @@ export function w2Draw(climbs: number, n: number, rnd: () => number): W2Draw {
   const dropU = u(climbs * n), at = u(climbs * n);
   const g = () => Float64Array.from({ length: n }, () => -Math.log(-Math.log(Math.min(1 - 1e-12, Math.max(1e-12, rnd())))));
   const gumbel = g(), veloU = rnd(), veloGumbel = g();
-  return { dropU, at, gumbel, veloU, veloGumbel };
+  const climbZ = Float64Array.from({ length: climbs * n }, () => Math.sqrt(-2 * Math.log(Math.max(1e-12, rnd()))) * Math.cos(2 * Math.PI * rnd()));
+  return { dropU, at, gumbel, veloU, veloGumbel, climbZ };
 }
 
 /** What a live start knows beyond the groups (live.ts w2Start): each rider's state so far. */
@@ -477,6 +473,12 @@ export interface W2Run {
   d: W2Draw;
   /** The riders on the day (their bests curve, CP, W′) and their W′ left now, J (the race's own array). */
   riders: SimRider[];
+  /**
+   * The riders as scouted: the drop model reads their bests (TASK-68). It was fitted on them, so it holds real riders' form
+   * on the day already: read on the day's riders, whose form the sim draws again (RACE_SPREAD, 7 % per rider), it ordered a
+   * block's drops by ability at a within-group AUC of 0.67, against a real 0.73.
+   */
+  base: SimRider[];
   wbal: Float64Array;
   /** Each climb's duration as its drop chances were worked out (needPace's S), s; NaN: not yet. */
   climbS: Float64Array;
@@ -484,11 +486,13 @@ export interface W2Run {
   b40: number;
   /** Per climb, its factor on the pace table (effort.ts climbFactors, TASK-67). */
   climbK: Float64Array;
+  /** Per climb × rider, the shock of the group they were decided in (TASK-68); NaN: not decided. */
+  z: Float64Array;
 }
 
 interface Who { members: number[]; pos: number; v: number }
 
-export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: { groups: Who[]; ml?: W2Start } | null, wbal: Float64Array): W2Run {
+export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: { groups: Who[]; ml?: W2Start } | null, wbal: Float64Array, base: SimRider[] = riders): W2Run {
   const n = riders.length, climbs = w2Climbs(course);
   const basis = riders.map((r) => r.ml ?? null);
   const st: W2Run = {
@@ -498,8 +502,8 @@ export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: 
     decided: new Uint8Array(climbs.length * n),
     dropAt: new Float64Array(n).fill(NaN), dropTop: new Float64Array(n).fill(NaN),
     block: new Int32Array(n).fill(-1), score: new Float64Array(n), blocks: 0,
-    finale: finaleSeg(course), lengthM: course.lengthM, d, hr: from?.ml?.hr ?? null, riders, wbal, climbS: new Float64Array(climbs.length).fill(NaN),
-    b40: shortFinale(course, riders, climbs), climbK: climbFactors(course, riders).k,
+    finale: finaleSeg(course), lengthM: course.lengthM, d, hr: from?.ml?.hr ?? null, riders, base, wbal, climbS: new Float64Array(climbs.length).fill(NaN),
+    b40: shortFinale(course, riders, climbs), climbK: climbFactors(course, riders).k, z: new Float64Array(climbs.length * n).fill(NaN),
   };
   if (from) {
     from.groups.forEach((g, gi) => {
@@ -564,40 +568,98 @@ function decide(st: W2Run, k: number, ids: number[], pos: number, behind = 0) {
   for (const i of todo) st.decided[k * n + i] = 1;
   if (todo.length < 2) return;
   const grade = Number(c.seg.seg_grade) || 0, set = climbPaceAt((pos + c.toM) / 2), kf = st.climbK[k] ?? 1;
-  st.climbS[k] = needPace(st.riders, todo, grade, c.toM - pos, pos / st.lengthM, set, kf, behind).S;
-  const ps = needChances(st.riders, st.wbal, todo, grade, c.toM - pos, pos / st.lengthM, set, kf, behind);
+  st.climbS[k] = needPace(st.base, todo, grade, c.toM - pos, pos / st.lengthM, set, kf, behind).S;
+  // W′ left as a share of the day's, in the scouted riders' joules.
+  const z = st.d.climbZ[k * n + todo[0]], wb = new Float64Array(n);
+  for (const i of todo) wb[i] = (st.wbal[i] / st.riders[i].wPrime) * st.base[i].wPrime;
+  const ps = needChances(st.base, wb, todo, grade, c.toM - pos, pos / st.lengthM, set, kf, behind, st.lengthM - c.toM <= CLIMB_FIN_M, z);
   todo.forEach((i, j) => {
+    st.z[k * n + i] = z;
     if (st.d.dropU[k * n + i] < ps[j]) {
-      st.dropAt[i] = pos + st.d.at[k * n + i] * (c.toM - pos);
+      st.dropAt[i] = pos + st.d.at[k * n + i] ** DROP_AT * (c.toM - pos);
       st.dropTop[i] = c.toM;
     }
   });
 }
 
+/** The listed climb a position is on (index into the run's climbs), or −1. */
+export function w2ClimbAt(st: W2Run, pos: number): number {
+  for (let k = 0; k < st.climbs.length; k++) if (pos >= st.climbs[k].fromM && pos < st.climbs[k].toM) return k;
+  return -1;
+}
+
 /**
- * The drop chance from the required power (TASK-37, doc-6 "Climb levers" D): a logistic regression
- * on 60k real group-climbs of the training races (md5(race id) mod 5 ≠ 0; ZwiftPower bests), held AUC
- * 0.80. need = the group's pace up the climb ÷ the rider's best for its duration (both W/kg), W′ the
- * rider's share left at the foot, S the climb's duration, s. B0_SHIFT: the intercept 0.3 lower in the
- * sim, whose own moves drop riders on climbs too (picked among 0 and −0.3 on the held races: fewer
- * drops on climbs of 3 min+, real 28.9 %, sim 35.5 → 32.5 %).
+ * TASK-68 (doc-6): a move on listed climb k, launched at `pos` by `attacker` at `power` W for `durS` s, in a group of `ids`
+ * (its order) riding at `v` m/s. Until TASK-68 a move took the glue off and who fell off its wheel was decided by the
+ * follow coin and the fight for the wheel, not by ability: half the sim's losses on climbs, ranked by the riders' W′
+ * more than by their legs. Now the attacker's opponents are dropped there if the climb's own draw picks them at the need
+ * of the rest of the climb with the move in it (holding the attacker's wheel for the move, the group's pace after): the
+ * riders it would drop later on go now, and a harder move picks more, in the drop model's order. The rest hold the
+ * wheel (racing.ts: glued), teammates too.
  */
-export const NEED_DROP = { b0: -2.02644, need: 3.60519, wb: -0.92091, needWb: 2.46741, lS: 0.43811 };
-const B0_SHIFT = -0.3;
+export function w2Move(st: W2Run, k: number, ids: number[], attacker: number, pos: number, power: number, durS: number, v: number): void {
+  const c = st.climbs[k], n = st.basis.length, rs = st.base;
+  if (!(pos >= c.fromM && pos < c.toM)) return;
+  const opp = ids.filter((i) => i !== attacker);
+  if (!opp.length) return;
+  const grade = Number(c.seg.seg_grade) || 0, lenM = c.toM - pos, tl = Math.max(5, lenM / Math.max(1, v)), dm = Math.min(Math.max(1, durS), tl);
+  const pace = needPace(rs, ids, grade, lenM, pos / st.lengthM, climbPaceAt((pos + c.toM) / 2), st.climbK[k] ?? 1, 0).pace;
+  const a = st.riders[attacker], va = speedAt(a, power, grade, 1), ia = power / a.cp;
+  const b60 = ids.map((i) => bestFor(rs[i], 60) / rs[i].weightKg), b300 = ids.map((i) => bestFor(rs[i], 300) / rs[i].weightKg), m60 = median(b60)!, m300 = median(b300)!;
+  const fin = st.lengthM - c.toM <= CLIMB_FIN_M, late = pos / st.lengthM >= 0.5;
+  for (const i of opp) {
+    if (st.dropTop[i] === c.toM && st.dropAt[i] <= pos) continue;
+    const r = rs[i], j = ids.indexOf(i);
+    const hold = (resistance(r, va, grade, aeroShare(2, ia)) * va) / r.weightKg;
+    const need = (hold * dm + pace * (tl - dm)) / tl / (bestFor(r, tl) / r.weightKg);
+    const z = st.z[k * n + i], zz = Number.isNaN(z) ? st.d.climbZ[k * n + ids[0]] : z;
+    const p = needDrop(need, st.wbal[i] / st.riders[i].wPrime, tl, { fin, late, place: ids.length > 1 ? j / (ids.length - 1) : 0.5, l60: Math.log(b60[j] / m60), l300: Math.log(b300[j] / m300), z: zz });
+    if (st.dropTop[i] === c.toM || st.d.dropU[k * n + i] < p) { st.dropAt[i] = pos; st.dropTop[i] = c.toM; }
+  }
+}
+
 /**
- * climbDebt (TASK-42): climbs this long (s) let a rider go when W′ is in full debt, and their drop
- * chance's intercept is LONG_SHIFT lower: those drops now come from the pace too. The shift was set
- * on 1,000 training races' long decisive climbs, the sim's own pace dropping as many as real races
- * (0.324 against 0.319; −0.3: 0.376, −0.6: 0.349).
+ * The drop chance on a climb (TASK-68, doc-6), fitted on real front blocks at the foot of the training races' listed climbs
+ * (TASK-63's two folds, 49,000 rider-climbs; out: not in the block's 2 s chain at the top), on the sim's own inputs there:
+ * need = the group's pace up the climb as the sim works it out (needPace) ÷ the rider's best for its duration S, both W/kg;
+ * W′ the share left; S; whether the climb is the finale's (tops out within CLIMB_FIN_M of the line) or from halfway on;
+ * the rider's place in the group (0 at its head, 1 at its back: the order it last changed in); their 60 s and 5 min
+ * bests against the group's medians. A logistic regression with one shock per group and climb (normal, sd DROP_TAU):
+ * real selections are a group's, the climb raced hard or not that day and the riders going in their order. Independent
+ * draws from a pooled model order a block's drops by ability at a within-group AUC of 0.61, real drops at 0.73; with the
+ * shared shock 0.72 (fold A's fit on fold B), and the spread of the share dropped per climb as real (sd 0.30 against
+ * 0.31). Its linear part ranks fold B's drops at 0.79 (TASK-37's model 0.74, which leant on W′, real riders much less so:
+ * W′ at the foot ranks real drops at 0.58). Fitted on A + B.
+ */
+export const DROP_68 = { b0: -3.4752, need: 4.4916, w: -1.1954, lS: 3.0974, fin: 2.2977, late: 0.561, place: 1.5121, placeS: -0.7745, l60: -2.8342, l300: -4.1992, needS: 3.5466 };
+export const DROP_TAU = 3.3544;
+/**
+ * The sim's own shift on the fitted rate, by the climb's class (S < 60, 60–180, 180 s+) × phase (before halfway, from
+ * halfway, the finale): the sim's moves and spent W′ drop riders on climbs too. Calibrated so the sim's riders leave
+ * the front block on climbs as real ones do (training races).
+ */
+export const DROP_SHIFT = [[0.452, 0.135, 0.368], [0.323, 0.754, 0.616], [0.216, -0.048, 0.68]];
+/**
+ * Where on a climb a drawn rider goes: the draw's share of the way up, to this power (median an eighth of the way). Real
+ * gaps open from a climb's first quarter; drawn anywhere up it alike, half the sim's drawn riders reached the top within
+ * 2 s of the block.
+ */
+export const DROP_AT = 3;
+/**
+ * climbDebt (TASK-42): climbs this long (s) let a rider go when W′ is in full debt (w2Spent).
  */
 export const LONG_S = 180;
-const LONG_SHIFT = -0.9;
 
-/** The chance of a drop: sigmoid(b0 + need · ln(need) + wb · W′ + needWb · ln(need) · W′ + lS · ln(S)). */
-export const needDrop = (need: number, w: number, s: number) => {
-  const ln = Math.log(Math.max(0.2, need)), d = NEED_DROP, long = simOptions().climbDebt && s >= LONG_S ? LONG_SHIFT : 0;
-  return sigmoid(d.b0 + B0_SHIFT + long + d.need * ln + d.wb * w + d.needWb * ln * w + d.lS * Math.log(s));
-};
+/** A rider's place on a climb beyond the need: the phase, their place in the group, their bests against the group's. */
+export interface DropCtx { fin?: boolean; late?: boolean; place?: number; l60?: number; l300?: number; /** The group's shock on the climb (a standard normal; 0: the typical climb). */ z?: number }
+
+/** The chance of a drop on a climb of S seconds at a need, with W′ (share) left at the foot. */
+export function needDrop(need: number, w: number, s: number, x: DropCtx = {}): number {
+  const d = DROP_68, ln = Math.log(Math.max(0.2, need)), lS = Math.log(Math.min(3000, Math.max(10, s)) / 60), pl = x.place ?? 0.5;
+  const cls = s < 60 ? 0 : s < 180 ? 1 : 2, ph = x.fin ? 2 : x.late ? 1 : 0;
+  return sigmoid(d.b0 + DROP_SHIFT[cls][ph] + d.need * ln + d.w * Math.min(1, Math.max(0, w)) + d.lS * lS + (x.fin ? d.fin : x.late ? d.late : 0)
+    + d.place * pl + d.placeS * pl * lS + d.l60 * (x.l60 ?? 0) + d.l300 * (x.l300 ?? 0) + d.needS * ln * lS + DROP_TAU * (x.z ?? 0));
+}
 
 /** The best a rider has for s seconds, W: log-interpolated on their curve (flat beyond its ends); with fewer than two points, CP + W′ / s. */
 export function bestFor(r: Pick<SimRider, 'curve' | 'cp' | 'wPrime'>, s: number): number {
@@ -626,14 +688,18 @@ export function needPace(riders: SimRider[], ids: number[], grade: number, lenM:
 /**
  * Each rider's drop chance on a climb of `lenM` at `grade` from `frac` of the race: the group's pace
  * is the pace table's factor there × its median rider's CP (W/kg); the climb takes that rider as long
- * as that pace carries them up it; W′ is each rider's share left now. `set`: the climb's set intensity
- * (options.ts climbPace, TASK-38) in place of the table's.
+ * as that pace carries them up it; W′ is each rider's share left now; `ids` in the group's order (the place);
+ * `fin`: the climb is the finale's; `z` the group's shock on it. `set`: the climb's set intensity (options.ts climbPace, TASK-38) in place
+ * of the table's.
  */
-export function needChances(riders: SimRider[], wbal: ArrayLike<number>, ids: number[], grade: number, lenM: number, frac: number, set: number | null = null, k = 1, behind = 0): number[] {
-  const { pace, S } = needPace(riders, ids, grade, lenM, frac, set, k, behind);
-  return ids.map((i) => {
+export function needChances(riders: SimRider[], wbal: ArrayLike<number>, ids: number[], grade: number, lenM: number, frac: number, set: number | null = null, k = 1, behind = 0, fin = false, z = 0): number[] {
+  const { pace, S } = needPace(riders, ids, grade, lenM, frac, set, k, behind), n = ids.length;
+  const b60 = ids.map((i) => bestFor(riders[i], 60) / riders[i].weightKg), b300 = ids.map((i) => bestFor(riders[i], 300) / riders[i].weightKg);
+  const m60 = median(b60)!, m300 = median(b300)!;
+  return ids.map((i, j) => {
     const r = riders[i];
-    return needDrop(pace / (bestFor(r, S) / r.weightKg), Math.min(1, Math.max(0, wbal[i] / r.wPrime)), S);
+    return needDrop(pace / (bestFor(r, S) / r.weightKg), Math.min(1, Math.max(0, wbal[i] / r.wPrime)), S,
+      { fin, late: frac >= 0.5, place: n > 1 ? j / (n - 1) : 0.5, l60: Math.log(b60[j] / m60), l300: Math.log(b300[j] / m300), z });
   });
 }
 

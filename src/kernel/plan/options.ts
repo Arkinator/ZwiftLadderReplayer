@@ -71,8 +71,7 @@ export interface SimOptions {
   /**
    * TASK-42 (doc-6): long climbs select by the pace. Holding the wheel (W2's glue) costs W′ past
    * empty, into a debt of up to a full W′ (engine.ts), and on a climb of 3 min+ a rider whose debt
-   * is full is let go; the drop chance by required power there is lower (w2.ts LONG_SHIFT) so the
-   * drops come out as real ones.
+   * is full is let go (w2.ts w2Spent).
    */
   climbDebt?: boolean;
   /**
@@ -208,6 +207,7 @@ export const R5: NonNullable<SimOptions['react']> = { ...R3, letGo: 1.5 };
  */
 export const R6: NonNullable<SimOptions['react']> = { ...R3, letGo: 2 };
 
+
 /**
  * TASK-67: the field's typical moves retuned with the effort model (TYPICAL's 0.074 attacks per km at 1.36 × the scouted CP
  * → 0.08 at 1.45), and CP and W′ × 1.03 of the scouted (TASK-26's 1.065, set so W′ after long moves matched real on the
@@ -263,9 +263,11 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * Since TASK-65 the rest of the model is retuned to it: R5's fight for the wheel, W3_WIN_SCALE refitted. Since TASK-67
  * the effort model is the measured one (doc-6 "TASK-67"): power varies second to second around what the race costs
  * (engine.ts NOISE), a group's work falls to the stronger (WORK), listed climbs are ridden by their duration (effort.ts)
- * whatever W′ is left, dropped riders ride on at a share of what holding the group cost (w2.ts DROP_EASE), and the pace
- * table is recalibrated to it with an early race-share edge and the front group or not (PACE_67); retuned on it: R6, the moves'
- * W′ gates gone, TYPICAL_67, CP and W′ × 1.03, W3_WIN_SCALE refitted.
+ * whatever W′ is left, and the pace table is recalibrated to it with an early race-share edge and the front group or not
+ * (PACE_67); retuned on it: R6, the moves' W′ gates gone, TYPICAL_67, CP and W′ × 1.03, W3_WIN_SCALE refitted. Since TASK-68
+ * the climbs' selection is the measured one (doc-6 "TASK-68"): the drop model refitted on real front blocks with one shock per
+ * group (w2.ts needDrop), moves on a climb decided by its draw (w2Move), dropped riders on at their own pace. Not gated
+ * alone; its retune (R4's fight, CP and W′ as scouted) did not land on the held races (2,785: 0.1144 → 0.1167).
  */
 export const W3: SimOptions = { ...W3_Q5, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP, cpScale: 1.03, wPrimeScale: 1.03, typical: TYPICAL_67 };
 

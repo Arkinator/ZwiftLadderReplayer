@@ -30,6 +30,8 @@ export interface Intent {
   front?: boolean;
   /** Behind a move's attacker, not yet reacting: on at their own pace, in the draft (racing.ts REACT_S). */
   late?: boolean;
+  /** Dropped on a climb (W2): leaves the group, whatever they ride, so doesn't set its pace (TASK-68). */
+  dropped?: boolean;
 }
 
 export interface Group {
@@ -213,7 +215,7 @@ export function startRace(course: SimCourse, riders: SimRider[], at = 0, v = 10)
   };
 }
 
-/** Scratch for step(): what each member of a group will pay to hold the pace, whether they're glued (1), a move's attacker (2) or yet to react to one (4), and their power ÷ CP. */
+/** Scratch for step(): what each member of a group will pay to hold the pace, whether they're glued (1), a move's attacker (2), yet to react to one (4) or dropped (8), and their power ÷ CP. */
 let holdBuf = new Float64Array(64);
 let glueBuf = new Uint8Array(64);
 let intBuf = new Float64Array(64);
@@ -251,15 +253,19 @@ export function step(race: Race, policy: Policy, dt = 1): void {
       const i = g.members[k], cap = capacity(race, i), it = policy(race, i, g);
       want[k] = Math.min(it.power, cap);
       hold[k] = it.glue ? Infinity : Math.min(it.hold, cap);
-      flags[k] = (it.glue ? 1 : 0) | (it.front ? 2 : 0) | (it.late ? 4 : 0);
+      flags[k] = (it.glue ? 1 : 0) | (it.front ? 2 : 0) | (it.late ? 4 : 0) | (it.dropped ? 8 : 0);
       intensity[k] = want[k] / cpNow(race, i);
       sumI += intensity[k];
     }
     // The front pays the front's air, in the draft of the group ahead when near it; everyone the group's average.
     const gap = gapAir(gapM, sumI / n), front = frontAir(n) * gap, aero = aeroShare(n, sumI / n) - (frontAir(n) * (1 - gap)) / n;
-    // The pace: the fastest any member would make it at their power (an attacker leading LEAD of the time).
-    let setter = -1, v1 = V_MIN;
+    // The pace: the fastest any member would make it at their power (an attacker leading LEAD of the time). A rider dropped
+    // on a climb leaves the group whatever they ride, so doesn't set its pace (TASK-68: one riding harder than the group
+    // took it along), unless no one else is left to.
+    let setter = -1, v1 = V_MIN, free = false;
+    for (let k = 0; k < n; k++) if (!(flags[k] & 8)) { free = true; break; }
     for (let k = 0; k < n; k++) {
+      if (free && flags[k] & 8) continue;
       const r = riders[g.members[k]], air = flags[k] & 2 && n > 1 ? LEAD * front + (1 - LEAD) * (aeroShare(n, intensity[k]) - (frontAir(n) * (1 - gap)) / n) : aero;
       const a = Math.min(A_MAX, (want[k] / v - force(r, v, slope, air)) / (r.weightKg + BIKE_KG));
       const vk = Math.max(V_MIN, v + a * dt);
