@@ -6023,7 +6023,7 @@ the median is a typical change.
   yardsticks reward exactly those changes, which is why they disagree with the win Brier.
 - **The second error is moves that select at random** (TASK-54/59 away from the finale; TASK-61's half of the losses).
   TASK-68 replaced them on listed climbs; late moves on its base are untried.
-- **The gate, revised (proposed; TASK-46's rule was the user's decision, and so is this one):**
+- **The gate, revised (adopted by the user on 12 Nov; it replaces TASK-46's type checks from TASK-68's continuation on):**
   1. Keep: the 2,785, the mean over the six checkpoints with equal weights, paired, as shown and as counted. A change
      lands when its mean is not worse (Δ ≤ 0 as shown, not significantly worse as counted).
   2. A course type vetoes only when it is significantly worse after Holm over the five types (one-sided, family 5 %).
