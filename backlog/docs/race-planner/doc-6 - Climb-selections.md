@@ -5134,3 +5134,273 @@ Scratch (none in git): `t65/`.
 - `tf/` (`ws.py`, `gate.py`, `c3.py`, `fitcal.py`), `gbig/` (`tr-L15`, `L15`, `b307-L15`, `c3-L15`): the
   temperature and the gate.
 - `inno65.ts`, `inno-L15.json`: Innsbruckring.
+
+## TASK-61: listed climbs ridden by each rider's ability (12 Nov): not landed
+
+**Outcome.** Measured on real climb streams, who leaves the front block on a listed climb is decided mostly by
+the rider's best for the climb's duration against the group's (within-group AUC 0.73 on fold A, 0.76 on fold B).
+Next come the 5 min and 60 s bests, CP, W′/kg, the place at the foot (on climbs under a minute, AUC 0.70) and
+W′ left at the foot. A logistic model of these reaches 0.77–0.78 (cross-validated by race). **The sim ranks the
+real drops at only 0.62.** Its drop chance alone ranks them at 0.71, but half the sim's losses come without a drop
+draw (moves, the debt release), and those don't follow ability. Ridden by ability, the sim's own drops follow ability
+as real ones do (0.70 within group, real 0.73), and its losses rank the real drops at 0.63–0.65, up from 0.60 on the
+same races. **The forecast gets worse all the same.** Every variant lost on the training races. The worst cost
++0.0045 \*, mostly on finale climbs; the best (I2) cost +0.0007 n.s., with hilly courses significantly worse.
+I2 was also gated on the 2,785 held races: mean +0.0005 n.s. as shown, +0.0002 as counted. Hilly / uphill
+(+0.0023 \*) and mountain / flat (+0.0056 \*) are significantly worse; crits are better (−0.0008 n.s.). The
+yardsticks got worse too: block 1 km out 4.04 → 4.21 (real 3.21), lone fronts at tops 0.20 → 0.16 (real 0.40), late-climb
+losses lower. Under TASK-46's rule nothing landed, and the code is removed (`t61/code.patch`).
+
+### Who leaves the block on a climb, real (`ab/abil.ts`, `ab/load61.py`, `ab/an61.py`; training races)
+
+TASK-65's fold A (965 races with every rider's stream and listed climbs, 24,273 rider-climbs) and fold B (974,
+24,640). For every listed climb (laps unrolled), every rider in the front block at its foot (the 2 s chain from
+the first, 3+ riders, all of whom reach the top). **out**: not in the first 2 s chain at its top. Features are
+against the block's median at the foot. Bests come from the sim's riders (ZwiftPower + ladder, 90 days). W′ is Skiba on
+the sim's CP and W′. Place at the foot runs from 0 (first) to 1 (last).
+
+| out | < 1 min | 1–3 min | 3 min+ |
+|---|---|---|---|
+| real, early / mid / late (A) | 0.086 / 0.098 / 0.156 | 0.180 / 0.273 / 0.342 | 0.493 / 0.477 / 0.52 (46) |
+| head (10 runs) | 0.044 / 0.045 / 0.069 | 0.169 / 0.158 / 0.188 | 0.370 / 0.330 / 0.25 |
+
+Within-group AUC of each feature for **being dropped** (pairs of a dropped and a kept rider in the same block;
+written so that higher means dropped), fold A / fold B:
+
+| feature | all | < 1 min | 1–3 min | 3 min+ |
+|---|---|---|---|---|
+| best for the climb's duration (lower) | 0.730 / 0.757 | 0.65 / 0.69 | 0.74 / 0.77 | 0.78 / 0.80 |
+| 5 min best (lower) | 0.717 / 0.733 | | | |
+| 60 s best (lower) | 0.693 / 0.710 | | | |
+| CP W/kg (lower) | 0.664 / 0.668 | 0.56 / 0.56 | 0.66 / 0.67 | 0.74 / 0.76 |
+| W′/kg (lower) | 0.619 / 0.638 | | | |
+| 15 s best (lower) | 0.613 / 0.630 | 0.62 / 0.65 | 0.66 / 0.65 | 0.56 / 0.59 |
+| place at the foot (further back) | 0.592 / 0.579 | **0.70 / 0.71** | 0.58 / 0.58 | 0.53 / 0.48 |
+| W′ left at the foot (lower) | 0.573 / 0.571 | 0.52 / 0.54 | 0.58 / 0.57 | 0.60 / 0.60 |
+| weight (heavier) | 0.545 / 0.574 | | | 0.57 / 0.61 |
+| teammates in the block | 0.51 / 0.50 | | | |
+
+- **Ability for the climb decides, more so the longer it is.** The pooled out rate by fifth of that ability is
+  0.22 / 0.26 / 0.20 / 0.18 / 0.11: flat across the weaker four fifths of the pooled rows, falling only in the
+  strongest fifth. Within a block the ordering is steep.
+- **On short climbs the place at the foot matters as much as ability.** The sim has no places within a group.
+- **The team doesn't matter.**
+- **A logistic model** (ability, CP, 15 s, W′/kg, W′ left, place, teammates, weight, the climb's duration, grade, race
+  share and size, ability × duration): cross-validated within-group AUC 0.766 (A) / 0.778 (B). The coefficients
+  agree between folds: ability −1.7 / −2.5, ability × ln duration −2.9 / −2.9, CP −2.2 / −1.4, place +0.47 / +0.40,
+  W′ left −0.6 / −0.6. The sim's drop model applied to the real inputs (pR, with the realised pace) reaches
+  0.732 / 0.752.
+- **Real riders drop at a lower need than the pace's mean says.** Out is 19 % at need 0.8–0.9 (the block's pace ÷ the
+  rider's best for its duration), 45 % at 0.95–1.0, 58 % at 1.0–1.05 and 94 % above 1.2. With W′ under ¼ at the
+  foot each row is 15–30 points higher than with W′ over ¾.
+
+### The pace within the block, real against the head (fold A)
+
+| | real | head |
+|---|---|---|
+| sd of ln W/kg within the block, all / those kept | 0.078 / 0.060 | 0.064 / 0.040 |
+| kept: P/CP; W/kg ÷ best for the duration | 1.18; 0.72 | 1.10; 0.65 |
+| kept P/CP by duration < 1 / 1–3 / 3 min+ | 1.29 / 1.11 / 1.04 | 1.10 / 1.10 / 1.06 |
+| dropped: P/CP; ÷ best; ÷ the block's pace | 1.09; 0.85; 0.87 | 1.02; 0.79; 0.85 |
+| the block's pace ÷ the best for the duration of the 1st / 2nd / median rider | 0.66 / 0.70 / 0.75 | 0.59 / 0.62 / 0.67 |
+| first over the top is the strongest for the duration | 0.22 | 0.21 |
+| lone first over the top (first chain of 1) | 0.13 | 0.04 |
+| dropped: share of the final gap at ¼ / ½ / ¾ | 0.11 / 0.28 / 0.62 | 0.00 / 0.10 / 0.55 |
+| dropped: gap at the top, median | 8.4 s | 12.1 s |
+| W′ at the foot, median (early, short) | 0.73 | 0.90 |
+
+- **Who sets the pace.** ln(the block's pace) on the bests of the strongest, the second and the median rider:
+  on climbs under a minute the median's best carries it (0.70, the strongest 0.11). On 1–3 min the weights are
+  0.25 / 0.33 / 0.22, and on 3 min+ the strongest's leads (0.41 / 0.22 / 0.30). The residual sd is 0.19 / 0.13 / 0.08.
+  Short climbs are ridden by the bunch; long ones are set from the front.
+- **Who hangs on.** The kept ride at 0.72 of their best for the duration. The dropped ride at 0.85 of it, and at 0.87
+  of the block's pace: they ride on near their limit.
+- **Who drifts.** Real gaps open gradually from the first quarter. The sim's open late, all at once.
+- **Real front blocks ride climbs harder than the pace table's average.** Short climbs are ridden at 1.29 × CP
+  against the sim's 1.10. TASK-65's pace check (per cell, all riders) is 1.01 overall. The difference is the front
+  block on short climbs.
+
+### The sim's drops against the real ones (step 2: one reading, the same races)
+
+The head, 10 runs on fold A, read through the same code. Per real rider-climb, the sim's P(out | in the block at
+the foot) over runs, and its mean drop chance at the foot. Within-group AUC against the real outs:
+
+| score | all | < 1 min | 1–3 min | 3 min+ |
+|---|---|---|---|---|
+| the sim's P(out \| in at the foot) | **0.620** | 0.557 | 0.609 | 0.673 |
+| the sim's drop chance (needDrop at the foot) | 0.710 | 0.667 | 0.701 | 0.750 |
+| ability for the climb alone (real duration) | 0.730 | 0.647 | 0.738 | 0.780 |
+| the real-feature logistic (cross-validated) | 0.766 | 0.726 | 0.769 | 0.791 |
+
+- **The drop chance ranks well; the sim's realised losses don't.** The sim loses 0.132 of the block per climb.
+  Of that, 0.061 is drawn and lost; the rest come without a drop draw: moves, which take the glue off, and the
+  debt release. Those losses don't follow ability. Pooled out by fifth of ability: real 0.22 / 0.26 / 0.20 / 0.18
+  / 0.11, head 0.16 / 0.17 / 0.14 / 0.13 / 0.07.
+
+### What was built (screening, removed): `climbAbility`
+
+On a listed climb, in place of the drop draw and the glue:
+- At the foot each rider gets an **own pace up it**. The variants used: the pace table's pace × e^(σ_p z), eased
+  with W′ or not; or a share of their best for the climb's duration.
+- **The group's speed** is set by whoever rides fastest (the engine's setter; no averaging), or, in the `mean`
+  variants, by the members' average pace, as off the climbs.
+- Each rider holds it as far as their **limit**: lam × e^(σ z′) × the power they can hold to the top. That is
+  either Morton's curve on the W′ they have, or their best for the time left (scaled by W′, or not).
+- Past the limit they drop and ride on at it.
+- z, z′ are the run's drop draws, turned into normals, so runs stay common.
+- A rider over the top behind riders they reached the foot with counts as dropped there, which keeps T1 on finale
+  climbs.
+- `finM`: climbs topping out within that distance of the line keep the drop draw.
+- `minS` / `maxS`: only climbs of those durations go by ability.
+
+### Screening (training harness, TASK-65's: 100 + 70 runs, seed 1, common random numbers; Δ against the head)
+
+| variant | fold A Δ mean | hilly | rolling | flat | crit | mountain | k refitted |
+|---|---|---|---|---|---|---|---|
+| c1: own pace = table × e^(0.05 z), fastest sets it, limit Morton on W′ | +0.0043 \* | +0.0082 \* | +0.0003 | +0.0077 \* | −0.0004 | +0.0002 | |
+| d1: c1, the own pace not eased with W′ | +0.0045 \* | +0.0087 \* | +0.0004 | +0.0077 \* | −0.0001 | +0.0001 | +0.0042 \* |
+| d2–d5: d1, limit from bests; pace 1.03; lam 1.05 / 0.95 | +0.0043 to +0.0049 \* | | | | | | |
+| e2: d1 with the averaged pace | +0.0037 \* | +0.0076 \* | +0.0003 | +0.0064 \* | −0.0008 | −0.0016 | +0.0035 \* |
+| f1 / f2 / f3: e2 with σ 0.25 / limit from bests without W′ / that, lam 1.1 | +0.0034 \* / +0.0034 \* / +0.0039 \* | | | | | | |
+| **g1: e2, finale climbs (top within 1.5 km) keep the draw** | **+0.0013 \*** | +0.0053 \* | −0.0005 | +0.0007 | **−0.0020 \*** | −0.0004 | |
+| h1 / h2 / h5: g1 on climbs < 1 min / 3 min+ / < 3 min only | +0.0003 / +0.0008 / +0.0007 | +0.0012 \* / +0.0037 \* / +0.0025 \* | | | −0.0008 / −0.0008 / −0.0011 | | |
+| h3 / h4: g1, lam 1.1 / fastest sets it | +0.0013 \* / +0.0012 | +0.0053 \* / +0.0052 \* | | | −0.0018 / −0.0018 | | |
+| i1: g1, the own pace eased with W′ | +0.0010 | +0.0050 \* | −0.0017 | +0.0004 | −0.0011 | +0.0007 | |
+| **i2: i1, the limit from bests without W′ (I2)** | **+0.0007** | **+0.0043 \*** | −0.0012 | −0.0002 | −0.0013 | −0.0000 | +0.0007 |
+| i2, fold B | +0.0010 | +0.0011 | +0.0012 | +0.0005 | +0.0016 | −0.0026 | |
+| i3 / i4: i1, lam 1.15 σ 0.15 / < 3 min only | +0.0009 / +0.0005 | +0.0046 \* / +0.0027 \* | | | | | |
+| **more selection on I2:** lam 0.93 / pace 1.05 / both | +0.0006 / +0.0008 / +0.0010 | +0.0042 \* / +0.0051 \* / +0.0051 \* | | | −0.0018 / −0.0011 / −0.0008 | | |
+
+- **The finale climbs cost the most.** By ability, the climbs topping out in the last 1.5 km cost +0.0024 of e2's +0.0037 (g1),
+  and e2's 1.5 km checkpoint alone is +0.0034. There the drop draw with T1 forecasts better than climbing physics.
+- **Off the finale, every climb class costs on hilly courses.** That holds for short climbs only, long ones only,
+  the averaged or the set pace, any limit and any noise. Crits gain (−0.0008 to −0.0020), but not on fold B (+0.0016).
+- **It isn't sharpness.** e2's forecasts move away from ½ (|p − ½| 0.226 → 0.241). Their changes hardly correlate
+  with the truth (0.03), and with the temperature refitted per variant the loss stays (+0.0035 \*). The riders' places get worse too
+  (within-race Spearman of expected against real place 0.521: d1 −0.0066 \*, e2 −0.0022).
+- **More selection on top of it is roughly neutral** (lam 0.93: −0.0001 against I2), where on the head it costs
+  (TASK-65's P0 +0.0015 \*). But it starts from a loss.
+
+The drops, the same reading (350 fold A races, 8 runs):
+
+| | out < 1 / 1–3 / 3 min+ | out early / mid / late | kept P/CP by duration | lone front | the sim's P(out \| in) → real drops |
+|---|---|---|---|---|---|
+| real | 0.095 / 0.213 / 0.487 | 0.181 / 0.217 / 0.213 | 1.29 / 1.11 / 1.04 | 0.127 | |
+| head | 0.043 / 0.182 / 0.354 | 0.136 / 0.127 / 0.114 | 1.10 / 1.10 / 1.06 | 0.038 | 0.595 |
+| d1 | 0.046 / 0.223 / 0.495 | 0.182 / 0.114 / 0.114 | 1.22 / 1.17 / 1.09 | 0.044 | **0.646** |
+| e2 | 0.040 / 0.171 / 0.430 | 0.157 / 0.094 / 0.099 | 1.15 / 1.11 / 1.06 | 0.036 | 0.626 |
+| I2 | 0.039 / 0.142 / 0.399 | 0.136 / 0.095 / 0.101 | 1.12 / 1.11 / 1.06 | 0.030 | 0.627 |
+
+By ability, the long climbs drop as many riders as real ones (d1 0.495, real 0.487). Short climbs still drop half
+the real rate: real short climbs are ridden 30 % over CP, and the place at the foot matters there. Mid- and late-race
+climbs drop fewer riders than early ones (real more), because the sim's riders reach them with more W′ (median 0.78–0.83
+against 0.65–0.79). Lone fronts don't come: with the fastest setting the speed, the others hold its wheel to their limit.
+
+### The deciding gate for I2: the 2,785 held races (300 + 200 runs; the base is the head, which reproduces `t65/gbig/L15` on all 2,785 as counted)
+
+| | start | 25 % | 50 % | 75 % | 90 % | 1.5 km | **mean** |
+|---|---|---|---|---|---|---|---|
+| as shown | −0.0009 | +0.0012 | +0.0017 \* | +0.0011 \* | −0.0001 | −0.0000 | **+0.0005 [−0.0001, +0.0011]** (0.1148 → 0.1153) |
+| as counted | −0.0014 \* | +0.0003 | +0.0012 | +0.0011 \* | −0.0001 | −0.0000 | +0.0002 [−0.0004, +0.0008] |
+
+| | n | as shown | as counted |
+|---|---|---|---|
+| hilly | 803 | +0.0008 | +0.0002 |
+| rolling | 737 | +0.0012 | +0.0007 |
+| flat | 690 | −0.0002 | −0.0002 |
+| crit | 473 | −0.0008 [−0.0017, +0.0001] | −0.0008 [−0.0016, +0.0000] |
+| mountain | 82 | +0.0049 [−0.0001, +0.0109] | +0.0044 |
+| flat / uphill finish | 2,516 / 269 | +0.0004 / +0.0016 | |
+| hilly / uphill | 207 | **+0.0023 \*** | +0.0018 |
+| mountain / flat | 73 | **+0.0056 \*** | +0.0051 |
+| crit / uphill | 10 | −0.0095 \* | −0.0091 \* |
+
+- **courseBench** (1,081 current-epoch races): +0.0002 [−0.0006, +0.0012] as shown, −0.0000 as counted. Crit −0.0008,
+  rolling +0.0014, mountain +0.0049; none significant.
+- **The 307 bench:** +0.0004 [−0.0008, +0.0016] as shown, +0.0002 as counted; mountain +0.017 \* (9 races).
+- **TASK-52's third sample** (1,200, the start): +0.0003 [−0.0012, +0.0018] as shown, −0.0004 as counted.
+
+### The yardsticks (TASK-65's suite, 700 training races)
+
+| | real | head | I2 |
+|---|---|---|---|
+| front block 1 km out / per-rider Brier / within-race AUC | 3.21 | 4.04 / 0.2124 / 0.781 | 4.21 / 0.2214 / 0.780 |
+| leaving the block foot → top, early / mid / late | 0.151 / 0.172 / 0.183 | 0.106 / 0.100 / 0.076 | 0.095 / 0.073 / 0.062 |
+| late-climb losses (TASK-54), early / mid / late | 0.176 / 0.205 / 0.165 | 0.133 / 0.119 / 0.092 | 0.129 / 0.093 / 0.084 |
+| top splits front 1 / 2–3 / 4+ | 0.40 / 0.24 / 0.36 | 0.20 / 0.28 / 0.52 | 0.16 / 0.30 / 0.54 |
+| chasers 4+ / front of both teams / per race | 0.33 / 0.53 / 1.47 | 0.29 / 0.75 / 1.23 | 0.24 / 0.77 / 1.27 |
+| 2–5 s behind at a top, back 500 m / 1 km / 2 km | 0.364 / 0.408 / 0.431 | 0.346 / 0.464 / 0.480 | 0.336 / 0.434 / 0.435 |
+| 5–15 s, the same | 0.048 / 0.069 / 0.138 | 0.059 / 0.113 / 0.163 | 0.047 / 0.102 / 0.148 |
+| move table RMSE | | 0.0598 | 0.0716 |
+| holders × CP / ÷ the attacker's watts | 1.04 / 0.80 | 1.04 / 0.81 | 1.05 / 0.81 |
+| W′ at 25 / 50 / 75 % | 0.58 / 0.61 / 0.67 | 0.80 / 0.77 / 0.82 | 0.79 / 0.75 / 0.80 |
+| dropped, climbs < 45 s / 45–90 / 90–180 / 180 s+ | 3.8 / 9.3 / 14.2 / 30.9 % | 2.9 / 7.3 / 15.3 / 25.2 % | 2.7 / 4.9 / 13.0 / 31.0 % |
+| dropped, finale climbs, the same | 10.0 / 22.0 / 28.9 / 42.3 % | 5.8 / 8.0 / 20.6 / 34.4 % | 4.9 / 6.5 / 18.0 / 30.9 % |
+| power ÷ CP, front: climbs / flat / descents | 1.11 / 0.83 / 0.71 | 1.09 / 0.83 / 0.68 | 1.10 / 0.83 / 0.68 |
+
+The head reproduces TASK-65's landed column. I2 makes the long climbs real (180 s+ 31.0 %, real 30.9 %) and the
+comebacks from 5–15 s nearer real. Everything else moves away from real: fewer losses after halfway, fewer lone fronts,
+a bigger block, and a worse move table.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers; the sim alone, 400 runs)
+
+W/kg on the three ascents; P(in the block 1 km out); expected place (rank) with vELO runs. The last ascent tops
+out at the line and keeps the drop draw (finM).
+
+| Real | Side | CP | real W/kg | head | I2 |
+|---|---|---|---|---|---|
+| 1 | home | 3.03 | 5.11 / 5.09 / 7.70 | 4.20 / 3.77 / 5.35; 0.20; 7.41 (9) | 4.30 / 3.90 / 5.46; 0.16; 7.60 (9) |
+| 2 | home | 3.35 | 5.07 / 5.27 / 7.02 | 4.26 / 4.07 / 5.49; 0.37; 5.70 (7) | 4.37 / 4.40 / 5.48; 0.47; 5.64 (6) |
+| 3 | away | 3.62 | 5.52 / 5.43 / 7.34 | 4.38 / 4.36 / 6.29; 0.56; 4.47 (3) | 4.46 / 4.59 / 6.28; 0.64; 4.44 (2) |
+| 4 | away | 3.33 | 5.15 / 5.04 / 6.92 | 4.11 / 3.92 / 4.94; 0.40; 4.54 (4) | 4.24 / 4.27 / 4.95; 0.50; 4.54 (4) |
+| 5 | away | 3.53 | 5.35 / 5.09 / 6.08 | 4.25 / 4.16 / 5.65; 0.52; 4.82 (5) | 4.36 / 4.48 / 5.68; 0.59; 4.64 (5) |
+| 6 | home | 2.92 | 5.02 / 4.84 / 5.80 | 3.91 / 3.58 / 4.56; 0.18; 7.51 (10) | 4.03 / 3.74 / 4.55; 0.18; 7.67 (10) |
+| 7 | home | 3.08 | 4.85 / 4.70 / 5.07 | 3.91 / 3.67 / 4.66; 0.33; 5.69 (6) | 4.08 / 4.06 / 4.67; 0.45; 5.70 (7) |
+| 8 | away | 3.49 | 4.99 / 5.02 / 4.66 | 4.32 / 4.20 / 5.53; 0.40; 4.38 (2) | 4.41 / 4.48 / 5.51; 0.54; 4.29 (1) |
+| 9 | home | 3.20 | 4.93 / 5.32 / 5.13 | 4.20 / 4.06 / 5.60; 0.41; 6.13 (8) | 4.30 / 4.30 / 5.63; 0.42; 6.03 (8) |
+| 10 | away | 3.67 | 4.67 / 3.93 / 3.36 | 4.15 / 4.05 / 4.74; 0.52; 4.36 (1) | 4.25 / 4.32 / 4.75; 0.61; 4.47 (3) |
+
+- The front block at lap 1's foot / top / lap 2's foot / top / 1 km out (real 10 / 10 / 8 / – / 8): head 7.80 / 6.94 /
+  5.31 / 3.85 / 3.88; I2 7.80 / 7.19 / 5.59 / 4.88 / 4.56.
+- Home win 8.2 % → 6.9 % (home won, 30:25).
+- By ability, the riders climb lap 2 harder (+0.1 to +0.4 W/kg) and stay together. The winner still climbs at 3.9
+  W/kg against a real 5.1, and stays 9th. **His miss isn't who gets dropped; it's how hard the race is ridden.**
+  Real riders climb the Leg Snapper 20–30 % harder than the sim's on every lap: the real field rode 5 W/kg for 50 s
+  and stayed together (10 / 10 / 8).
+
+### What it means, and next
+
+- **The task's premise holds for the climbs and not for the forecast.** Ridden by ability, the sim drops whom real races
+  drop on a climb (the ranking 0.60 → 0.65, with the right ordering inside the sim), and long climbs drop the real number.
+  But the team forecast and the riders' places get worse. The more climbs are ridden by ability, the worse, finale climbs most,
+  then hilly courses. The drop draw's selection, random given the need, forecasts the result better than physics on the
+  sim's riders. The physics that select are the sim's CP, W′ and bests on the day, and W′ through the race, which is
+  fresher than real (0.80 / 0.77 / 0.82 against 0.58 / 0.61 / 0.67). The errors in those carry straight into who is
+  dropped, and the draw is robust to them.
+- **Where the sim's selection goes wrong is not the drop draw** (0.71 against the real drops; ability alone 0.73). It is
+  the losses without a draw: moves on climbs take the glue off, and who falls off then doesn't follow ability (half the
+  sim's losses).
+- **Better plan:**
+  1. **Moves on climbs by ability, keeping the draw.** When a move takes the glue off on a listed climb, let the riders
+     who can't hold it be the ones the drop model would pick: hold = their limit for the rest of the climb, not the
+     fight rule. That replaces the random half of the sim's losses and keeps the draw that forecasts. Gate it on
+     hilly courses first.
+  2. **The draw's ranking from the real features.** Add the place at the foot (for climbs under a minute) and the
+     60 s / 5 min bests to the drop model, as fitted here (0.77 against the drop model's 0.73–0.75). The sim needs a
+     rider's place in the group for the first: the last riders through at the foot, by the order the group last
+     changed in.
+  3. **The pace of short climbs** (real front blocks 1.29 × CP, the sim 1.10) and W′ through the race (the sim fresher
+     by 0.15–0.20). Both lie behind the late-race and finale drops at half the real rate. Neither selection nor its
+     rate can be right while the riders reach the climbs fresher than real ones. TASK-62 should settle whether the Brier
+     can reward this before more selection is tried.
+  4. **Innsbruckring** needs the field's climbing intensity, not who is dropped. Crits gained slightly by ability
+     (held −0.0008, fold A −0.0013) but not on fold B: there's no reliable gain there.
+
+Scratch (none in git): `t61/`.
+- `ab/` (`abil.ts`, `load61.py`, `an61.py`, `an61q.py`, `sw.sh`, `out/realA|realB|headA|q-*`, `an-headA.txt`): the
+  measurement.
+- `big/` (`A-*`, `B-*`), `scr.sh`, `obj.py`, `objk.py`, `rider.py`, `search.log`, `variants.txt`, `s*.txt`: the screens.
+- `gbig/` (`H`, `I2`, `b307-*`, `c3-*`), `bigscore.py`, `cbscore.py`, `c3s.py`, `gate-I2*.txt`: the gate.
+- `ysuite2.sh`, `yrep.txt`, `ys/`, `cu/`, `fm/`, `wy/`: the yardsticks.
+- `inno.mjs`, `inno-H.json`, `inno-I2.json`: Innsbruckring.
+- `code.patch`: the change (`climbAbility`).
