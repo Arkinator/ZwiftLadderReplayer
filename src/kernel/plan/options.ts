@@ -101,7 +101,7 @@ export interface SimOptions {
 }
 
 import { W1 } from './w1';
-import { PACE_37 } from './pace';
+import { PACE_67 } from './pace';
 
 /**
  * R1 (4 Nov): rivals answer moves as real races do. Real first moves ridden again from the race as
@@ -246,9 +246,13 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * Since TASK-57 its fronts sit up over some climbs' tops (SIT_UP, doc-6 "TASK-57"). Since TASK-64 following is
  * the measured one (engine.ts, model/draft.ts; doc-6 "TASK-64"): the draft by intensity, place and gap, moves lined
  * out behind the attacker part of the time, the jump closed in the draft, and moves on the scouted CP (racing.ts).
- * Since TASK-65 the rest of the model is retuned to it: R5's fight for the wheel, W3_WIN_SCALE refitted.
+ * Since TASK-65 the rest of the model is retuned to it: R5's fight for the wheel, W3_WIN_SCALE refitted. Since TASK-67
+ * the effort model is the measured one (doc-6 "TASK-67"): power varies second to second around what the race costs
+ * (engine.ts NOISE), a group's work falls to the stronger (WORK), listed climbs are ridden by their duration (effort.ts)
+ * whatever W′ is left, dropped riders ride on at a share of what holding the group cost (w2.ts DROP_EASE), and the pace
+ * table is recalibrated to it with an early race-share edge and the front group or not (PACE_67).
  */
-export const W3: SimOptions = { ...W3_Q5, react: R5, attackSpread: ATTACK_SPREAD, paceTable: PACE_37, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP };
+export const W3: SimOptions = { ...W3_Q5, react: R5, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP };
 
 let opts: SimOptions = { ...W3 };
 

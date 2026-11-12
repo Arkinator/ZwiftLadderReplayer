@@ -4,7 +4,7 @@ import { lookup, setSimOptions, W3, W3_Q5 } from '../src/kernel/plan/options';
 import { drawRun, raceRun } from '../src/kernel/plan/racing';
 import { masterOf } from '../src/kernel/plan/baseline';
 import { stretches } from '../src/kernel/plan/course';
-import { PACE_37 } from '../src/kernel/plan/pace';
+import { PACE_67 } from '../src/kernel/plan/pace';
 import { W1 } from '../src/kernel/plan/w1';
 import type { SimRider } from '../src/kernel/plan/rider';
 import type { RiderProfile } from '../src/kernel/model/types';
@@ -110,13 +110,16 @@ describe('plan: W2', () => {
     expect([...f0]).toEqual([100, 100.2, 100.4]);
   });
 
-  it('TASK-37: the calibrated pace table: easier on the flat and down, harder up steep climbs than W1\'s', () => {
-    const at = (t: typeof PACE_37, g: number) => lookup(t, [g, 0.5, 8]);
-    expect(at(PACE_37, 0)).toBeLessThan(at(W1.paceTable!, 0) * 0.95);
-    expect(at(PACE_37, -0.03)).toBeLessThan(at(W1.paceTable!, -0.03));
-    expect(at(PACE_37, 0.07)).toBeGreaterThan(at(W1.paceTable!, 0.07));
-    expect(PACE_37.values).toHaveLength(W1.paceTable!.values.length);
-    expect(PACE_37.edges).toEqual(W1.paceTable!.edges);
+  // TASK-67: PACE_37 recalibrated with the effort model as PACE_67, with two more axes (an early race-share edge and
+  // whether the group is the front one); W1's grade and size bins, its share edges with 0.12 added.
+  it('TASK-37/67: the calibrated pace table: easier on the flat and down, harder up steep climbs than W1\'s', () => {
+    const at = (t: typeof PACE_67, g: number) => lookup(t, [g, 0.5, 8, 0]);
+    expect(at(PACE_67, 0)).toBeLessThan(at(W1.paceTable!, 0) * 0.95);
+    expect(at(PACE_67, -0.03)).toBeLessThan(at(W1.paceTable!, -0.03));
+    expect(at(PACE_67, 0.07)).toBeGreaterThan(at(W1.paceTable!, 0.07));
+    const [grade, share, size] = W1.paceTable!.edges;
+    expect(PACE_67.edges).toEqual([grade, [0.12, ...share], size, [0.5]]);
+    expect(PACE_67.values).toHaveLength((grade.length + 1) * (share.length + 2) * (size.length + 1) * 2);
   });
 
   it('TASK-38: a climb set to an intensity (climbPace) is ridden at it, and drops by required power at it', () => {

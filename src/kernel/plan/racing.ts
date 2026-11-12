@@ -1,7 +1,8 @@
 import type { Side } from '../model/types';
 import type { SimCourse } from './course';
 import { gradeAt } from './course';
-import { aeroShare, holdPower, resistance, startRace, step, type Group, type Policy, type Race } from './engine';
+import { aeroShare, holdPower, newNoise, resistance, startRace, step, type Group, type Policy, type Race } from './engine';
+import { climbFactorAt } from './effort';
 import { gaussian, mulberry32, type Random } from './random';
 import { onTheDay, type SimRider } from './rider';
 import type { Behaviour } from './behaviour';
@@ -122,23 +123,29 @@ export const paceOnGrade = (grade: number) => PACE * Math.min(GRADE_MAX, Math.ma
 /** The CP a rider's pace is a share of: the scouted one with `paceOnScouted` (the pace was fitted on it). */
 const paceCp = (r: SimRider) => { const o = simOptions(); return o.paceOnScouted ? r.cp / (o.cpScale ?? 1) : r.cp; };
 
-/** How hard a rider rides on a grade, against their pace on the flat: harder up, easier down, the extra above CP as far as W′ lasts. */
+/**
+ * How hard a rider rides on a grade, against their pace on the flat: harder up, easier down. With the pace table
+ * (paceF), its power ÷ CP, whatever W′ they have left (TASK-67: real riders climb as hard with little W′ as with
+ * a full one; the most they can put out still falls with it, engine.ts capacity). Without, W0's: the extra above
+ * CP as far as W′ lasts.
+ */
 const onGrade = (r: SimRider, wbal: number, grade: number, f: number | null = null) => {
   const cp = paceCp(r);
   wbal = Math.max(0, wbal);
-  if (f !== null) {
-    // W1.1: the fitted pace (paceF), power ÷ CP; above CP only as far as W′ lasts.
-    return f > 1 ? cp + (f - 1) * cp * (wbal / r.wPrime) : cp * f;
-  }
+  if (f !== null) return cp * f;
   const flat = cp * PACE, h = Math.min(GRADE_MAX, Math.max(GRADE_MIN, 1 + GRADE_K * grade));
   return h > 1 ? flat + (h - 1) * flat * (wbal / r.wPrime) : flat * h;
 };
-/** W1.1's pace factor for a group this second (grade × race share × group size; the same for every member), or null without the table. */
+/**
+ * W1.1's pace factor for a group this second (grade × race share × group size × whether it is the front group or
+ * one behind it; the same for every member), on a listed climb × its class's factor (effort.ts, TASK-67), or null
+ * without the table.
+ */
 const paceF = (race: Race, g: Group, grade: number): number | null => {
   const t = simOptions().paceTable;
   if (!t) return null;
   const m = memo(race, g);
-  if (Number.isNaN(m.f)) m.f = lookup(t, [grade, g.pos / race.course.lengthM, g.members.length]);
+  if (Number.isNaN(m.f)) m.f = lookup(t, [grade, g.pos / race.course.lengthM, g.members.length, race.groups[0] === g ? 0 : 1]) * climbFactorAt(race.course, race.riders, g.pos);
   return m.f;
 };
 /**
@@ -221,6 +228,9 @@ interface State {
   pace: { p: number; sits: boolean; chases: boolean }[];
   /** sitUp: per listed climb, whether the front sits up over its top in this run (1). */
   sitUp: Uint8Array;
+  /** W2: the top of the climb each rider was last dropped on, and the power they ride from there to it (TASK-67). */
+  dropTop: Float64Array;
+  dropP: Float64Array;
 }
 
 const orderOf = (s: State, i: number, pos: number): Order | null => {
@@ -446,6 +456,23 @@ const attackIn = (race: Race, s: State, g: Group) => {
   return m.att > 0;
 };
 
+/** What rider i rides at in group g this second: their own pace, or in a group the group's (`own`: their pace, if worked out already). */
+function groupPower(race: Race, i: number, g: Group, grade: number, s: State | null, own = paceIn(race, i, g, grade, s)): number {
+  if (!(g.members.length > 1 && (grade < 0.02 || s?.bs))) return own.p;
+  // Off the climbs a group rides together (racing, on them too: only a move splits it): at the average pace of those riding (not sitting in), each paying for the same speed (power over CdA).
+  const m = memo(race, g);
+  if (Number.isNaN(m.pace)) {
+    let x = 0, k = 0, xs = 0;
+    for (const j of g.members) {
+      const q = j === i ? own : paceIn(race, j, g, grade, s), y = q.p / race.riders[j].cda;
+      xs += y;
+      if (!q.sits) { x += y; k++; }
+    }
+    m.pace = k ? x / k : xs / g.members.length;
+  }
+  return m.pace * race.riders[i].cda;
+}
+
 /** Race pace (and moves, with behaviour or a plan), then the sprint: each for themselves from their launch, no wheel held. */
 const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2Run | null): Policy => (race, i, g) => {
   const r = race.riders[i];
@@ -458,8 +485,11 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2R
       if (pa !== null) return { power: pa, hold: Infinity, front: true };
       // In on a teammate's attack: on the wheel, at their own pace, as long as their legs hold it.
       if (plan && s.inOn[i].length && following(i, g, s)) return { power: paceIn(race, i, g, gradeAt(race.course, g.pos), s).p, hold: Infinity };
-      // W2: dropped on this climb, from here to its top at their own pace, eased.
-      if (w2 && w2Dropped(w2, i, g.pos)) return { power: onGrade(r, race.wbal[i], grade, paceF(race, g, grade)) * DROP_EASE, hold: 0 };
+      // W2: dropped on this climb, from here to its top at a share of what the group's pace cost them where they lost it (TASK-67).
+      if (w2 && w2Dropped(w2, i, g.pos)) {
+        if (s.dropTop[i] !== w2.dropTop[i]) { s.dropTop[i] = w2.dropTop[i]; s.dropP[i] = DROP_EASE * groupPower(race, i, g, grade, s); }
+        return { power: s.dropP[i], hold: 0 };
+      }
       naturalAttack(race, i, g, lineM, at, s, d);
       if (race.t < s.until[i]) return { power: s.power[i], hold: Infinity, front: true };
       // A lead-out: from LEAD_M before the launch, as hard as they can for what's left of it, with the sprinter in the group.
@@ -469,25 +499,11 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2R
       }
     }
     const own = paceIn(race, i, g, grade, s);
+    const power = groupPower(race, i, g, grade, s, own);
     if (s && s.counted[i] !== race.t) {
       s.counted[i] = race.t;
       if (own.chases) s.rec.chaseS[i]++;
       if (own.sits) s.rec.sitS[i]++;
-    }
-    let power = own.p;
-    if (g.members.length > 1 && (grade < 0.02 || s?.bs)) {
-      // Off the climbs a group rides together (racing, on them too: only a move splits it): at the average pace of those riding (not sitting in), each paying for the same speed (power over CdA).
-      const m = memo(race, g);
-      if (Number.isNaN(m.pace)) {
-        let x = 0, k = 0, xs = 0;
-        for (const j of g.members) {
-          const q = j === i ? own : paceIn(race, j, g, grade, s), y = q.p / race.riders[j].cda;
-          xs += y;
-          if (!q.sits) { x += y; k++; }
-        }
-        m.pace = k ? x / k : xs / g.members.length;
-      }
-      power = m.pace * r.cda;
     }
     // Letting a move go: no more than their own pace to keep the attacker's wheel. Waiting for a rider they protect: not at all.
     const a = s ? s.letGo[i] : -1, letting = a >= 0 && race.t < s!.until[a] && g.members.includes(a);
@@ -529,6 +545,8 @@ export interface Start {
  */
 export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan: RunPlan | null = null, keyM: number | null = null, from: Start | null = null, onStep?: (race: Race) => void, light = false): Run {
   const n = d.day.length, race = startRace(course, d.day);
+  // TASK-67: power varies second to second around what the race costs (engine.ts NOISE), from the run's seed.
+  race.noise = newNoise(d.seed ^ 0x6e6f6973, n);
   if (from) {
     race.t = from.t;
     race.groups = from.groups.map((g) => ({ pos: g.pos, v: g.v, members: [...g.members] }));
@@ -558,6 +576,7 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     planT0: new Float64Array(plan?.attacks.length ?? 0).fill(NaN), planFrom: new Float64Array(plan?.attacks.length ?? 0), planDone: new Uint8Array(plan?.attacks.length ?? 0),
     inAttack, inOn, roled, protected: prot, rnd: mulberry32(d.seed ^ 0x9e3779b9), rec, counted: new Float64Array(n).fill(-1),
     paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n), sitUp: sitUpDraw(course, d.seed),
+    dropTop: new Float64Array(n).fill(NaN), dropP: new Float64Array(n),
   } : null;
   // W2 with someone the models know; a race of strangers (no profiles) is ridden as W1.
   const w2 = d.w2 && d.day.some((r) => r.ml) ? w2Begin(course, d.day, d.w2, from, race.wbal) : null;

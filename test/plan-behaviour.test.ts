@@ -103,7 +103,9 @@ describe('plan: how riders race', () => {
     };
     const before = wins(1, { ...W3_R1, react: undefined });
     const r1 = wins(1), passive = wins(0.5);
-    expect(r1).toBeLessThan(before - 0.2);
+    // TASK-67: with power varying second to second the rivals reach the move with less W′, and what they can hold
+    // falls with it: R1 brings the move back less often than on smooth power (0.37 → 0.23, was 0.42 → 0.08).
+    expect(r1).toBeLessThan(before - 0.1);
     expect(passive).toBeGreaterThan(r1);
     expect(withReaction(typicalBehaviour(1), 'passive').fight).toBe(0.5);
   });
@@ -121,11 +123,16 @@ describe('plan: how riders race', () => {
         const master = masterOf(riders, 1);
         let lead = 0, wbal = 0, n = 0;
         for (let k = 0; k < 20; k++) {
+          // The move's start: the attacker's 20 s mean over 1.4 × CP (TASK-67: power varies second to second, and a
+          // single second over 1.5 × CP no longer marks the move), dated to the window's start.
           let t0 = -1;
+          const last: number[] = [];
           raceRun(course, drawRun(course, riders, bs, 0.03, master), bs, null, null, null, (rc) => {
             const a = rc.groups.find((g) => g.members.includes(0)), b = rc.groups.find((g) => g.members.includes(1));
             if (!a || !b) return;
-            if (t0 < 0 && rc.power[0] > 1.5 * riders[0].cp) t0 = rc.t;
+            last.push(rc.power[0]);
+            if (last.length > 20) last.shift();
+            if (t0 < 0 && last.length === 20 && last.reduce((x, y) => x + y, 0) / 20 > 1.4 * riders[0].cp) t0 = rc.t - 19;
             if (t0 >= 0 && rc.t === t0 + 60) { lead += (a.pos - b.pos) / b.v; wbal += rc.wbal[1] / riders[1].wPrime; n++; }
           });
         }
@@ -143,7 +150,9 @@ describe('plan: how riders race', () => {
   });
 
   it('regroup: a rider dropped on a climb rides back up to the group within reach on the flat after it', () => {
-    const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'home'), { ...rider(3, 'away'), cp: 3 * 75 }];
+    // TASK-67: the pace table, calibrated with riders climbing whatever W′ they have, rides this 5 % climb at about 1.1 × CP
+    // (was 1.2): a rider 17 % weaker than the others holds on; one 22 % weaker is dropped, as before.
+    const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'home'), { ...rider(3, 'away'), cp: 2.8 * 75 }];
     const course = stretches([[2000, 0], [1500, 0.05], [6000, 0]]);
     const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
     const gap = () => baseline(course, riders, 40, 0.01, 1, quiet).riders[3].gapS;

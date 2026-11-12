@@ -62,6 +62,76 @@ export interface Race {
   finish: Float64Array;
   /** The speed each rider last paid for, m/s (behind a move's attacker it follows the group's LAG_S late). */
   lag: Float64Array;
+  /** TASK-67: each rider's second-to-second variation around the power the race costs them (racing.ts sets it per run; null: smooth power). */
+  noise: Noise | null;
+}
+
+/**
+ * TASK-67 (doc-6): real riders' power is not smooth. Around what the group's speed costs them it varies second to
+ * second (surges, accelerations, the accordion of a bunch), and every second above CP spends W′ at once while a soft
+ * second gives back only part of what is missing. On training races, against its 3 min mean, real 1 Hz power varies
+ * by 0.31–0.38 (cv) in groups, 0.25 alone and 0.37–0.40 downhill, its correlation falling as two processes, one of a
+ * few seconds and one of about fifteen (0.83 a second on, 0.36 five seconds on, 0.04 twenty on, on the flat). The
+ * engine's power, of the same mean, varied by 0.12–0.27, and its riders ended the race fresher than real ones (W′ at
+ * 25 / 50 / 75 % 0.80 / 0.79 / 0.83, real 0.57 / 0.63 / 0.68). A rider's power this second is the smooth power ×
+ * (1 + amp · y), y the sum of two AR(1) processes of unit variance (fastS, slowS, weight fastW), drawn per rider and
+ * second from the run's seed (the same in a plan and its baseline), amp by terrain and whether they ride alone,
+ * fitted on 1,400 training races so the sim's power, read through the same code as real streams, varies as real
+ * power does (checked on 1,400 others: cv 0.36 against 0.36). It drains W′ and is the power the models read
+ * (w2.ts); the group's speed is the smooth power's. Not within toLineM of the line (the sprint) or a sub-step, nor
+ * for a rider riding all they have.
+ */
+export const NOISE = {
+  /** By terrain (a listed climb, other ground of upGrade+, flat, downGrade or steeper), [in a group, alone]. */
+  amp: { climb: [0.24, 0.225], up: [0.251, 0.234], flat: [0.28, 0.249], down: [0.489, 0.532] },
+  upGrade: 0.02, downGrade: -0.02, fastS: 3, slowS: 15, fastW: 0.6, toLineM: 300,
+};
+
+export interface Noise { seed: number; fast: Float64Array; slow: Float64Array }
+
+/** A run's noise state from its seed (each rider starts at a draw of their stationary state). */
+export function newNoise(seed: number, n: number): Noise {
+  const z = new Float64Array(2 * n);
+  for (let i = 0; i < n; i++) normals(seed, i, -1, z, 2 * i);
+  return { seed: seed >>> 0, fast: z.filter((_, k) => k % 2 === 0), slow: z.filter((_, k) => k % 2 === 1) };
+}
+
+/** A uniform in (0, 1) from three integers (a counter hash: the draw for a rider and second doesn't depend on who else is riding). */
+function u01(a: number, b: number, c: number): number {
+  let h = (a ^ Math.imul(b + 1, 0x9e3779b1) ^ Math.imul(c + 7, 0x85ebca77)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  h ^= h >>> 16;
+  return ((h >>> 0) + 0.5) / 4294967296;
+}
+
+/** Two standard normals for rider i at second t (Box–Muller), into out[o], out[o + 1]. */
+function normals(seed: number, i: number, t: number, out: Float64Array, o: number) {
+  const r = Math.sqrt(-2 * Math.log(u01(seed, i, 2 * t))), th = 2 * Math.PI * u01(seed ^ 0x5bd1e995, i, 2 * t + 1);
+  out[o] = r * Math.cos(th);
+  out[o + 1] = r * Math.sin(th);
+}
+
+const zBuf = new Float64Array(2);
+const RHO_F = () => Math.exp(-1 / NOISE.fastS), RHO_S = () => Math.exp(-1 / NOISE.slowS);
+
+/**
+ * Rider i's power this second with its variation (one second on of their processes): never below 0, nor above the
+ * most they can put out; a rider already riding all they have rides it smooth (their W′ runs out as it did).
+ */
+function noisy(race: Race, i: number, p: number, n: number, grade: number, pos: number): number {
+  const nz = race.noise!, rf = RHO_F(), rs = RHO_S();
+  normals(nz.seed, i, Math.round(race.t), zBuf, 0);
+  nz.fast[i] = rf * nz.fast[i] + Math.sqrt(1 - rf * rf) * zBuf[0];
+  nz.slow[i] = rs * nz.slow[i] + Math.sqrt(1 - rs * rs) * zBuf[1];
+  const cap = capacity(race, i);
+  if (p >= 0.99 * cap) return p;
+  let listed = false;
+  for (const c of race.course.climbs ?? []) if (pos >= c.fromM && pos < c.toM) { listed = true; break; }
+  const a = grade <= NOISE.downGrade ? NOISE.amp.down : listed ? NOISE.amp.climb : grade >= NOISE.upGrade ? NOISE.amp.up : NOISE.amp.flat;
+  const amp = a[n === 1 ? 1 : 0];
+  const y = Math.sqrt(NOISE.fastW) * nz.fast[i] + Math.sqrt(1 - NOISE.fastW) * nz.slow[i];
+  return Math.min(cap, p * Math.max(0, 1 + amp * y));
 }
 
 const G = 9.81, CRR = 0.004, RHO = 1.225, BIKE_KG = 8;
@@ -139,6 +209,7 @@ export function startRace(course: SimCourse, riders: SimRider[], at = 0, v = 10)
     power: new Float64Array(riders.length),
     finish: new Float64Array(riders.length).fill(NaN),
     lag: new Float64Array(riders.length),
+    noise: null,
   };
 }
 
@@ -148,6 +219,14 @@ let glueBuf = new Uint8Array(64);
 let intBuf = new Float64Array(64);
 let wantBuf = new Float64Array(64);
 let preBuf = new Float64Array(16);
+
+/**
+ * TASK-67 (doc-6): in a group the stronger riders do more of the work. On training races, riding in groups of 3+ on
+ * the flat, riders 10 % above the group's median CP/kg put out 1.09 × the group's mean W/kg and those 10 % below 0.92
+ * (the same air for all gave 1.05 and 0.95; uphill real 1.06 / 0.95). Each member's share of the group's air is
+ * 1 + WORK × (their CP/CdA ÷ the group's mean − 1), the mean unchanged, fitted to that.
+ */
+export const WORK = 0.9;
 
 /** climbDebt (TASK-42): how far below empty a rider holding the wheel can run W′, share of W′. */
 export const DEBT = 1;
@@ -192,10 +271,14 @@ export function step(race: Race, policy: Policy, dt = 1): void {
     // What the pace costs each member; who can't pay it drops.
     const vm = (v + v1) / 2, acc = (v1 - v) / dt, stay: number[] = [];
     let drop: number[] | null = null, place = 2;
+    // The work in a group (not lined out) falls to the stronger: each pays the group's air × (1 + WORK × (r − 1)), r their CP/CdA against the group's mean.
+    let meanR = 0;
+    if (n > 1 && !lined) { for (let k = 0; k < n; k++) { const r = riders[g.members[k]]; meanR += r.cp / r.cda; } meanR /= n; }
     for (let k = 0; k < n; k++) {
       const i = g.members[k], r = riders[i];
       let air = aero, a = acc, u = v1, um = vm;
       if (n === 1) air = gap;
+      else if (!lined) air = aero * Math.max(0.5, 1 + WORK * (r.cp / r.cda / meanR - 1));
       else if (k === setter && lined) air = LEAD * front + (1 - LEAD) * shared;
       else if (lined) {
         air = LEAD * front * wheelAir(place++, linedI) + (1 - LEAD) * shared;
@@ -210,7 +293,8 @@ export function step(race: Race, policy: Policy, dt = 1): void {
       const p = Math.max(0, (force(r, um, slope, air) + (r.weightKg + BIKE_KG) * a) * um);
       if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); continue; }
       stay.push(i);
-      spend(race, i, p, dt, debt && flags[k] & 1 ? -DEBT * r.wPrime : 0);
+      const pe = race.noise && dt === 1 && g.pos < course.lengthM - NOISE.toLineM ? noisy(race, i, p, n, grade, g.pos) : p;
+      spend(race, i, pe, dt, debt && flags[k] & 1 ? -DEBT * r.wPrime : 0);
     }
     if (drop) queue.push({ pos: g.pos, v: g.v, members: drop });
     // Lined out: the attacker at the front, the places behind in order.
