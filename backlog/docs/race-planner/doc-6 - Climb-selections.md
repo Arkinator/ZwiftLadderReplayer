@@ -5620,3 +5620,190 @@ Scratch (none in git): `t67/`.
 - `opts67.py`, `mktune.sh`, `sweep67.sh`, `score67.sh`, `search.log`, `l1–l5.txt`, `r1–r4*.txt`, `big/`: the retune.
 - `ysuite67.sh`, `yrep.sh`, `ys/`, `cu/`, `fm/`, `wy/`: the yardsticks. `tf/`, `gbig/` (`F`, `b307-F`, `c3-F`, `tr-d3`),
   `gate-shown.txt`, `gate-raw.txt`: the temperature and the gate.
+
+## TASK-68: the selection model, measured and rebuilt, then retuned (12 Nov): not landed
+
+**Outcome.** Selection on listed climbs was read through one piece of code for real streams and sim runs (`ab/sel.ts`,
+TASK-61's `abil.ts` extended; TASK-63's two folds, none of the 2,785, the 307 or the third sample). The main finding is
+structural: **real selections are a group's, not a rider's.** Within a block, real drops follow the riders' order much
+more sharply than independent draws from a pooled model do (by ability for the climb: real 0.73–0.76; Bernoulli draws of the
+fitted model 0.61). A logistic with one shock per group and climb (sd 3.35 on the logit) gives both the real sharpness
+(0.72) and the real spread of the share dropped per climb (sd 0.30 against 0.31). Refitted on the sim's own inputs at the
+foot (the need, W′, duration, finale or from halfway, place in the group, the 60 s and 5 min bests), it ranks fold B's
+drops at 0.79 (TASK-37's model 0.74, which leant on W′; real riders' W′ at the foot ranks real drops at only 0.58). Built
+into the engine with moves on climbs decided by the same draw, the sim's selection moved towards real on every axis:
+the finale's drops (3+ min 0.43 → 0.63, real 0.64), W′'s weight (0.73 → 0.65, real 0.58), the ranking of real drops
+(0.613 → 0.636), the block 1 km out (4.38 → 4.01, real 3.21; per-rider Brier 0.2166 → 0.2062). **The forecast got worse.**
+Not gated alone (fold A +0.0032 \*, fold B +0.0010). No retune recovered it: every knob of TASK-65/67's set moved fold A by
+less than 0.0007. The best (letGo 3, CP and W′ as scouted) was gated: **on the 2,785 held races 0.1144 → 0.1167
+(+0.0023 [+0.0010, +0.0035] \*)**, hilly +0.0043 \*, uphill finishes +0.0082 \*. Under TASK-46's rule it didn't land.
+The foundation is committed on the branch `task-68-selection` (W3 unchanged there), not merged, not deployed.
+
+### Real against the sim (fold B, validation; the sim 6 runs per race, riders shuffled, ZwiftPower bests)
+
+"Foundation" is the rebuilt selection on TASK-67's tuning; "retuned" adds letGo 3 and CP and W′ as scouted (the gated model).
+Out = not in the block's 2 s chain at the top, of those in it at the foot (3+ riders, all reaching the top). Fin = tops out
+within 1.5 km of the line. Classes by the block's median time up the climb.
+
+| | real | head | foundation | retuned |
+|---|---|---|---|---|
+| out, early < 1 / 1–3 / 3+ min | 0.087 / 0.188 / 0.421 | 0.049 / 0.198 / 0.423 | 0.054 / 0.181 / 0.473 | 0.052 / 0.180 / 0.462 |
+| out, from halfway | 0.102 / 0.256 / 0.466 | 0.039 / 0.150 / 0.326 | 0.050 / 0.203 / 0.432 | 0.048 / 0.197 / 0.399 |
+| out, finale | 0.220 / 0.439 / 0.637 | 0.067 / 0.214 / 0.430 | 0.117 / 0.315 / 0.631 | 0.108 / 0.298 / 0.600 |
+| out, by type: hilly / rolling / flat / crit / mountain | 0.247 / 0.221 / 0.101 / 0.105 / 0.423 | 0.196 / 0.167 / 0.061 / 0.056 / 0.407 | 0.230 / 0.179 / 0.083 / 0.067 / 0.468 | 0.225 / 0.175 / 0.080 / 0.066 / 0.468 |
+| finale out, crits | 0.206 | 0.054 | 0.090 | 0.091 |
+| who: the sim's own drops by ability for the climb (within-group AUC) | 0.757 | 0.668 | 0.688 | 0.695 |
+| the same by 5 min best / CP / W′ at the foot | 0.733 / 0.669 / 0.579 | 0.653 / 0.644 / 0.730 | 0.695 / 0.689 / 0.654 | 0.695 / 0.688 / 0.666 |
+| the same by place in the group (the sim's order) | 0.578 | 0.503 | 0.532 | 0.527 |
+| **the sim's P(out \| in at the foot) ranking the real drops** | | **0.613** | **0.636** | 0.622 |
+| the same < 1 / 1–3 / 3+ min; finale | | 0.536 / 0.607 / 0.680; 0.592 | 0.540 / 0.638 / 0.706; 0.618 | 0.524 / 0.617 / 0.703; 0.597 |
+| the sim's outs: drawn at the foot / by a move / other | | – / 0.60 / 0.40 | 0.60 / 0.17 / 0.23 | 0.59 / 0.18 / 0.23 |
+| gaps: share of the final gap at ¼ / ½ (out by 5 s+) | 0.12 / 0.29 | 0.00 / 0.12 | 0.05 / 0.35 | 0.05 / 0.34 |
+| final gap, < 1 / 1–3 / 3+ min, s | 7.0 / 10.3 / 18.5 | 7.4 / 11.1 / 22.8 | 7.3 / 12.7 / 29.3 | 7.5 / 13.0 / 29.9 |
+| dropped W/kg ÷ the block's | 0.80 / 0.86 / 0.91 | 0.81 / 0.89 / 0.91 | 0.79 / 0.86 / 0.88 | 0.78 / 0.86 / 0.88 |
+
+- **The draw is now real; its realisation on short climbs is not.** The draw itself drops the real rate in every class ×
+  phase cell (fold B: 0.075 / 0.092 / 0.165, 0.173 / 0.236 / 0.377, 0.455 / 0.471 / 0.613 against real 0.074 / 0.091 /
+  0.183, 0.171 / 0.247 / 0.375, 0.446 / 0.433 / 0.607, by the predicted class × early / from halfway / finale). On climbs
+  under a minute 40 % of the drawn riders still top out within 2 s of the block: real bunches are strung out over a few
+  seconds (the place at the foot ranks real drops at 0.71 on short climbs, with the gap at the foot as much), the sim's
+  groups have no length, so a drawn rider at the back starts level and loses less than 2 s up a 40 s ramp.
+- **Who.** The sim's own drops follow ability more (0.668 → 0.695) and W′ less (0.730 → 0.666); both still short of real
+  (0.757, 0.579). What's left are the riders who aren't drawn: those already in a group 0–2 s behind at the foot (a fifth of
+  the outs, W′ at the foot 0.31, ranked by ability at 0.61) and moves launched before the climb.
+- **Real dropped riders ride as hard as the kept** against their CP (1.29 / 1.16 / 1.07 against 1.35 / 1.14 / 1.09): they are
+  dropped for their W/kg. The sim's dropped now ride their own pace (W/kg ÷ the block's as real); TASK-67's 1.05 × the cost
+  where they went made them the group's pace setter (the engine took the fastest wish), so half the drawn weren't dropped.
+
+### What was built (on `task-68-selection`; `code.patch` is the gated version, `code-branch.patch` the branch's)
+
+- **`w2.ts` DROP_68, DROP_TAU, needDrop:** the drop chance as above, a logistic with one standard normal shock per group and
+  climb (W2Draw.climbZ: a group's shock is its first rider's), fitted by maximum likelihood (Gauss–Hermite) on folds A + B;
+  read on the scouted riders (Draw.base): read on the day's riders, whose form the sim draws again (7 % per rider), it
+  ranked by ability at 0.67, real 0.73. **DROP_SHIFT** per class × phase calibrated so the draw (foot and moves) drops the
+  real rate (0.45 / 0.14 / 0.37, 0.32 / 0.75 / 0.62, 0.22 / −0.05 / 0.68). TASK-37's B0_SHIFT and LONG_SHIFT go.
+- **`w2.ts` w2Move, `racing.ts` react:** a move on a listed climb drops whom the climb's draw (the same uniform, the same
+  shock) picks at the need of the rest of the climb with the move in it (holding the attacker's wheel for the move, the
+  group's pace after); the riders it would drop later go now. No one lets a move go on a listed climb, and the glue stays on
+  there during moves.
+- **`w2.ts` DROP_AT = 3:** drawn riders go at the draw's share of the way up, cubed (median an eighth).
+- **`racing.ts`:** dropped riders ride their own pace to the top (TASK-67's DROP_EASE goes); **`engine.ts`:** a dropped rider
+  doesn't set the group's pace (Intent.dropped). In the gated version this was every rider holding no wheel, sprinters too;
+  narrowed on the branch after it broke two sprint tests.
+
+### Not gated alone (training harness, 100 + 70 runs, seed 1, common random numbers; Δ against the head)
+
+| | fold A | fold B | line front (real 2.58) |
+|---|---|---|---|
+| foundation | +0.0032 [+0.0015, +0.0050] \* | +0.0010 [−0.0009, +0.0028] | 3.75 → 3.50 |
+
+By checkpoint the loss is early (fold A start +0.0041, 25 % +0.0062, 50 % +0.0050), on hilly (+0.0050 \*) and rolling
+(+0.0037 \*). It is discrimination, not calibration: the start's calibration slope moved towards 1 (1.12 → 1.05), its
+sharpness up (|p − ½| 0.221 → 0.235). Taken out one at a time on fold A, no part explains it: the shock (sd 0) −0.0009, drops
+anywhere up the climb (DROP_AT 1) −0.0002, moves as before −0.0001, no calibration shift −0.0004, the day's riders −0.0001,
+the setter as before 0.0000 (all n.s.).
+
+### The retune (fold A to search, fold B to check; Δ against the foundation; `search.log`, `r1-score.txt`, `r2-score.txt`)
+
+- **Round 1** (one at a time): letGo 1.5 / 3 −0.0004 / −0.0005, attacks 0.07 / 0.09 per km +0.0001 / +0.0005, at 1.36 / 1.55 ×
+  CP −0.0002 / +0.0001, CP and W′ × 1.0 / 1.065 −0.0005 / −0.0004, follow 0.30 / 0.42 −0.0001 / −0.0001; none significant.
+- **Round 2:** vELO's weight ± 15 % ±0.0001; letGo 3 with CP and W′ as scouted (c1) −0.0007 (fold B −0.0006), with attacks at
+  1.36 too −0.0003. Against the head: c1 fold A +0.0025 \*, fold B +0.0004.
+- The temperature was not refitted: the loss as counted is the same (fold A raw +0.0020).
+- The final bundle reproduces the tuned runs exactly (14 of 14 fold B races).
+
+### The yardsticks (TASK-65's suite, 700 training races)
+
+| | real | head | foundation | retuned |
+|---|---|---|---|---|
+| front block 1 km out / per-rider Brier / within-race AUC | 3.21 | 4.38 / 0.2166 / 0.785 | 4.01 / 0.2062 / 0.794 | 3.97 / 0.2041 / 0.799 |
+| leaving the block foot → top, early / mid / late | 0.151 / 0.172 / 0.183 | 0.116 / 0.099 / 0.078 | 0.113 / 0.127 / 0.132 | 0.113 / 0.127 / 0.131 |
+| the last segment to 1 km out, late | 0.173 | 0.087 | 0.107 | 0.094 |
+| late-climb losses, early / mid / late | 0.176 / 0.205 / 0.165 | 0.148 / 0.119 / 0.088 | 0.148 / 0.156 / 0.151 | 0.148 / 0.156 / 0.149 |
+| top splits front 1 / 2–3 / 4+ | 0.40 / 0.24 / 0.36 | 0.17 / 0.28 / 0.56 | 0.17 / 0.31 / 0.53 | 0.15 / 0.29 / 0.56 |
+| back in the block from 2–5 s, 500 m / 1 km / 2 km | 0.364 / 0.408 / 0.431 | 0.347 / 0.434 / 0.454 | 0.400 / 0.520 / 0.532 | 0.397 / 0.514 / 0.534 |
+| move table RMSE | | 0.0558 | 0.0569 | 0.0583 |
+| holders × CP / ÷ the attacker's watts; the attacker × CP | 1.04 / 0.80; 1.31 | 1.09 / 0.82; 1.36 | 1.10 / 0.82; 1.36 | 1.14 / 0.84; 1.39 |
+| W′ at 25 / 50 / 75 % | 0.58 / 0.61 / 0.67 | 0.56 / 0.54 / 0.62 | 0.55 / 0.55 / 0.64 | 0.53 / 0.53 / 0.63 |
+| dropped, climbs < 45 s / 45–90 / 90–180 / 180 s+ | 3.8 / 9.3 / 14.2 / 30.9 % | 2.7 / 9.4 / 17.4 / 29.8 % | 3.5 / 10.3 / 19.2 / 34.5 % | 3.7 / 10.1 / 18.3 / 33.8 % |
+| dropped, finale climbs, the same | 10.0 / 22.0 / 28.9 / 42.3 % | 5.3 / 7.0 / 15.8 / 25.6 % | 7.8 / 16.2 / 28.2 / 43.8 % | 7.9 / 15.9 / 27.7 / 41.9 % |
+
+The physical yardsticks moved towards real: the block 1 km out and its per-rider forecast, the losses from halfway and in the
+finale, the finale's drops. Further from real: comebacks from 2–5 s (dropped riders come back too often), the holders' cost
+(TASK-67's gap, worse with letGo 3), lone fronts at tops (0.17 → 0.15, real 0.40: glued riders hold an attacker's wheel on a
+climb unless the draw drops them).
+
+### The deciding gate: the 2,785 held races (300 + 200 runs; against sim-w1-default, `t67/gbig/F`)
+
+| | start | 25 % | 50 % | 75 % | 90 % | 1.5 km | **mean** |
+|---|---|---|---|---|---|---|---|
+| as shown | +0.0023 \* | +0.0030 \* | +0.0041 \* | +0.0017 \* | +0.0020 \* | +0.0007 | **+0.0023 [+0.0010, +0.0035] \*** (0.1144 → 0.1167) |
+| as counted | +0.0009 | +0.0020 \* | +0.0035 \* | +0.0017 \* | +0.0020 \* | +0.0007 | +0.0018 [+0.0006, +0.0029] \* |
+
+| | n | as shown | as counted |
+|---|---|---|---|
+| hilly | 803 | **+0.0043 [+0.0014, +0.0072] \*** | +0.0035 \* |
+| rolling | 737 | +0.0006 | +0.0003 |
+| flat | 690 | +0.0016 | +0.0013 |
+| crit | 473 | +0.0025 [−0.0001, +0.0054] | +0.0019 |
+| mountain | 82 | +0.0024 | +0.0020 |
+| flat / uphill finish | 2,516 / 269 | +0.0017 \* / **+0.0082 \*** | +0.0012 \* / +0.0073 \* |
+| hilly / flat, hilly / uphill | 596, 207 | +0.0026, **+0.0089 \*** | +0.0019, +0.0081 \* |
+| rolling / uphill, crit / uphill, mountain / uphill | 43, 10, 9 | +0.0077, +0.0077, −0.0066 (n.s.) | |
+
+- **courseBench** (1,081 current-epoch races): +0.0017 [−0.0000, +0.0036] as shown, +0.0013 as counted; flat / flat
+  +0.0026 \*; hilly / uphill +0.0057 (n.s.).
+- **The 307 bench:** +0.0029 [+0.0004, +0.0056] \* as shown, +0.0019 as counted; hilly +0.0048, mountain +0.0131.
+- **TASK-52's third sample** (1,200, the start): +0.0008 [−0.0015, +0.0033] as shown, −0.0005 as counted; hilly +0.0037.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers; the sim alone, 400 runs)
+
+The gated model (CP as scouted, so 3 % under TASK-67's column). W/kg on the three ascents; P(in the block 1 km out); expected
+place (rank).
+
+| Real | Side | real W/kg | head | retuned |
+|---|---|---|---|---|
+| 1 | home | 5.11 / 5.09 / 7.70 | 4.30 / 4.01 / 4.85; 0.22; 7.29 (9) | 4.29 / 3.75 / 4.55; 0.24; 7.45 (9) |
+| 2 | home | 5.07 / 5.27 / 7.02 | 4.38 / 4.21 / 4.96; 0.40; 5.78 (6) | 4.34 / 3.97 / 4.66; 0.39; 6.03 (7) |
+| 3 | away | 5.52 / 5.43 / 7.34 | 4.64 / 4.59 / 5.68; 0.67; 4.40 (2) | 4.57 / 4.29 / 5.36; 0.67; 4.47 (3) |
+| 4 | away | 5.15 / 5.04 / 6.92 | 4.20 / 4.03 / 4.46; 0.41; 4.59 (4) | 4.22 / 3.94 / 4.20; 0.51; 4.51 (4) |
+| 5 | away | 5.35 / 5.09 / 6.08 | 4.46 / 4.38 / 5.15; 0.59; 4.79 (5) | 4.42 / 4.12 / 4.84; 0.62; 4.64 (5) |
+| 6 | home | 5.02 / 4.84 / 5.80 | 3.91 / 3.67 / 4.06; 0.19; 7.48 (10) | 4.01 / 3.49 / 3.83; 0.24; 7.49 (10) |
+| 7 | home | 4.85 / 4.70 / 5.07 | 3.94 / 3.78 / 4.20; 0.33; 5.86 (7) | 4.02 / 3.65 / 3.95; 0.40; 5.84 (6) |
+| 8 | away | 4.99 / 5.02 / 4.66 | 4.46 / 4.33 / 5.02; 0.47; 4.33 (1) | 4.46 / 4.11 / 4.73; 0.53; 4.27 (2) |
+| 9 | home | 4.93 / 5.32 / 5.13 | 4.32 / 4.17 / 5.03; 0.39; 5.99 (8) | 4.29 / 3.93 / 4.75; 0.43; 6.09 (8) |
+| 10 | away | 4.67 / 3.93 / 3.36 | 4.25 / 4.14 / 4.45; 0.56; 4.51 (3) | 4.30 / 4.10 / 4.22; 0.68; 4.22 (1) |
+
+- The block at lap 1's foot / top / lap 2's foot / top / 1 km out (real 10 / 10 / 8 / – / 8): head 8.47 / 6.01 / 5.51 / 4.02 /
+  4.21; retuned 8.82 / 7.11 / 6.03 / 4.41 / 4.70. Home win 7.0 % → 4.7 % (home won, 30:25). The winner stays 9th: the
+  field still climbs the Leg Snapper 15–25 % under its real watts. Selection is not his miss.
+
+### What it means, and next
+
+- **The selection model can be right and the forecast worse.** Measured, the sim now drops the real number of riders by
+  class and phase, in the drop model's (real) order, with real group-level variance; the block 1 km out and who is in it are
+  forecast better (per-rider Brier −0.010). The team's win chance is worse, early in the race and on hilly courses, and on
+  uphill finishes most. As TASK-61 found, the riders the sim's selection keeps are not the ones who win: the step from the
+  block to the result is where the loss arises.
+- **Uphill finishes (+0.0082 \*).** With real finale rates the draw places far more riders behind at the line (T1), where the
+  order used to come from the short bests (TASK-45, b40, all-time bests). On a climb that tops out at the line the drop model's
+  order (5 min and 60 s bests, 90 days) replaces the finale sort that forecasts. The finale should be left to the sort.
+- **Better plan:**
+  1. **A finale climb is the sprint, not a selection.** Keep T1 off climbs topping out within the sprint's reach of the line;
+     there the field sorts by all-time short bests (TASK-45). Gate that alone on the branch's foundation.
+  2. **Give groups a length.** Real riders 1–2 s behind at a short climb's foot are in the block and the likeliest out; the
+     sim's groups have none, so 40 % of the drawn riders on short climbs top out within 2 s, and a fifth of the outs are riders
+     in a sim group 0–2 s behind who never were in it. A place in the group that is also a gap would make short climbs real.
+  3. **Comebacks:** dropped riders come back too often (1 km on 0.51 against 0.41). The chasers' regroup and sit-up were tuned
+     on a sim that dropped half as many.
+  4. Only then retune and gate again. Branch `task-68-selection` keeps the measured foundation.
+
+Scratch (none in git): `t68/`.
+- `ab/` (`sel.ts`, `load68.py`, `sel68.py`, `selq.py`, `fit68.py`, `fitfinal.py`, `glmm.py`, `calib.py`, `calibd.py`,
+  `cross.py`, `diag*.py`, `trace.ts`, `out/realA|realB|headA|headB|s1B|finB|q-*`, `an-*.txt`): the measurement, the fit and the
+  calibration.
+- `mktune.sh`, `opts68.py`, `sweep68.sh`, `score68.sh`, `lab1.txt`, `lab2.txt`, `r1.txt`, `r2.txt`, `search.log`, `big/`: the
+  screens and the retune.
+- `ysuite68.sh`, `yrep.sh`, `ys/`, `cu/`, `fm/`, `wy/`: the yardsticks. `gbig/` (`H`, `F`, `b307-*`, `c3-*`), `bigscore.py`,
+  `cbscore.py`, `c3s.py`, `gate.log`: the gate. `inno/`: Innsbruckring.
+- `code.patch` (the gated change), `code-branch.patch` (the branch's commit).

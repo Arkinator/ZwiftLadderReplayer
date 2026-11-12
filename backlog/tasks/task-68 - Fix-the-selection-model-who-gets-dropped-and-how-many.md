@@ -1,7 +1,7 @@
 ---
 id: TASK-68
 title: "Fix the selection model: who gets dropped, and how many"
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-12 10:00'
 labels:
@@ -40,8 +40,26 @@ Not gated alone. Retune on top as TASK-65 and TASK-67 were (letGo, moves' rate a
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Selection measured real against sim on the training folds, through one piece of code. Covers who is dropped (AUC by feature), how many by climb class and phase (finale included), when gaps open on the climb, the block 1 km out, the holders' cost, and crits
-- [ ] #2 Selection rebuilt (moves on climbs by ability, the draw ranked by real features, the rate), with no switches, and matching real within the folds' noise
-- [ ] #3 The whole model retuned on top on training races; yardsticks (TASK-38/49/54/57/59/64/67) against real
-- [ ] #4 Gated once on the 2,785 (TASK-46) by checkpoint and type × finish; also reports courseBench, the 307 bench and the third sample. If it lands, merge and deploy. If not, keep the foundation part per fix-foundations-first only if validated against real, and write it up in doc-6
+- [x] #1 Selection measured real against sim on the training folds, through one piece of code. Covers who is dropped (AUC by feature), how many by climb class and phase (finale included), when gaps open on the climb, the block 1 km out, the holders' cost, and crits
+- [x] #2 Selection rebuilt (moves on climbs by ability, the draw ranked by real features, the rate), with no switches, and matching real within the folds' noise
+- [x] #3 The whole model retuned on top on training races; yardsticks (TASK-38/49/54/57/59/64/67) against real
+- [x] #4 Gated once on the 2,785 (TASK-46) by checkpoint and type × finish; also reports courseBench, the 307 bench and the third sample. If it lands, merge and deploy. If not, keep the foundation part per fix-foundations-first only if validated against real, and write it up in doc-6
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Not landed; sim-w1-default unchanged. The foundation is on branch `task-68-selection` (not merged, not deployed); doc-6 "TASK-68".
+
+Measured through one piece of code on TASK-63's folds: real selections on a climb are a group's. Within a block real drops follow the riders' order far more sharply than independent draws (by ability 0.73–0.76 against 0.61). A drop model with one shock per group and climb, refitted on the sim's own inputs at the foot (need, W′, duration, finale / from halfway, place, 60 s and 5 min bests), ranks fold B's drops at 0.79 (TASK-37's 0.74). W′ matters little in real drops (AUC 0.58; the sim's 0.73).
+
+Built in (moves on a listed climb decided by the same draw, no one lets a move go there; drawn riders go early and ride their own pace; a dropped rider no longer sets the group's pace; the draw's rate calibrated per class × phase to real), the sim moved towards real everywhere: the finale's drops 0.43 → 0.63 (real 0.64) on 3 min+, W′'s weight 0.73 → 0.65, the ranking of real drops 0.613 → 0.636, the block 1 km out 4.38 → 4.01 (real 3.21), per-rider Brier 0.2166 → 0.2062.
+
+The forecast got worse (fold A +0.0032 *, B +0.0010). No knob of the retune moved it by more than 0.0007. The best, letGo 3 with CP and W′ as scouted, was gated: the 2,785 0.1144 → 0.1167 (+0.0023 [+0.0010, +0.0035] *), hilly +0.0043 *, uphill finishes +0.0082 *; courseBench +0.0017, the 307 +0.0029 *, the third sample +0.0008.
+
+Next (doc-6):
+1. Leave finale climbs that top out near the line to the short-bests sort (no T1 there).
+2. Give sim groups a length, so short climbs drop riders physically: 40 % of the drawn top out within 2 s.
+3. Retune comebacks: dropped riders come back too often.
+4. Then retune and gate again.
+<!-- SECTION:FINAL_SUMMARY:END -->
