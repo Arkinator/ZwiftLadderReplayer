@@ -20,11 +20,15 @@
 
 Run score with the Ladder HUD's venv (numpy). Outputs hold race ids and chances only; keep them out of git.
 
-The gate for sim changes (TASK-46, doc-6): the deciding bench is the same harness on all 2,785 held
-races (md5(race id) mod 5 == 0, every epoch; six checkpoints, RUNS=300 LIVE_RUNS=200, riders shuffled,
-ZwiftPower bests): a change lands when its mean Brier there is not worse than the current sim's, paired.
-courseBench gives the breakdown: no course type significantly worse. The 307-race bench is only a
-check against the HUD's numbers. score runs on any of these race sets: the types come from META.
+The gate for sim changes (TASK-46, revised by TASK-62, doc-6): the deciding bench is the same harness on
+all 2,785 held races (md5(race id) mod 5 == 0, every epoch; six checkpoints with equal weights, RUNS=300
+LIVE_RUNS=200, riders shuffled, ZwiftPower bests). A change lands when its mean Brier there is not worse
+than the current sim's, paired (Δ ≤ 0 as shown, not significantly worse as counted), and no course type is
+significantly worse after Holm over the five types (one-sided, family 5 %). Finishes and type × finish
+cells are reported, not vetoes. Every gate also reports, from the same runs, the last-kilometre split
+(the last listed climb topping out inside the last km or not) and the riders' order. Block membership
+1 km out is a realism yardstick, not a veto. courseBench and the 307-race bench are checks; the 307 only
+against the HUD's numbers. score runs on any of these race sets: the types come from META.
 """
 
 import collections
