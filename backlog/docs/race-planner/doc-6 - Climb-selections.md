@@ -6052,3 +6052,127 @@ Scratch (none in git): `t62/`.
   `runs-68`, `A|B-68fin`, `A|B-68non`, `rep*`), `diag.txt`: the oracles. `src/`
   (`sim-yardstick-oracle.ts`, `sim-yardstick-runs.ts`, `t62-dump.ts`) and `code-68f.patch` (TASK-68's `code.patch` +
   `T62_FIN_HEAD`) are their sources; built in scratch worktrees outside the repo, since removed (no branch).
+
+## TASK-69: one selection in the last kilometre (12 Nov): on branch task-68-selection
+
+**Outcome.** TASK-62's double count is measured and removed. On fold A's last-kilometre races (the last listed climb
+tops out within 1 km of the line) **a fifth of the sim's sprint block (19.9 % of riders; 36 % of blocks) was placed by
+T1**: dropped by the finale climb's draw after the block formed and kept behind it in the draw's order, though the
+sprint model, fitted on real groups 1 km out against their real line order, already orders those riders (39 % of a
+real 1 km group on such races finish outside the lead chain, 23 % elsewhere). Five ways of selecting once were run on
+TASK-63's training folds (A to compare, B to check; none of the 2,785, the 307 or the third sample). **All five forecast
+better than the branch's foundation, by about the same, and only two keep the sim's finale as physical as it was.**
+The one built (C, below) reads the sprint at the foot of a finale climb with TASK-50's model refitted there, keeps the
+climb's draw for how many lose time, and lets the learned order alone decide who: fold A **−0.0016 [−0.0027, −0.0004]
+\*** (last-km races −0.0040 \*), fold B −0.0008 [−0.0019, +0.0004] (last km −0.0019); the order within the real front
+group at the line from 90 % +0.07 \* on both folds; every physical yardstick unchanged. Committed on
+`task-68-selection` (1383fd8), not gated (TASK-73 gates the branch once).
+
+### The candidates (training harness, 100 + 70 runs, seed 1, common random numbers; Δ mean Brier against the branch's foundation)
+
+- **A2**: T1 off only. The draw drops riders on finale climbs as before; within a sprint block every rider takes the
+  block's own times by score (the drawn riders' slow times stay in the block: how many lose time is the draw's).
+- **A** (the ticket's A): T1 off, no draw and no move-drops on climbs topping out after 1 km out (their part before 1 km
+  out too); the block 1 km out sprints by score.
+- **B0 / B** (the ticket's B): the sprint read at the foot of the last listed climb when it tops out inside the last km
+  with its foot before 1 km out (within 3 km of the line: 1,430 of 1,703 such training races; the median foot 1.6 km out,
+  the 90th percentile 3.1 km), no draw on that climb, T1 off; B0 with today's sprint model, B with it refitted at that
+  foot (below).
+- **C**: B's foot and refitted model, the climb's draw kept for the gaps, T1 off (A2's rule from the foot). C0: the same
+  with today's model.
+
+| | fold A | last km / rest (476 / 924) | fold B | last km / rest (512 / 888) | front at the line, last km (real 2.43 / 2.19) |
+|---|---|---|---|---|---|
+| A2 | −0.0009 [−0.0015, −0.0003] \* | −0.0026 \* / 0 | −0.0002 [−0.0009, +0.0004] | −0.0007 / 0 | 3.01 / 3.03 (as before) |
+| A | −0.0015 [−0.0030, −0.0001] \* | −0.0045 \* / 0 | −0.0011 [−0.0027, +0.0004] | −0.0030 / 0 | 3.56 / 3.60 |
+| B0 | −0.0013 [−0.0028, +0.0002] | −0.0038 / 0 | −0.0012 [−0.0028, +0.0004] | −0.0032 / 0 | 3.56 / 3.60 |
+| B | −0.0016 [−0.0029, −0.0003] \* | −0.0041 \* / −0.0003 \* | −0.0014 [−0.0029, +0.0000] | −0.0037 / −0.0001 | 3.56 / 3.60 |
+| C0 | −0.0013 [−0.0026, −0.0000] \* | −0.0037 \* / 0 | −0.0006 [−0.0019, +0.0006] | −0.0017 / 0 | 3.01 / 3.03 |
+| **C (built)** | **−0.0016 [−0.0027, −0.0004] \*** | **−0.0040 \* / −0.0003 \*** | −0.0008 [−0.0019, +0.0004] | −0.0019 / −0.0001 | 3.01 / 3.03 |
+| the refit alone (1 km rows, today's T1) | −0.0001 | −0.0001 / −0.0001 | +0.0000 | +0.0001 / +0.0000 | |
+
+As counted the same within 0.0002. Paired between candidates nothing is significant: C − A2 −0.0007 / −0.0005, B − C
+0.0000 / −0.0007, A − C +0.0001 / −0.0004, C − C0 −0.0003 / −0.0001 (fold A / fold B). By checkpoint the gain is from
+25 % on (fold A last km: −0.0071, −0.0064, −0.0017, −0.0044, −0.0035 at 25 / 50 / 75 / 90 % / 1.5 km); fold B's is at
+the start and 25–75 %, its 90 % and 1.5 km flat (+0.0001 / +0.0004). "Rest" moves only with the refitted model.
+
+**The riders' order at the line**, last-km races (the harness now writes each live checkpoint's expected places; Δ per
+race against the foundation):
+
+| fold A / fold B | place Spearman, 90 % | in the real front group, AUC, 1.5 km | order within it, 90 % |
+|---|---|---|---|
+| foundation | 0.799 / 0.807 | 0.927 / 0.934 | 0.282 / 0.261 |
+| A2 | +0.006 / +0.003 | +0.002 / −0.002 | +0.034 / +0.033 |
+| A | +0.007 / −0.009 | −0.003 / −0.012 \* | +0.059 / +0.027 |
+| B | +0.008 / −0.006 | −0.002 / −0.012 \* | +0.069 \* / +0.058 |
+| **C** | **+0.009 \* / −0.003** | +0.003 / −0.009 \* | **+0.073 \* / +0.077 \*** |
+
+The learned order orders the front group much better once it decides alone (+0.07 of 0.27). Without the draw (A, B) the
+whole block reaches the line together, so who is in the front group gets worse late on fold B; C keeps the draw's gaps
+and loses less (−0.009 \* at 1.5 km, where the live start is often on the climb itself). On the other races the refitted
+model orders the front group from 90 % a little worse on fold B (−0.016 \*, fold A +0.004).
+
+### The finale yardsticks (TASK-49's ys49, 700 fold A races, 30 runs; the 235 last-km races)
+
+| | the last climb: out of the foot's block at its top | the block 1 km out | per-rider Brier, in it |
+|---|---|---|---|
+| real | 0.324 | 3.19 | |
+| foundation, A2, C | 0.231 | 3.91 | 0.2062 |
+| B (A alike) | 0.069 | 4.43 | 0.2251 |
+
+C changes only who takes which time at the line, not the race: its yardsticks are the foundation's to the digit. A and B
+win the same Brier by riding the finale climb without a selection, further from real on every count (the line's front
+3.0 → 3.6 against a real 2.4). So C: the sim stays as real as it was and the order moves towards real.
+
+### The sprint model at the foot (`x/rows69.ts`, `x/fit69.py`; TASK-50's rows and fit on the branch's code)
+
+Rows as TASK-50's: every group (2+) as `startAt` reads it, each rider's inputs as the sim builds them (its own basis:
+ladder + ZwiftPower), the label their real line time; at 1 km out on every race, and at the last climb's foot on the
+1,430 races above, the finale's inputs then from the foot to the line. Training: TASK-50's training races without
+TASK-52's third sample (804 of them were in TASK-50's fit): 8,330 races, 14,565 groups 1 km out, 2,400 at the feet. Fit:
+`fit.py`'s conditional logit (C 0.05, 'sf gcp gkg'), the foot's groups in place of the 1 km ones on those races.
+5-fold CV by race:
+
+| groups (out of fold) | 1 km model | foot model |
+|---|---|---|
+| at the foot (2,378) | Spearman 0.273, pairs 0.631, log loss 1.011, Brier (first) 0.643 | **0.292, 0.639, 1.003, 0.639** |
+| 1 km out on the same races (2,390) | 0.280, 0.635, 0.968, 0.623 | 0.289, 0.640, 0.968, 0.624 |
+
+The foot's order is harder (more riders, the climb still to come) and the foot model reads it better, while it orders
+the groups 1 km out as well as the 1 km model. Refitted on the 1 km rows alone the model is today's (coefficients
+ρ 0.99; in the sim ±0.0001). The short finale's 40 s terms: 1.26 uphill (1.37), 0.09 with the top 0.3–1.5 km out (0.14).
+
+### What was built (on `task-68-selection`, 1383fd8; `code.patch`)
+
+- **`w2.ts` `sprintFrom`, `SPRINT_FOOT_MAX_M` = 3,000:** the sprint is read at the foot of a last listed climb that tops
+  out inside the last km with its foot before 1 km out and within 3 km of the line; else 1 km out (`W2Run.sprintM`).
+  `finaleSeg` reads the finale from there. Longer finale climbs stay selections, drawn as before, with the sprint 1 km out.
+- **`w2Finish`:** T1 goes. Every rider of a sprint block takes the block's own times by score + Gumbel (+ the 40 s term);
+  the riders the draw drops after the block formed keep their times in it. `SHORT_FINALE` 1.2645 / 0.0935.
+- **`w2-models.json`:** the sprint entry refitted as above (`scripts/w2-models.py` keeps it).
+- **`sim-yardstick.ts`:** each live checkpoint also writes the expected places and the front at the line (TASK-62's
+  rule 3: the riders' order with every gate).
+- Tests: the T1 test replaced by one selection's; `sprintFrom`'s cases. `npm test` and `tsc` pass. The committed
+  bundle reproduces C's runs exactly on both folds.
+
+### What it means, and next
+
+- **The double count was the last kilometre's main error, and taking it out pays without touching the race.** A fifth of
+  the block was ordered by the draw on top of a model that already knew the result. Every way of selecting once wins on
+  last-km races (−0.0026 to −0.0045 on fold A). The ones that ride the finale climb without a selection (A, B) win as
+  much but move the sim's finale away from real; reading the sprint at the climb's foot (C over A2) adds a little more.
+- **The draw still sets the finale's size, and it is short**: the last climb drops 0.23 of the foot's block against a
+  real 0.32, and the line's front is 3.0 against 2.4. That no longer costs the order, so TASK-70's groups with a length
+  (real riders 1–2 s behind at a short climb's foot are the likeliest out) can make it real without the double count.
+- **For TASK-70–73:** the late in-front AUC on fold B (−0.009 \* at 1.5 km) is the one per-rider loss: a live start on
+  a finale climb with groups already split; TASK-70's lengths act there. Long finale climbs (foot 3 km+ out: 16 % of the
+  finale climbs that start before 1 km out) are still read 1 km out with the draw before it. TASK-73's gate reports the last-km split and the
+  riders' order from the live places the harness now writes.
+
+Scratch (none in git): `t69/`.
+- `run.sh`, `chain*.sh`, `search.log`, `big/` (`A|B-base`, `-A2`, `-A`, `-B0`, `-B`, `-C0`, `-C`, `-Kref`, `-final`),
+  `s69.py` (`sc1.txt`, `final-score.txt`): the training harness and its scoring. `screen.patch`: the screening variants
+  (env `T69`, removed). `yard-stat.mjs`, `parts/A-stat.err`: the share T1 placed.
+- `x/rows69.ts`, `x/runrows.sh`, `rows/train.jsonl`, `x/fit69.py` (`cv3000.txt`, `model-K.json`, `model-F3000.json`),
+  `x/train69.txt`: the rows and the refit.
+- `ys/` (`ys49.ts`, `ysfin.py`, `out/y-*`): the finale yardsticks. `code.patch`: the branch's commit.
