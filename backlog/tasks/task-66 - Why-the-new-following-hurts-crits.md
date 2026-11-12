@@ -1,7 +1,7 @@
 ---
 id: TASK-66
 title: Why the new following hurts crits
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-11 23:15'
 labels:
@@ -42,3 +42,9 @@ Locate the checkpoints and the riders where the Brier is lost. Fix the cause on 
 - [ ] #2 The cause fixed and fitted on training crits; yardsticks vs real
 - [ ] #3 Gated on the 2,785 (TASK-46) by checkpoint and type × finish (crits shown), courseBench, the 307 bench and the third sample; lands only if not worse and no type is significantly worse, otherwise removed and written up in doc-6
 <!-- AC:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Closed without work: TASK-67 resolved the premise. On the 2,785 the effort model's retune moved crits by −0.0026 \* (crit / flat −0.0025 \*, crit / uphill −0.0065 \*), the 307's crits by −0.0045 \* and the third sample's by −0.0036. TASK-65's crit cost (+0.0020) has turned into a gain. The missing piece was second-to-second accelerations, and TASK-67 added them. Crits will be re-measured as part of the selection fix (TASK-68).
+<!-- SECTION:FINAL_SUMMARY:END -->
