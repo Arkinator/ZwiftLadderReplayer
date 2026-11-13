@@ -241,9 +241,10 @@ export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5
  * races: mean Brier 0.1187 → 0.1185, the start 0.1685 → 0.1681 (doc-6 "TASK-48"). Refitted (TASK-56, with
  * TASK-65) on the same 3,200 training races on today's engine, the same form: 1.05 / 1.11 / 1.10 → 1.2 / 1.2 / 1.16
  * (training mean Brier 0.11548 → 0.11536). Refitted again with TASK-67's model, the same races and form: 1.25 / 1.24 / 1.19
- * (5-fold CV −0.0005 [−0.0009, −0.0001] against none).
+ * (5-fold CV −0.0005 [−0.0009, −0.0001] against none). Refitted with TASK-73's retune (the selection branch, CP and W′ × 1.065), the
+ * same races and form: 1.06 / 1.13 / 1.12 (training mean Brier 0.11557 under 1.25 / 1.24 / 1.19 → 0.11541; 5-fold CV −0.0001 against none).
  */
-export const W3_WIN_SCALE: [number, number][] = [[0, 1.25], [0.25, 1.24], [0.5, 1.19], [0.75, 1], [1, 1]];
+export const W3_WIN_SCALE: [number, number][] = [[0, 1.06], [0.25, 1.13], [0.5, 1.12], [0.75, 1], [1, 1]];
 
 /**
  * W3 as of TASK-34 (6 Nov): W3_CP with R3 and REGROUP_5. Against W3_CP: behind a one-team break real
@@ -277,8 +278,10 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * group (w2.ts needDrop), moves on a climb decided by its draw (w2Move), dropped riders on at their own pace. Not gated
  * alone; its retune (R4's fight, CP and W′ as scouted) did not land on the held races (2,785: 0.1144 → 0.1167).
  * Since TASK-71 riders who lose the wheel on their legs don't regroup by themselves (racing.ts paceOf), and SIT_UP's reach is 6 s.
+ * Since TASK-72 moves off the listed climbs drop by their own draw (w2.ts MOVE_DROP). Since TASK-73 the branch is retuned and landed:
+ * CP and W′ × 1.065 (holders of a move at the real 1.04 × CP, W′ at climbs' feet nearer real), W3_WIN_SCALE refitted (doc-6 "TASK-73").
  */
-export const W3: SimOptions = { ...W3_Q5, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP, cpScale: 1.03, wPrimeScale: 1.03, typical: TYPICAL_67 };
+export const W3: SimOptions = { ...W3_Q5, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67 };
 
 let opts: SimOptions = { ...W3 };
 
