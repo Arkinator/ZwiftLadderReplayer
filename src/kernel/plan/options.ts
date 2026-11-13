@@ -234,9 +234,10 @@ export const TYPICAL_67 = { attackPerKm: 0.08, attackPower: 1.45, attackWhere: [
  * the gap read to the group's last rider (TASK-70) and riders who lost the wheel on their legs not regrouping by themselves: reachS
  * 10 → 6 (TASK-63's folds: back in the block 500 m / 1 km / 2 km after a top from 5–10 s 0.08 / 0.15 / 0.22 → 0.05 / 0.10 / 0.19,
  * real 0.05 / 0.11–0.12 / 0.19–0.21). Refitted (TASK-74) with the regroup by why and how far: q 0.3 → 0.5, reachS 6 → 8 (after tops back by the next mark from 5–15 s
- * 0.126 → 0.135, real 0.139).
+ * 0.126 → 0.135, real 0.139). Retuned (TASK-76) with TASK-75's climbs: q 0.5 → 0.9 (fold A, riders under 5 s behind the block at a top back in
+ * it by the next mark 0.384 → 0.429, real 0.437).
  */
-export const SIT_UP: NonNullable<SimOptions['sitUp']> = { q: 0.5, reachS: 8, closeS: 30, afterM: 500, ease: 0.85 };
+export const SIT_UP: NonNullable<SimOptions['sitUp']> = { q: 0.9, reachS: 8, closeS: 30, afterM: 500, ease: 0.85 };
 
 /**
  * TASK-74 (doc-6): who rides back up, by why they are apart and how far. On TASK-63's training folds (every rider's stream, 1 km
@@ -247,10 +248,12 @@ export const SIT_UP: NonNullable<SimOptions['sitUp']> = { q: 0.5, reachS: 8, clo
  * closing. Fitted on fold A (the comebacks at 500 m to 2 km, by gap and age, after tops, to the next mark, the block 1 km out):
  * every group that has just fallen 2–5 s back rides up (why tells little once the sim's own paces and W′ act), 0.2 of those
  * falling 5–15 s back; a quarter of those coming back within 5 s from further; none again from 5–15 s; the rest hold the gap.
+ * Retuned (TASK-76) with TASK-75's climbs and SIT_UP: 0.15 of those falling 5–15 s back, 0.4 of those coming back within 5 s (fold A,
+ * TASK-74's comebacks score 9.7 → 7.1; the block 1 km out 3.12 → 3.16, real 3.21; training Brier −0.0001 on both folds).
  */
 export const REGROUP_74: NonNullable<SimOptions['regroup']> = {
   reachS: [5, 15], closeS: [30, 60], hold: true, letMovesGo: true, sitters: true,
-  p: { move: [1, 0.2], climb: [1, 0.2], legs: [1, 0.2], other: [1, 0.2], again: [0.25, 0] },
+  p: { move: [1, 0.15], climb: [1, 0.15], legs: [1, 0.15], other: [1, 0.15], again: [0.4, 0] },
 };
 
 /** X4's (and X5's) share of runs in vELO's order, fitted on its own runs (winchance-bench.py w3q5-velo-weight). */
@@ -265,8 +268,10 @@ export const X4_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5
  * (training mean Brier 0.11548 → 0.11536). Refitted again with TASK-67's model, the same races and form: 1.25 / 1.24 / 1.19
  * (5-fold CV −0.0005 [−0.0009, −0.0001] against none). Refitted with TASK-73's retune (the selection branch, CP and W′ × 1.065), the
  * same races and form: 1.06 / 1.13 / 1.12 (training mean Brier 0.11557 under 1.25 / 1.24 / 1.19 → 0.11541; 5-fold CV −0.0001 against none).
+ * Refitted with TASK-76's retune (TASK-74 and 75 with SIT_UP and REGROUP_74 retuned), the same races and form: 1.10 / 1.15 / 1.14
+ * (training mean Brier 0.11506 under 1.06 / 1.13 / 1.12 → 0.11505, none 0.11523; 5-fold CV −0.0001 against none).
  */
-export const X5_WIN_SCALE: [number, number][] = [[0, 1.06], [0.25, 1.13], [0.5, 1.12], [0.75, 1], [1, 1]];
+export const X5_WIN_SCALE: [number, number][] = [[0, 1.1], [0.25, 1.15], [0.5, 1.14], [0.75, 1], [1, 1]];
 
 /**
  * X4 (TASK-34, 6 Nov): X3 with R3 and REGROUP_5. Against X3: behind a one-team break real

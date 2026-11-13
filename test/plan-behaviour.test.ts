@@ -196,8 +196,8 @@ describe('plan: how riders race', () => {
       setSimOptions({ ...X5, ...o });
       try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(X5); }
     };
-    // Refitted with TASK-74's regroup by why and how far (was 0.3 and 6 s).
-    expect(X5.sitUp).toMatchObject({ q: 0.5, reachS: 8, ease: 0.85 });
+    // Refitted with TASK-74's regroup by why and how far (was 0.3 and 6 s), retuned by TASK-76 (q 0.5 → 0.9).
+    expect(X5.sitUp).toMatchObject({ q: 0.9, reachS: 8, ease: 0.85 });
     // Dropped on the climb; with the front sitting up over every top (and a reach wide enough for this race) back on, else not.
     const never = gapOf({ sitUp: undefined }), always = gapOf({ sitUp: { ...X5.sitUp!, q: 1, reachS: 60, afterM: 3000 } });
     expect(never).toBeGreaterThan(30);
