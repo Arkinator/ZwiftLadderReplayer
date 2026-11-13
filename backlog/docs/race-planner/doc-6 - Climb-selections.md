@@ -6340,3 +6340,146 @@ Scratch (none in git): `t70/`.
   selection against real. `mk.sh` (mirror with hooks; `DROP_AT`, `DROP_SHIFT` from env for the screens).
 - `ys/` (`ys49.ts`, `out/y-base|y-L1|y-hm`), `fm/` (`sim.ts`, `out/fm-base|fm-L1`), `big/` (`A|B-L1`; base links to
   `t69/big/*-final`), `s69.py`, `run.sh`, `chain1–2.sh`, `search.log`: the yardsticks and the harness. `code.patch`.
+
+## TASK-71: comebacks after drops on the new selection (13 Nov): on branch task-68-selection
+
+**Outcome.** Comebacks were measured real against the branch through one piece of code (TASK-57's `cu.ts`, extended: riders'
+own places, the gap to the block's last rider every 250 m to 2 km, the chasers' chain on the way, the sit-up draw and the
+regroup's flags) on TASK-63's training folds (A to search, B to check; none of the 2,785, the 307 or the third sample). **The
+branch brought riders back half again as often as real races do, after tops and on the flat alike** (2–5 s behind the block,
+back 1 km on: after a top 0.58 / 0.57 against 0.42 / 0.40; at a 1 km mark 0.50 / 0.50 against 0.38 / 0.38, folds A / B).
+Without the regroup the sim's own catching (the draft to the tail, the pace) already gives the real comebacks at 1 km marks,
+but the block then falls apart on the flat: the regroup is how moves are caught. Split by why the gap opened, the excess is in
+riders who lost the wheel on their legs (2–5 s at 1 km marks: 0.54 back against 0.43 for splits from a move). **Built: riders who
+lose the wheel on their legs (couldn't pay the group's pace, or dropped on a climb) don't regroup by themselves**; the regroup
+is for riders who let a move go, and the sit-up over a top brings the dropped back, its reach refitted to the gap to the last
+rider (10 → 6 s). Comebacks now match real by gap after tops and from 2–5 s at 1 km marks, with real times to catch; the block
+1 km out 4.11 → 3.56 (real 3.21; per rider 0.2079 → 0.1994). Riders leave the block on the flat more (0.181 → 0.205, real
+0.165), mostly riders who crack following a move. The win Brier: fold A +0.0003, fold B +0.0008 (n.s.). Committed on
+`task-68-selection` (f958131), not gated (TASK-73 gates the branch once).
+
+### The comebacks, real against the branch (`cu/cu.ts`, `py/cu71.py`, `py/cuS.py`, `py/curve.py`; every rider's stream; the sim 4 runs per race, riders shuffled, ZwiftPower bests)
+
+Events as TASK-57's: at every listed climb's top and every 1 km mark, the front block (2 s chain) and the next group 2–30 s
+behind its last rider; back = the chasers' first rider in the block's chain. Time to catch: from the mark to the first 250 m
+step back, if back within 2 km.
+
+| back 500 m / 1 km / 2 km, fold A; fold B | real | head (b. 2373dc1) | built |
+|---|---|---|---|
+| after a top, 2–5 s | 0.37 / 0.42 / 0.44; 0.36 / 0.40 / 0.45 | 0.46 / 0.58 / 0.58; 0.46 / 0.57 / 0.58 | **0.34 / 0.40 / 0.43; 0.36 / 0.42 / 0.44** |
+| after a top, 5–10 s | 0.05 / 0.12 / 0.21; 0.05 / 0.10 / 0.19 | 0.09 / 0.18 / 0.26; 0.09 / 0.17 / 0.24 | **0.05 / 0.10 / 0.19; 0.05 / 0.09 / 0.16** |
+| after a top, 10–15 s | 0.006 / 0.021 / 0.070; 0.01 / 0.02 / 0.06 | 0.001 / 0.018 / 0.061; 0.00 / 0.02 / 0.05 | 0.002 / 0.015 / 0.043; 0.00 / 0.01 / 0.03 |
+| 1 km mark, 2–5 s | 0.35 / 0.38 / 0.39; 0.35 / 0.38 / 0.40 | 0.46 / 0.50 / 0.51; 0.45 / 0.50 / 0.52 | **0.36 / 0.40 / 0.42; 0.35 / 0.39 / 0.41** |
+| 1 km mark, 5–10 s | 0.09 / 0.14 / 0.19; 0.09 / 0.13 / 0.19 | 0.13 / 0.21 / 0.31; 0.12 / 0.21 / 0.30 | 0.10 / 0.16 / 0.24; 0.09 / 0.16 / 0.24 |
+| 1 km mark, 10–15 s | 0.012 / 0.032 / 0.064; 0.01 / 0.03 / 0.06 | 0.018 / 0.054 / 0.112; 0.02 / 0.05 / 0.11 | 0.016 / 0.040 / 0.089; 0.01 / 0.04 / 0.08 |
+| time to catch, 2–5 s: after a top / at a mark | 58 / 71 s; 62 / 74 s | 58 / 66 s | 60 / 70 s |
+| power ÷ CP over 500 m after a top, 2–5 s: front / chasers | 0.84 / 0.85 | 0.81 / 0.90 | 0.80 / 0.84 |
+| the chasers' W′ at a top, 2–5 s | 0.20; 0.21 | 0.30 | 0.32 |
+| the chasers' chain 1 km on, not back: grown by, after a top / at a mark (2–5 s) | +0.22 / +0.01; +0.10 / +0.05 | +0.50 / +0.22 | +0.26 / +0.17 |
+
+By the rest (fold A, under 15 s behind, back 1 km on; real / head / built):
+- **The terrain after a top:** descending 0.24 / 0.28 / 0.18, −2 to −0.5 % 0.25 / 0.31 / 0.20, flat 0.21 / 0.33 / 0.23. The
+  head's excess was on every terrain; the built sim is under real on descents pooled over gaps (it has more of its top events at 5–15 s).
+- **The sit-up (the sim's draw):** the head 0.39 where the front sits up, 0.27 where it rides on; built 0.25 / 0.17 (real,
+  pooled 0.24). At a top, the regroup drove the chasers 28 % of the seconds after a top where the front rode on (built 12 %).
+- **The chasers' W′:** real comebacks are flat in W′ (0.20–0.23 at 1 km marks from empty to full); the head's 0.25–0.28, the built
+  sim's 0.17–0.22. After tops the sim's chasers are fresher than real ones (0.32 against 0.20): they climbed at their own pace.
+- **Group sizes, at 1 km marks:** lone chasers back 0.165 real, 0.169 head, **0.094 built**; chasers of 2–3 0.165 / 0.234 / 0.218;
+  of 4+ 0.269 / 0.376 / 0.362. Fronts of 1 caught 0.281 / 0.363 / 0.331, of 7+ 0.104 / 0.122 / 0.056. The size effect is too
+  strong in the sim either way (below).
+- **Why the gap opened (the sim; the move hook):** on the head, 2–5 s behind at 1 km marks, groups split off by a move came back
+  0.43 at 1 km, the others 0.54 (real all 0.38); after tops 0.44 / 0.64. Every drop traced (the built sim, 350 fold A races, 2 runs): on the flat
+  6.0 riders per race-run lose the wheel on their legs behind a move's attacker (W′ 0.17; 37 % not back with any of that group
+  2 min on), 0.4 on their legs without one, 20.5 let a move go (91 % back in 30 s).
+- **Fronts against chasers by power** (1 km marks, < 15 s): real fronts of one team ride 0.95 × CP against their chasers' 0.89–0.91
+  (a lone rider ahead of a group 0.97 against 0.90); the sim's 0.88–0.92 against 0.86–0.90. Real lone chasers ride 0.91, the
+  sim's 0.85. Fronts of both teams ride as their chasers in both.
+
+### What was built (on `task-68-selection`, f958131; `code.patch`)
+
+- **`engine.ts`:** `Race.legs`: a rider who leaves a group because they couldn't pay its pace (their hold was their legs' capacity)
+  or was dropped on a climb (W2's draw) is marked; whoever let a move go or waits is not. Cleared when their group catches one ahead.
+- **`racing.ts` paceOf:** a group whose riders are all marked doesn't regroup (REGROUP_5's reach and closing speed). The sit-up's
+  chase (a front of both teams sitting up over a top) still brings them back.
+- **`options.ts` SIT_UP:** reachS 10 → 6, refitted with the gap read to the last rider (q 0.2–0.4 × reach 6–10 on fold A, checked
+  on fold B: the top cells' mean relative error 0.25 / 0.29 head, 0.11 / 0.12 built). REGROUP_5's reach refitted under the change:
+  4 s brings back too few over tops (0.38 at 1 km), 6 s too many everywhere (1 km marks 0.43); 5 s stays.
+- Tests: the regroup test now holds a rider dropped on their legs out (TASK-24's "rides back up" goes); Race.legs set on a drop on
+  the legs, not on letting go, and cleared on catching; the sit-up's reach. `npm test` and `tsc` pass. The committed bundle
+  reproduces the built runs (28 of 28 races).
+
+### The other yardsticks (TASK-49's ys49, 700 fold A races, 30 runs; sel.ts, 6 runs per race; fm, 700 races)
+
+| | real | head | built |
+|---|---|---|---|
+| the block 1 km out, all races / per-rider Brier / AUC | 3.21 | 4.11 / 0.2079 / 0.796 | **3.56 / 0.1994** / 0.788 |
+| back in the block foot → top, early / mid / late | 0.124 / 0.046 / 0.028 | 0.151 / 0.074 / 0.046 | **0.130 / 0.058 / 0.034** |
+| leaving the block foot → top, early / mid / late | 0.151 / 0.172 / 0.183 | 0.110 / 0.130 / 0.155 | 0.107 / 0.124 / 0.144 |
+| on the flat to a % mark, mid: leaving / back | 0.165 / 0.111 | 0.181 / 0.139 | 0.205 / **0.107** |
+| the last segment to 1 km out, late: back | 0.041 | 0.073 | 0.055 |
+| the block's share at tops, 50–75 / 75–90 / 90 %+ | 0.459 / 0.359 / 0.316 | 0.503 / 0.449 / 0.398 | **0.450 / 0.389 / 0.349** |
+| last-km races: the block at the last climb's foot / out of it at the top / 1 km out | 5.99 / 0.324 / 3.19 | 4.59 / 0.269 / 4.01 | 3.91 / 0.234 / 3.47 |
+| out at the top, all; fold B | 0.195; 0.192 | 0.164; 0.161 | 0.157; 0.157 |
+| out, finale 1–3 min; fold B | 0.357; 0.439 | 0.323; 0.333 | 0.299; 0.314 |
+| gap share of the final gap at ¼ / ½ | 0.11 / 0.28 | 0.17 / 0.40 | 0.17 / 0.40 |
+| final gap 1–3 / 3+ min, s; fold B | 10.5 / 29.5; 10.9 / 27.1 | 14.5 / 36.3; 14.9 / 37.2 | 14.2 / 35.9; 14.6 / 36.7 |
+| outs at a 3+ min top alone (their chain 1 rider); fold B | 0.39; 0.37 | 0.65; 0.66 | 0.67; 0.66 |
+| drops by ability (AUC); drawn but kept, < 1 min | 0.731 | 0.696; 0.60 | 0.692; 0.63 |
+| holders × CP / ÷ the attacker's watts | 1.04 / 0.80 | 1.09 / 0.82 | 1.10 / 0.82 |
+| W′ at 25 / 50 / 75 % | 0.58 / 0.61 / 0.67 | 0.56 / 0.55 / 0.64 | 0.57 / 0.57 / 0.66 |
+
+- **Comebacks and the block move towards real**: into the block on climbs, after tops, on the flat, the block 1 km out and its
+  share at tops (the head's block was too big at every top from a quarter on; now within 0.01–0.03 of real), and who is in the
+  block 1 km out is forecast better per rider.
+- **What moves away:** riders leave the block on the flat more (0.205, real 0.165), and the block shrinks before the finale: on
+  last-km races the last climb's foot holds 3.9 riders (head 4.6, real 6.0), so its climb drops a smaller share (0.27 → 0.23,
+  real 0.32). These are riders who crack following a move (above): the regroup used to bring them back once the move was over.
+- Long climbs are unchanged: the dropped lose 36 s against 27–30 and ride alone (0.67 against 0.39).
+
+### The forecast (training harness, 100 + 70 runs, seed 1, common random numbers; Δ against the branch's head; `s69.py`)
+
+| | fold A | last km / rest (476 / 924) | fold B | last km / rest (512 / 888) |
+|---|---|---|---|---|
+| built | +0.0003 [−0.0005, +0.0012] | +0.0005 / +0.0003 | +0.0008 [−0.0000, +0.0016] | +0.0014 / +0.0004 |
+
+As counted +0.0002 / +0.0005. By checkpoint the change is early (fold B 25 % +0.0044; fold A start +0.0013), nothing from 75 % on.
+The riders' order: place Spearman from the start −0.010 \* / −0.008 \* on last-km races (A / B), −0.002 / −0.007 \* on the rest;
+from 90 % and 1.5 km within ±0.001; in the real front group (AUC) within ±0.004; the order within it n.s. The front group at the
+line from the start moves towards real: last-km races 2.80 → 2.51 (real 2.43), 2.82 → 2.54 (2.19); the rest 3.92 → 3.45 (2.67),
+3.94 → 3.48 (2.64).
+
+**Tried and not built** (fold A; the rows with + on the built rule before the sit-up's refit; removed):
+
+| | comebacks 1 km on, top / 1 km mark, 2–5 s | flat leaving (mid) | block 1 km out | other |
+|---|---|---|---|---|
+| real | 0.42 / 0.38 | 0.165 | 3.21 | |
+| the regroup's reach refitted alone, 2.5 / 3 / 3.5 s | 0.38 / 0.37 / 0.41; 0.38 / 0.38 / 0.41 | 0.245 / 0.232 / 0.219 | 3.28 / 3.45 / 3.61 | |
+| the regroup's reach 0 (the sit-up's chase kept) | 0.36; 0.35 | 0.281 | 2.80 | moves stay away |
+| the built rule, not marking riders who crack behind a move's attacker | 0.42; 0.43 | 0.186 | 3.86 | Brier A +0.0005 (rest +0.0008 \*), B +0.0005 (last km +0.0012 \*); line front 3.71 |
+| + dropped riders ride together (a group of the dropped only rides at their paces' mean, holding to their legs) | 0.40; 0.41 | 0.207 | 3.85 | alone at a 3+ min top 0.67 → 0.54 (real 0.39), gap 36 → 34 s; outs from halfway 3+ min 0.38 → 0.31 (real 0.43), finale 0.60 → 0.51 (0.59), drawn kept 0.39 → 0.49 |
+| + a front defending: riders with only opponents in the group within 15 / 30 s behind ride 4–8 % harder | 0.41; 0.37 | | | 1 km marks 5–15 s at 2 km 0.25 → 0.22 (0.19); a lone front ahead of a group 0.91 → 0.92 × CP (real 0.97) |
+
+The reach alone trades the flat against the comebacks. Dropped riders riding together tow the draw's
+too-strong picks back up to the block (TASK-72). The defence moved the pooled cells but not the one it was for.
+
+### What it means, and next
+
+- **Riders who lost the wheel on their legs come back as real ones do only when the race brings them back**: the sim's own
+  catching (the draft to the last rider, the pace) and a front sitting up over a top give the real rates by gap. The regroup, fitted
+  when groups had no length and drops were rarer, brought them back on top of that.
+- **The flat now shows what the regroup hid**: following a move, about six riders a race crack and stay out, where real blocks
+  keep about six riders to the last climb's foot (the sim four). The moves' followers, how hard moves are and who follows them,
+  are TASK-72's (late moves by ability).
+- **For TASK-72:** lone fronts ahead of a group ride 0.91 × CP against a real 0.97 and are caught too often (0.33 against 0.28),
+  lone chasers ride 0.85 against 0.91 and come back too rarely (0.09 against 0.17), chasing groups too often (0.36 against 0.27):
+  the intensity of a rider near another group is the race's, not the pace table's. The draw's picks (drawn riders kept 0.63 on
+  climbs under a minute; dropped riders arrive at tops fresher than real ones, W′ 0.32 against 0.20; on long climbs they lose 36 s
+  against 27–30 and ride alone) are the draw's.
+
+Scratch (none in git): `t71/`.
+- `cu/` (`cu.ts`, `run.sh`, `scr.sh`, `out/real|base|E1|F1|F2*`, the screens `rg*`, `noRG`, `none`, `su5`, `E1q*`, `E1rg*`, `def*`),
+  `py/` (`cu71.py`, `cuS.py`, `curve.py`, `bytype.py`, `mvsplit.py`, `outs.py`, `drawn.py`, `cu-*.txt`, `harness-*.txt`): the comebacks.
+- `tr/` (`tr.ts`, `F1.jsonl`): every drop traced. `ab/` (`sel.ts`, `load68.py` with the chain at the top, `sum70.py`, `out/`), `ys/`
+  (`ys49.ts`, `ysfin.py`, `out/y-*`), `fm/`, `big/` (`A|B-base` link to `t70/big/*-L1`, `A|B-E1|F1|F2`), `s69.py`, `run.sh`,
+  `mk.sh` + `hooks71.py` (mirror with hooks), `chain*.sh`, `search.log`: the yardsticks and the harness.
+- `E1.patch`, `D2.patch` (the dropped together), `code.patch` (the commit).
