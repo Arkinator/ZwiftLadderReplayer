@@ -141,6 +141,23 @@ describe('plan: engine', () => {
     expect(Math.abs(g.pos - (at + g.v))).toBeLessThan(2 * g.v);
   });
 
+  it('marks a rider who lost the wheel on their legs, not one who let it go, until their group catches one (TASK-71)', () => {
+    const race = startRace(stretches([[8000, 0]]), [rider(1, 75, 4.5), rider(2, 75, 4.5), rider(3, 75, 3), rider(4, 75, 4.5)], 1000, 11);
+    layOut(race, race.groups[0]);
+    race.wbal[2] = 0;
+    // The group rides hard: the weak rider, W′ empty, can't pay it; the fourth lets it go.
+    step(race, (_, i) => ({ power: 4.5 * 75 * 1.2, hold: i === 3 ? 0 : Infinity }));
+    expect(race.groups.find((g) => g.members.includes(2))!.members).not.toContain(0);
+    expect(race.groups.find((g) => g.members.includes(3))!.members).not.toContain(0);
+    expect([...race.legs]).toEqual([0, 0, 1, 0]);
+    // Rested, they ride back up to the two ahead and are theirs again.
+    race.wbal[2] = 15000;
+    race.groups = [{ pos: 1300, v: 9, members: [0, 1] }, { pos: 1280, v: 10, members: [2] }];
+    rideTo(race, (r, i) => ({ power: i === 2 ? 600 : r.riders[i].cp * 0.7, hold: Infinity }), 2500);
+    expect(race.groups.find((g) => g.members.includes(2))!.members).toContain(0);
+    expect(race.legs[2]).toBe(0);
+  });
+
   it('lets the stronger rider go on a climb ridden flat out', () => {
     const race = startRace(stretches([[3000, 0.07]]), [rider(1, 70, 4.5), rider(2, 70, 3.5)], 0, 5);
     rideTo(race, flatOut(600));

@@ -70,6 +70,11 @@ export interface Race {
   finish: Float64Array;
   /** The speed each rider last paid for, m/s (behind a move's attacker it follows the group's LAG_S late). */
   lag: Float64Array;
+  /**
+   * 1: the rider lost the wheel of the group they left on their legs (couldn't pay its pace, or dropped on a climb), not by choice
+   * (letting a move go, waiting); 0 again once their group catches one ahead (TASK-71: racing.ts doesn't regroup them).
+   */
+  legs: Uint8Array;
   /** TASK-67: each rider's second-to-second variation around the power the race costs them (racing.ts sets it per run; null: smooth power). */
   noise: Noise | null;
 }
@@ -255,6 +260,7 @@ export function startRace(course: SimCourse, riders: SimRider[], at = 0, v = 10)
     power: new Float64Array(riders.length),
     finish: new Float64Array(riders.length).fill(NaN),
     lag: new Float64Array(riders.length),
+    legs: new Uint8Array(riders.length),
     noise: null,
   };
 }
@@ -341,7 +347,7 @@ export function step(race: Race, policy: Policy, dt = 1): void {
       }
       race.lag[i] = u;
       const p = Math.max(0, (force(r, um, slope, air) + (r.weightKg + BIKE_KG) * a) * um);
-      if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); continue; }
+      if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); race.legs[i] = flags[k] & 8 || hold[k] >= capacity(race, i) ? 1 : 0; continue; }
       stay.push(i);
       const pe = race.noise && dt === 1 && g.pos < course.lengthM - NOISE.toLineM ? noisy(race, i, p, n, grade, g.pos) : p;
       spend(race, i, pe, dt, debt && flags[k] & 1 ? -DEBT * r.wPrime : 0);
@@ -389,8 +395,10 @@ function merge(race: Race, groups: Group[]): Group[] {
   for (const g of groups) {
     const ahead = out[out.length - 1];
     const passed = ahead && (g.from ?? g.pos) > (ahead.from ?? ahead.pos);
-    if (ahead && ahead.pos - layOut(race, ahead) - g.pos < MERGE_M && (g.v >= ahead.v || passed)) ahead.members.push(...g.members);
-    else out.push(g);
+    if (ahead && ahead.pos - layOut(race, ahead) - g.pos < MERGE_M && (g.v >= ahead.v || passed)) {
+      for (const i of g.members) race.legs[i] = 0;
+      ahead.members.push(...g.members);
+    } else out.push(g);
   }
   return out;
 }

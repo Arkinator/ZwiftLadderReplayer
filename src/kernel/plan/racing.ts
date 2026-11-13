@@ -424,8 +424,9 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
     const near = !!rc?.bridgeS && !!next && nextGapM / Math.max(1, g.v) <= rc.bridgeS;
     q = p * (1 + (near ? rc!.bridge ?? 0 : rc?.chase ?? CHASE) * s.bs[i].chase);
   }
-  // Regroup: with the group ahead within reach, ride at the speed that closes the gap in closeS (W′ pays for it).
-  if (rg && next) {
+  // Regroup: with the group ahead within reach, ride at the speed that closes the gap in closeS (W′ pays for it). Not a group whose
+  // riders all lost the wheel on their legs (TASK-71): they come back as the race brings them, or when the front sits up.
+  if (rg && next && (rg !== rg0 || !g.members.every((j) => race.legs[j]))) {
     const gapM = nextGapM;
     // R2: not up to a group with a move under way in it (holding its speed would hold any move): the move is chased as usual, and regrouped with once over.
     const moving = !!rg.letMovesGo && next.members.some((j) => race.t < s.until[j]);

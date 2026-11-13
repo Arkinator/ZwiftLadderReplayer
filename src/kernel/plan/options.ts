@@ -168,7 +168,10 @@ export const R3: NonNullable<SimOptions['react']> = { ...R2, chase: 0 };
  * Regroup as fitted on real races (TASK-34): within 5 s of the group ahead (real groups at the line
  * between 3 and 5 s, real moves clear at about 4.5 s, real one-team breaks caught at 5 s), riders with
  * only teammates up the road riding up too. Chasing is the situation's: a rider's or team's chasing
- * in earlier races doesn't predict it (doc-5).
+ * in earlier races doesn't predict it (doc-5). Since TASK-71 (racing.ts) a group whose riders all lost the wheel on their legs
+ * (couldn't pay the pace, or dropped on a climb) doesn't regroup: on TASK-63's folds riders 2–5 s behind the block 1 km on came back
+ * 0.50 of the time against a real 0.38, and over a climb’s top 0.57–0.58 against 0.40–0.42; refitted, the reach stays 5 s (4 s
+ * brings back too few over tops, 6 s too many everywhere).
  */
 export const REGROUP_5: NonNullable<SimOptions['regroup']> = { ...REGROUP, reachS: 5, sitters: true };
 
@@ -219,9 +222,12 @@ export const TYPICAL_67 = { attackPerKm: 0.08, attackPower: 1.45 };
  * TASK-57 (doc-6): real fronts of both teams sit up over a climb's top and the riders a few seconds behind
  * come back (training races, 7,484 with every rider's stream: 2–5 s behind at the top, back in the block
  * 500 m on 0.27 against W3's 0.18; 5–15 s, 2 km on 0.10 against 0.05). Where they do, the front's power
- * over the top is 12 % lower and the chasers' 12 % higher than where they don't. Fitted on 2,000 of them.
+ * over the top is 12 % lower and the chasers' 12 % higher than where they don't. Fitted on 2,000 of them. Refitted (TASK-71) with
+ * the gap read to the group's last rider (TASK-70) and riders who lost the wheel on their legs not regrouping by themselves: reachS
+ * 10 → 6 (TASK-63's folds: back in the block 500 m / 1 km / 2 km after a top from 5–10 s 0.08 / 0.15 / 0.22 → 0.05 / 0.10 / 0.19,
+ * real 0.05 / 0.11–0.12 / 0.19–0.21).
  */
-export const SIT_UP: NonNullable<SimOptions['sitUp']> = { q: 0.3, reachS: 10, closeS: 30, afterM: 500, ease: 0.85 };
+export const SIT_UP: NonNullable<SimOptions['sitUp']> = { q: 0.3, reachS: 6, closeS: 30, afterM: 500, ease: 0.85 };
 
 /** W3's share of runs in vELO's order, fitted on its own runs (winchance-bench.py w3q5-velo-weight). */
 export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5, 0.2], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
@@ -268,6 +274,7 @@ export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, velo
  * the climbs' selection is the measured one (doc-6 "TASK-68"): the drop model refitted on real front blocks with one shock per
  * group (w2.ts needDrop), moves on a climb decided by its draw (w2Move), dropped riders on at their own pace. Not gated
  * alone; its retune (R4's fight, CP and W′ as scouted) did not land on the held races (2,785: 0.1144 → 0.1167).
+ * Since TASK-71 riders who lose the wheel on their legs don't regroup by themselves (racing.ts paceOf), and SIT_UP's reach is 6 s.
  */
 export const W3: SimOptions = { ...W3_Q5, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP, cpScale: 1.03, wPrimeScale: 1.03, typical: TYPICAL_67 };
 
