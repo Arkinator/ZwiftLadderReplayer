@@ -1,7 +1,8 @@
 import type { RiderProfile } from '../model/types';
 import type { SimCourse } from './course';
 import type { SimRider } from './rider';
-import { aeroShare, DEBT, resistance, speedAt } from './engine';
+import { aeroShare, DEBT, LEAD, resistance, speedAt } from './engine';
+import { frontAir } from '../model/draft';
 import { climbPaceAt, lookup, simOptions } from './options';
 import { CLIMB_FIN_M, climbFactors } from './effort';
 import type { PowerRace } from '../zwiftpower/history';
@@ -499,6 +500,8 @@ export interface W2Run {
   wbal: Float64Array;
   /** Each climb's duration as its drop chances were worked out (needPace's S), s; NaN: not yet. */
   climbS: Float64Array;
+  /** Per rider, the pace factor (power ÷ CP) of the block the climb's draw dropped them from (needPace's f; TASK-72); NaN: none. */
+  dropF: Float64Array;
   /** A short finale climb's weight on the 40 s best at the line (shortFinale; 0: none). */
   b40: number;
   /** Per climb, its factor on the pace table (effort.ts climbFactors, TASK-67). */
@@ -521,7 +524,7 @@ export function w2Begin(course: SimCourse, riders: SimRider[], d: W2Draw, from: 
     decided: new Uint8Array(climbs.length * n),
     dropAt: new Float64Array(n).fill(NaN), dropTop: new Float64Array(n).fill(NaN),
     block: new Int32Array(n).fill(-1), score: new Float64Array(n), blocks: 0,
-    finale: finaleSeg(course, sprintM), lengthM: course.lengthM, d, hr: from?.ml?.hr ?? null, riders, base, wbal, climbS: new Float64Array(climbs.length).fill(NaN),
+    finale: finaleSeg(course, sprintM), lengthM: course.lengthM, d, hr: from?.ml?.hr ?? null, riders, base, wbal, climbS: new Float64Array(climbs.length).fill(NaN), dropF: new Float64Array(n).fill(NaN),
     b40: shortFinale(course, riders, climbs), climbK: climbFactors(course, riders).k, z: new Float64Array(climbs.length * n).fill(NaN),
     sprintM,
   };
@@ -589,7 +592,8 @@ function decide(st: W2Run, k: number, ids: number[], pos: number, behind = 0) {
   for (const i of todo) st.decided[k * n + i] = 1;
   if (todo.length < 2) return;
   const grade = Number(c.seg.seg_grade) || 0, set = climbPaceAt((pos + c.toM) / 2), kf = st.climbK[k] ?? 1;
-  st.climbS[k] = needPace(st.base, todo, grade, c.toM - pos, pos / st.lengthM, set, kf, behind).S;
+  const np = needPace(st.base, todo, grade, c.toM - pos, pos / st.lengthM, set, kf, behind);
+  st.climbS[k] = np.S;
   // W′ left as a share of the day's, in the scouted riders' joules.
   const z = st.d.climbZ[k * n + todo[0]], wb = new Float64Array(n);
   for (const i of todo) wb[i] = (st.wbal[i] / st.riders[i].wPrime) * st.base[i].wPrime;
@@ -597,8 +601,9 @@ function decide(st: W2Run, k: number, ids: number[], pos: number, behind = 0) {
   todo.forEach((i, j) => {
     st.z[k * n + i] = z;
     if (st.d.dropU[k * n + i] < ps[j]) {
-      st.dropAt[i] = pos + st.d.at[k * n + i] ** DROP_AT * (c.toM - pos);
+      st.dropAt[i] = pos + dropShare(st.d.at[k * n + i], np.S) * (c.toM - pos);
       st.dropTop[i] = c.toM;
+      st.dropF[i] = np.f;
     }
   });
 }
@@ -624,7 +629,7 @@ export function w2Move(st: W2Run, k: number, ids: number[], attacker: number, po
   const opp = ids.filter((i) => i !== attacker);
   if (!opp.length) return;
   const grade = Number(c.seg.seg_grade) || 0, lenM = c.toM - pos, tl = Math.max(5, lenM / Math.max(1, v)), dm = Math.min(Math.max(1, durS), tl);
-  const pace = needPace(rs, ids, grade, lenM, pos / st.lengthM, climbPaceAt((pos + c.toM) / 2), st.climbK[k] ?? 1, 0).pace;
+  const { pace, f } = needPace(rs, ids, grade, lenM, pos / st.lengthM, climbPaceAt((pos + c.toM) / 2), st.climbK[k] ?? 1, 0);
   const a = st.riders[attacker], va = speedAt(a, power, grade, 1), ia = power / a.cp;
   const b60 = ids.map((i) => bestFor(rs[i], 60) / rs[i].weightKg), b300 = ids.map((i) => bestFor(rs[i], 300) / rs[i].weightKg), m60 = median(b60)!, m300 = median(b300)!;
   const fin = st.lengthM - c.toM <= CLIMB_FIN_M, late = pos / st.lengthM >= 0.5;
@@ -635,8 +640,64 @@ export function w2Move(st: W2Run, k: number, ids: number[], attacker: number, po
     const need = (hold * dm + pace * (tl - dm)) / tl / (bestFor(r, tl) / r.weightKg);
     const z = st.z[k * n + i], zz = Number.isNaN(z) ? st.d.climbZ[k * n + ids[0]] : z;
     const p = needDrop(need, st.wbal[i] / st.riders[i].wPrime, tl, { fin, late, place: ids.length > 1 ? j / (ids.length - 1) : 0.5, l60: Math.log(b60[j] / m60), l300: Math.log(b300[j] / m300), z: zz });
-    if (st.dropTop[i] === c.toM || st.d.dropU[k * n + i] < p) { st.dropAt[i] = pos; st.dropTop[i] = c.toM; }
+    if (st.dropTop[i] === c.toM || st.d.dropU[k * n + i] < p) { if (st.dropTop[i] !== c.toM) st.dropF[i] = f; st.dropAt[i] = pos; st.dropTop[i] = c.toM; }
   }
+}
+
+/**
+ * TASK-72 (doc-6): who can't hold a move off the listed climbs, read as real moves select. On TASK-63's training folds (real
+ * moves from launch groups of 3+, to 1 km out; 186,000 rider-moves) a rider of the launch group is out of the attacker's 2 s
+ * chain 30 s after the move in 14 % of cases (and stays out: 13 % at its end, 13 % two minutes on), most moves dropping no one
+ * (77 %) and 8 % everyone. The riders out are those at the back of the group (place, within-move AUC 0.70) and the weaker for
+ * the move's length (0.66), hardly those with less W′ (0.50–0.56). The sim let a move go by a coin, fought for its wheel and
+ * cracked followers whose W′ couldn't pay it: its riders out of the chain ranked by place at 0.54 and by ability at 0.60–0.62,
+ * and three times as many came back. A random-intercept logistic as the climbs' (DROP_68), one shock per move, on the sim's
+ * inputs at the launch: the need (the cost of holding the attacker's wheel at their speed ÷ the rider's best for the move's
+ * length, W/kg), W′ left, the length, from halfway / the last 10 %, the place in the group (0 its head), the 60 s and 5 min
+ * bests against the group's, a teammate of the attacker, within 500 m of a listed climb's foot. Fitted on A (checked on B:
+ * the linear part ranks the drops at 0.78; its draws drop 0.150 against a real 0.139, none in 75 % of moves against 77 %,
+ * everyone in 7.5 % against 7.8 %, by ability at 0.657 and by place at 0.682 against 0.661 and 0.699), then on A + B.
+ */
+export const MOVE_DROP = { b0: -4.1611, need: 5.7114, w: -0.7038, lS: 4.1346, late: 1.0629, fin: 1.4646, place: 1.5457, placeS: -1.2122, l60: 0.4537, l300: -6.5278, mate: 0.2932, needS: 2.5195, pre: -0.7831 };
+export const MOVE_TAU = 6.1197;
+/**
+ * The sim's own shift on MOVE_DROP's rate before halfway, from halfway, in the last 10 %: calibrated so its moves drop the real share
+ * of their group 30 s on (fold A: real 0.139 / 0.161 / 0.166; the sim 0.137 / 0.161 / 0.155).
+ */
+export const MOVE_SHIFT = [-0.6, -1.2, -1.5];
+/** Within this of a listed climb's foot a move is MOVE_DROP's `pre`, m. */
+export const MOVE_PRE_M = 500;
+
+/** A rider's place in a move beyond the need: the phase, their place in the group, their bests against the group's, a teammate's move, before a climb. */
+export interface MoveCtx { late?: boolean; fin?: boolean; place?: number; l60?: number; l300?: number; mate?: boolean; pre?: boolean; /** The move's shock (a standard normal). */ z?: number }
+
+/** The chance a rider can't hold a move of S seconds at a need, with W′ (share) left at its launch (MOVE_DROP). */
+export function moveDrop(need: number, w: number, s: number, x: MoveCtx = {}): number {
+  const d = MOVE_DROP, ln = Math.log(Math.min(5, Math.max(0.2, need))), lS = Math.log(Math.min(600, Math.max(5, s)) / 60), pl = x.place ?? 0.5;
+  return sigmoid(d.b0 + MOVE_SHIFT[x.fin ? 2 : x.late ? 1 : 0] + d.need * ln + d.w * Math.min(1, Math.max(0, w)) + d.lS * lS + (x.fin ? d.fin : 0) + (x.late ? d.late : 0) + d.place * pl + d.placeS * pl * lS
+    + d.l60 * (x.l60 ?? 0) + d.l300 * (x.l300 ?? 0) + (x.mate ? d.mate : 0) + (x.pre ? d.pre : 0) + d.needS * ln * lS + MOVE_TAU * (x.z ?? 0));
+}
+
+/**
+ * TASK-72: a move off the listed climbs, launched at `pos` by `attacker` at `power` W for `durS` s in a group of `ids` (its
+ * order) riding at `v` m/s: the riders who can't hold it, drawn by MOVE_DROP with the move's shock `z` and each rider's uniform
+ * `u(i)`. The need is holding the attacker's speed (their power in the group's draft, leading LEAD of the time) in their wheel.
+ */
+export function w2MoveOff(st: W2Run, ids: number[], attacker: number, pos: number, power: number, durS: number, grade: number, z: number, u: (i: number) => number): number[] {
+  const rs = st.base, a = st.riders[attacker], n = ids.length, others = ids.filter((i) => i !== attacker);
+  if (!others.length || !(power > 0)) return [];
+  const ia = power / a.cp, va = speedAt(a, power, grade, LEAD * frontAir(n) + (1 - LEAD) * aeroShare(n, ia)), S = Math.max(5, durS);
+  const b60 = others.map((i) => bestFor(rs[i], 60) / rs[i].weightKg), b300 = others.map((i) => bestFor(rs[i], 300) / rs[i].weightKg), m60 = median(b60)!, m300 = median(b300)!;
+  const late = pos / st.lengthM >= 0.5, fin = pos / st.lengthM >= 0.9, pre = st.climbs.some((c) => pos >= c.fromM - MOVE_PRE_M && pos < c.fromM);
+  const out: number[] = [];
+  others.forEach((i, j) => {
+    const r = rs[i], hold = (resistance(r, va, grade, aeroShare(2, ia)) * va) / r.weightKg;
+    const p = moveDrop(hold / (bestFor(r, S) / r.weightKg), st.wbal[i] / st.riders[i].wPrime, S, {
+      late, fin, pre, place: n > 1 ? ids.indexOf(i) / (n - 1) : 0.5, l60: Math.log(b60[j] / m60), l300: Math.log(b300[j] / m300), mate: st.mate[i] === st.mate[attacker], z,
+    });
+    if (u(i) < p) out.push(i);
+  });
+  return out;
 }
 
 /**
@@ -661,11 +722,28 @@ export const DROP_TAU = 3.3544;
  */
 export const DROP_SHIFT = [[0.452, 0.135, 0.368], [0.323, 0.754, 0.616], [0.216, -0.048, 0.68]];
 /**
- * Where on a climb a drawn rider goes: the draw's share of the way up, to this power (median an eighth of the way). Real
- * gaps open from a climb's first quarter; drawn anywhere up it alike, half the sim's drawn riders reached the top within
- * 2 s of the block.
+ * Where on a climb a drawn rider goes: the draw's share of the way up to the power p0 × (S ÷ 60)^−e (S the climb's duration).
+ * Real outs leave short climbs at the foot and long ones late: within their block they ride as hard as its kept riders for
+ * a quarter, a half of a 3 min+ climb, of one under a minute not at all (OUT_EASE). TASK-68's one power (3, a median eighth
+ * of the way up) dropped them early everywhere. Fitted with OUT_EASE (TASK-72): a 30 s climb's drawn riders go a median
+ * 0.03 of the way up, a minute's 0.16, 3 min's 0.54.
  */
-export const DROP_AT = 3;
+export const DROP_AT = { p0: 2.66, e: 1 };
+/** The share of the way up a climb of S seconds a drawn rider with the draw's uniform u goes at (DROP_AT). */
+export const dropShare = (u: number, s: number) => u ** (DROP_AT.p0 * (Math.max(10, Number.isFinite(s) ? s : 60) / 60) ** -DROP_AT.e);
+/**
+ * TASK-72 (doc-6): how hard a rider dropped on a climb rides, against the block they were dropped from: its pace factor (dropF) ×
+ * e^(a + b · ln(S ÷ 60)), at most 1, S the climb's duration. Within their own block real outs ride less hard than its kept riders
+ * all the way up (power ÷ CP, the quarters' log ratio: climbs under a minute −0.21 / −0.24 / −0.26 / −0.16, 1–3 min −0.05 /
+ * −0.09 / −0.16 / −0.14, 3 min+ −0.01 / −0.03 / −0.07 / −0.10; training races), and they are a little weaker (best for the
+ * climb −0.055 to −0.073): the outs of short climbs are riders who didn't go as hard, not riders who couldn't. Dropped at
+ * their own pace (the pace table's cell for where they were) the sim's ran 0.95 of the block's W/kg, and 60 % of those drawn on
+ * a short climb topped out in the block. Fitted with DROP_AT on fold A (a −0.15 / −0.21 / −0.27 × b 0.056 / 0.09 / 0.12 × e 0.7 / 1):
+ * the outs by class and phase, their quarters, the gaps' shares and the final gaps (the error against real 25.3 on TASK-71's
+ * branch, 16.2 here).
+ */
+export const OUT_EASE = { a: -0.21, b: 0.09 };
+export const outEase = (s: number) => (Number.isFinite(s) ? Math.min(1, Math.exp(OUT_EASE.a + OUT_EASE.b * Math.log(Math.max(10, s) / 60))) : 1);
 /**
  * climbDebt (TASK-42): climbs this long (s) let a rider go when W′ is in full debt (w2Spent).
  */
@@ -699,11 +777,11 @@ export function bestFor(r: Pick<SimRider, 'curve' | 'cp' | 'wPrime'>, s: number)
  * The group's pace up a climb (W/kg: the pace table's factor × the climb's, `k` (effort.ts), or `set`, × its median
  * rider's CP) and the climb's duration at it for that rider, s.
  */
-export function needPace(riders: SimRider[], ids: number[], grade: number, lenM: number, frac: number, set: number | null = null, k = 1, behind = 0): { pace: number; S: number } {
+export function needPace(riders: SimRider[], ids: number[], grade: number, lenM: number, frac: number, set: number | null = null, k = 1, behind = 0): { pace: number; S: number; f: number } {
   const n = ids.length, t = simOptions().paceTable;
   const f = set ?? (t ? lookup(t, [grade, frac, n, behind]) * k : 0.97 * Math.min(1.8, Math.max(0.5, 1 + 10 * grade)));
   const byCp = [...ids].sort((a, b) => riders[a].cp / riders[a].weightKg - riders[b].cp / riders[b].weightKg), mid = riders[byCp[n >> 1]];
-  return { pace: f * (mid.cp / mid.weightKg), S: Math.max(10, Math.max(25, lenM) / speedAt(mid, f * mid.cp, grade, aeroShare(n, f))) };
+  return { pace: f * (mid.cp / mid.weightKg), S: Math.max(10, Math.max(25, lenM) / speedAt(mid, f * mid.cp, grade, aeroShare(n, f))), f };
 }
 
 /**
@@ -733,8 +811,28 @@ function sprintBlock(st: W2Run, ids: number[], speed: number) {
   for (const i of ids) { st.block[i] = b; st.score[i] = of.get(i) ?? med; }
 }
 
+/** Riders this far behind the one ahead are in their 2 s chain (racing.ts GROUP_GAP_S), s. */
+const CHAIN_S = 2;
+
+/**
+ * TASK-72 (doc-6): the riders a climb's draw decides when group gi reaches its foot: the group and those behind it in its 2 s chain
+ * (each group's head within CHAIN_S of the last rider ahead, at its speed; `back`: each rider's place behind their group's head, m).
+ * Real riders strung out 1–2 s at a foot are in the block and go out in its order; drawn group by group (each its own shock and
+ * order), the sim's blocks of two groups or more (a fifth of its riders at a foot) ranked their drops by ability at 0.62–0.66,
+ * those of one group 0.68–0.76 as real (0.65–0.78).
+ */
+function chainFrom(groups: Who[], gi: number, back: ArrayLike<number> | null): number[] {
+  const out = [...groups[gi].members];
+  for (let j = gi + 1; back && j < groups.length; j++) {
+    const a = groups[j - 1], tail = a.pos - (a.members.length ? back[a.members[a.members.length - 1]] : 0);
+    if ((tail - groups[j].pos) / Math.max(1, groups[j].v) >= CHAIN_S) break;
+    out.push(...groups[j].members);
+  }
+  return out;
+}
+
 /** After a second of the race: every rider's state, then the models' calls for the groups that reached a climb's foot or the sprint (sprintM). `prev`: each rider's position before it. */
-export function w2Second(st: W2Run, groups: Who[], power: Float64Array, prev: Float64Array): void {
+export function w2Second(st: W2Run, groups: Who[], power: Float64Array, prev: Float64Array, back: ArrayLike<number> | null = null): void {
   for (const g of groups) for (const i of g.members) { const x = st.x[i]; if (x) push(x, st.basis[i]!, power[i]); }
   const sprintM = st.sprintM;
   for (let gi = 0; gi < groups.length; gi++) {
@@ -742,7 +840,7 @@ export function w2Second(st: W2Run, groups: Who[], power: Float64Array, prev: Fl
     let lo = Infinity;
     for (const i of g.members) lo = Math.min(lo, prev[i]);
     // A plain loop, in climb order (the search's hottest path: a closure per climb, group and second cost 5 %).
-    for (let k = 0; k < st.climbs.length; k++) { const c = st.climbs[k]; if (lo < c.fromM && c.fromM <= g.pos) decide(st, k, g.members, c.fromM, gi > 0 ? 1 : 0); }
+    for (let k = 0; k < st.climbs.length; k++) { const c = st.climbs[k]; if (lo < c.fromM && c.fromM <= g.pos) decide(st, k, chainFrom(groups, gi, back), c.fromM, gi > 0 ? 1 : 0); }
     if (lo < sprintM && sprintM <= g.pos) sprintBlock(st, g.members.filter((i) => st.block[i] < 0), g.v);
   }
 }

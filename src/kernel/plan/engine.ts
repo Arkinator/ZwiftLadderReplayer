@@ -36,6 +36,11 @@ export interface Intent {
   late?: boolean;
   /** Dropped on a climb (W2): leaves the group, whatever they ride, so doesn't set its pace (TASK-68). */
   dropped?: boolean;
+  /**
+   * Out of a move off the listed climbs by its draw (W2, TASK-72): as dropped, but not on their legs (Race.legs), so they regroup
+   * once it is over. Marked, they stayed out as they never do: 2 min on 0.85 of them (real 0.60), and the forecast lost 0.001–0.002.
+   */
+  move?: boolean;
 }
 
 export interface Group {
@@ -47,7 +52,7 @@ export interface Group {
   /** Where it was a second ago. */
   from?: number;
   /** For policies: what they worked out for the group this second (t: the second). */
-  memo?: { t: number; pace: number; ahead: number; f: number; att: number };
+  memo?: { t: number; pace: number; ahead: number; f: number };
 }
 
 export type Policy = (race: Race, rider: number, group: Group) => Intent;
@@ -72,7 +77,8 @@ export interface Race {
   lag: Float64Array;
   /**
    * 1: the rider lost the wheel of the group they left on their legs (couldn't pay its pace, or dropped on a climb), not by choice
-   * (letting a move go, waiting); 0 again once their group catches one ahead (TASK-71: racing.ts doesn't regroup them).
+   * (letting a move go, waiting, or out of a move off the listed climbs by its draw: TASK-72, w2.ts w2MoveOff); 0 again once
+   * their group catches one ahead (TASK-71: racing.ts doesn't regroup them).
    */
   legs: Uint8Array;
   /** TASK-67: each rider's second-to-second variation around the power the race costs them (racing.ts sets it per run; null: smooth power). */
@@ -200,9 +206,11 @@ export const aeroShare = (n: number, intensity = 0.8) => groupAir(n, intensity);
  * than their own pace would carry them): the attacker opens a few metres, which the wheels close in the draft,
  * the jump to the wheel. Real short moves open a median 0.5 s (p90 1.3 s) and the riders who hold the wheel
  * react a median 3 s late, a quarter 7 s or more. Fitted on real moves (TASK-64): the followers' power ÷ CP and
- * against the attacker's by the move's length.
+ * against the attacker's by the move's length. Refitted with REACT_S (TASK-72) when moves' drops became the draw's (w2.ts
+ * w2MoveOff): every rider it keeps holds the wheel, and at 6 / 6 they paid 1.19 × CP and 0.89 of the attacker's watts (real
+ * 1.08 / 0.80, fold A); at 12 / 12 1.08 / 0.81, by the move's length within 0.03 (LEAD 0.4 / 0.7 / 1 × LAG_S 6 / 12 × REACT_S 6 / 12).
  */
-export const LAG_S = 6;
+export const LAG_S = 12;
 
 /**
  * The share of a move the attacker rides at the front (real moves, training races: 0.37–0.44 of the seconds a
@@ -303,7 +311,7 @@ export function step(race: Race, policy: Policy, dt = 1): void {
       const i = g.members[k], cap = capacity(race, i), it = policy(race, i, g);
       want[k] = Math.min(it.power, cap);
       hold[k] = it.glue ? Infinity : Math.min(it.hold, cap);
-      flags[k] = (it.glue ? 1 : 0) | (it.front ? 2 : 0) | (it.late ? 4 : 0) | (it.dropped ? 8 : 0);
+      flags[k] = (it.glue ? 1 : 0) | (it.front ? 2 : 0) | (it.late ? 4 : 0) | (it.dropped ? 8 : 0) | (it.move ? 16 : 0);
       intensity[k] = want[k] / cpNow(race, i);
       sumI += intensity[k];
     }
@@ -347,7 +355,7 @@ export function step(race: Race, policy: Policy, dt = 1): void {
       }
       race.lag[i] = u;
       const p = Math.max(0, (force(r, um, slope, air) + (r.weightKg + BIKE_KG) * a) * um);
-      if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); race.legs[i] = flags[k] & 8 || hold[k] >= capacity(race, i) ? 1 : 0; continue; }
+      if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); race.legs[i] = flags[k] & 16 ? 0 : flags[k] & 8 || hold[k] >= capacity(race, i) ? 1 : 0; continue; }
       stay.push(i);
       const pe = race.noise && dt === 1 && g.pos < course.lengthM - NOISE.toLineM ? noisy(race, i, p, n, grade, g.pos) : p;
       spend(race, i, pe, dt, debt && flags[k] & 1 ? -DEBT * r.wPrime : 0);

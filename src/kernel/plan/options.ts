@@ -214,9 +214,11 @@ export const R6: NonNullable<SimOptions['react']> = { ...R3, letGo: 2 };
 /**
  * TASK-67: the field's typical moves retuned with the effort model (TYPICAL's 0.074 attacks per km at 1.36 × the scouted CP
  * → 0.08 at 1.45), and CP and W′ × 1.03 of the scouted (TASK-26's 1.065, set so W′ after long moves matched real on the
- * engine's smooth power).
+ * engine's smooth power). TASK-72: where in the race the field moves, the training races' shares (thirds to 90 %, then the last
+ * 10 %; TASK-54's 0.286 / 0.345 / 0.268 / 0.101 against behaviour.ts TYPICAL's 0.32 / 0.38 / 0.22 / 0.08), each spread over its
+ * own length (racing.ts PART_LEN).
  */
-export const TYPICAL_67 = { attackPerKm: 0.08, attackPower: 1.45 };
+export const TYPICAL_67 = { attackPerKm: 0.08, attackPower: 1.45, attackWhere: [0.286, 0.345, 0.268, 0.101] as [number, number, number, number] };
 
 /**
  * TASK-57 (doc-6): real fronts of both teams sit up over a climb's top and the riders a few seconds behind
