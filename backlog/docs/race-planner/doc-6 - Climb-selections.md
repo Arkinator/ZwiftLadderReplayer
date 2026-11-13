@@ -6853,3 +6853,184 @@ Scratch (none in git): `t73/`.
 - `runbig.sh`, `gate0.sh`, `gate.sh`, `g73.py` (the revised rule: Holm, the last-km split, the riders' order), `gbig/` (`F0`, `G`,
   `b307-*`, `c3-*`, `tr-cp`), `gate-held.txt`, `gate-cb.txt`, `gate-307.txt`, `gate-c3.txt`, `yard-base.mjs` (sim-w1-default with
   the live-places harness), `yard-final.mjs`, `rep14.txt`: the temperature and the gate. `inno/`: Innsbruckring.
+
+## Generations bench, W0 to X5 (13 Nov)
+
+**Outcome.** Every sim generation was run again as its own code at its own commit (a worktree each, nothing on today's
+engine), through today's harness and TASK-73's gate runs: the same races, 300 + 200 runs, seed 1, riders shuffled,
+ZwiftPower bests, the start for the riders who start, the same scorer (`g73.py`'s truth, checkpoints and riders' order).
+All fifteen builds are faithful; none had to run as a preset on today's engine. **On the 2,785 held races the mean Brier
+as shown falls from 0.1477 (W0) to 0.1143 (X5 today), and most of that is W1 (−0.0124 \*) and W2 (−0.0149 \*).** From
+W2 on, the steps are small: **X1 to X3 each lost a little, and together they are worse than W2** (+0.0018 [+0.0005,
++0.0032] \*); X4 won it back and more (−0.0030 \*); X5 since 10 Nov is −0.0050 against X4, in steps of 0.0000–0.0015, of
+which TASK-57 (−0.0015 \*) and TASK-64/65 (−0.0010 \*) are the only ones beyond the noise on their own. TASK-67 (X5g) and
+TASK-68–73 (X5h, today) tie on the mean. The order of the generations holds on courseBench and the third sample; on the
+307 bench W2 to X5 are all within the noise of each other and X5e (TASK-57's build) has its lowest score.
+
+### The builds
+
+| Name | Commit | What it adds | Run as |
+|---|---|---|---|
+| W0 | 0987031 (4 Nov) | the typical sim, a flat 0.06 race spread | `OPTS={"raceSpread":0.06}`, as doc-3 ran W0 (a5933d9: "setSimOptions({}) with a 0.06 spread rides W0") |
+| W1 | 0987031 | the fitted pace table and form spread (a5933d9) | default |
+| W2 | 4ffac44 (4 Nov) | the HUD's drop and sprint models, the vELO blend | default |
+| X1 | 17cf775 (4 Nov) | R1, its own vELO weight | default |
+| X2 | e61fc52 (4 Nov) | R2 and regroup (TASK-24, 25) | default |
+| X3 | aba78aa (4 Nov) | CP and W′ × 1.065 (TASK-26) | default |
+| X4 | 7006566 (6 Nov) | no side chase, regroup within 5 s (TASK-34) | default |
+| X5a | d6b2829 (9 Nov) | TASK-37: the pace calibrated, drops by required power (and c1853cf, ZP bests in simOfRace) | default |
+| X5b | b256eff (10 Nov) | TASK-42 (0de141a) and T1 (TASK-46) | default |
+| X5c | 1651356 (10 Nov) | TASK-45 (c952e71), TASK-47 (e519cca), TASK-48's temperature | default |
+| X5d | cc414d1 (10 Nov) | TASK-49: moves as real ones go | default |
+| X5e | 584f729 (11 Nov) | TASK-50 (af61404), TASK-55 (2e2b1a8), TASK-57 | default |
+| X5f | d0acb1e (11 Nov) | TASK-64 (bce6bb7) and TASK-65/56 | default |
+| X5g | fe26c39 (12 Nov) | TASK-67 | reused: `t73/gbig/F0` |
+| X5h | ba8e929 (13 Nov) | TASK-68 to 73 (today's build) | reused: `t73/gbig/G` |
+
+W0 and W1 run on 0987031 rather than a5933d9 (W1's landing): it is the build doc-3 first benched them on, with the bench's
+rule that Zwift's estimates and weight are dated the day before the race; between the two only the planner, the effort
+battery (off) and Ladder Buddy's move model changed. X1 is 17cf775 (R1 with its own vELO weight, as the X1 preset has it).
+
+### What was ported (harness only; `gen/setup.sh`, each build's `gen/<name>/port.diff`)
+
+- **All but X5h:** `scripts/sim-yardstick.ts` as of today (live places and fronts from 1383fd8, every stream's seconds for
+  the checkpoints, `raw` beside `pWin`). Its import of `../../zwiftLadderBuddy/src/fit/lost-rule.js` is today's file.
+- **W0 to X4** (before c1853cf): `scripts/shuffle-riders.ts` and `scripts/zp-histories.ts` copied; in `live.ts`, `simOfRace`
+  takes the ZwiftPower races and hands them to `withBests` (c1853cf's three lines; `withBests` already took them).
+- **W0 to X5d** (before 2e2b1a8): `gunStart` added to `live.ts` verbatim (and `startRace` imported): the start checkpoint
+  races only the riders who start.
+- **W0 to X5b** (before 1651356): no temperature, so the shown chance is the counted one (a pass-through `winChance` in the
+  yardstick); `shareOf` copied from 1651356 into the yardstick (only the output's `share` reads it).
+- No sim file was touched. The builds' own `w2-models.json`, pace tables, vELO weights and course data are as committed.
+- **Reuse, shown to be identical:** the fe26c39 and ba8e929 bundles built this way equal TASK-73's `yard-base.mjs` and
+  `yard-final.mjs` byte for byte but for one path comment, and 56 held races each, run again, reproduce every field of
+  `F0` and `G` (all but the timing). Same runner settings and race lists, so `F0`, `G`, `b307-F0/G` and `c3-F0/G` stand in.
+- 8 slices instead of 14 (the runs are seeded per race, so slicing changes nothing). Every run: 0 errors, every race scored.
+
+### The 2,785 held races (mean Brier as shown; paired race bootstrap, 4,000 draws)
+
+| | mean | counted | start | 25 % | 50 % | 75 % | 90 % | 1.5 km | Δ previous | Δ X5h |
+|---|---|---|---|---|---|---|---|---|---|---|
+| W0 | 0.1477 | 0.1477 | 0.1830 | 0.1772 | 0.1612 | 0.1318 | 0.1192 | 0.1141 | | +0.0334 \* |
+| W1 | 0.1354 | 0.1354 | 0.1726 | 0.1624 | 0.1406 | 0.1172 | 0.1113 | 0.1080 | −0.0124 [−0.0142, −0.0106] \* | +0.0210 \* |
+| W2 | 0.1205 | 0.1205 | 0.1697 | 0.1524 | 0.1280 | 0.1017 | 0.0870 | 0.0841 | −0.0149 [−0.0185, −0.0113] \* | +0.0062 \* |
+| X1 | 0.1216 | 0.1216 | 0.1668 | 0.1543 | 0.1315 | 0.1043 | 0.0881 | 0.0843 | +0.0011 [−0.0001, +0.0022] | +0.0072 \* |
+| X2 | 0.1221 | 0.1221 | 0.1648 | 0.1538 | 0.1329 | 0.1079 | 0.0878 | 0.0855 | +0.0005 [−0.0005, +0.0016] | +0.0078 \* |
+| X3 | 0.1223 | 0.1223 | 0.1653 | 0.1542 | 0.1328 | 0.1080 | 0.0879 | 0.0858 | +0.0002 [−0.0002, +0.0006] | +0.0080 \* |
+| X4 | 0.1193 | 0.1193 | 0.1660 | 0.1511 | 0.1273 | 0.1012 | 0.0861 | 0.0842 | −0.0030 [−0.0039, −0.0022] \* | +0.0050 \* |
+| X5a | 0.1183 | 0.1183 | 0.1631 | 0.1491 | 0.1271 | 0.1000 | 0.0865 | 0.0841 | −0.0010 [−0.0026, +0.0006] | +0.0040 \* |
+| X5b | 0.1179 | 0.1179 | 0.1632 | 0.1479 | 0.1262 | 0.0999 | 0.0860 | 0.0839 | −0.0005 [−0.0013, +0.0003] | +0.0035 \* |
+| X5c | 0.1174 | 0.1175 | 0.1616 | 0.1466 | 0.1257 | 0.1001 | 0.0863 | 0.0841 | −0.0005 [−0.0010, +0.0001] | +0.0031 \* |
+| X5d | 0.1174 | 0.1173 | 0.1608 | 0.1474 | 0.1261 | 0.0995 | 0.0863 | 0.0840 | −0.0001 [−0.0007, +0.0006] | +0.0030 \* |
+| X5e | 0.1158 | 0.1158 | 0.1606 | 0.1466 | 0.1247 | 0.0979 | 0.0841 | 0.0813 | −0.0015 [−0.0029, −0.0002] \* | +0.0015 \* |
+| X5f | 0.1148 | 0.1151 | 0.1595 | 0.1440 | 0.1227 | 0.0975 | 0.0837 | 0.0816 | −0.0010 [−0.0018, −0.0003] \* | +0.0005 [−0.0005, +0.0015] |
+| X5g | 0.1144 | 0.1148 | 0.1583 | 0.1439 | 0.1222 | 0.0973 | 0.0836 | 0.0810 | −0.0004 [−0.0012, +0.0003] | +0.0000 [−0.0008, +0.0010] |
+| X5h | 0.1143 | 0.1145 | 0.1581 | 0.1436 | 0.1228 | 0.0974 | 0.0834 | 0.0808 | −0.0000 [−0.0010, +0.0008] | |
+
+- **By checkpoint:** W1 gains everywhere, most at 50 % (−0.0205 \*); W2 most late (90 % and 1.5 km −0.024 \*). X1 gains
+  at the start (−0.0029 \*) and loses from 50 % to 90 % (+0.0035 \* at 50 %); X2 gains at the start (−0.0020 \*), loses at
+  75 % (+0.0036 \*); X3 moves nothing; X4 gains from 25 % on (−0.0068 \* at 75 %), loses a little at the start (+0.0007 \*).
+  X5a's gain is the start (−0.0029 \*), X5c's the start and 25 % (−0.0016 \*, −0.0014 \*), X5e's the last two (−0.0022 \*,
+  −0.0027 \*), X5f's 25–50 % (−0.0026 \*, −0.0020 \*).
+- **By course type** (hilly 803, rolling 737, flat 690, crit 473, mountain 82):
+
+| | hilly | rolling | flat | crit | mountain | last km (936) | rest (1,849) |
+|---|---|---|---|---|---|---|---|
+| W0 | 0.1319 | 0.1496 | 0.1707 | 0.1501 | 0.0798 | 0.1545 | 0.1443 |
+| W1 | 0.1242 | 0.1351 | 0.1534 | 0.1382 | 0.0792 | 0.1422 | 0.1319 |
+| W2 | 0.1116 | 0.1213 | 0.1292 | 0.1292 | 0.0758 | 0.1238 | 0.1188 |
+| X1 | 0.1119 | 0.1234 | 0.1322 | 0.1278 | 0.0745 | 0.1249 | 0.1199 |
+| X2 | 0.1139 | 0.1233 | 0.1306 | 0.1298 | 0.0758 | 0.1252 | 0.1206 |
+| X3 | 0.1140 | 0.1236 | 0.1306 | 0.1302 | 0.0777 | 0.1255 | 0.1207 |
+| X4 | 0.1097 | 0.1211 | 0.1279 | 0.1278 | 0.0757 | 0.1221 | 0.1179 |
+| X5a | 0.1097 | 0.1185 | 0.1255 | 0.1302 | 0.0725 | 0.1225 | 0.1162 |
+| X5b | 0.1082 | 0.1183 | 0.1255 | 0.1313 | 0.0669 | 0.1209 | 0.1163 |
+| X5c | 0.1075 | 0.1182 | 0.1250 | 0.1308 | 0.0656 | 0.1202 | 0.1160 |
+| X5d | 0.1080 | 0.1184 | 0.1258 | 0.1282 | 0.0660 | 0.1203 | 0.1158 |
+| X5e | 0.1073 | 0.1169 | 0.1241 | 0.1249 | 0.0673 | 0.1179 | 0.1148 |
+| X5f | 0.1062 | 0.1160 | 0.1212 | 0.1269 | 0.0655 | 0.1166 | 0.1139 |
+| X5g | 0.1059 | 0.1162 | 0.1213 | 0.1243 | 0.0655 | 0.1161 | 0.1135 |
+| X5h | 0.1059 | 0.1145 | 0.1228 | 0.1248 | 0.0645 | 0.1170 | 0.1130 |
+
+  Crits are the slow type: W2's 0.1292 is first beaten for good by X5e (0.1249); X5a and X5b were worse on crits than X4
+  (TASK-41's crit cost of TASK-37). Flat is X5f/X5g's best (0.1212), today 0.1228. On last-km races X5g (0.1161) and X5f
+  are a little ahead of today (X5h − X5g +0.0009 [−0.0008, +0.0025]); on the rest today is the best (0.1130).
+- **The riders' order** (means over races; Δ previous significant where marked in `score-held.txt`):
+
+| | in-front AUC start / 50 % / 1.5 km | place Spearman start / 50 % / 1.5 km | order within the front start / 50 % / 1.5 km |
+|---|---|---|---|
+| W0 | 0.767 / 0.810 / 0.925 | 0.418 / 0.537 / 0.760 | −0.016 / −0.001 / 0.120 |
+| W1 | 0.772 / 0.832 / 0.929 | 0.436 / 0.590 / 0.770 | 0.007 / 0.079 / 0.131 |
+| W2 | 0.778 / 0.845 / 0.944 | 0.448 / 0.640 / 0.831 | 0.033 / 0.204 / 0.399 |
+| X1 | 0.795 / 0.847 / 0.942 | 0.487 / 0.638 / 0.831 | 0.059 / 0.168 / 0.406 |
+| X2 | 0.793 / 0.838 / 0.938 | 0.490 / 0.635 / 0.825 | 0.095 / 0.235 / 0.401 |
+| X3 | 0.792 / 0.835 / 0.937 | 0.487 / 0.632 / 0.824 | 0.088 / 0.240 / 0.399 |
+| X4 | 0.795 / 0.852 / 0.944 | 0.490 / 0.653 / 0.829 | 0.080 / 0.216 / 0.395 |
+| X5a | 0.798 / 0.858 / 0.946 | 0.497 / 0.660 / 0.831 | 0.091 / 0.233 / 0.394 |
+| X5b | 0.799 / 0.857 / 0.946 | 0.498 / 0.664 / 0.831 | 0.090 / 0.250 / 0.400 |
+| X5c | 0.802 / 0.858 / 0.947 | 0.507 / 0.668 / 0.832 | 0.109 / 0.252 / 0.401 |
+| X5d | 0.803 / 0.858 / 0.946 | 0.513 / 0.668 / 0.833 | 0.136 / 0.250 / 0.401 |
+| X5e | 0.804 / 0.859 / 0.948 | 0.515 / 0.671 / 0.839 | 0.134 / 0.266 / 0.405 |
+| X5f | 0.807 / 0.855 / 0.947 | 0.526 / 0.677 / 0.838 | 0.151 / 0.292 / 0.404 |
+| X5g | 0.804 / 0.852 / 0.944 | 0.530 / 0.677 / 0.838 | 0.166 / 0.299 / 0.407 |
+| X5h | 0.810 / 0.861 / 0.947 | 0.530 / 0.679 / 0.840 | 0.140 / 0.272 / 0.408 |
+
+  The order improves almost monotonically. X2 and X3 are the exceptions on who is in the front (AUC at 50 % −0.009 \*,
+  −0.003 \*), as on the Brier; X5f and X5g lost a little of the front at 50 % (−0.004 \*, −0.003 \*) that X5h regained (+0.009 \*);
+  the order within the front early peaked at X5g (0.166 at the start) and X5h gave 0.026 \* of it back.
+
+### The other benches (mean Brier as shown; Δ previous / Δ X5h with 95 % CI)
+
+| | courseBench (1,081) | Δ previous | 307 bench | Δ previous | third sample (1,200, start) | Δ previous |
+|---|---|---|---|---|---|---|
+| W0 | 0.1460 | | 0.1613 | | 0.1923 | |
+| W1 | 0.1342 | −0.0118 \* | 0.1460 | −0.0153 \* | 0.1780 | −0.0143 \* |
+| W2 | 0.1177 | −0.0165 \* | 0.1236 | −0.0224 \* | 0.1701 | −0.0079 \* |
+| X1 | 0.1177 | +0.0000 | 0.1225 | −0.0011 | 0.1686 | −0.0015 |
+| X2 | 0.1179 | +0.0002 | 0.1228 | +0.0003 | 0.1674 | −0.0012 |
+| X3 | 0.1185 | +0.0006 [+0.0001, +0.0011] \* | 0.1226 | −0.0002 | 0.1691 | +0.0017 [+0.0008, +0.0026] \* |
+| X4 | 0.1162 | −0.0023 \* | 0.1204 | −0.0022 [−0.0043, −0.0000] \* | 0.1682 | −0.0008 |
+| X5a | 0.1166 | +0.0004 | 0.1215 | +0.0012 | 0.1632 | −0.0051 [−0.0090, −0.0010] \* |
+| X5b | 0.1154 | −0.0012 | 0.1214 | −0.0001 | 0.1630 | −0.0002 |
+| X5c | 0.1149 | −0.0005 | 0.1212 | −0.0002 | 0.1624 | −0.0006 |
+| X5d | 0.1150 | +0.0000 | 0.1205 | −0.0007 | 0.1623 | −0.0001 |
+| X5e | 0.1130 | −0.0020 | 0.1177 | −0.0027 | 0.1622 | −0.0000 |
+| X5f | 0.1117 | −0.0013 [−0.0023, −0.0003] \* | 0.1180 | +0.0003 | 0.1607 | −0.0016 |
+| X5g | 0.1112 | −0.0005 | 0.1189 | +0.0009 | 0.1600 | −0.0006 |
+| X5h | 0.1106 | −0.0006 | 0.1193 | +0.0004 | 0.1607 | +0.0006 |
+
+- Against X5h: courseBench W0 +0.0354 \*, W2 +0.0071 \*, X4 +0.0056 \*, X5d +0.0043 \*, X5e +0.0024 \*, X5f +0.0011 (n.s.);
+  307: everything from W2 on is within the noise of today (W2 +0.0043 [−0.0013, +0.0101]; X5e −0.0015 [−0.0041, +0.0013]);
+  third sample: W2 +0.0094 \*, X4 +0.0076 \*, X5a +0.0025 (n.s.), X5f +0.0000.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers; the yardstick as above on this one race, 400 + 200 runs, with the vELO runs)
+
+Home won 30:25. Home win at the start (25 % … 1.5 km); place Spearman with the real order; the real winner's rank.
+
+| | W0 | W1 | W2 | X1 | X2 | X3 | X4 | X5a | X5b | X5c | X5d | X5e | X5f | X5g | X5h |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| home win, start | 0.007 | 0.043 | 0.048 | 0.058 | 0.058 | 0.058 | 0.062 | 0.138 | 0.115 | 0.110 | 0.083 | 0.079 | 0.084 | 0.077 | 0.072 |
+| 1.5 km | 0.01 | 0.03 | 0.12 | 0.12 | 0.14 | 0.11 | 0.10 | 0.14 | 0.13 | 0.15 | 0.17 | 0.20 | 0.18 | 0.23 | 0.17 |
+| place ρ | −0.31 | −0.38 | −0.31 | −0.38 | −0.37 | −0.37 | −0.37 | −0.39 | −0.43 | −0.43 | −0.43 | −0.43 | −0.37 | −0.19 | −0.32 |
+| winner's rank | 10 | 10 | 10 | 10 | 10 | 10 | 10 | 10 | 10 | 10 | 10 | 10 | 9 | 9 | 10 |
+
+No generation reads this race: every one has the winner last or next to last and the home side under 14 % at the start.
+The miss is older than any of the models since (doc-1's baseline race already had it): the race's intensity, not the sim.
+
+### What it means
+
+- **The big steps were the first two:** riders from their race history (W1) and the HUD's drop and sprint models (W2) are
+  0.027 of the 0.033 the sim has gained on the 2,785; everything since W2 is 0.006, of which 0.005 came after 6 Nov.
+- **X1 to X3 were a detour on the win chance.** R1, R2 with regroup and CP × 1.065 were landed for realism (real moves
+  ridden again, attack costs) at about level on the bench of the day (X2: 0.1227 against 0.1228, options.ts); on the 2,785
+  only X1's and X2's starts gained, and the three together cost +0.0018 \* against W2 (X3's own step is also worse on
+  courseBench, +0.0006 \*, and the third sample, +0.0017 \*). X4 is what took the line below W2.
+  The 307 bench, the gate of those days, can't tell W2 from today (+0.0043, n.s.): it was too small to see any of them.
+- **Since TASK-57 the mean has been flat:** X5e → X5h is −0.0015 on the 2,785 (TASK-64/65 −0.0010 \*, then two ties), with
+  the gains moving to the riders' order (in-front AUC) and between types (today better on rolling, a little worse than X5g on flat and last-km races).
+- Nothing here was fitted or tuned; it is the record against which TASK-76 will gate TASK-74 and 75.
+
+Scratch (none in git): `gen/`. `setup.sh` (worktree per commit, the ports, the bundle; `<name>/port.diff`, `<name>/yard.mjs`),
+`runbig.sh`, `chain.sh`, `chain.log`, `gbig/` (`H-*`, `b307-*`, `c3-*` for W0 to X5f; X5g and X5h are `t73/gbig/F0`, `G`),
+`gscore.py` (`score-held.txt`, `score-cur.txt`, `score-b307.txt`, `score-c3.txt`), `pair.py`, `inno.sh`, `innoscore.py`, `inno/`.
+The worktrees are removed.
