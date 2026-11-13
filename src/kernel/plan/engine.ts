@@ -37,8 +37,8 @@ export interface Intent {
   /** Dropped on a climb (W2): leaves the group, whatever they ride, so doesn't set its pace (TASK-68). */
   dropped?: boolean;
   /**
-   * Out of a move off the listed climbs by its draw (W2, TASK-72): as dropped, but not on their legs (Race.legs), so they regroup
-   * once it is over. Marked, they stayed out as they never do: 2 min on 0.85 of them (real 0.60), and the forecast lost 0.001–0.002.
+   * Out of a move off the listed climbs by its draw (W2, TASK-72): as dropped, but marked WHY_MOVE (Race.why), not on their legs: they
+   * regroup as real riders who let a move go do (racing.ts). Marked as on their legs they stayed out 2 min on 0.85 of them (real 0.60).
    */
   move?: boolean;
 }
@@ -52,10 +52,13 @@ export interface Group {
   /** Where it was a second ago. */
   from?: number;
   /** For policies: what they worked out for the group this second (t: the second). */
-  memo?: { t: number; pace: number; ahead: number; f: number };
+  memo?: { t: number; pace: number; ahead: number; f: number; rg?: { chase: boolean; closeS: number; hold: boolean } | null };
 }
 
 export type Policy = (race: Race, rider: number, group: Group) => Intent;
+
+/** Race.why: out of a move by its draw, dropped on a climb, couldn't pay the pace, let it go (TASK-74). */
+export const WHY_MOVE = 1, WHY_CLIMB = 2, WHY_LEGS = 3, WHY_CHOICE = 4;
 
 export interface Race {
   course: SimCourse;
@@ -76,11 +79,11 @@ export interface Race {
   /** The speed each rider last paid for, m/s (behind a move's attacker it follows the group's LAG_S late). */
   lag: Float64Array;
   /**
-   * 1: the rider lost the wheel of the group they left on their legs (couldn't pay its pace, or dropped on a climb), not by choice
-   * (letting a move go, waiting, or out of a move off the listed climbs by its draw: TASK-72, w2.ts w2MoveOff); 0 again once
-   * their group catches one ahead (TASK-71: racing.ts doesn't regroup them).
+   * Why each rider is apart from the group they last left (TASK-74; racing.ts's regroup decides by it): WHY_MOVE out of a move off the
+   * listed climbs by its draw (TASK-72, w2.ts w2MoveOff), WHY_CLIMB dropped on a climb, WHY_LEGS couldn't pay the group's pace,
+   * WHY_CHOICE let it go (letting a move go, waiting); 0 again once their group catches one ahead.
    */
-  legs: Uint8Array;
+  why: Uint8Array;
   /** TASK-67: each rider's second-to-second variation around the power the race costs them (racing.ts sets it per run; null: smooth power). */
   noise: Noise | null;
 }
@@ -268,7 +271,7 @@ export function startRace(course: SimCourse, riders: SimRider[], at = 0, v = 10)
     power: new Float64Array(riders.length),
     finish: new Float64Array(riders.length).fill(NaN),
     lag: new Float64Array(riders.length),
-    legs: new Uint8Array(riders.length),
+    why: new Uint8Array(riders.length),
     noise: null,
   };
 }
@@ -355,7 +358,7 @@ export function step(race: Race, policy: Policy, dt = 1): void {
       }
       race.lag[i] = u;
       const p = Math.max(0, (force(r, um, slope, air) + (r.weightKg + BIKE_KG) * a) * um);
-      if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); race.legs[i] = flags[k] & 16 ? 0 : flags[k] & 8 || hold[k] >= capacity(race, i) ? 1 : 0; continue; }
+      if (k !== setter && p > hold[k] + 1) { (drop ??= []).push(i); race.why[i] = flags[k] & 16 ? WHY_MOVE : flags[k] & 8 ? WHY_CLIMB : hold[k] >= capacity(race, i) ? WHY_LEGS : WHY_CHOICE; continue; }
       stay.push(i);
       const pe = race.noise && dt === 1 && g.pos < course.lengthM - NOISE.toLineM ? noisy(race, i, p, n, grade, g.pos) : p;
       spend(race, i, pe, dt, debt && flags[k] & 1 ? -DEBT * r.wPrime : 0);
@@ -404,7 +407,7 @@ function merge(race: Race, groups: Group[]): Group[] {
     const ahead = out[out.length - 1];
     const passed = ahead && (g.from ?? g.pos) > (ahead.from ?? ahead.pos);
     if (ahead && ahead.pos - layOut(race, ahead) - g.pos < MERGE_M && (g.v >= ahead.v || passed)) {
-      for (const i of g.members) race.legs[i] = 0;
+      for (const i of g.members) race.why[i] = 0;
       ahead.members.push(...g.members);
     } else out.push(g);
   }

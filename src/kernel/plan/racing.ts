@@ -3,10 +3,11 @@ import type { SimCourse } from './course';
 import { gradeAt } from './course';
 import { aeroShare, holdPower, layOut, newNoise, resistance, riderPos, startRace, step, tailOf, type Group, type Policy, type Race } from './engine';
 import { climbFactorAt } from './effort';
+import { frontAir, gapAir } from '../model/draft';
 import { gaussian, mulberry32, type Random } from './random';
 import { onTheDay, type SimRider } from './rider';
 import type { Behaviour } from './behaviour';
-import { climbPaceAt, lookup, simOptions } from './options';
+import { climbPaceAt, lookup, simOptions, type RegroupWhy } from './options';
 import { w2Begin, w2ClimbAt, w2Climbs, w2Draw, w2Dropped, w2Finish, w2Glued, w2Move, w2MoveOff, w2Second, outEase, w2Spent, w2VeloOrder, w2VeloRated, w2VeloWeight, type W2Draw, type W2Run, type W2Start } from './w2';
 
 // One race over the whole course, as the baseline and the plans ride it. Everyone rides at their race
@@ -270,6 +271,11 @@ interface State {
   sitUp: Uint8Array;
   /** W2's run (the climbs' draw), once begun. */
   w2: W2Run | null;
+  /** Regroup (TASK-74): per group behind another, the gap's band and whether it rides up; and the run's seed for its draws. */
+  rg: WeakMap<Group, { band: number; chase: boolean }>;
+  /** Regroup: per rider, the bands they have decided in since they last caught a group (bits). */
+  seen: Uint8Array;
+  seed: number;
 }
 
 const orderOf = (s: State, i: number, pos: number): Order | null => {
@@ -395,7 +401,7 @@ function following(i: number, g: Group, s: State): boolean {
 /** This second's scratch for a group. */
 const memo = (race: Race, g: Group) => {
   const m = g.memo ?? (g.memo = { t: -1, pace: NaN, ahead: -1, f: NaN });
-  if (m.t !== race.t) { m.t = race.t; m.pace = NaN; m.ahead = -1; m.f = NaN; }
+  if (m.t !== race.t) { m.t = race.t; m.pace = NaN; m.ahead = -1; m.f = NaN; m.rg = undefined; }
   return m;
 };
 
@@ -446,14 +452,14 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
   const up = ahead(race, g, r.side), mate = (up & 1) > 0, opp = (up & 2) > 0;
   // The gap to the group ahead is to its last rider (TASK-70: groups have a length).
   const k = race.groups.indexOf(g), next = k > 0 ? race.groups[k - 1] : null, nextGapM = next ? Math.max(0, tailOf(race, next) - g.pos) : NaN;
-  const rg0 = simOptions().regroup, su = simOptions().sitUp;
+  const su = simOptions().sitUp;
   // TASK-57 (sitUp): over a top where the front sits up, chasers within its reach of a group of both teams ride up to it in its closeS.
   const over = !!su && sitsUp(race, s, g.pos, su.afterM);
-  const rg = rg0 && over && next && mixed(race, next) ? { ...rg0, reachS: su!.reachS, closeS: su!.closeS } : rg0;
-  // Within reach: regroup's, times the team's reaction level (planner's passive / aggressive; 1 as they race).
-  const reach = rg ? rg.reachS * (s.bs[i].fight ?? 1) : 0;
-  // Regroup's sitters: with the group ahead within reach, up to it rather than sitting in.
-  const bridging = !!rg?.sitters && !!next && nextGapM / Math.max(1, g.v) <= reach;
+  const sitUpChase = over && !!next && mixed(race, next) && nextGapM / Math.max(1, g.v) <= su!.reachS && !(simOptions().regroup?.letMovesGo && next.members.some((j) => race.t < s.until[j]));
+  // Regroup (TASK-74): whether the group rides up to the one ahead, decided by why it is apart and how far.
+  const rg = next ? regroupOf(race, s, g, next, nextGapM) : null;
+  // Regroup's sitters: riding up to the group ahead rather than sitting in.
+  const bridging = !!simOptions().regroup?.sitters && (!!rg?.chase || sitUpChase);
   if (mate && !opp && !bridging) return { p: p * SIT_IN, sits: true, chases: false };
   let q = p * nearOf(race, g, k, grade);
   if (opp && !mate) {
@@ -462,19 +468,14 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
     const near = !!rc?.bridgeS && !!next && nextGapM / Math.max(1, g.v) <= rc.bridgeS;
     q = p * (1 + (near ? rc!.bridge ?? 0 : rc?.chase ?? CHASE) * s.bs[i].chase);
   }
-  // Regroup: with the group ahead within reach, ride at the speed that closes the gap in closeS (W′ pays for it). Not a group whose
-  // riders all lost the wheel on their legs (TASK-71): they come back as the race brings them, or when the front sits up.
-  if (rg && next && (rg !== rg0 || !g.members.every((j) => race.legs[j]))) {
-    const gapM = nextGapM;
-    // R2: not up to a group with a move under way in it (holding its speed would hold any move): the move is chased as usual, and regrouped with once over.
-    const moving = !!rg.letMovesGo && next.members.some((j) => race.t < s.until[j]);
-    if (!moving && gapM / Math.max(1, g.v) <= reach) {
-      const v = next.v + gapM / rg.closeS, n = g.members.length;
-      // The group's draft at the intensity this takes (worked out twice: the draft falls as the effort rises).
-      let need = resistance(r, v, grade, aeroShare(n, q / r.cp)) * v;
-      need = resistance(r, v, grade, aeroShare(n, need / r.cp)) * v;
-      q = Math.max(q, need);
-    }
+  // Riding up: at the speed that closes the gap in closeS (W′ pays for it); not riding up, with hold: no faster than the group ahead.
+  const closeS = sitUpChase ? su!.closeS : rg?.chase ? rg.closeS : NaN;
+  if (next && (Number.isFinite(closeS) || rg?.hold)) {
+    const v = Number.isFinite(closeS) ? next.v + nextGapM / closeS : next.v, n = g.members.length;
+    // The group's draft, and the group ahead's while near it, at the intensity this takes (worked out twice: the draft falls as the effort rises).
+    let need = resistance(r, v, grade, airOf(n, q / r.cp, nextGapM)) * v;
+    need = resistance(r, v, grade, airOf(n, need / r.cp, nextGapM)) * v;
+    q = Number.isFinite(closeS) ? Math.max(q, need) : Math.min(q, need);
   }
   // sitUp: and a group of both teams with a group behind within its reach eases, waiting for it.
   if (over) {
@@ -482,6 +483,68 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
     if (back && (tailOf(race, g) - back.pos) / Math.max(1, back.v) <= su!.reachS && mixed(race, g)) q *= su!.ease;
   }
   return { p: q, sits: false, chases: opp && !mate };
+}
+
+/** The air share a group of n pays on average at an intensity, gapM behind the last rider of the group ahead (as engine.ts step works it out). */
+const airOf = (n: number, intensity: number, gapM: number) => { const gap = gapAir(gapM, intensity); return n === 1 ? gap : aeroShare(n, intensity) - (frontAir(n) * (1 - gap)) / n; };
+
+/** Regroup: a group rides out of its band only this far past its edge, s. */
+export const REGROUP_HYST_S = 2;
+/** Race.why → regroup's p key. */
+const WHY_KEY: RegroupWhy[] = ['other', 'move', 'climb', 'legs', 'other'];
+/** Priority among a group's riders: a move's pick, then dropped on a climb, then on their legs, then anyone. */
+const WHY_RANK = [4, 0, 1, 2, 3];
+
+/**
+ * TASK-74 (doc-6): who rides back up to the group ahead, by why they are apart and how far (regroup). Once a second per group: the
+ * gap's band (to the last rider of the group ahead; out to a farther band only REGROUP_HYST_S past its edge). On entering a band,
+ * nearer or farther (a new group, from a drop, enters its first), the group decides once whether to ride up: p[why][band] the first
+ * time any of its riders decides in that band since they last caught a group, p.again[band] after (times the team's reaction level;
+ * a counter hash of the run's seed, the group's head and the second, so the run's other draws stay as they were); not while a move
+ * is under way in the group ahead (letMovesGo: decided once it is over). Riding up, it keeps at it into nearer bands; with hold, a
+ * group that doesn't rides no faster than the group ahead. Real riders apart come back by how far, little by why, and as often
+ * minutes after the gap opened as just after it; the sim's paces close a gap that has opened at a steady rate, and its regroup by
+ * reach brought back half again as many old gaps as real races do.
+ */
+function regroupOf(race: Race, s: State, g: Group, next: Group, gapM: number): { chase: boolean; closeS: number; hold: boolean } | null {
+  const rg = simOptions().regroup;
+  if (!rg) return null;
+  const m = memo(race, g);
+  if (m.rg !== undefined) return m.rg;
+  const gapS = gapM / Math.max(1, g.v);
+  let band = 0;
+  while (band < rg.reachS.length && gapS > rg.reachS[band]) band++;
+  let st = s.rg.get(g);
+  if (band >= rg.reachS.length) { if (st) { st.band = band; st.chase = false; } return (m.rg = null); }
+  // R2: not up to a group with a move under way in it (holding its speed would hold any move); decided once it is over.
+  if (rg.letMovesGo && next.members.some((j) => race.t < s.until[j])) return (m.rg = { chase: false, closeS: NaN, hold: false });
+  // Out to a farther band only past its edge by REGROUP_HYST_S (a group riding at the edge decides once).
+  if (st && band > st.band && gapS <= rg.reachS[st.band] + REGROUP_HYST_S) band = st.band;
+  // A decision on entering a band, nearer or farther, not while riding up into a nearer one.
+  if (!st || (band !== st.band && !(st.chase && band < st.band))) {
+    let w = 0, seen = false;
+    for (const j of g.members) {
+      if (WHY_RANK[race.why[j]] < WHY_RANK[w]) w = race.why[j];
+      // A rider's decisions since they last caught a group (Race.why 0 again): any of them in this band already, 'again'.
+      if (race.why[j] === 0) s.seen[j] = 0;
+      if (s.seen[j] & (1 << band)) seen = true;
+    }
+    const key: RegroupWhy = seen ? 'again' : WHY_KEY[w];
+    const p = Math.min(1, (rg.p?.[key]?.[band] ?? 1) * Math.max(...g.members.map((j) => s.bs?.[j].fight ?? 1)));
+    st = { band, chase: u01(s.seed, g.members[0], race.t) < p };
+    s.rg.set(g, st);
+    for (const j of g.members) s.seen[j] |= 1 << band;
+  } else if (band !== st.band) st.band = band;
+  return (m.rg = { chase: st.chase, closeS: rg.closeS[Math.min(band, rg.closeS.length - 1)], hold: !!rg.hold && !st.chase });
+}
+
+/** A uniform in (0, 1) from a seed and two integers (a counter hash). */
+function u01(seed: number, a: number, b: number): number {
+  let h = (seed ^ Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 7, 0x85ebca77)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  h ^= h >>> 16;
+  return ((h >>> 0) + 0.5) / 4294967296;
 }
 
 /** Whether a group holds riders of both teams. */
@@ -630,7 +693,7 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     planT0: new Float64Array(plan?.attacks.length ?? 0).fill(NaN), planFrom: new Float64Array(plan?.attacks.length ?? 0), planDone: new Uint8Array(plan?.attacks.length ?? 0),
     inAttack, inOn, roled, protected: prot, rnd: mulberry32(d.seed ^ 0x9e3779b9), rec, counted: new Float64Array(n).fill(-1),
     paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n), sitUp: sitUpDraw(course, d.seed),
-    w2: null,
+    w2: null, rg: new WeakMap(), seed: (d.seed ^ 0x7e6a0c5) >>> 0, seen: new Uint8Array(n),
   } : null;
   // W2 with someone the models know; a race of strangers (no profiles) is ridden as W1.
   const w2 = d.w2 && d.day.some((r) => r.ml) ? w2Begin(course, d.day, d.w2, from, race.wbal, d.base) : null;

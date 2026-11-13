@@ -146,29 +146,27 @@ describe('plan: how riders race', () => {
     // TASK-64: riders letting a move go stay in the attacker's draft while near it (draft.ts gapAir), so the lead grows a little slower (+2.0 s, was more).
     expect(fades.lead).toBeGreaterThan(fights.lead + 1.5);
     expect(fades.wbal).toBeGreaterThan(fights.wbal + 0.1);
-    const regroup = { reachS: 20, closeS: 60 };
+    const regroup = { reachS: [20], closeS: [60] };
     // Regrouping holds the attacker's speed and so holds the move; letting moves go, it gets away as without regroup.
     const closes = minuteIn({ react: { letGo: 0 }, regroup }), lets = minuteIn({ react: { letGo: 0 }, regroup: { ...regroup, letMovesGo: true } });
     expect(lets.lead).toBeGreaterThan(closes.lead + 4);
   });
 
-  it('regroup (TASK-71): a rider dropped on a climb on their legs doesn’t ride back up by themselves on the flat after it', () => {
+  it('regroup (TASK-74): who rides back up to the group ahead is decided by why they are apart', () => {
     // TASK-67: the pace table, calibrated with riders climbing whatever W′ they have, rides this 5 % climb at about 1.1 × CP
-    // (was 1.2): a rider 17 % weaker than the others holds on; one 22 % weaker is dropped, as before. Real riders dropped come back
-    // as often as the race brings them (the regroup brought back half again as many as real races do): the regroup is for those
-    // who let a move go (R2 above), and a front that sits up over a top brings them back (sitUp below).
+    // (was 1.2): a rider 17 % weaker than the others holds on; one 22 % weaker is dropped on their legs. Whether they ride back up
+    // is the regroup's chance for riders apart on their legs (TASK-71: never; TASK-74: by why and how far, as real riders do).
     const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'home'), { ...rider(3, 'away'), cp: 2.8 * 75 }];
     const course = stretches([[2000, 0], [1500, 0.05], [6000, 0]]);
     const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
-    const gap = () => baseline(course, riders, 40, 0.01, 1, quiet).riders[3].gapS;
-    setSimOptions({ ...X5, regroup: undefined });
-    let without: number;
-    try { without = gap(); } finally { setSimOptions(X5); }
-    setSimOptions({ ...X5, regroup: { reachS: 30, closeS: 60 } });
-    let withRegroup: number;
-    try { withRegroup = gap(); } finally { setSimOptions(X5); }
+    const gap = (regroup: SimOptions['regroup']) => {
+      setSimOptions({ ...X5, regroup });
+      try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[3].gapS; } finally { setSimOptions(X5); }
+    };
+    const without = gap(undefined), never = gap({ reachS: [30], closeS: [60], p: { legs: [0], again: [0] } }), always = gap({ reachS: [30], closeS: [60], p: { legs: [1] } });
     expect(without).toBeGreaterThan(40);
-    expect(withRegroup).toBeCloseTo(without, 6);
+    expect(never).toBeCloseTo(without, 6);
+    expect(always).toBeLessThan(without - 10);
   });
 
   it('R3 and REGROUP_5 (TASK-34): no harder chase for rivals up the road; riders with a teammate up the road ride up to them', () => {
@@ -179,13 +177,13 @@ describe('plan: how riders race', () => {
       try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[1].gapS; } finally { setSimOptions(X5); }
     };
     expect(X5.react?.chase).toBe(0);
-    expect(X5.regroup).toMatchObject({ reachS: 5, sitters: true });
+    expect(X5.regroup).toMatchObject({ reachS: [5, 15], hold: true, sitters: true });
     // A rival dropped on the climb: chasing for having only rivals up the road no longer closes the gap.
     const chased = [rider(0, 'home'), { ...rider(1, 'away'), cp: 3 * 75 }];
     expect(gapOf(chased, { react: { ...X5.react, chase: 0 }, regroup: undefined })).toBeGreaterThan(gapOf(chased, { react: { ...X5.react, chase: 0.15 }, regroup: undefined }) + 20);
     // A teammate dropped on the climb: sitting in they lose time; riding on at their own pace much less (TASK-71: on their legs, not the regroup's speed).
     const mates = [rider(0, 'home'), { ...rider(1, 'home'), cp: 3 * 75 }];
-    const reach = { reachS: 30, closeS: 60, letMovesGo: true };
+    const reach = { reachS: [30], closeS: [60], letMovesGo: true };
     expect(gapOf(mates, { regroup: { ...reach, sitters: true } })).toBeLessThan(gapOf(mates, { regroup: reach }) - 10);
   });
 
@@ -197,7 +195,8 @@ describe('plan: how riders race', () => {
       setSimOptions({ ...X5, ...o });
       try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(X5); }
     };
-    expect(X5.sitUp).toMatchObject({ q: 0.3, reachS: 6, ease: 0.85 });
+    // Refitted with TASK-74's regroup by why and how far (was 0.3 and 6 s).
+    expect(X5.sitUp).toMatchObject({ q: 0.5, reachS: 8, ease: 0.85 });
     // Dropped on the climb; with the front sitting up over every top (and a reach wide enough for this race) back on, else not.
     const never = gapOf({ sitUp: undefined }), always = gapOf({ sitUp: { ...X5.sitUp!, q: 1, reachS: 60, afterM: 3000 } });
     expect(never).toBeGreaterThan(30);

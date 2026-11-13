@@ -13,6 +13,9 @@ export interface BinTable {
   values: number[];
 }
 
+/** Why a group is apart from the one ahead (racing.ts regroupOf, from engine.ts Race.why): out of a move by its draw, dropped on a climb, couldn't pay the pace, else. */
+export type RegroupWhy = 'move' | 'climb' | 'legs' | 'other' | 'again';
+
 export interface SimOptions {
   /** W1.1: the group's pace (power ÷ CP) by grade × race progress × group size, in place of PACE × (1 + 10 · grade). */
   paceTable?: BinTable;
@@ -42,13 +45,16 @@ export interface SimOptions {
    */
   react?: { letGo?: number; chase?: number; bridgeS?: number; bridge?: number; fightS?: number };
   /**
-   * Regroup (TASK-24): a group within reachS seconds of the one ahead rides at the speed that closes
-   * the gap in closeS seconds, as far as W′ lets it (riders sitting in for a teammate ahead don't).
-   * R2 (TASK-25): letMovesGo, not up to a group with a move under way in it (it is chased as usual,
-   * and regrouped with once the move is over). sitters: riders with only teammates up the road ride
-   * up too instead of sitting in (real groups of them close small gaps: 17 % within a minute).
+   * Regroup (TASK-24, by why and how far since TASK-74): the gap from a group to the last rider of the one ahead falls in bands
+   * (reachS, nearest first; none beyond the last). Entering a band, a group decides once whether to ride up to it: with chance
+   * p[why][band] by why its riders are apart the first time, p.again[band] after (racing.ts regroupOf; 1 when none is given),
+   * times the team's reaction level. Riding up, it rides at the speed that closes the gap in closeS[band] s,
+   * as far as W′ lets it. hold: a group within the bands that doesn't ride up rides no faster than the group ahead.
+   * R2 (TASK-25): letMovesGo, not up to a group with a move under way in it (it is chased as usual, and decided on once the move
+   * is over). sitters: riders with only teammates up the road ride up too instead of sitting in (real groups of them close small
+   * gaps: 17 % within a minute).
    */
-  regroup?: { reachS: number; closeS: number; letMovesGo?: boolean; sitters?: boolean };
+  regroup?: { reachS: number[]; closeS: number[]; p?: Partial<Record<RegroupWhy, number[]>>; hold?: boolean; letMovesGo?: boolean; sitters?: boolean };
   /**
    * TASK-28: the pace (paceTable, PACE) as a share of the scouted CP, not the scaled one (it was fitted
    * on it). More long moves stay away and the sim alone ranks better at the start, but too few groups
@@ -132,7 +138,7 @@ export const R2: NonNullable<SimOptions['react']> = { letGo: 1, fightS: 30 };
  * while a move is under way in it (R2). Fitted with R2 on attack-replay (150 races) and the group
  * yardstick (scripts/group-yardstick.ts, 2,458 training races).
  */
-export const REGROUP: NonNullable<SimOptions['regroup']> = { reachS: 20, closeS: 60, letMovesGo: true };
+export const REGROUP: NonNullable<SimOptions['regroup']> = { reachS: [20], closeS: [60], letMovesGo: true };
 
 /** R2's share of runs in vELO's order, fitted as X1's on its own runs. */
 export const X2_VELO_WEIGHT: [number, number][] = [[0, 0.6], [0.25, 0.36], [0.5, 0.21], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
@@ -173,7 +179,7 @@ export const R3: NonNullable<SimOptions['react']> = { ...R2, chase: 0 };
  * 0.50 of the time against a real 0.38, and over a climb’s top 0.57–0.58 against 0.40–0.42; refitted, the reach stays 5 s (4 s
  * brings back too few over tops, 6 s too many everywhere).
  */
-export const REGROUP_5: NonNullable<SimOptions['regroup']> = { ...REGROUP, reachS: 5, sitters: true };
+export const REGROUP_5: NonNullable<SimOptions['regroup']> = { ...REGROUP, reachS: [5], p: { move: [1], climb: [0], legs: [0], other: [1] }, sitters: true };
 
 /**
  * TASK-49 (doc-6): moves as real ones spread. Real moves on the training races (34,426 in the digests):
@@ -227,9 +233,25 @@ export const TYPICAL_67 = { attackPerKm: 0.08, attackPower: 1.45, attackWhere: [
  * over the top is 12 % lower and the chasers' 12 % higher than where they don't. Fitted on 2,000 of them. Refitted (TASK-71) with
  * the gap read to the group's last rider (TASK-70) and riders who lost the wheel on their legs not regrouping by themselves: reachS
  * 10 → 6 (TASK-63's folds: back in the block 500 m / 1 km / 2 km after a top from 5–10 s 0.08 / 0.15 / 0.22 → 0.05 / 0.10 / 0.19,
- * real 0.05 / 0.11–0.12 / 0.19–0.21).
+ * real 0.05 / 0.11–0.12 / 0.19–0.21). Refitted (TASK-74) with the regroup by why and how far: q 0.3 → 0.5, reachS 6 → 8 (after tops back by the next mark from 5–15 s
+ * 0.126 → 0.135, real 0.139).
  */
-export const SIT_UP: NonNullable<SimOptions['sitUp']> = { q: 0.3, reachS: 6, closeS: 30, afterM: 500, ease: 0.85 };
+export const SIT_UP: NonNullable<SimOptions['sitUp']> = { q: 0.5, reachS: 8, closeS: 30, afterM: 500, ease: 0.85 };
+
+/**
+ * TASK-74 (doc-6): who rides back up, by why they are apart and how far. On TASK-63's training folds (every rider's stream, 1 km
+ * marks) real riders 2–5 s behind the group ahead are back with it 1 km on 0.44 / 0.46 / 0.40 / 0.35 of the time when the gap
+ * opened on a climb / in a move / easing / on their legs on the flat, 5–15 s behind 0.13 / 0.12 / 0.12 / 0.09 (fold B alike),
+ * and as often minutes after the gap opened as just after it (0.43 / 0.43 / 0.41 from 2–5 s). X5's regroup within 5 s brought
+ * back gaps 3+ min old 0.74 of the time, and riders 5–15 s behind the block at a % mark 0.20 (real 0.14): a closing gap kept
+ * closing. Fitted on fold A (the comebacks at 500 m to 2 km, by gap and age, after tops, to the next mark, the block 1 km out):
+ * every group that has just fallen 2–5 s back rides up (why tells little once the sim's own paces and W′ act), 0.2 of those
+ * falling 5–15 s back; a quarter of those coming back within 5 s from further; none again from 5–15 s; the rest hold the gap.
+ */
+export const REGROUP_74: NonNullable<SimOptions['regroup']> = {
+  reachS: [5, 15], closeS: [30, 60], hold: true, letMovesGo: true, sitters: true,
+  p: { move: [1, 0.2], climb: [1, 0.2], legs: [1, 0.2], other: [1, 0.2], again: [0.25, 0] },
+};
 
 /** X4's (and X5's) share of runs in vELO's order, fitted on its own runs (winchance-bench.py w3q5-velo-weight). */
 export const X4_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5, 0.2], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
@@ -280,8 +302,10 @@ export const X4: SimOptions = { ...X3, react: R3, regroup: REGROUP_5, veloWeight
  * Since TASK-71 riders who lose the wheel on their legs don't regroup by themselves (racing.ts paceOf), and SIT_UP's reach is 6 s.
  * Since TASK-72 moves off the listed climbs drop by their own draw (w2.ts MOVE_DROP). Since TASK-73 the branch is retuned and landed:
  * CP and W′ × 1.065 (holders of a move at the real 1.04 × CP, W′ at climbs' feet nearer real), X5_WIN_SCALE refitted (doc-6 "TASK-73").
+ * Since TASK-74 (on branch task-74-comebacks, not gated) who rides back up is decided by why and how far (REGROUP_74, racing.ts
+ * regroupOf), replacing the regroup within 5 s, and SIT_UP refitted with it (doc-6 "TASK-74").
  */
-export const X5: SimOptions = { ...X4, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: X5_WIN_SCALE, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67 };
+export const X5: SimOptions = { ...X4, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: X5_WIN_SCALE, regroup: REGROUP_74, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67 };
 
 let opts: SimOptions = { ...X5 };
 
