@@ -198,19 +198,55 @@ function nearOf(race: Race, g: Group, k: number, grade: number): number {
  * front-loaded (1.41 … 0.64 / 0.63 / 0.40 against a real 0.92 … 1.06 / 0.98 / 0.57); spread this way 1.16 … 1.00 / 0.95 / 0.46.
  */
 const PART_LEN = [1 / 3, 1 / 3, 0.9 - 2 / 3, 0.1];
+/**
+ * TASK-75 (doc-6): a move's length by where it is launched (× the rider's own length, behaviour.ts attackS). Real moves on climbs are
+ * long and those on the flat short: on TASK-63's training folds (fold A, every rider's stream; 14,200 moves from a launch group of 3+)
+ * a median 25 s off the listed climbs, 52 s within 500 m before a foot, on a climb 33 / 52 / 61 s (climbs under a minute / 1–3 min /
+ * longer at the move's speed); the sim's were 34 / 32 / 37 / 33 / 33 s wherever they came, its riders' lengths being the median
+ * over all their moves. Off the climbs, `pre` within preM of a foot, on a climb by its class (its length at the group's speed).
+ */
+export const MOVE_LEN = { off: 0.735, pre: 1.64, climb: [0.89, 1.58, 1.85], preM: 500 };
+function moveLenK(course: SimCourse, g: Group): number {
+  for (const c of course.climbs ?? []) if (g.pos >= c.fromM && g.pos < c.toM) { const S = (c.toM - c.fromM) / Math.max(1, g.v); return MOVE_LEN.climb[S < 60 ? 0 : S < 180 ? 1 : 2]; }
+  for (const c of course.climbs ?? []) if (g.pos >= c.fromM - MOVE_LEN.preM && g.pos < c.fromM) return MOVE_LEN.pre;
+  return MOVE_LEN.off;
+}
+
+/**
+ * TASK-75 (doc-6): where on a listed climb moves are launched, by the climb's class (under a minute, 1–3 min, longer) × fifth of the
+ * way up: a weight on attackPlan's bins on it (mean 1 over each climb). Real moves take a short climb at its foot (fold A: half in its
+ * first fifth, 0.02 in its last) and a long one all the way up (0.26 / 0.19 / 0.22 / 0.15 / 0.17); the sim's, spread evenly over
+ * the climbs' bins, came out 0.17 / 0.23 / 0.22 / 0.22 / 0.16 on short climbs and 0.33 … 0.10 on long ones (its groups break up on
+ * them). Two iterations of real ÷ sim: short climbs 0.43 / 0.31 / 0.11 / 0.08 / 0.06, 1–3 min 0.42 / 0.16 / 0.15 / 0.16 / 0.11 (real
+ * 0.43 / 0.15 / 0.14 / 0.17 / 0.11), long 0.27 / 0.20 / 0.22 / 0.16 / 0.16.
+ */
+export const CLIMB_AT = [[4.05, 1.5, 0.22, 0.16, 0.05], [1.84, 0.65, 0.7, 0.98, 0.61], [0.75, 0.71, 1.24, 1.12, 2.26]];
+/** A listed climb's duration for CLIMB_AT's class, s: at a typical pace for its grade. */
+const climbS = (course: SimCourse, c: { fromM: number; toM: number }) => { let g = 0, k = 0; for (let x = c.fromM; x < c.toM; x += 25) { g += gradeAt(course, x); k++; } const v = Math.min(12, Math.max(3.5, 12 - 110 * (k ? g / k : 0))); return (c.toM - c.fromM) / v; };
+function climbAt(course: SimCourse, w: Float64Array) {
+  for (const c of course.climbs ?? []) {
+    const S = climbS(course, c), row = CLIMB_AT[S < 60 ? 0 : S < 180 ? 1 : 2], ks: number[] = [];
+    for (let k = Math.floor(c.fromM / BIN_M); k < w.length && (k + 0.5) * BIN_M < c.toM; k++) if ((k + 0.5) * BIN_M >= c.fromM) ks.push(k);
+    if (!ks.length) continue;
+    const m = ks.map((k) => row[Math.min(4, Math.floor((((k + 0.5) * BIN_M - c.fromM) / (c.toM - c.fromM)) * 5))]), mean = m.reduce((a, b) => a + b, 0) / m.length;
+    ks.forEach((k, j) => { w[k] *= m[j] / mean; });
+  }
+}
+
 /** Where a rider attacks in one run, m from the start: as many as their rate gives (Poisson), placed by where and on what they attack. */
 function attackPlan(course: SimCourse, b: Behaviour, rnd: Random): number[] {
   const bins = Math.max(1, Math.floor(course.lengthM / BIN_M)), w = new Float64Array(bins);
   let climbs = 0;
   for (let k = 0; k < bins; k++) if (gradeAt(course, (k + 0.5) * BIN_M) >= 0.02) climbs++;
   const onClimb = climbs ? b.attackClimb / climbs : 0, offClimb = climbs < bins ? (climbs ? 1 - b.attackClimb : 1) / (bins - climbs) : 0;
-  let total = 0;
   for (let k = 0; k < bins; k++) {
     const frac = (k + 0.5) / bins, part = frac >= 0.9 ? 3 : Math.min(2, Math.floor(frac * 3));
     // Each part's share spread over its own length (behaviour.ts counts thirds of the race before the last 10 %, then it).
     w[k] = (b.attackWhere[part] / PART_LEN[part]) * (gradeAt(course, (k + 0.5) * BIN_M) >= 0.02 ? onClimb : offClimb);
-    total += w[k];
   }
+  climbAt(course, w);
+  let total = 0;
+  for (let k = 0; k < bins; k++) total += w[k];
   // Poisson count by inversion.
   const mean = b.attackPerKm * (course.lengthM / 1000);
   let n = 0;
@@ -308,7 +344,7 @@ function goesWith(race: Race, s: State, i: number, j: number, pos: number): bool
  */
 function react(race: Race, s: State, attackers: number[], g: Group, record: boolean, planned = -1, power = 0, durS = 0) {
   const k = s.w2 ? w2ClimbAt(s.w2, g.pos) : -1;
-  if (k >= 0) w2Move(s.w2!, k, g.members, attackers[0], g.pos, power, durS, g.v);
+  if (k >= 0) w2Move(s.w2!, k, g.members, attackers[0], g.pos);
   const off = s.w2 && k < 0 ? new Set(w2MoveOff(s.w2, g.members, attackers[0], g.pos, power, durS, gradeAt(race.course, g.pos), gaussian(s.rnd), () => s.rnd())) : null;
   for (const j of g.members) {
     if (attackers.includes(j)) continue;
@@ -340,7 +376,7 @@ function naturalAttack(race: Race, i: number, g: Group, lineM: number, sprintAt:
     powK = Math.exp(sp.lnPow * (sp.rho * z1 + Math.sqrt(1 - sp.rho * sp.rho) * z2));
   }
   s.since[i] = race.t;
-  s.until[i] = race.t + b.attackS * durK;
+  s.until[i] = race.t + b.attackS * durK * moveLenK(race.course, g);
   // A share of the scouted CP (the riders' attackPower was measured on it; the sim's CP is cpScale × that).
   s.power[i] = b.attackPower * powK * (r.cp / (simOptions().cpScale ?? 1));
   react(race, s, [i], g, false, -1, s.power[i], s.until[i] - race.t);

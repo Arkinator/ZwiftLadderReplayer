@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseline, masterOf } from '../src/kernel/plan/baseline';
-import { drawRun, raceRun } from '../src/kernel/plan/racing';
+import { drawRun, MOVE_LEN, raceRun } from '../src/kernel/plan/racing';
 import { R1, setSimOptions, X5, X4, X1, type SimOptions } from '../src/kernel/plan/options';
 import { behaviourOf, behaviours, GUESS_RACES, TYPICAL, typicalBehaviour, withReaction, type Behaviour } from '../src/kernel/plan/behaviour';
 import { stretches } from '../src/kernel/plan/course';
@@ -117,7 +117,8 @@ describe('plan: how riders race', () => {
     // A 2-minute move at 160 % of CP on the flat, rivals never going with it: the attacker's lead and the rivals' W′ a minute in.
     const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'away'), rider(3, 'away')];
     const course = stretches([[12000, 0]]);
-    const attacker: Behaviour = { ...typicalBehaviour(0), attackPerKm: 0.5, attackWhere: [0, 0, 1, 0], attackS: 120, attackPower: 1.6 };
+    // A 2-minute move: off the climbs a rider's moves are MOVE_LEN.off of their own length (TASK-75).
+    const attacker: Behaviour = { ...typicalBehaviour(0), attackPerKm: 0.5, attackWhere: [0, 0, 1, 0], attackS: 120 / MOVE_LEN.off, attackPower: 1.6 };
     const bs = [attacker, ...[1, 2, 3].map((id) => ({ ...typicalBehaviour(id), attackPerKm: 0, follow: 0 }))];
     // On X4's pace (W1's table). With TASK-37's calibrated pace the rivals' own pace on the flat is 12 % lower, the fight for the wheel (a share above it) no longer reaches a 160 % move: they let it go at once, fading or not (lead 11.0 s, W′ 0.995 either way).
     const minuteIn = (o: object) => {

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { bestFor, DROP_68, DROP_SHIFT, LONG_S, mlBasis, needChances, needDrop, newTracker, push, SHORT_FINALE, shortFinale, sprintFrom, stateRow, w2Climbs, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
+import { bestFor, CLIMB_MOVE, DROP_68, DROP_SHIFT, LONG_S, w2Move, mlBasis, needChances, needDrop, newTracker, push, SHORT_FINALE, shortFinale, sprintFrom, stateRow, w2Climbs, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
 import { lookup, setSimOptions, X5, X4 } from '../src/kernel/plan/options';
-import { drawRun, raceRun } from '../src/kernel/plan/racing';
+import { CLIMB_AT, drawRun, raceRun } from '../src/kernel/plan/racing';
+import { typicalBehaviour } from '../src/kernel/plan/behaviour';
+import { CDA_75 } from '../src/kernel/plan/rider';
 import { masterOf } from '../src/kernel/plan/baseline';
 import { stretches } from '../src/kernel/plan/course';
 import { PACE_67 } from '../src/kernel/plan/pace';
@@ -53,13 +55,44 @@ describe('plan: W2', () => {
     expect([...finish]).toEqual([30, 10, 20, 5]);
   });
 
+  it('TASK-75: moves take a short listed climb at its foot and a long one all the way up (CLIMB_AT)', () => {
+    // 300 m at 6 % (under a minute) and 2.5 km at 5 % (over 3 min), every move on a climb.
+    const course = { ...stretches([[3000, 0], [300, 0.06], [3000, 0], [2500, 0.05], [3000, 0]]), climbs: [{ fromM: 3000, toM: 3300 }, { fromM: 6300, toM: 8800 }] };
+    const rs = Array.from({ length: 8 }, (_, i) => ({ id: i, name: `R${i}`, side: i % 2 ? 'away' : 'home', weightKg: 75, cp: 270, wPrime: 15000, p5: 900, p15: 700, cda: CDA_75, from: 'bests', noData: false }) as SimRider);
+    const bs = rs.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0.5, attackClimb: 1 }));
+    const fifths = (from: number, to: number) => { const h = [0, 0, 0, 0, 0]; const m = masterOf(rs, 7); for (let k = 0; k < 40; k++) for (const a of drawRun(course, rs, bs, 0.03, m).attacks.flat()) if (a >= from && a < to) h[Math.min(4, Math.floor(((a - from) / (to - from)) * 5))]++; const n = h.reduce((x, y) => x + y, 0); return h.map((x) => x / n); };
+    const short = fifths(3000, 3300), long = fifths(6300, 8800);
+    expect(short[0]).toBeGreaterThan(0.4);
+    expect(short[4]).toBeLessThan(0.05);
+    expect(long[4]).toBeGreaterThan(long[0]);
+    expect(CLIMB_AT[0][0]).toBeGreaterThan(CLIMB_AT[0][4]);
+  });
+
+  it('TASK-75: a move on a climb redraws its block at the foot’s draw plus the move’s effect: more go, those drawn for later go now', () => {
+    // One climb, four riders: 0 attacks; 1 drawn at the foot for later up; 2 not drawn but under the move's chance; 3 above it.
+    const lp = -2, pm = 1 / (1 + Math.exp(-(lp + CLIMB_MOVE.mv + CLIMB_MOVE.shift))), p0 = 1 / (1 + Math.exp(-lp));
+    const st = {
+      climbs: [{ fromM: 1000, toM: 2000 }], basis: [{}, {}, {}, {}], lp: Float64Array.from([lp, lp, lp, lp]), climbF: Float64Array.from([0.9]),
+      d: { dropU: Float64Array.from([0, p0 / 2, (p0 + pm) / 2, (pm + 1) / 2]) }, dropAt: Float64Array.from([NaN, 1800, NaN, NaN]),
+      dropTop: Float64Array.from([NaN, 2000, NaN, NaN]), dropF: new Float64Array(4).fill(NaN),
+    } as unknown as W2Run;
+    w2Move(st, 0, [0, 1, 2, 3], 0, 1200);
+    expect([...st.dropAt]).toEqual([NaN, 1200, 1200, NaN]);
+    expect(st.dropF[2]).toBe(0.9);
+    // Off the climb: nothing.
+    w2Move(st, 0, [3], 0, 2500);
+    expect(st.dropAt[3]).toBeNaN();
+  });
+
   it('TASK-68: drops by required power: likelier the more the pace asks of a rider, on longer climbs, at the back, on a hard day, and as doc-6 fitted it', () => {
     // A 60 s climb before halfway, mid-group, bests at the group's: b0 + shift + W′ + place × ½ (the need and duration terms are 0).
     const d = DROP_68;
     expect(needDrop(1, 1, 60)).toBeCloseTo(1 / (1 + Math.exp(-(d.b0 + DROP_SHIFT[1][0] + d.w + d.place * 0.5))), 6);
     expect(needDrop(1.1, 0.8, 120)).toBeGreaterThan(needDrop(0.9, 0.8, 120));
     expect(needDrop(0.7, 0.8, 120)).toBeLessThan(0.1);
-    expect(needDrop(1.3, 0.8, 120)).toBeGreaterThan(0.5);
+    // TASK-75: the draw at the foot is the climb without a move (CLIMB_MOVE.base); with one on it, a need 30 % over the best goes more often than not.
+    expect(needDrop(1.3, 0.8, 120, { extra: CLIMB_MOVE.base })).toBeLessThan(needDrop(1.3, 0.8, 120));
+    expect(needDrop(1.3, 0.8, 120, { extra: CLIMB_MOVE.base + CLIMB_MOVE.mv + CLIMB_MOVE.shift })).toBeGreaterThan(0.5);
     expect(needDrop(1, 0.8, 300)).toBeGreaterThan(needDrop(1, 0.8, 30));
     expect(needDrop(0.9, 0.8, 90, { place: 1 })).toBeGreaterThan(needDrop(0.9, 0.8, 90, { place: 0 }));
     expect(needDrop(0.9, 0.8, 90, { fin: true })).toBeGreaterThan(needDrop(0.9, 0.8, 90));
