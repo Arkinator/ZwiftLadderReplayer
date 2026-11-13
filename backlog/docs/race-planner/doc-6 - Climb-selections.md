@@ -6853,3 +6853,172 @@ Scratch (none in git): `t73/`.
 - `runbig.sh`, `gate0.sh`, `gate.sh`, `g73.py` (the revised rule: Holm, the last-km split, the riders' order), `gbig/` (`F0`, `G`,
   `b307-*`, `c3-*`, `tr-cp`), `gate-held.txt`, `gate-cb.txt`, `gate-307.txt`, `gate-c3.txt`, `yard-base.mjs` (sim-w1-default with
   the live-places harness), `yard-final.mjs`, `rep14.txt`: the temperature and the gate. `inno/`: Innsbruckring.
+
+## TASK-74: who comes back, by why the gap opened and how big it is (13 Nov): on branch task-74-comebacks
+
+**Outcome.** Every gap between two groups was read real against the sim through one piece of code (`cb.ts`, TASK-71's `cu.ts`
+extended: at every 1 km mark and listed top, every pair of consecutive 2 s chains 2–30 s apart, and for each chaser why they are
+apart, traced back to the 250 m where they last rode in one chain with the group ahead) on TASK-63's training folds (A to fit, B to
+check; none of the 2,785, the 307 or the third sample). **Real riders come back by how far they are behind, little by why, and as
+often minutes after the gap opened as just after it:** 2–5 s behind, back 1 km on 0.44 / 0.46 / 0.40 / 0.35 when the gap opened on a
+climb / in a move / easing / on their legs on the flat, 0.43 / 0.42 / 0.41 when it opened under a minute / 1–3 / 3+ min before; 5–15
+s 0.13 / 0.12 / 0.12 / 0.09. The head's regroup within 5 s brought back gaps 3+ min old 0.74 of the time (real 0.41): the sim's paces
+close an opened gap at a steady rate, and the reach snapped the closing groups in. **Built: the regroup decides by why and how far**
+(`racing.ts` regroupOf, `options.ts` REGROUP_74): a group entering a gap band (≤ 5 s, 5–15 s) decides once whether to ride up, the
+first time by why its riders are apart, later as "again"; one that doesn't holds the gap. Refitted with SIT_UP (q 0.3 → 0.5, reach 6
+→ 8 s). Comebacks no longer grow with the gap's age (2–5 s: 0.38 / 0.47 / 0.64 against the head's 0.40 / 0.52 / 0.74), behind the
+block they match real at 500 m to 2 km on both folds, 5–15 s gaps at % marks come back 0.174 (head 0.199, real 0.138), the block 1
+km out 3.72 → 3.34 (real 3.21; per rider 0.1993 → 0.1954) and its share at tops to real. **The move's picks still stay out (0.76, real
+0.61): not the regroup's doing** — by their gap at the move's end they come back as real ones do, but they end it twice as far back
+(median 9.9 s, real 5.1 s), riding 0.85 × CP through it where real picks ride 1.02. Letting them ride as hard (tried) kept them in
+the chain: the move's outs fell to 0.10–0.13 (real 0.14–0.16); removed. The forecast: fold A +0.0007 [−0.0001, +0.0016], fold B
++0.0001 (n.s.). Committed on `task-74-comebacks`, not gated (TASK-76 retunes and gates TASK-74 and 75 together).
+
+### Real comebacks by why and how far (`cb.ts`, `py/tab1.py`, `py/cov.py`; 1,235 / 1,238 races with every rider's stream; back 1 km on with any rider of the group ahead)
+
+Why, read the same way on real streams and sim runs: the 250 m where the chaser last shared a chain with the group ahead on a listed
+climb (**climb**); else in a move launched from their chain with them in its launch group (real: the analysis's attacks and
+counters; sim: the engine's launches; **move**); else **legs** (W′ under 0.25 at the split, or riding at least as hard as their chain
+over it) or **eased** (W′ left, riding easier: W′ at the split median 0.24 against 0.67, power ÷ CP 0.07 under the chain's).
+
+| back 500 m / 1 km / 2 km (n), 1 km marks | 2–5 s, fold A | 2–5 s, fold B | 5–15 s, fold A | 5–15 s, fold B | 15–30 s, A; B (1 km) |
+|---|---|---|---|---|---|
+| climb | 0.42 / 0.44 / 0.47 (2,097) | 0.42 / 0.45 / 0.47 (2,089) | 0.07 / 0.13 / 0.20 (4,276) | 0.08 / 0.13 / 0.20 (4,114) | 0.010; 0.015 |
+| move | 0.40 / 0.46 / 0.48 (2,004) | 0.41 / 0.44 / 0.48 (1,927) | 0.07 / 0.12 / 0.18 (2,668) | 0.08 / 0.13 / 0.20 (2,519) | 0.015; 0.013 |
+| eased | 0.38 / 0.40 / 0.44 (1,102) | 0.37 / 0.39 / 0.39 (1,109) | 0.08 / 0.12 / 0.17 (1,498) | 0.08 / 0.12 / 0.17 (1,477) | 0.011; 0.014 |
+| legs | 0.35 / 0.35 / 0.37 (940) | 0.32 / 0.35 / 0.37 (996) | 0.06 / 0.09 / 0.11 (879) | 0.05 / 0.09 / 0.13 (951) | 0.006; 0.009 |
+| after a top (all whys; climb 87–88 % / 70–71 %) | 0.40 / 0.45 / 0.49 (1,643) | 0.39 / 0.46 / 0.51 (1,772) | 0.05 / 0.10 / 0.19 (1,942) | 0.05 / 0.10 / 0.17 (2,010) | |
+
+Per race: 1.7 / 1.7 / 0.9 / 0.8 gaps of 2–5 s, 3.6 / 2.2 / 1.3 / 0.7 of 5–15 s by climb / move / eased / legs (fold A).
+
+- **The age of the gap does nothing** (back 1 km on, 2–5 s: under a minute / 1–3 / 3+ min 0.43 / 0.42 / 0.41; 5–15 s 0.11 / 0.11 /
+  0.13), and the comebacks are early: of the riders 2–5 s back, 0.39 are in 500 m on, 0.47 2 km on; of those not back at 2 km, 31 %
+  are still within 5 s, 36 % 5–15 s.
+- **The rest, one logistic fit per fold** (15,640 / 15,393 events of 2–15 s; coefficient per unit, fold A; fold B): the gap (ln) −1.78;
+  −1.80; easing or legs on the flat −0.27; −0.25 (climb +0.06; +0.10, n.s.); the group ahead's size (ln) −0.65; −0.51, the chasers'
+  (ln) +0.28; +0.33; the race share −0.53; −0.67; the chasers' CP/kg against the front's (ratio − 1) +3.3; +3.1; the chasers' W′ less
+  the front's −0.70; −0.67 (the chasers' own −0.24; −0.17); a teammate of the chasers' first rider in the group ahead +0.87; +0.78, an
+  opponent +0.51; +0.39 (a teammate further up the road +0.05; +0.03, n.s.); behind a chasing group rather than the block +0.14; +0.21;
+  the grade over the next 500 m n.s. By bins (fold A, 5–15 s): a lone front 0.145, of 8+ 0.050; lone chasers 0.111, of 4+ 0.143;
+  chasers 8 %+ stronger than the front 0.167, 8 %+ weaker 0.091.
+- **Real moves' picks** (`fm`, fold A; the follower out of the attacker's chain at the move's end): their gap then a median 5.1 s
+  (q25 3.4, q75 8.8); still out 2 min on 0.42 of those 2–5 s back, 0.71 of 5–10 s, 0.94 of 10–20 s. Over the move they ride 1.02 × CP
+  (the holders 1.01).
+
+### The sim against real (fold A; the sim 4 runs per race, riders shuffled; `py/key.py`)
+
+| back 1 km on, 1 km marks | real | head (sim-w1-default, eda66b8) | built |
+|---|---|---|---|
+| 2–5 s, gap opened < 1 / 1–3 / 3+ min before | 0.43 / 0.42 / 0.41 | 0.40 / 0.52 / 0.74 | **0.38 / 0.47 / 0.64** |
+| 5–15 s, the same | 0.11 / 0.11 / 0.13 | 0.08 / 0.10 / 0.15 | 0.10 / 0.09 / 0.09 |
+| 2–5 s by why: climb / move / eased / legs | 0.44 / 0.46 / 0.40 / 0.35 | 0.50 / 0.50 / 0.51 / 0.47 | 0.48 / 0.43 / 0.37 / 0.42 |
+| 5–15 s by why | 0.13 / 0.12 / 0.12 / 0.09 | 0.12 / 0.14 / 0.08 / 0.06 | 0.08 / 0.10 / 0.07 / 0.07 |
+| gaps per race-run 5–15 s: climb / move / eased / legs | 3.6 / 2.2 / 1.3 / 0.7 | 5.1 / 3.9 / 0.6 / 0.5 | 5.3 / 4.5 / 1.5 / 0.7 |
+
+- **The head's comebacks were by the gap's age, not its size alone**: without the regroup the sim's own paces bring 2–5 s gaps 3+ min
+  old back 0.54 of the time and fresh ones 0.25 (real 0.41 / 0.44; median gap change over the km −2.3 / +2.8 s, real −0.4 / 0.0): a
+  group whose pace is above the group ahead's keeps closing, one whose pace is below keeps losing. The regroup within 5 s then caught
+  all that drifted in. Held at the gap (a group that hasn't decided to ride up no faster than the group ahead), the sim's comebacks are
+  0.10–0.13 at every age: everything else is the decision.
+- **Why** moves the real rates by a few hundredths; in the sim it acts through the race itself (riders on their legs can't pay the
+  ride up, a move under way isn't chased). Fitting p by why (legs / climb 0.7–0.85 against 1 for the first decision) cost the comebacks
+  after tops (0.38 against 0.44) and gained nothing elsewhere: one value for every why.
+- **Still off:** the sim has more gaps than real (5–15 s: 12.0 per race-run against 7.8), mostly climbs' and moves'; 5–15 s gaps come
+  back too few within 1 km (0.09 against 0.11–0.13) and still a little too many over longer stretches (% marks below).
+
+### The yardsticks (TASK-72's suite; fold A, fold B in brackets where read)
+
+| | real | head | built |
+|---|---|---|---|
+| **the move's picks, out at its end: still out 2 min on** | **0.61** (0.60 by `cmp.py`) | 0.74 | 0.76 |
+| … still out 30 / 60 s on | 0.76 / 0.69 | 0.88 / 0.80 | 0.87 / 0.81 |
+| … their gap at the move's end, q25 / median / q75 (s); power ÷ CP over it | 3.4 / 5.1 / 8.8; 1.02 | 5.7 / 9.8 / 16.7; 0.85 | 5.7 / 9.9 / 16.5; 0.85 |
+| out 30 s after the move's end, early / from halfway / last 10 % | 0.138 / 0.155 / 0.152 | 0.132 / 0.157 / 0.135 | 0.130 / 0.159 / 0.167 |
+| **behind the block at a % mark, in it at the next: < 5 / 5–15 s** | 0.412 / **0.138** | 0.417 / 0.199 | 0.371 / **0.174** |
+| … after a top: < 5 / 5–15 s | 0.437 / 0.139 | 0.451 / 0.136 | 0.421 / 0.136 |
+| behind the block at 1 km marks, 2–5 s: back 500 m / 1 km / 2 km | 0.383 / 0.429 / 0.456 (0.387 / 0.420 / 0.447) | 0.389 / 0.446 / 0.500 (0.382 / 0.439 / 0.489) | **0.386 / 0.434 / 0.468 (0.377 / 0.424 / 0.455)** |
+| … 5–15 s | 0.063 / 0.102 / 0.158 (0.065 / 0.105 / 0.164) | 0.068 / 0.127 / 0.215 (0.062 / 0.121 / 0.211) | **0.067 / 0.115 / 0.171 (0.067 / 0.112 / 0.165)** |
+| after a top (`cu`), 2–5 s / 5–10 s: back 500 m / 1 km / 2 km | 0.37 / 0.42 / 0.44; 0.05 / 0.12 / 0.21 | 0.32 / 0.41 / 0.45; 0.05 / 0.11 / 0.18 | 0.39 / 0.45 / 0.44; 0.08 / 0.15 / 0.18 |
+| on the flat to a % mark, mid: leaving / back in the block | 0.165 / 0.111 | 0.149 / 0.077 | 0.159 / 0.064 |
+| the block's share at tops 50–75 / 75–90 / 90 %+ | 0.459 / 0.359 / 0.316 | 0.483 / 0.410 / 0.354 | **0.456 / 0.377 / 0.318** |
+| **the block 1 km out** / per-rider Brier / AUC (700 races) | **3.21** | 3.72 / 0.1993 / 0.804 | **3.34 / 0.1954 / 0.805** |
+| last-km races: the block at the last climb's foot / out of it at the top / 1 km out | 5.99 / 0.324 / 3.19 | 4.14 / 0.244 / 3.73 | 3.66 / 0.229 / 3.31 |
+| the climbs' error (`s72.py`) | | 14.8 (25.8) | 16.5 (29.5) |
+| W′ at the feet: median / p10 / under 0.1 | 0.70 / 0.25 / 4.5 % | 0.68 / 0.21 / 6.0 % | 0.69 / 0.21 / 6.2 % |
+
+- **Nearer real:** comebacks by the gap's age and, behind the block, at 500 m to 2 km on both folds; 5–15 s gaps at % marks (0.199 →
+  0.174); the block's share at tops from halfway and 1 km out, and who is in it (per rider 0.1993 → 0.1954).
+- **Away from real:** riders 2–5 s behind at a % mark come back less (0.371, real 0.412); the last climb's foot on last-km races holds
+  fewer riders (4.14 → 3.66, real 5.99: gaps that opened before it stay open) and the climbs' error rises with it (its final gaps: the
+  dropped stay out longer); back in the block on the flat 0.064 (real 0.111).
+- **The move's picks:** unchanged (0.74 → 0.76). By their gap at the move's end the sim's picks come back as real ones do (still out 2 min
+  on from 2–5 s 0.38 against 0.42, from 5–10 s 0.65 against 0.71); they end the move twice as far back. That is the move, not the regroup.
+
+### The forecast (training harness, 100 + 70 runs, seed 1, common random numbers; Δ against sim-w1-default's head; `s74.py`)
+
+| | fold A | last km / rest (476 / 924) | fold B | last km / rest (512 / 888) |
+|---|---|---|---|---|
+| built | +0.0007 [−0.0001, +0.0016] | +0.0006 / +0.0008 | +0.0001 [−0.0007, +0.0009] | −0.0004 / +0.0004 |
+
+As counted +0.0007 / +0.0002. By checkpoint fold A's loss is at 25 % (+0.0033), fold B's at 50 % (+0.0011); nothing from 75 % on.
+**The riders' order:** place Spearman within ±0.004 everywhere (n.s.); in the real front group (AUC) on last-km races from the start
++0.004 / +0.006, at 1.5 km +0.002 / +0.003 \* (fold B); the order within it n.s. **The front group at the line from the start moves
+to real:** last-km races 2.54 → 2.30 (real 2.43), 2.60 → 2.34 (2.19); the rest 3.43 → 3.08 (2.67), 3.42 → 3.08 (2.64).
+
+### What was built (on `task-74-comebacks`)
+
+- **`engine.ts`:** `Race.why` replaces `Race.legs` (TASK-71): why each rider left their group — WHY_MOVE (a move's pick, w2MoveOff),
+  WHY_CLIMB (dropped on a climb), WHY_LEGS (couldn't pay the pace), WHY_CHOICE (let it go, waiting); 0 again once their group catches one.
+- **`racing.ts` regroupOf** (replaces the reach-by-gap rule and TASK-71's "all on their legs don't regroup"): per group, the band of its
+  gap to the last rider ahead (reachS; out to a farther band only 2 s past its edge, REGROUP_HYST_S); on entering a band, nearer or
+  farther, one decision: ride up with chance p[why][band] the first time any of its riders decides in that band since they last
+  caught a group, p.again[band] after (× the team's reaction level; a counter hash of the run's seed, the group's head and the second,
+  so the run's other draws stay as they were); not while a move is under way ahead (letMovesGo). Riding up: the speed that closes the
+  gap in closeS[band], now with the group ahead's draft near it (airOf, as the engine works it out). Not riding up, with hold: no
+  faster than the group ahead. The sit-up's chase is its own branch (as before: within its reach of a mixed front over a top).
+- **`options.ts`:** the regroup's options are per band (reachS, closeS, p by why and again, hold); REGROUP (X2) and REGROUP_5 (X4) in the
+  new form (REGROUP_5 with TASK-71's rule as p legs / climb 0); **REGROUP_74** for X5: bands 5 / 15 s, closeS 30 / 60 s, p [1, 0.2] for
+  every why, again [0.25, 0], hold; **SIT_UP** q 0.3 → 0.5, reachS 6 → 8 s.
+- Fitted on fold A (`search.log`; one score over the comebacks behind the block at 1 km, after tops, at % marks and after tops to the
+  next mark, and the block 1 km out: head 33.2, built 11.9). Steps on the way, each kept: the hold (without it no p flattens the age);
+  the decision on entering only, with a 2 s margin at a band's edge (deciding again every second it sat at the edge brought old gaps
+  back 0.62); the again class (by group it brought fragments of a chasing group back as fresh, 5–15 s at % marks 0.18–0.19); deciding on
+  falling into 5–15 s too (the real early comebacks from there). The grid: p 0.55–1 × again 0–0.5 × p (5–15 s) 0–0.3 × closeS 15–40 s ×
+  SIT_UP q 0.3–0.7, reach 6–8 s.
+- Tests: the regroup by why (a rider dropped on their legs rides back with p.legs 1, not with 0), X5's regroup and sit-up, Race.why on
+  a drop; the races-ridden baseline test's timeout 60 → 120 s (it takes ~60 s on the shared machine, sim-w1-default too). `npm test`
+  (fixtures linked from the main checkout) and `tsc` pass.
+
+**Tried and not built** (removed):
+
+| | picks: gap at the move's end (median), still out 2 min on | out 30 s after the move, early / halfway / last 10 % | block 1 km out | forecast A / B |
+|---|---|---|---|---|
+| real | 5.1 s, 0.61 | 0.138 / 0.155 / 0.152 | 3.21 | |
+| built | 9.9 s, 0.76 | 0.130 / 0.159 / 0.167 | 3.34 | +0.0007 / +0.0001 |
+| + the picks ride after the move at 1 × CP from their reaction on (MOVE_CHASE) | 7.4 s, 0.71 | 0.100 / 0.127 / 0.128 | 3.60 | +0.0004 / +0.0006 |
+
+At 1.05 × CP their power was real (1.02) and the gap 6.4 s, but they stayed in the chain (out 0.09); MOVE_SHIFT +0.4 to +1.2 moved the
+draw's picks 0.22 → 0.27 and the outs only 0.09 → 0.10 (one shock per move, τ 6.1). Also: deciding again every 30 s (a hazard) —
+5–15 s at % marks 0.23–0.28; holding in the 5–15 s band without deciding on falling into it — old gaps back 0.67–0.73.
+
+### What it means, and next
+
+- **Who comes back is how far, not why.** Real comebacks hardly depend on why the gap opened (legs on the flat a little less) or how long
+  ago; the sim's depended on its age because a sim group's pace is steady. The regroup now is a decision per gap band and the rest hold;
+  that set comebacks right by size and age behind the block, and the block to real at tops and 1 km out.
+- **The move's picks are the move's question.** Real picks ride the move as hard as its holders and end it 5 s back; the sim's ride their
+  own pace and end it 10 s back. Riding as hard, the sim's stay in the chain behind the group (its draft near the group ahead), so its
+  moves drop fewer than real. For TASK-75 / 76: real picks lose the wheel at the start (the jump, the late reaction) and then ride
+  parallel; draw the gap they lose there, not the power after, or let the draw's picks off the group ahead's draft.
+- **For TASK-75:** the block at the last climb's foot on last-km races is smaller still (3.66, real 5.99): gaps that opened before it now
+  stay open; the late moves' and the climb's own selection (TASK-75) should be measured on this base. The sim has half again as many
+  5–15 s gaps as real ones (climbs' and moves'), and back in the block on the flat is low (0.064 against 0.111).
+- **For TASK-76:** p (5–15 s) 0.2, again 0.25 and SIT_UP q / reach are on a flat score surface (11.9–20 for the neighbours); the forecast
+  ties (+0.0007 / +0.0001, n.s.).
+
+Scratch (none in git): `t74/`.
+- `cb/` (`cb.ts`: the comebacks by why; `run.sh`; `out/real|h|B0|B1|F` A, B), `py/` (`cbl.py` the loader, `tab1.py` the cause table,
+  `cov.py` + `cov.txt` the covariates, `key.py` the comebacks and yardsticks score, `fmk.py` the moves' picks, `ex*.py` the diagnostics).
+- `fm/` (`fm.ts` + the gap at the move's end, `real.ts`, `sim.ts`, `runreal.sh`), `ab/`, `cu/`, `ys/` (t72's yardsticks on X5),
+  `yrun.sh`, `ev.sh`, `rg.py`, `grid1.sh`, `grid2.sh`, `mk.sh` + `envs.pl` (the mirror), `head-src/` (sim-w1-default's src), `big/`
+  (`A|B-head`, `B0`, `B1`, `F`), `run.sh`, `s74.py`, `search.log`; `code.patch` (the commit).
