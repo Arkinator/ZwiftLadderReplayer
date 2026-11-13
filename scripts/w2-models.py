@@ -7,7 +7,8 @@ Also the route table (how often each climb is raced hard), without the held race
 keyed by route name (Wattson knows the route by name), and the HUD's vELO weight by race share.
 Ladder Buddy's code and data are only read.
 The sprint model is not refitted here: since TASK-50 (doc-6) it is fitted on this repo's own rows
-(the training races' groups 1 km out, ladder + ZwiftPower bests), and the file's entry is kept.
+(the training races' groups 1 km out, or at a finale climb's foot since TASK-69; ladder + ZwiftPower
+bests), and the file's entry is kept.
 
   ../zwiftLadderBuddy/ml/.venv/bin/python scripts/w2-models.py
 """

@@ -1,13 +1,13 @@
 import type { Side } from '../model/types';
 import type { SimCourse } from './course';
 import { gradeAt } from './course';
-import { aeroShare, holdPower, newNoise, resistance, startRace, step, type Group, type Policy, type Race } from './engine';
+import { aeroShare, holdPower, layOut, newNoise, resistance, riderPos, startRace, step, tailOf, type Group, type Policy, type Race } from './engine';
 import { climbFactorAt } from './effort';
 import { gaussian, mulberry32, type Random } from './random';
 import { onTheDay, type SimRider } from './rider';
 import type { Behaviour } from './behaviour';
 import { climbPaceAt, lookup, simOptions } from './options';
-import { DROP_EASE, w2Begin, w2Climbs, w2Draw, w2Dropped, w2Finish, w2Glued, w2Second, w2Spent, w2VeloOrder, w2VeloRated, w2VeloWeight, type W2Draw, type W2Run, type W2Start } from './w2';
+import { w2Begin, w2ClimbAt, w2Climbs, w2Draw, w2Dropped, w2Finish, w2Glued, w2Move, w2MoveOff, w2Second, outEase, w2Spent, w2VeloOrder, w2VeloRated, w2VeloWeight, type W2Draw, type W2Run, type W2Start } from './w2';
 
 // One race over the whole course, as the baseline and the plans ride it. Everyone rides at their race
 // pace (PACE of CP), harder up the climbs and easier down, and holds the wheel ahead as long as their
@@ -56,9 +56,10 @@ const SIT_IN = 0.85, CHASE = 0.15;
  * A move's group reacts to it this late, s: each rider's delay drawn from an exponential with this mean (at most
  * REACT_MAX_S), riding on at their own pace in the draft till then (engine.ts Intent.late). Real moves (TASK-64,
  * training races): the riders who hold the wheel raise their power a median 3 s after the launch, a quarter 7 s
- * or more, and 27 % of them not at all in a move under 15 s. Teammates told beforehand react at once.
+ * or more, and 27 % of them not at all in a move under 15 s. Teammates told beforehand react at once. Refitted with LAG_S
+ * (engine.ts, TASK-72): 6 → 12 (the holders' reaction a median 5 s late, 90 % reacting; real 4 s, 85 %).
  */
-export const REACT_S = 6, REACT_MAX_S = 15;
+export const REACT_S = 12, REACT_MAX_S = 15;
 /** Ordered to chase a rival: this much harder than their pace. Waiting for a rider they protect: this share of it. */
 const CHASE_ORDER = 0.3, WAIT = 0.6;
 /** A lead-out starts this far before the sprinter's launch. */
@@ -89,6 +90,8 @@ export interface RunPlan {
 /** One run's draw, shared by a plan and its baseline. */
 export interface Draw {
   day: SimRider[];
+  /** The riders as scouted (the climbs' drop model reads their bests, as it was fitted: TASK-68). */
+  base: SimRider[];
   sprint: { at: number; power: number }[];
   /** Where each rider would attack, m from the start. */
   attacks: number[][];
@@ -164,6 +167,36 @@ const paceAt = (race: Race, i: number, g: Group, grade: number) => {
   return f !== null ? paceCp(r) * f : onGrade(r, race.wbal[i], grade, paceF(race, g, grade));
 };
 
+/**
+ * TASK-72 (doc-6): racing near another group. Off the climbs real riders ride harder the nearer the group ahead (alone: 0.72–0.82
+ * × CP a minute or more behind it, 0.88–0.94 within 15 s) and a front harder with a group close behind it (alone 0.92–0.96 × CP
+ * with one within 15 s); the pace table holds the average over gaps, and the sim's riders rode the same 0.80–0.88 × CP near a
+ * group or far from one (training races, fold A, |grade| < 2 %, no move under way, 60 s in to 1.5 km out; one reading for
+ * real streams and sim runs). On the pace where it was read (grades under 2 %, off the listed climbs; on a 4 % climb a front
+ * defending pulled away from its chasers): e^(ahead[size][gap ahead] + behind[size][gap behind]), by the group's size (1, 2–3,
+ * 4+), the gap from its head to the last rider of the group ahead (none: the front; < 5, 5–15, 15–30,
+ * 30–60, 60+ s) and from its last rider to the head of the group behind (none; < 5, 5–15, 15–30, 30+ s), fitted on fold A to
+ * the real power ÷ CP by size and gaps (checked on fold B).
+ */
+export const NEAR = {ahead: [[0.0061, 0.0646, 0.0598, 0.0338, 0.0163, -0.0672], [0.0845, 0.0053, 0.0539, 0.0282, 0.0071, -0.0354], [0.0351, -0.07, -0.001, 0.0047, -0.0114, -0.0376]], behind: [[0, 0.0115, 0.0677, 0.0562, 0.0062], [0, 0.0045, 0.0113, -0.0231, -0.0424], [0, 0.0747, 0.054, 0.0169, -0.0086]]};
+const NEAR_AHEAD_S = [5, 15, 30, 60], NEAR_BEHIND_S = [5, 15, 30], NEAR_GRADE = 0.02;
+const nearBin = (gapS: number, edges: number[]) => { if (!Number.isFinite(gapS)) return 0; let b = 1; while (b - 1 < edges.length && gapS >= edges[b - 1]) b++; return b; };
+/** NEAR's factor for group g (k its place, front first) on its pace where it was read: on grades under NEAR_GRADE, off the listed climbs (1 elsewhere). */
+function nearOf(race: Race, g: Group, k: number, grade: number): number {
+  if (Math.abs(grade) >= NEAR_GRADE) return 1;
+  for (const c of race.course.climbs ?? []) if (g.pos >= c.fromM && g.pos < c.toM) return 1;
+  const n = g.members.length, sz = n <= 1 ? 0 : n <= 3 ? 1 : 2, next = k > 0 ? race.groups[k - 1] : null, back = race.groups[k + 1];
+  const a = next ? Math.max(0, tailOf(race, next) - g.pos) / Math.max(1, g.v) : NaN, b = back ? Math.max(0, tailOf(race, g) - back.pos) / Math.max(1, g.v) : NaN;
+  return Math.exp(NEAR.ahead[sz][nearBin(a, NEAR_AHEAD_S)] + NEAR.behind[sz][nearBin(b, NEAR_BEHIND_S)]);
+}
+
+/**
+ * The parts of a race behaviour.ts counts moves in: its thirds, the last of them to 90 %, then the last 10 %. TASK-72 (doc-6):
+ * each part's share spread over its own length (they were spread over 0.3 each, which put 0.268 of the moves into 0.233 of the
+ * race too few); with the training races' shares (options.ts TYPICAL_67) the sim's moves per tenth of a race came out
+ * front-loaded (1.41 … 0.64 / 0.63 / 0.40 against a real 0.92 … 1.06 / 0.98 / 0.57); spread this way 1.16 … 1.00 / 0.95 / 0.46.
+ */
+const PART_LEN = [1 / 3, 1 / 3, 0.9 - 2 / 3, 0.1];
 /** Where a rider attacks in one run, m from the start: as many as their rate gives (Poisson), placed by where and on what they attack. */
 function attackPlan(course: SimCourse, b: Behaviour, rnd: Random): number[] {
   const bins = Math.max(1, Math.floor(course.lengthM / BIN_M)), w = new Float64Array(bins);
@@ -173,8 +206,8 @@ function attackPlan(course: SimCourse, b: Behaviour, rnd: Random): number[] {
   let total = 0;
   for (let k = 0; k < bins; k++) {
     const frac = (k + 0.5) / bins, part = frac >= 0.9 ? 3 : Math.min(2, Math.floor(frac * 3));
-    // Each part's share spread over its length (the thirds before the last 10 % are 0.3, 0.3, 0.3).
-    w[k] = (b.attackWhere[part] / (part === 3 ? 0.1 : 0.3)) * (gradeAt(course, (k + 0.5) * BIN_M) >= 0.02 ? onClimb : offClimb);
+    // Each part's share spread over its own length (behaviour.ts counts thirds of the race before the last 10 %, then it).
+    w[k] = (b.attackWhere[part] / PART_LEN[part]) * (gradeAt(course, (k + 0.5) * BIN_M) >= 0.02 ? onClimb : offClimb);
     total += w[k];
   }
   // Poisson count by inversion.
@@ -196,7 +229,7 @@ export function drawRun(course: SimCourse, riders: SimRider[], bs: Behaviour[] |
   const day = onTheDay(riders, rnd, spread);
   const sprint = day.map((r, i) => ({ at: (bs?.[i].sprintM ?? SPRINT_M) + SPRINT_SPREAD_M * (2 * rnd() - 1), power: r.p15 * Math.max(0.7, 1 + SPRINT_LUCK * gaussian(rnd)) }));
   const attacks = bs ? bs.map((b) => attackPlan(course, b, rnd)) : riders.map(() => []);
-  return { day, sprint, attacks, seed, ...(simOptions().w2 ? { w2: w2Draw(w2Climbs(course).length, riders.length, rnd) } : {}) };
+  return { day, base: riders, sprint, attacks, seed, ...(simOptions().w2 ? { w2: w2Draw(w2Climbs(course).length, riders.length, rnd) } : {}) };
 }
 
 /** One run's state beyond the engine's: attacks under way, who lets whom go, the plan's progress. */
@@ -212,6 +245,8 @@ interface State {
   letGo: Int32Array;
   /** When each rider reacts to the move under way in their group (s; REACT_S). */
   reactAt: Float64Array;
+  /** W2, off the listed climbs: until when (s) a rider who couldn't hold a move is dropped by it (w2MoveOff, TASK-72). */
+  mvDrop: Float64Array;
   /** The plan's attacks: started at (s; NaN: not yet), ended (true: over). */
   planT0: Float64Array;
   planFrom: Float64Array;
@@ -233,9 +268,8 @@ interface State {
   pace: { p: number; sits: boolean; chases: boolean }[];
   /** sitUp: per listed climb, whether the front sits up over its top in this run (1). */
   sitUp: Uint8Array;
-  /** W2: the top of the climb each rider was last dropped on, and the power they ride from there to it (TASK-67). */
-  dropTop: Float64Array;
-  dropP: Float64Array;
+  /** W2's run (the climbs' draw), once begun. */
+  w2: W2Run | null;
 }
 
 const orderOf = (s: State, i: number, pos: number): Order | null => {
@@ -243,32 +277,46 @@ const orderOf = (s: State, i: number, pos: number): Order | null => {
   return o && pos >= o.fromM ? o.order : null;
 };
 
-/** Whether rider j goes with an attack by rider i (of the other team, or a teammate's in the plan). */
+/**
+ * Whether rider j goes with an attack by rider i. Ordered to sit in or to protect a teammate, they let it go. With the models
+ * (W2) everyone else goes with it: who can't hold it was drawn by ability (w2MoveOff, TASK-72). Without, of the other team
+ * (or a teammate's in the plan) as often as they go with moves, on W′ left.
+ */
 function goesWith(race: Race, s: State, i: number, j: number, pos: number): boolean {
-  const r = race.riders[i], q = race.riders[j];
-  if (race.wbal[j] < FOLLOW_WBAL * q.wPrime) return false;
   const o = orderOf(s, j, pos);
   if (o?.kind === 'sitIn' || o?.kind === 'protect') return false;
+  if (s.w2) return true;
+  const r = race.riders[i], q = race.riders[j];
+  if (race.wbal[j] < FOLLOW_WBAL * q.wPrime) return false;
   if (q.side === r.side) return false;
   if (o?.kind === 'cover' || (o?.kind === 'chase' && o.rider === i)) return true;
   return s.rnd() < (s.bs ? s.bs[j].follow : 0);
 }
 
-/** Everyone in the attacker's group but the attackers decides: go with it, or let it go. */
-function react(race: Race, s: State, attackers: number[], g: Group, record: boolean, planned = -1) {
+/**
+ * Everyone in the attacker's group but the attackers decides: go with it, or let it go. On a listed climb (W2) no one
+ * decides: the climb's drop draw picks who can't hold it at the move's power `power` for `durS` (w2.ts w2Move, TASK-68),
+ * and the rest go with it, on the wheel whatever it costs (policy: glued). Off the listed climbs (W2) the move's own draw
+ * picks who can't hold it (w2MoveOff, TASK-72): they drop for its length (mvDrop; not on their legs, so they may regroup once
+ * it is over) and the rest go with it, glued, unless ordered to let it go.
+ */
+function react(race: Race, s: State, attackers: number[], g: Group, record: boolean, planned = -1, power = 0, durS = 0) {
+  const k = s.w2 ? w2ClimbAt(s.w2, g.pos) : -1;
+  if (k >= 0) w2Move(s.w2!, k, g.members, attackers[0], g.pos, power, durS, g.v);
+  const off = s.w2 && k < 0 ? new Set(w2MoveOff(s.w2, g.members, attackers[0], g.pos, power, durS, gradeAt(race.course, g.pos), gaussian(s.rnd), () => s.rnd())) : null;
   for (const j of g.members) {
+    if (attackers.includes(j)) continue;
+    if (off?.has(j)) { s.mvDrop[j] = Math.max(s.mvDrop[j], race.t + Math.max(1, durS)); continue; }
     // Teammates told beforehand (the plan's followers, on the team's voice chat) are on the wheel when it goes.
-    if (attackers.includes(j) || (planned >= 0 && s.inOn[j].includes(planned))) continue;
+    if (planned >= 0 && s.inOn[j].includes(planned)) continue;
     s.reactAt[j] = race.t + Math.min(REACT_MAX_S, -REACT_S * Math.log(1 - s.rnd()));
-    if (goesWith(race, s, attackers[0], j, g.pos)) {
+    if (k >= 0 || goesWith(race, s, attackers[0], j, g.pos)) {
       // Caught out, they take up its speed late and close the gap in the draft (engine.ts LAG_S).
       if (record) s.rec.followers.add(j);
     } else s.letGo[j] = attackers[0];
   }
 }
 
-/** A move started or ended this second: every group's "attack under way" (attackIn) is worked out again. */
-const movesChanged = (race: Race) => { for (const g of race.groups) if (g.memo) g.memo.att = -1; };
 
 /** Launches rider i's next attack of their own if they've reached it with the legs for it. */
 function naturalAttack(race: Race, i: number, g: Group, lineM: number, sprintAt: number, s: State, d: Draw) {
@@ -287,10 +335,9 @@ function naturalAttack(race: Race, i: number, g: Group, lineM: number, sprintAt:
   }
   s.since[i] = race.t;
   s.until[i] = race.t + b.attackS * durK;
-  movesChanged(race);
   // A share of the scouted CP (the riders' attackPower was measured on it; the sim's CP is cpScale × that).
   s.power[i] = b.attackPower * powK * (r.cp / (simOptions().cpScale ?? 1));
-  react(race, s, [i], g, false);
+  react(race, s, [i], g, false, -1, s.power[i], s.until[i] - race.t);
 }
 
 /** The plan's attack for rider i, if it is under way: its power this second; null otherwise. */
@@ -310,18 +357,18 @@ function planAttack(race: Race, i: number, g: Group, s: State): number | null {
     if (g.pos < p.fromM) return null;
     s.planT0[a] = race.t;
     s.planFrom[a] = g.pos;
-    react(race, s, p.riders, g, key, a);
+    const k0 = p.riders.indexOf(i), durS = p.untilM !== null ? (p.untilM - g.pos) / Math.max(1, g.v) : p.durS ?? 0;
+    const pw = p.flat ? Math.min(race.riders[i].p5, holdPower(race.riders[i], Math.max(FLAT_MIN_S, durS), Math.max(0, race.wbal[i]))) : p.power[k0];
+    react(race, s, p.riders, g, key, a, pw, durS);
     if (key) s.rec.startGroup = [...g.members];
     for (const k of p.riders) { s.since[k] = race.t; s.until[k] = Infinity; }
-    movesChanged(race);
-  }
+    }
   const t = race.t - s.planT0[a];
   const done = p.untilM !== null ? g.pos >= p.untilM : t >= (p.durS ?? 0);
   if (done) {
     s.planDone[a] = 1;
     for (const k of p.riders) s.until[k] = race.t;
-    movesChanged(race);
-    return null;
+      return null;
   }
   if (key && Number.isNaN(s.rec.emptyAtM) && race.wbal[i] < 0.02 * race.riders[i].wPrime) s.rec.emptyAtM = g.pos;
   const k = p.riders.indexOf(i);
@@ -347,8 +394,8 @@ function following(i: number, g: Group, s: State): boolean {
 
 /** This second's scratch for a group. */
 const memo = (race: Race, g: Group) => {
-  const m = g.memo ?? (g.memo = { t: -1, pace: NaN, ahead: -1, f: NaN, att: -1 });
-  if (m.t !== race.t) { m.t = race.t; m.pace = NaN; m.ahead = -1; m.f = NaN; m.att = -1; }
+  const m = g.memo ?? (g.memo = { t: -1, pace: NaN, ahead: -1, f: NaN });
+  if (m.t !== race.t) { m.t = race.t; m.pace = NaN; m.ahead = -1; m.f = NaN; }
   return m;
 };
 
@@ -397,7 +444,8 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
     if (at > mine) return { p: p * WAIT, sits: false, chases: false };
   }
   const up = ahead(race, g, r.side), mate = (up & 1) > 0, opp = (up & 2) > 0;
-  const k = race.groups.indexOf(g), next = k > 0 ? race.groups[k - 1] : null;
+  // The gap to the group ahead is to its last rider (TASK-70: groups have a length).
+  const k = race.groups.indexOf(g), next = k > 0 ? race.groups[k - 1] : null, nextGapM = next ? Math.max(0, tailOf(race, next) - g.pos) : NaN;
   const rg0 = simOptions().regroup, su = simOptions().sitUp;
   // TASK-57 (sitUp): over a top where the front sits up, chasers within its reach of a group of both teams ride up to it in its closeS.
   const over = !!su && sitsUp(race, s, g.pos, su.afterM);
@@ -405,18 +453,19 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
   // Within reach: regroup's, times the team's reaction level (planner's passive / aggressive; 1 as they race).
   const reach = rg ? rg.reachS * (s.bs[i].fight ?? 1) : 0;
   // Regroup's sitters: with the group ahead within reach, up to it rather than sitting in.
-  const bridging = !!rg?.sitters && !!next && (next.pos - g.pos) / Math.max(1, g.v) <= reach;
+  const bridging = !!rg?.sitters && !!next && nextGapM / Math.max(1, g.v) <= reach;
   if (mate && !opp && !bridging) return { p: p * SIT_IN, sits: true, chases: false };
-  let q = p;
+  let q = p * nearOf(race, g, k, grade);
   if (opp && !mate) {
     // R1: harder with the group ahead within reach.
     const rc = simOptions().react;
-    const near = !!rc?.bridgeS && !!next && (next.pos - g.pos) / Math.max(1, g.v) <= rc.bridgeS;
+    const near = !!rc?.bridgeS && !!next && nextGapM / Math.max(1, g.v) <= rc.bridgeS;
     q = p * (1 + (near ? rc!.bridge ?? 0 : rc?.chase ?? CHASE) * s.bs[i].chase);
   }
-  // Regroup: with the group ahead within reach, ride at the speed that closes the gap in closeS (W′ pays for it).
-  if (rg && next) {
-    const gapM = next.pos - g.pos;
+  // Regroup: with the group ahead within reach, ride at the speed that closes the gap in closeS (W′ pays for it). Not a group whose
+  // riders all lost the wheel on their legs (TASK-71): they come back as the race brings them, or when the front sits up.
+  if (rg && next && (rg !== rg0 || !g.members.every((j) => race.legs[j]))) {
+    const gapM = nextGapM;
     // R2: not up to a group with a move under way in it (holding its speed would hold any move): the move is chased as usual, and regrouped with once over.
     const moving = !!rg.letMovesGo && next.members.some((j) => race.t < s.until[j]);
     if (!moving && gapM / Math.max(1, g.v) <= reach) {
@@ -430,7 +479,7 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
   // sitUp: and a group of both teams with a group behind within its reach eases, waiting for it.
   if (over) {
     const back = race.groups[k + 1];
-    if (back && (g.pos - back.pos) / Math.max(1, back.v) <= su!.reachS && mixed(race, g)) q *= su!.ease;
+    if (back && (tailOf(race, g) - back.pos) / Math.max(1, back.v) <= su!.reachS && mixed(race, g)) q *= su!.ease;
   }
   return { p: q, sits: false, chases: opp && !mate };
 }
@@ -453,13 +502,6 @@ function sitUpDraw(course: SimCourse, seed: number): Uint8Array {
   for (let k = 0; k < cs.length; k++) out[k] = rnd() < su.q ? 1 : 0;
   return out;
 }
-
-/** Whether someone in the group is attacking this second (their own move or the plan's). */
-const attackIn = (race: Race, s: State, g: Group) => {
-  const m = memo(race, g);
-  if (m.att < 0) { m.att = 0; for (const j of g.members) if (race.t < s.until[j]) { m.att = 1; break; } }
-  return m.att > 0;
-};
 
 /** What rider i rides at in group g this second: their own pace, or in a group the group's (`own`: their pace, if worked out already). */
 function groupPower(race: Race, i: number, g: Group, grade: number, s: State | null, own = paceIn(race, i, g, grade, s)): number {
@@ -488,12 +530,16 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2R
     if (s) {
       const pa = plan ? planAttack(race, i, g, s) : null;
       if (pa !== null) return { power: pa, hold: Infinity, front: true };
+      // W2: couldn't hold a move off the listed climbs (TASK-72): dropped, at their own pace, till the move is over.
+      if (w2 && race.t < s.mvDrop[i]) return { power: paceAt(race, i, g, grade), hold: 0, dropped: true, move: true };
       // In on a teammate's attack: on the wheel, at their own pace, as long as their legs hold it.
       if (plan && s.inOn[i].length && following(i, g, s)) return { power: paceIn(race, i, g, gradeAt(race.course, g.pos), s).p, hold: Infinity };
-      // W2: dropped on this climb, from here to its top at a share of what the group's pace cost them where they lost it (TASK-67).
-      if (w2 && w2Dropped(w2, i, g.pos)) {
-        if (s.dropTop[i] !== w2.dropTop[i]) { s.dropTop[i] = w2.dropTop[i]; s.dropP[i] = DROP_EASE * groupPower(race, i, g, grade, s); }
-        return { power: s.dropP[i], hold: 0 };
+      // W2: dropped on this climb, from their own place in the group (TASK-70: behind its head) to its top, at the block's pace
+      // eased as real outs ease (w2.ts OUT_EASE, TASK-72). They leave the riders the draw kept; with only dropped riders of the
+      // same block around they ride together, holding the wheel as their legs allow.
+      if (w2 && w2Dropped(w2, i, riderPos(race, g, i))) {
+        const k = w2ClimbAt(w2, g.pos), f = w2.dropF[i], kept = k >= 0 && g.members.some((j) => j !== i && w2.z[k * race.riders.length + j] === w2.z[k * race.riders.length + i] && !w2Dropped(w2, j, riderPos(race, g, j)));
+        return { power: (Number.isFinite(f) ? paceCp(r) * f : paceAt(race, i, g, grade)) * outEase(k >= 0 ? w2.climbS[k] : NaN), hold: kept || k < 0 ? 0 : Infinity, dropped: true };
       }
       naturalAttack(race, i, g, lineM, at, s, d);
       if (race.t < s.until[i]) return { power: s.power[i], hold: Infinity, front: true };
@@ -511,12 +557,14 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2R
       if (own.sits) s.rec.sitS[i]++;
     }
     // Letting a move go: no more than their own pace to keep the attacker's wheel. Waiting for a rider they protect: not at all.
-    const a = s ? s.letGo[i] : -1, letting = a >= 0 && race.t < s!.until[a] && g.members.includes(a);
+    // On a listed climb (W2) no one lets a move go, one launched before it either: the climb's draw decides (w2Move, TASK-68).
+    const onClimb = !!w2 && w2ClimbAt(w2, g.pos) >= 0;
+    const a = s && !onClimb ? s.letGo[i] : -1, letting = a >= 0 && race.t < s!.until[a] && g.members.includes(a);
     const o = s ? orderOf(s, i, g.pos) : null;
     const waiting = o?.kind === 'protect' && groupOf(race, o.rider) > race.groups.indexOf(g);
-    // W2: on the wheel whatever it costs where the models say so, but not while a move is under way in the group: then legs decide.
-    // climbDebt: nor with W′ in full debt on a climb of 3 min+.
-    const glue = !!w2 && !waiting && !letting && w2Glued(w2, i, g.pos) && !w2Spent(w2, i, g.pos) && !(s && attackIn(race, s, g));
+    // W2: on the wheel whatever it costs where the models say so, moves too: their draws have decided who can't hold them (w2Move on
+    // a listed climb, w2MoveOff off them). climbDebt: not with W′ in full debt on a climb of 3 min+.
+    const glue = !!w2 && !waiting && !letting && w2Glued(w2, i, riderPos(race, g, i)) && !w2Spent(w2, i, g.pos);
     // R1: letting it go still fights for the wheel: everyone alike (the riders' own readiness to close gaps predicts no better), scaled by the team's reaction level.
     // R2: less so the longer the move has gone on (fightS: the fight falls by e every fightS seconds).
     const rc = simOptions().react, age = letting ? race.t - s!.since[a] : 0;
@@ -555,6 +603,7 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
   if (from) {
     race.t = from.t;
     race.groups = from.groups.map((g) => ({ pos: g.pos, v: g.v, members: [...g.members] }));
+    for (const g of race.groups) layOut(race, g);
     for (let i = 0; i < n; i++) race.wbal[i] = from.wbal[i] * d.day[i].wPrime;
     if (from.spent) for (let i = 0; i < n; i++) race.spent[i] = from.spent[i] * d.day[i].wPrime;
     race.finish.set(from.finish);
@@ -577,14 +626,15 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     if (plan.sprint) for (const i of [plan.sprint.sprinter, ...plan.sprint.leadOut]) roled[i] = 1;
   }
   const s: State | null = bs || plan ? {
-    bs, plan, next: new Int32Array(n), since: new Float64Array(n), until: new Float64Array(n), power: new Float64Array(n), letGo: new Int32Array(n).fill(-1), reactAt: new Float64Array(n),
+    bs, plan, next: new Int32Array(n), since: new Float64Array(n), until: new Float64Array(n), power: new Float64Array(n), letGo: new Int32Array(n).fill(-1), reactAt: new Float64Array(n), mvDrop: new Float64Array(n),
     planT0: new Float64Array(plan?.attacks.length ?? 0).fill(NaN), planFrom: new Float64Array(plan?.attacks.length ?? 0), planDone: new Uint8Array(plan?.attacks.length ?? 0),
     inAttack, inOn, roled, protected: prot, rnd: mulberry32(d.seed ^ 0x9e3779b9), rec, counted: new Float64Array(n).fill(-1),
     paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n), sitUp: sitUpDraw(course, d.seed),
-    dropTop: new Float64Array(n).fill(NaN), dropP: new Float64Array(n),
+    w2: null,
   } : null;
   // W2 with someone the models know; a race of strangers (no profiles) is ridden as W1.
-  const w2 = d.w2 && d.day.some((r) => r.ml) ? w2Begin(course, d.day, d.w2, from, race.wbal) : null;
+  const w2 = d.w2 && d.day.some((r) => r.ml) ? w2Begin(course, d.day, d.w2, from, race.wbal, d.base) : null;
+  if (s) s.w2 = w2;
   const pol = policy(course.lengthM, d, s, rec, w2);
   const cpM = (c: number) => ((c + 1) / CHECKPOINTS) * course.lengthM;
   const pos = new Float64Array(n), prev = new Float64Array(n);
@@ -592,7 +642,7 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     // Riding on: where everyone is, and none of the attacks they would have made before here.
     for (let i = 0; i < n; i++) if (!Number.isNaN(from.finish[i])) pos[i] = course.lengthM;
     for (const g of race.groups) for (const i of g.members) {
-      pos[i] = g.pos;
+      pos[i] = riderPos(race, g, i);
       if (s) while (s.next[i] < d.attacks[i].length && d.attacks[i][s.next[i]] <= g.pos) s.next[i]++;
     }
   }
@@ -619,8 +669,8 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
       race.t = t0 + 1;
     } else step(race, pol);
     onStep?.(race);
-    for (const g of race.groups) for (const i of g.members) pos[i] = g.pos;
-    if (w2) w2Second(w2, race.groups, race.power, prev);
+    for (const g of race.groups) for (const i of g.members) pos[i] = riderPos(race, g, i);
+    if (w2) w2Second(w2, race.groups, race.power, prev, race.back);
     // A light run without a key point records nothing on the way, only who finished (below, as ever).
     if (light && keyM === null) { for (let i = 0; i < n; i++) if (!Number.isNaN(race.finish[i]) && prev[i] < course.lengthM) pos[i] = course.lengthM; continue; }
     for (let i = 0; i < n; i++) {

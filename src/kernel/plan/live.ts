@@ -81,7 +81,8 @@ export function startAt(race: RaceData, riders: SimRider[], lengthM: number, t: 
   let cur: typeof live = [];
   const close = () => {
     if (!cur.length) return;
-    groups.push({ pos: cur.reduce((s, x) => s + x.pos, 0) / cur.length, v: Math.max(1, cur.reduce((s, x) => s + x.v, 0) / cur.length), members: cur.map((x) => x.i) });
+    // A group's place is its head's: the sim lays its riders out behind it in their order on the road (engine.ts layOut, TASK-70).
+    groups.push({ pos: cur[0].pos, v: Math.max(1, cur.reduce((s, x) => s + x.v, 0) / cur.length), members: cur.map((x) => x.i) });
     cur = [];
   };
   for (const x of live) {

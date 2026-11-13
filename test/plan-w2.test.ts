@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestFor, LONG_S, mlBasis, needChances, needDrop, newTracker, push, SHORT_FINALE, shortFinale, stateRow, w2Climbs, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
+import { bestFor, DROP_68, DROP_SHIFT, LONG_S, mlBasis, needChances, needDrop, newTracker, push, SHORT_FINALE, shortFinale, sprintFrom, stateRow, w2Climbs, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
 import { lookup, setSimOptions, W3, W3_Q5 } from '../src/kernel/plan/options';
 import { drawRun, raceRun } from '../src/kernel/plan/racing';
 import { masterOf } from '../src/kernel/plan/baseline';
@@ -36,7 +36,7 @@ describe('plan: W2', () => {
     expect(r.elapsed_s).toBe(120);
   });
 
-  const draw = (n: number): W2Draw => ({ dropU: new Float64Array(0), at: new Float64Array(0), gumbel: new Float64Array(n), veloU: 0, veloGumbel: new Float64Array(n) });
+  const draw = (n: number): W2Draw => ({ dropU: new Float64Array(0), at: new Float64Array(0), gumbel: new Float64Array(n), veloU: 0, veloGumbel: new Float64Array(n), climbZ: new Float64Array(0) });
 
   it('places a group that sprints together by score, on its own times', () => {
     const known = { cp0: 1 } as never;
@@ -53,13 +53,19 @@ describe('plan: W2', () => {
     expect([...finish]).toEqual([30, 10, 20, 5]);
   });
 
-  it('TASK-37: drops by required power: likelier the more the pace asks of a rider, on longer climbs, and as doc-6 fitted it', () => {
-    // sigmoid(−2.026 − 0.3 + 3.605 ln(need) − 0.921 W′ + 2.467 ln(need) W′ + 0.438 ln S)
-    expect(needDrop(1, 1, 60)).toBeCloseTo(1 / (1 + Math.exp(-(-2.02644 - 0.3 - 0.92091 + 0.43811 * Math.log(60)))), 6);
+  it('TASK-68: drops by required power: likelier the more the pace asks of a rider, on longer climbs, at the back, on a hard day, and as doc-6 fitted it', () => {
+    // A 60 s climb before halfway, mid-group, bests at the group's: b0 + shift + W′ + place × ½ (the need and duration terms are 0).
+    const d = DROP_68;
+    expect(needDrop(1, 1, 60)).toBeCloseTo(1 / (1 + Math.exp(-(d.b0 + DROP_SHIFT[1][0] + d.w + d.place * 0.5))), 6);
     expect(needDrop(1.1, 0.8, 120)).toBeGreaterThan(needDrop(0.9, 0.8, 120));
     expect(needDrop(0.7, 0.8, 120)).toBeLessThan(0.1);
-    expect(needDrop(1.2, 0.8, 120)).toBeGreaterThan(0.5);
+    expect(needDrop(1.3, 0.8, 120)).toBeGreaterThan(0.5);
     expect(needDrop(1, 0.8, 300)).toBeGreaterThan(needDrop(1, 0.8, 30));
+    expect(needDrop(0.9, 0.8, 90, { place: 1 })).toBeGreaterThan(needDrop(0.9, 0.8, 90, { place: 0 }));
+    expect(needDrop(0.9, 0.8, 90, { fin: true })).toBeGreaterThan(needDrop(0.9, 0.8, 90));
+    expect(needDrop(0.9, 0.8, 90, { l300: -0.1 })).toBeGreaterThan(needDrop(0.9, 0.8, 90));
+    // The group's shock: a hard climb drops more, in the same order.
+    expect(needDrop(0.9, 0.8, 90, { z: 1 })).toBeGreaterThan(needDrop(0.9, 0.8, 90));
   });
 
   it('TASK-37: a rider\'s best for a duration, log-interpolated on their curve; CP + W′/s without one', () => {
@@ -82,13 +88,23 @@ describe('plan: W2', () => {
     for (const x of p) { expect(x).toBeGreaterThan(0); expect(x).toBeLessThan(1); }
   });
 
-  it('T1: at the line only riders dropped on a finale climb keep their gap; the rest of the block sprints by score', () => {
+  it('TASK-69: one selection: every rider of a sprint block takes the block\'s times by score, dropped on a finale climb or not', () => {
     const finish = Float64Array.from([100, 100.5, 104, 104.8, 110]);
     // One sprint block of five; rider 4 was dropped on a climb topping out 500 m from the line, rider 2 on one 3 km out.
+    // The drops keep their times in the block (how many lose time); who takes them is the score's order.
     const dropTop = Float64Array.from([NaN, NaN, 7000, NaN, 9500]);
-    const st = { basis: [], block: Int32Array.from([0, 0, 0, 0, 0]), score: Float64Array.from([0, 1, 0, 1, 5]), d: draw(5), dropTop, lengthM: 10000 } as unknown as W2Run;
+    const st = { basis: [], block: Int32Array.from([0, 0, 0, 0, 0]), score: Float64Array.from([0, 1, -1, 2, 5]), d: draw(5), dropTop, lengthM: 10000 } as unknown as W2Run;
     w2Finish(st, finish);
-    expect([...finish]).toEqual([104, 100, 104.8, 100.5, 110]);
+    expect([...finish]).toEqual([104.8, 104, 110, 100.5, 100]);
+  });
+
+  it('TASK-69: the sprint is read at the foot of a last climb topping out inside the last km, within 3 km of the line', () => {
+    const at = (legs: [number, number][], climbs: { fromM: number; toM: number }[]) => sprintFrom({ ...stretches(legs), climbs });
+    expect(at([[8500, 0], [1300, 0.06], [200, 0]], [{ fromM: 8500, toM: 9800 }])).toBe(8500);
+    expect(at([[9300, 0], [500, 0.06], [200, 0]], [{ fromM: 9300, toM: 9800 }])).toBe(9000);
+    expect(at([[6000, 0], [3800, 0.06], [200, 0]], [{ fromM: 6000, toM: 9800 }])).toBe(9000);
+    expect(at([[5000, 0], [1000, 0.06], [4000, 0]], [{ fromM: 5000, toM: 6000 }])).toBe(9000);
+    expect(at([[10000, 0]], [])).toBe(9000);
   });
 
   it('TASK-45: a short finale climb: the 40 s best counts on top of the sprint score; long, early or no climbs leave the sprint alone', () => {
@@ -147,7 +163,7 @@ describe('plan: W2', () => {
     expect(onClimb(1.3)).toBeGreaterThan(1.2);
     expect(onClimb(1.3)).toBeGreaterThan(onClimb(null));
   });
-  it('climbDebt (TASK-42): lets a rider go only on a climb of 3 min+ with W′ in full debt, and drops less by need there', () => {
+  it('climbDebt (TASK-42): lets a rider go only on a climb of 3 min+ with W′ in full debt', () => {
     const riders = [{ wPrime: 20000 }, { wPrime: 20000 }] as SimRider[];
     const climbs = [{ fromM: 1000, toM: 2000, seg: {} }, { fromM: 3000, toM: 3500, seg: {} }];
     const st = { climbs, riders, wbal: Float64Array.from([-20000, -19000]), climbS: Float64Array.from([LONG_S + 60, 90]) } as unknown as W2Run;
@@ -156,11 +172,8 @@ describe('plan: W2', () => {
     expect(w2Spent(st, 1, 1500)).toBe(false);
     expect(w2Spent(st, 0, 3200)).toBe(false);
     expect(w2Spent(st, 0, 2500)).toBe(false);
-    const long = needDrop(1, 0.5, 300);
     setSimOptions(W3_Q5);
     expect(w2Spent(st, 0, 1500)).toBe(false);
-    expect(needDrop(1, 0.5, 300)).toBeGreaterThan(long);
-    expect(needDrop(1, 0.5, 120)).toBe((setSimOptions(W3), needDrop(1, 0.5, 120)));
     setSimOptions(W3);
   });
 });
