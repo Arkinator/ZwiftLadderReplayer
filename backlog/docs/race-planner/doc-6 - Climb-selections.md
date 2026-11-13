@@ -6483,3 +6483,192 @@ Scratch (none in git): `t71/`.
   (`ys49.ts`, `ysfin.py`, `out/y-*`), `fm/`, `big/` (`A|B-base` link to `t70/big/*-L1`, `A|B-E1|F1|F2`), `s69.py`, `run.sh`,
   `mk.sh` + `hooks71.py` (mirror with hooks), `chain*.sh`, `search.log`: the yardsticks and the harness.
 - `E1.patch`, `D2.patch` (the dropped together), `code.patch` (the commit).
+
+## TASK-72: late moves select by ability (13 Nov): on branch task-68-selection
+
+**Outcome.** Moves off the listed climbs were measured real against the branch through one reading (`fm`: every move from a
+launch group of 3+ to 1 km out, every rider of the group 30 s / 2 min on, real streams and sim runs alike) on TASK-63's
+training folds (A to fit, B to check; none of the 2,785, the 307 or the third sample). **The branch's moves dropped the wrong
+riders and too many of them:** out of the attacker's chain 30 s on 0.183 / 0.200 before / from halfway against a real 0.130 /
+0.143, ranked by their place in the group at 0.54 (real 0.72–0.74) and dropping someone in a third of moves (real a quarter).
+**Built: a move's own draw picks who can't hold it** (a random-intercept logistic like the climbs', one shock per move, on the
+need to hold the attacker's wheel against the rider's best for the move's length, W′, place, bests, phase); everyone else goes
+with it, glued, the reaction refitted. Four further steps on the same reading: blocks strung out 2 s at a foot drawn as one,
+racing near another group (fitted), the climbs' dropped riders ridden as real outs ride, moves timed as real ones. Outs near
+real by phase (0.138 / 0.165 / 0.153 against 0.139 / 0.161 / 0.166), by ability as real (0.61–0.63), by place 0.63 (0.72); the climbs' yardsticks'
+error 25.3 → 17.0 (fold B 36.8 → 26.8); moves per tenth of a race now flat as real ones (they were front-loaded); the
+forecast: fold A −0.0004 (n.s.), **fold B −0.0016 \***, TASK-71's loss in the riders' order from the start recovered.
+Still off: real move outs come back more (2 min on 0.60 out, the sim 0.74), the block is too small at the last climb's foot on
+last-km races (4.0 against 6.0) and too big 1 km out (3.70 against 3.21; TASK-71's 3.56). Committed on `task-68-selection`
+(4128490), not gated (TASK-73 retunes and gates the branch once).
+
+### Moves off the listed climbs, real against the branch (`fm`, fold A; fold B alike; mates of the attacker excluded)
+
+| | real | head (TASK-71, f958131) | built |
+|---|---|---|---|
+| moves per race-run (launch group 3+) | 10.57 | 10.02 | 9.73 |
+| out 30 s on, before / from halfway | 0.130 / 0.143 | 0.183 / 0.200 | **0.134 / 0.163** |
+| the same 2 min on | 0.132 / 0.145 | 0.161 / 0.169 | 0.144 / 0.163 |
+| out 30 s on, by phase (all riders): early / late / last 10 % | 0.139 / 0.161 / 0.166 | | **0.138 / 0.165 / 0.153** |
+| AUC of the outs: ability for the move's length, early / late | 0.65 / 0.62 | 0.62 / 0.60 | 0.63 / 0.61 |
+| AUC of the outs: place in the group (back), early / late | 0.72 / 0.74 | 0.54 / 0.56 | 0.63 / 0.63 |
+| moves dropping no one / everyone | 0.769 / 0.073 | 0.663 / 0.090 | 0.704 / 0.057 |
+| out at the move's end, still out 2 min on | 0.60 | 0.53 | 0.74 |
+| out by the move's length < 15 / 15–30 / 30–60 / 60+ s | 0.043 / 0.106 / 0.173 / 0.301 | | 0.019 / 0.051 / 0.135 / 0.352 |
+| holders × CP / ÷ the attacker's watts (median) | 1.04 / 0.76 | 1.07 / 0.80 | 1.06 / 0.80 |
+| holders reacting / their lag | 0.85 / 4 s | 0.93 / 3 s | 0.90 / 5 s |
+| moves per tenth of the race | 0.92 1.21 1.24 1.15 1.11 1.20 1.14 1.06 0.98 0.57 | 1.44 1.31 1.24 1.18 1.21 1.18 0.91 0.60 0.59 0.35 | **1.15 1.09 0.99 1.03 1.04 1.03 1.00 1.01 0.94 0.46** |
+| moves on listed climbs: out 30 s on, before / from halfway | 0.197 / 0.252 | 0.139 / 0.159 | 0.103 / 0.152 |
+
+- **Real moves select by place and ability, not by W′.** Of the real riders of a launch group, those out 30 s on are the back
+  of the group (AUC 0.72) and the weaker for the move's length (0.62–0.66); W′ left hardly ranks them (0.50–0.56). Most moves
+  drop no one (77 %), 7–8 % everyone; whoever is out stays out (0.12 → 0.13 two minutes on). The branch let a move go by a coin,
+  fought for its wheel and cracked followers whose W′ couldn't pay it: by place 0.54, and the excess came back.
+- **The draw** (`w2.ts` MOVE_DROP, fitted on fold A's real moves with the sim's own inputs at the launch: the need, holding the
+  attacker's speed in their wheel ÷ the rider's best for the move's length; W′ left; the length; phase; place; the 60 s and
+  5 min bests against the group's; a teammate of the attacker; launched within 500 m of a listed climb's foot; one normal shock
+  per move, τ 6.1). On fold B its linear part ranks the outs at 0.78 and its draws drop 0.150 (real 0.139), none in 75 % of moves
+  (77 %), everyone in 7.5 % (7.8 %), by ability 0.657 (0.661) and place 0.682 (0.699). MOVE_SHIFT puts the sim's realised outs at
+  real by phase (−0.6 / −1.2 / −1.5, refitted last on the built sim).
+- **Where the realised outs still differ from the draw's:** short moves drop too few (< 15 s 0.02 against 0.04; the reaction's lag
+  lets them back on), place ranks at 0.63 not 0.72 (the sim's place in a group is its order, not who sits at the back), and none /
+  everyone are 0.70 / 0.06.
+- **Holders' cost:** glued, at the branch's reaction (LAG_S 6, REACT_S 6) the holders paid 1.19 × CP and 0.89 of the attacker's
+  watts (real 1.08 / 0.80 by the same reading); a grid LEAD 0.4 / 0.7 / 1 × LAG_S 6 / 12 × REACT_S 6 / 12 put them at 1.08 / 0.81
+  with 12 / 12 (LEAD 0.4 kept), by the move's length within 0.03. Medians in the table: 1.06 / 0.80 against 1.04 / 0.76.
+
+### The climbs (sel.ts, 6 runs per race; `s72.py`, `sum70.py`; fold A, fold B in brackets)
+
+| | real | head | built |
+|---|---|---|---|
+| out at the top, early < 1 / 1–3 / 3+ min | 0.086 / 0.180 / 0.493 | 0.053 / 0.161 / 0.430 | 0.060 / 0.181 / 0.425 |
+| from halfway | 0.097 / 0.271 / 0.429 | 0.054 / 0.199 / 0.379 | 0.079 / 0.209 / 0.372 |
+| finale | 0.191 / 0.357 / 0.590 | 0.174 / 0.299 / 0.600 | 0.201 / 0.294 / 0.536 |
+| outs against the block's kept riders, log power ÷ CP by quarter, < 1 min | −0.21 / −0.24 / −0.26 / −0.16 | −0.12 / −0.20 / −0.20 / −0.12 | −0.11 / −0.27 / −0.29 / −0.19 |
+| the same, 3+ min | −0.01 / −0.03 / −0.07 / −0.10 | −0.04 / −0.05 / −0.06 / −0.07 | −0.01 / −0.05 / −0.06 / −0.09 |
+| gap share of the final gap at ¼ / ½ | 0.11 / 0.28 | 0.17 / 0.40 | **0.12 / 0.31** |
+| final gap < 1 / 1–3 / 3+ min, s | 6.0 / 10.5 / 29.5 | 6.8 / 14.2 / 35.9 | 7.9 / 15.7 / 35.3 |
+| outs at a 3+ min top alone | 0.39 | 0.67 | **0.46** |
+| drops by ability (AUC) / place | 0.731 / 0.592 | 0.692 / 0.613 | 0.694 / 0.611 |
+| drawn but kept, < 1 min | | 0.63 | 0.36 |
+| the error against real (`s72.py`) | | 25.3 (36.8) | **17.0 (26.8)** |
+| W′ at the feet: median / p10 / under 0.1 | 0.70 / 0.25 / 4.5 % | 0.72 / 0.31 / 2.7 % | 0.68 / 0.19 / 6.6 % |
+
+- **Real outs on climbs are riders who didn't go as hard, not riders who couldn't.** Within their own block (the 2 s chain at the
+  foot) real outs ride below its kept riders' power ÷ CP all the way up, most on short climbs (log ratio −0.22 / −0.115 / −0.054 on
+  climbs under a minute / 1–3 min / longer), and they are only a little weaker for the climb's length (−0.055 to −0.073) with as
+  much W′ on short climbs. TASK-70's "outs 20 % weaker" compared across groups. Dropped at their own pace the sim's ran 0.95 of
+  the block's W/kg and 60 % of those drawn on a short climb topped out in the block (drawn but kept 0.63).
+- **Built** (`w2.ts`): a dropped rider rides the block's pace factor (needPace's f) × OUT_EASE e^(−0.21 + 0.09 ln(S ÷ 60)) (at most
+  1; S the climb's duration); with only dropped riders of the same block around they hold each other's wheel as their legs allow.
+  Where they go (DROP_AT): the draw's uniform to the power 2.66 × (S ÷ 60)^−1 (a median 0.03 of the way up a 30 s climb, 0.16 of a
+  minute's, 0.54 of 3 min; TASK-68's power 3 for all). Fitted together on fold A (a −0.15 / −0.21 / −0.27 × b 0.056 / 0.09 / 0.12 ×
+  e 0.7 / 1, 2 runs each; the error 16.2 best, 18–28 the rest).
+- **Blocks strung out at a foot** (`w2.ts` chainFrom): groups within 2 s behind the group reaching a foot (to its last rider) are
+  drawn with it, one shock and one order. Drawn group by group, the sim's blocks of two groups or more (a fifth of its riders at
+  a foot) ranked their drops by ability at 0.62–0.66, those of one group 0.68–0.76; the climbs' drop model on real inputs ranks
+  at 0.68 / 0.73 / 0.77.
+- Long climbs are still too slow for the dropped (35 s against 29.5); the climbs' outs on moves at a foot fell (0.10 / 0.15
+  against a real 0.20 / 0.25), the climbs' draw now deciding those riders at the foot.
+
+### Racing near another group (`fm` near cells: |grade| < 2 %, no move under way, 60 s in to 1.5 km out)
+
+Real riders ride harder the nearer the group ahead (alone a minute+ behind it 0.72–0.82 × CP, within 15 s 0.88–0.94) and a front
+harder with a group close behind (alone 0.92–0.96 × CP with one within 15 s); the branch rode 0.80–0.88 near a group or far from
+one. Built (`racing.ts` NEAR): the pace × e^(ahead[size][gap ahead] + behind[size][gap behind]) by size (1, 2–3, 4+), the gap from
+the group's head to the last rider ahead (none, < 5, 5–15, 15–30, 30–60, 60+ s) and from its last rider to the head of the
+group behind (none, < 5, 5–15, 15–30, 30+ s), fitted on fold A (`nearfit.py`, two iterations), applied where it was read (grades
+under 2 %, off the listed climbs: on a 4 % climb a defending front pulled away from its chasers, and `plan-behaviour`'s "keeps a
+group closer on a climb" failed). The cells' weighted mean |log(real ÷ sim)|: head 0.037, **built 0.011 (fold B 0.012)**; the
+0–5 s ahead row (the regroup's closing) is not fitted and overshoots for groups of 2+ (0.94–0.96 against 0.86–0.91).
+
+### Comebacks and the block (cu.ts, folds A / B; ys49, 700 fold A races, 30 runs)
+
+| | real | head | marked (W0) | built |
+|---|---|---|---|---|
+| after a top, 2–5 s: back 500 m / 1 km / 2 km (A) | 0.37 / 0.42 / 0.44 | 0.34 / 0.40 / 0.43 | 0.35 / 0.42 / 0.43 | 0.35 / 0.42 / 0.46 |
+| 1 km marks, 2–5 s (A; B) | 0.35 / 0.38 / 0.39; 0.35 / 0.38 / 0.40 | 0.36 / 0.40 / 0.42; 0.35 / 0.39 / 0.41 | 0.29 / 0.33 / 0.36 | **0.33 / 0.37 / 0.40; 0.33 / 0.36 / 0.39** |
+| 1 km marks, 5–10 s (A) | 0.09 / 0.14 / 0.19 | 0.10 / 0.16 / 0.24 | 0.07 / 0.13 / 0.21 | 0.09 / 0.16 / 0.23 |
+| on the flat to a % mark, mid: leaving / back | 0.165 / 0.111 | 0.205 / 0.107 | 0.158 / 0.061 | 0.151 / 0.079 |
+| back in the block foot → top, early | 0.124 | 0.130 | 0.061 | 0.074 |
+| behind at a % mark, back by the next: < 5 / 5–15 s | 0.406 / 0.135 | 0.471 / 0.247 | 0.356 / 0.162 | 0.394 / 0.201 |
+| the last segment to 1 km out, late: leaving / back | 0.173 / 0.041 | 0.123 / 0.055 | 0.086 / 0.036 | 0.116 / 0.051 |
+| the block's share at tops 50–75 / 75–90 / 90 %+ | 0.459 / 0.359 / 0.316 | 0.450 / 0.389 / 0.349 | 0.434 / 0.380 / 0.337 | 0.483 / 0.412 / 0.351 |
+| the block 1 km out / per-rider Brier / AUC | 3.21 | 3.56 / 0.1994 / 0.788 | 3.51 / 0.1963 / 0.805 | 3.70 / 0.1997 / 0.800 |
+| last-km races: the block at the last climb's foot / out of it at the top / 1 km out | 5.99 / 0.324 / 3.19 | 3.91 / 0.234 / 3.47 | 3.88 / 0.235 / 3.46 | 4.03 / 0.241 / 3.71 |
+
+- **The move's picks regroup.** Marked as dropped on their legs (TASK-71's rule), nobody let a move go any more and its picks
+  stayed out (0.85 two minutes on, real 0.60): comebacks at 1 km marks fell to 0.33 (real 0.38), into the block on climbs halved.
+  The draw picks who is out 30 s on, real riders who let a move go among them; not marked, they may regroup once it is over
+  (`Intent.move`): out 2 min on 0.74, 1 km marks 0.37, and the forecast 0.001–0.002 better on both folds (below). The regroup's
+  reach and the sit-up were not refitted: comebacks after tops and from 2–5 s are within the folds' noise of real, from 5–15 s
+  the sim brings back too many (0.20 against 0.135 at % marks).
+- **Away from real:** the block at tops from halfway is larger (0.48 / 0.41 against 0.46 / 0.36) and 1 km out (3.70 against 3.21;
+  TASK-71 3.56), per rider as TASK-71 (0.1997 against 0.1994); the last climb's foot on last-km races still holds 4.0 riders (real
+  6.0). Riders leave the block on the flat as real ones (0.151 against 0.165) but come back less (0.079 against 0.111).
+
+### Moves timed as real ones (TASK-54's moveTiming, TASK-59's launch chance, retried; fold A)
+
+| | moves / race-run | per tenth | timing error (Σ sq.) | climbs' error | the block 1 km out | Brier vs C (A / B) |
+|---|---|---|---|---|---|---|
+| real | 10.57 | 0.92 1.21 1.24 1.15 1.11 1.20 1.14 1.06 0.98 0.57 | | | 3.21 | |
+| C (the steps above) | 9.92 | 1.41 1.24 1.19 1.12 1.18 1.18 0.94 0.64 0.63 0.40 | 0.62 | 20.1 | 3.74 | |
+| T1: training shares, each part at its own length | 9.78 | 1.16 1.10 1.01 1.03 1.03 1.04 1.00 1.00 0.95 0.46 | **0.21** | 18.5 | 3.72 | +0.0001 / −0.0002 |
+| T2: T1 + TASK-59's launch chance (W′, CP against the group), rate × 1.35 | 9.61 | 1.24 1.00 0.89 0.90 0.93 1.09 1.03 1.05 0.98 0.49 | 0.39 | 18.9 | 3.78 | |
+
+`attackPlan` spread each part of a race over 0.3 of it, so the third part (to 90 %, 0.233 long) got too few moves and the first
+too many. Built T1 (`racing.ts` PART_LEN, `options.ts` TYPICAL_67's attackWhere 0.286 / 0.345 / 0.268 / 0.101, TASK-54's
+training shares; the W′ gate kept): the timing to real, the last segment to 1 km out leaves the block more (0.084 → 0.115, real
+0.173), forecast-neutral. TASK-54 lost +0.0011 \* with it on the old following; on this base it doesn't.
+
+### The forecast (training harness, 100 + 70 runs, seed 1, common random numbers; Δ against TASK-71's head; `s69.py`)
+
+| | fold A | last km / rest (476 / 924) | fold B | last km / rest (512 / 888) |
+|---|---|---|---|---|
+| marked (W0: steps 1–5 with the picks on their legs) | −0.0000 [−0.0015, +0.0015] | +0.0012 / −0.0007 | −0.0013 [−0.0026, +0.0001] | −0.0022 / −0.0007 |
+| C (the picks regroup) | −0.0011 [−0.0025, +0.0002] | −0.0002 / −0.0016 \* | −0.0020 [−0.0033, −0.0007] \* | −0.0026 \* / −0.0017 \* |
+| **built** (C + T1, MOVE_SHIFT, OUT_EASE / DROP_AT refitted, NEAR on flats) | −0.0004 [−0.0018, +0.0011] | +0.0010 / −0.0011 | **−0.0016 [−0.0030, −0.0003] \*** | −0.0020 / −0.0014 |
+
+As counted −0.0004 / −0.0015 \*. By checkpoint the gain is early to mid (fold B 25 % −0.0034, 50 % −0.0032; fold A 75 % −0.0017);
+fold A's last-km races lose at the start and 25 % (+0.0040 / +0.0043). **The riders' order:** place Spearman from the start, last km
+−0.001 / +0.003, the rest +0.013 \* / +0.002 (TASK-71 had lost −0.010 \* / −0.008 \* on last-km races; fold B at 25 % had lost
++0.0044, now −0.0034): recovered. In the real front group (AUC) from the start +0.008 \* on fold A's rest, the rest within ±0.004;
+the order within it n.s. The front group at the line: last-km races 2.51 → 2.50 (real 2.43), 2.54 → 2.56 (2.19); the rest 3.45 →
+3.39 (2.67), 3.48 → 3.39 (2.64).
+
+### What was built (on `task-68-selection`, 4128490; `t72/code.patch`)
+
+- **`w2.ts`:** MOVE_DROP, MOVE_TAU, MOVE_SHIFT, moveDrop, w2MoveOff (the move's draw); chainFrom (blocks strung out at a foot);
+  dropF, OUT_EASE / outEase, DROP_AT / dropShare (the climbs' dropped riders); needPace returns its pace factor.
+- **`racing.ts`:** react draws a move's picks off the listed climbs (mvDrop: dropped for the move's length, `move: true`);
+  goesWith: with the models everyone else goes (the follow coin, fight and W′ rule only without them or under plan orders);
+  glue no longer lifted while a move is under way (attackIn gone); NEAR / nearOf on the pace; a climb's dropped riders at the
+  block's pace eased; PART_LEN. REACT_S 6 → 12.
+- **`engine.ts`:** `Intent.move` (a move's pick isn't on their legs: Race.legs 0); LAG_S 6 → 12.
+- **`options.ts`:** TYPICAL_67's attackWhere.
+- Tests unchanged: `plan-moves`' followed count and `plan-behaviour`'s follow and fight tests pass as they are;
+  `npm test` and `tsc` pass (five fixture-reading files need the main checkout's ignored replays, linked for the run). The
+  committed code is the built bundle (`F2`).
+
+**Tried and not built** (fold A): the picks marked as dropped on their legs (W0, above); T2 (above); OUT_EASE × DROP_AT's other
+cells (above); the first DROP_AT form p0 1.5 / 3 × OUT_EASE a −0.1 to −0.3, b 0 / 0.08 on an earlier base (error 26.4 at best,
+the branch 25.3); holders following by their capacity instead of glued (1.155 × CP / 0.857, outs 0.219) and the fight letters
+(1.074 / 0.806 but outs 0.256 / 0.308).
+
+### What it means, and next
+
+- **Moves now drop who real moves drop, as often, and their timing is real**; who stays out after them doesn't yet match (the
+  sim's place is its order in the group; short moves drop too few; the picks stay out 0.74 against 0.60).
+- **For TASK-73 (the retune and the gate):** search the move's power and rate (attackPower, attackPerKm: 9.7 moves per race-run
+  against 10.6; holders 1.06 × CP against 1.04, W′ at the feet low: 6.6 % under 0.1 against 4.5 %), MOVE_SHIFT with them, the
+  regroup's reach (REGROUP_5) and SIT_UP against the 5–15 s comebacks (too many) and the move outs staying out (too many), and
+  win temperature. Known gaps: the block at the last climb's foot on last-km races (4.0 against 6.0) and 1 km out (3.70 against
+  3.21); long climbs' dropped lose 35 s against 29.5; the climbs' outs on moves at a foot (0.10 / 0.15 against 0.20 / 0.25);
+  NEAR's 0–5 s-ahead row.
+
+Scratch (none in git): `t72/`.
+- `fm/` (`fm.ts`, `real.ts`, `sim.ts`, `out/real|base|M*|W0|C1|T1|T2|F1|F2*`), `mv/` (`lmv.py`, `cmp.py`, `cal.py`, `gm.py` / `gmf.py`
+  (the GLMM), `hold*.py`, `picks.py`, `tim.py`, `near.py`, `nearfit.py`, `nearerr.py`, `near*.json`): moves, holders, near cells.
+- `ab/` (`sel.ts`, `s72.py`, `sum70.py`, `wfoot.py`, `out/o2F1_*` the OUT_EASE × DROP_AT grid), `cu/` + `cuk.sh`, `ys/` + `ysk.sh`,
+  `big/` (`A|B-base` link to `t71/big/*-F1`; `W0`, `C1`, `T1`, `F2`), `s69.py`, `mk.sh` + `hooks71.py` / `hooks72.py`, `chain.sh`,
+  `oegrid2.sh`, `exp/mkT.py` (T1, T2), `search.log`; `wip.patch` (the half-way state), `code.patch` (the commit).
