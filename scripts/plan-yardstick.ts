@@ -15,9 +15,9 @@
 // score: scripts/plan-yardstick.py.
 //
 //   node_modules/.bin/rolldown scripts/plan-yardstick.ts --platform node --format esm --file $T/py.mjs
-//   CLIMBS=climbs.jsonl SHARES=…/shares-crawled OUT=out.jsonl RUNS=60 SLICE=0/8 [BASE=W3_Q5] [OPTS='{…}'] [ZP_DIRS=a:b] [HELD=1] node $T/py.mjs
+//   CLIMBS=climbs.jsonl SHARES=…/shares-crawled OUT=out.jsonl RUNS=60 SLICE=0/8 [BASE=X4] [OPTS='{…}'] [ZP_DIRS=a:b] [HELD=1] node $T/py.mjs
 // CLIMBS: one JSON line per race {race, fromM, toM, t0, I, ctx, riders: [{id}]} (the real side's
-// climbs.jsonl, scripts/plan-yardstick.py climbs). BASE: the options set (W3, the default, or W3_Q5);
+// climbs.jsonl, scripts/plan-yardstick.py climbs). BASE: the options set (X5, the default, or X4);
 // OPTS on top (e.g. {"w2Velo":false}, the sim alone, as the yardstick is meant). HELD=1: only races with md5(id) mod 5 = 0. Riders are
 // shuffled (SHUFFLE=0: the files' order); DIGESTS as in attack-replay.
 
@@ -32,12 +32,12 @@ import { behaviours } from '../src/kernel/plan/behaviour';
 import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
 import { masterOf, result } from '../src/kernel/plan/baseline';
 import { RACE_SPREAD } from '../src/kernel/plan/hardtest';
-import { setSimOptions, simOptions, W3, W3_Q5, type SimOptions } from '../src/kernel/plan/options';
+import { setSimOptions, simOptions, X5, X4, type SimOptions } from '../src/kernel/plan/options';
 import type { RaceDigest } from '../src/kernel/scout/digest';
 
 const env = process.env;
-const BASES: Record<string, SimOptions> = { W3, W3_Q5 };
-const base: SimOptions = { ...(BASES[env.BASE ?? 'W3'] ?? W3), ...(env.OPTS ? JSON.parse(env.OPTS) : {}) };
+const BASES: Record<string, SimOptions> = { X5, X4, W3: X5, W3_Q5: X4 }; // the old names too (renamed 13 Nov)
+const base: SimOptions = { ...(BASES[env.BASE ?? 'X5'] ?? X5), ...(env.OPTS ? JSON.parse(env.OPTS) : {}) };
 setSimOptions(base);
 const RUNS = Number(env.RUNS ?? 60), SEED = Number(env.SEED ?? 1);
 const [SL, SN] = (env.SLICE ?? '0/1').split('/').map(Number);

@@ -24,15 +24,15 @@ import { behaviours } from '../src/kernel/plan/behaviour';
 import { drawRun, GROUP_GAP_S, raceRun } from '../src/kernel/plan/racing';
 import { masterOf } from '../src/kernel/plan/baseline';
 import { RACE_SPREAD } from '../src/kernel/plan/hardtest';
-import { simOptions, setSimOptions, W3 } from '../src/kernel/plan/options';
+import { simOptions, setSimOptions, X5 } from '../src/kernel/plan/options';
 
 const env = process.env;
 const RACES = readFileSync(env.RACES!, 'utf8').split('\n').map((x) => x.trim()).filter(Boolean);
 const SHARES = env.SHARES!, OUT = env.OUT!;
 const RUNS = Number(env.RUNS ?? 40);
 const [SL, SN] = (env.SLICE ?? '0/1').split('/').map(Number);
-if (env.OPTS) setSimOptions({ ...W3, ...JSON.parse(env.OPTS) });
-// W2=1: W2 (W3 without R1 and with W2's vELO weight; the vELO runs don't change groups).
+if (env.OPTS) setSimOptions({ ...X5, ...JSON.parse(env.OPTS) });
+// W2=1: W2 (X5 without R1 and with W2's vELO weight; the vELO runs don't change groups).
 if (env.W2) setSimOptions({ ...simOptions(), react: undefined, veloWeight: undefined });
 // No runs in vELO's order: they reorder the line by rating, not by racing.
 setSimOptions({ ...simOptions(), w2Velo: false });

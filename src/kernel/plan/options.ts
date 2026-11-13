@@ -1,10 +1,10 @@
 // Switches for the sim's experiments, scored on the yardstick (scripts/sim-yardstick.ts) and the
-// win-chance bench (scripts/winchance-bench.py, backlog doc-3). The default is W3 (4 Nov): W1's form
+// win-chance bench (scripts/winchance-bench.py, backlog doc-3). The default is X5. Generations: W0, W1, W2, then W3 in five stages renamed X1 to X5 (13 Nov); X5 (since 10 Nov): W1's form
 // spread (w1.ts) with drops on the climbs by required power and the Ladder HUD's sprint model (w2.ts), rivals answering moves as fitted to real ones (R2) and groups within reach
 // riding back up to the one ahead (regroup), riders 6.5 % stronger than scouted (TASK-26), no harder
 // chase for having only rivals up the road and regroup within 5 s (TASK-34), the pace calibrated to real
-// power and drops by required power (TASK-37); W3_Q5 is W3 before TASK-37, W3_CP before TASK-34,
-// W3_R2 before TASK-26, W3_R1 as first shipped, { ...W1, w2: true } is W2, { ...W1 } is W1, {} is W0. Set
+// power and drops by required power (TASK-37); X4 is X5 before TASK-37, X3 before TASK-34,
+// X2 before TASK-26, X1 as first shipped, { ...W1, w2: true } is W2, { ...W1 } is W1, {} is W0. Set
 // once, before riding (riders are built with the options of the moment).
 
 /** A table over bins: value at [i0][i1]… flattened, row-major, with each axis's bin edges (a value below edge 0 is bin 0). */
@@ -111,15 +111,15 @@ import { PACE_67 } from './pace';
 export const R1: NonNullable<SimOptions['react']> = { letGo: 1, bridgeS: 20, bridge: 1.5 };
 
 /**
- * W3 with R1's share of runs in vELO's order, refitted on its own runs (TASK-23): the weight with
+ * X1: R1's share of runs in vELO's order, refitted on its own runs (TASK-23): the weight with
  * the smallest Brier of (1 − w) · the sim alone + w · vELO's forecast per checkpoint on the training
  * races (scripts/winchance-bench.py *-velo-weight). Higher than W2's (0.38 at the start): with R1 the
  * sim alone ranks the teams less well at the start (AUC 0.79 against W2's 0.83).
  */
-export const W3_R1_VELO_WEIGHT: [number, number][] = [[0, 0.62], [0.25, 0.41], [0.5, 0.24], [0.75, 0.1], [0.9, 0.02], [1, 0.02]];
+export const X1_VELO_WEIGHT: [number, number][] = [[0, 0.62], [0.25, 0.41], [0.5, 0.24], [0.75, 0.1], [0.9, 0.02], [1, 0.02]];
 
-/** W3 as first shipped (4 Nov): W2 with R1, and its own vELO weight. */
-export const W3_R1: SimOptions = { ...W1, w2: true, react: R1, veloWeight: W3_R1_VELO_WEIGHT };
+/** X1, W3 as first shipped (4 Nov): W2 with R1, and its own vELO weight. */
+export const X1: SimOptions = { ...W1, w2: true, react: R1, veloWeight: X1_VELO_WEIGHT };
 
 /**
  * R2 (TASK-25, doc-5 step 3): rivals let a long move go. They fight for the attacker's wheel as R1
@@ -134,33 +134,33 @@ export const R2: NonNullable<SimOptions['react']> = { letGo: 1, fightS: 30 };
  */
 export const REGROUP: NonNullable<SimOptions['regroup']> = { reachS: 20, closeS: 60, letMovesGo: true };
 
-/** R2's share of runs in vELO's order, fitted as W3_R1's on its own runs. */
-export const W3_R2_VELO_WEIGHT: [number, number][] = [[0, 0.6], [0.25, 0.36], [0.5, 0.21], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
+/** R2's share of runs in vELO's order, fitted as X1's on its own runs. */
+export const X2_VELO_WEIGHT: [number, number][] = [[0, 0.6], [0.25, 0.36], [0.5, 0.21], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
 
 /**
- * W3 with R2 and regroup (4 Nov evening), and its own vELO weight. Against W3_R1: real moves ridden
+ * X2: W2 with R2 and regroup (4 Nov evening), and its own vELO weight. Against X1: real moves ridden
  * again (250 check races) summed Brier 0.195 → 0.171; groups on held races, real − sim, 1.17 → 0.22
  * too many; the win-chance bench level (mean Brier 0.1227 against 0.1228).
  */
-export const W3_R2: SimOptions = { ...W1, w2: true, react: R2, regroup: REGROUP, veloWeight: W3_R2_VELO_WEIGHT };
+export const X2: SimOptions = { ...W1, w2: true, react: R2, regroup: REGROUP, veloWeight: X2_VELO_WEIGHT };
 
-/** W3_CP's share of runs in vELO's order, fitted as W3_R1's on its own runs. */
-export const W3_CP_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.37], [0.5, 0.23], [0.75, 0.09], [0.9, 0.02], [1, 0.02]];
+/** X3's share of runs in vELO's order, fitted as X1's on its own runs. */
+export const X3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.37], [0.5, 0.23], [0.75, 0.09], [0.9, 0.02], [1, 0.02]];
 
 /**
- * W3 (TASK-26, doc-5 step 4): W3_R2 with CP and W′ 6.5 % above the scouted numbers. Real riders go
+ * X3 (TASK-26, doc-5 step 4): X2 with CP and W′ 6.5 % above the scouted numbers. Real riders go
  * on after a long move with less W′ left than the scouted numbers allow (−0.18 of W′ 2 minutes after
  * moves of 2 min+), the sim's at 0 can only hold CP, so the sim's attacks cost the attacker places
  * real ones don't. With ×1.065 real and sim W′ after the move agree (0.21 / 0.22 after 2 min+
  * moves), the cost drops from +0.017 to +0.006 of the field; attack-replay 0.159 → 0.153; groups and
  * the bench level (mean Brier 0.1228 against 0.1227).
  */
-export const W3_CP: SimOptions = { ...W3_R2, cpScale: 1.065, wPrimeScale: 1.065, veloWeight: W3_CP_VELO_WEIGHT };
+export const X3: SimOptions = { ...X2, cpScale: 1.065, wPrimeScale: 1.065, veloWeight: X3_VELO_WEIGHT };
 
 /**
  * R3 (TASK-34): no harder chase for having only rivals up the road. Real chasing groups ride as hard
  * behind a one-team break as behind any other (86 against 85 % of CP within 20 s); with the chase
- * W3_CP rode them down at 113 % and caught them 3–4 times as often (doc-5 "Teammate up the road").
+ * X3 rode them down at 113 % and caught them 3–4 times as often (doc-5 "Teammate up the road").
  */
 export const R3: NonNullable<SimOptions['react']> = { ...R2, chase: 0 };
 
@@ -185,7 +185,7 @@ export const ATTACK_SPREAD: NonNullable<SimOptions['attackSpread']> = { lnDur: 0
  * R4 (TASK-49): a rider letting a move go holds its wheel up to (1 + 3) × their own pace at first
  * (R3: 1 + 1), the fight falling by e every 30 s as before. Since TASK-37's calibrated pace (12 % easier
  * on the flat) R3's fight let moves go within seconds: a real move's group is still together 30 s on in
- * 79 % of moves, W3's in 46 %, and the sim lost riders from the front block at 1.8 × the real rate, on
+ * 79 % of moves, X5's in 46 %, and the sim lost riders from the front block at 1.8 × the real rate, on
  * early flats 2.5 ×. With ATTACK_SPREAD, fitted on 700 training races' moves (the group whole, the
  * others with the attacker, the attacker clear of every opponent, 30 s to 5 min on; letGo 1 to 4: 3).
  * The 2,785 held races tie (0.1185), crits better (−0.0026); the front block 1 km out is forecast
@@ -223,7 +223,7 @@ export const TYPICAL_67 = { attackPerKm: 0.08, attackPower: 1.45, attackWhere: [
 /**
  * TASK-57 (doc-6): real fronts of both teams sit up over a climb's top and the riders a few seconds behind
  * come back (training races, 7,484 with every rider's stream: 2–5 s behind at the top, back in the block
- * 500 m on 0.27 against W3's 0.18; 5–15 s, 2 km on 0.10 against 0.05). Where they do, the front's power
+ * 500 m on 0.27 against X5's 0.18; 5–15 s, 2 km on 0.10 against 0.05). Where they do, the front's power
  * over the top is 12 % lower and the chasers' 12 % higher than where they don't. Fitted on 2,000 of them. Refitted (TASK-71) with
  * the gap read to the group's last rider (TASK-70) and riders who lost the wheel on their legs not regrouping by themselves: reachS
  * 10 → 6 (TASK-63's folds: back in the block 500 m / 1 km / 2 km after a top from 5–10 s 0.08 / 0.15 / 0.22 → 0.05 / 0.10 / 0.19,
@@ -231,11 +231,11 @@ export const TYPICAL_67 = { attackPerKm: 0.08, attackPower: 1.45, attackWhere: [
  */
 export const SIT_UP: NonNullable<SimOptions['sitUp']> = { q: 0.3, reachS: 6, closeS: 30, afterM: 500, ease: 0.85 };
 
-/** W3's share of runs in vELO's order, fitted on its own runs (winchance-bench.py w3q5-velo-weight). */
-export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5, 0.2], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
+/** X4's (and X5's) share of runs in vELO's order, fitted on its own runs (winchance-bench.py w3q5-velo-weight). */
+export const X4_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5, 0.2], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
 
 /**
- * W3's win-chance temperature (TASK-48, winChance): early in a race the chance as counted is too
+ * X5's win-chance temperature (TASK-48, winChance): early in a race the chance as counted is too
  * timid. Fitted on 3,200 training races on the TASK-47 engine (Brier over the six checkpoints; the
  * form, k alone by the leader's share and 1 from 75 % on, by 5-fold CV there). The 2,785 held
  * races: mean Brier 0.1187 → 0.1185, the start 0.1685 → 0.1681 (doc-6 "TASK-48"). Refitted (TASK-56, with
@@ -244,46 +244,46 @@ export const W3_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5
  * (5-fold CV −0.0005 [−0.0009, −0.0001] against none). Refitted with TASK-73's retune (the selection branch, CP and W′ × 1.065), the
  * same races and form: 1.06 / 1.13 / 1.12 (training mean Brier 0.11557 under 1.25 / 1.24 / 1.19 → 0.11541; 5-fold CV −0.0001 against none).
  */
-export const W3_WIN_SCALE: [number, number][] = [[0, 1.06], [0.25, 1.13], [0.5, 1.12], [0.75, 1], [1, 1]];
+export const X5_WIN_SCALE: [number, number][] = [[0, 1.06], [0.25, 1.13], [0.5, 1.12], [0.75, 1], [1, 1]];
 
 /**
- * W3 as of TASK-34 (6 Nov): W3_CP with R3 and REGROUP_5. Against W3_CP: behind a one-team break real
- * 86 % of CP, +1.5 s a minute, caught 8 %; W3_CP 114 %, −1.6 s, 29 %; this 93 %, +1.4 s, 8 %. Groups
+ * X4 (TASK-34, 6 Nov): X3 with R3 and REGROUP_5. Against X3: behind a one-team break real
+ * 86 % of CP, +1.5 s a minute, caught 8 %; X3 114 %, −1.6 s, 29 %; this 93 %, +1.4 s, 8 %. Groups
  * at the line +0.60 → +0.26 too few, W′ 2 min after real moves 0.343 → 0.401 (real 0.423), the
  * moves' cost +0.007 → −0.001; bench with vELO on the held races 0.1228 → 0.1207. Since TASK-37 the
  * climbs' drops are by required power and the finale's climbs count for every W2-based set (w2.ts),
  * so this keeps only its pace (W1's table) and vELO weight.
  */
-export const W3_Q5: SimOptions = { ...W3_CP, react: R3, regroup: REGROUP_5, veloWeight: W3_VELO_WEIGHT };
+export const X4: SimOptions = { ...X3, react: R3, regroup: REGROUP_5, veloWeight: X4_VELO_WEIGHT };
 
 /**
- * W3 (TASK-37, 10 Nov): W3_Q5 with the pace table calibrated to real power (pace.ts), and in w2.ts
+ * X5, the current sim (TASK-37, 10 Nov, and on): X4 with the pace table calibrated to real power (pace.ts), and in w2.ts
  * drops by required power on every climb, the finale's too, and only riders still together at the
  * line sharing out places. Riders reach the climbs with real W′ (later-dropped riders' median at the
  * foot 0.42 → 0.75, real 0.78), finale drops and gaps as real ones (doc-6 "TASK-37"). Its vELO
- * weight stays W3_VELO_WEIGHT: refitted on its own runs (0.45 / 0.20 / 0.10 / 0.04 / 0.02 / 0.01) it was
+ * weight stays X4_VELO_WEIGHT: refitted on its own runs (0.45 / 0.20 / 0.10 / 0.04 / 0.02 / 0.01) it was
  * worse on the held races (mean Brier 0.1220 against 0.1211). Since TASK-47 (10 Nov) every rider rides on
  * Morton's power-duration model (pd): the 2,785 held races' mean Brier 0.1188 → 0.1187, the start
- * 0.1695 → 0.1686 (doc-6 "TASK-47"). Since TASK-48 its win chance is shown through W3_WIN_SCALE
+ * 0.1695 → 0.1686 (doc-6 "TASK-47"). Since TASK-48 its win chance is shown through X5_WIN_SCALE
  * (winChance): 0.1187 → 0.1185 there. Since TASK-49 its moves are R4's with ATTACK_SPREAD (doc-6 "TASK-49").
  * Since TASK-57 its fronts sit up over some climbs' tops (SIT_UP, doc-6 "TASK-57"). Since TASK-64 following is
  * the measured one (engine.ts, model/draft.ts; doc-6 "TASK-64"): the draft by intensity, place and gap, moves lined
  * out behind the attacker part of the time, the jump closed in the draft, and moves on the scouted CP (racing.ts).
- * Since TASK-65 the rest of the model is retuned to it: R5's fight for the wheel, W3_WIN_SCALE refitted. Since TASK-67
+ * Since TASK-65 the rest of the model is retuned to it: R5's fight for the wheel, X5_WIN_SCALE refitted. Since TASK-67
  * the effort model is the measured one (doc-6 "TASK-67"): power varies second to second around what the race costs
  * (engine.ts NOISE), a group's work falls to the stronger (WORK), listed climbs are ridden by their duration (effort.ts)
  * whatever W′ is left, and the pace table is recalibrated to it with an early race-share edge and the front group or not
- * (PACE_67); retuned on it: R6, the moves' W′ gates gone, TYPICAL_67, CP and W′ × 1.03, W3_WIN_SCALE refitted. Since TASK-68
+ * (PACE_67); retuned on it: R6, the moves' W′ gates gone, TYPICAL_67, CP and W′ × 1.03, X5_WIN_SCALE refitted. Since TASK-68
  * the climbs' selection is the measured one (doc-6 "TASK-68"): the drop model refitted on real front blocks with one shock per
  * group (w2.ts needDrop), moves on a climb decided by its draw (w2Move), dropped riders on at their own pace. Not gated
  * alone; its retune (R4's fight, CP and W′ as scouted) did not land on the held races (2,785: 0.1144 → 0.1167).
  * Since TASK-71 riders who lose the wheel on their legs don't regroup by themselves (racing.ts paceOf), and SIT_UP's reach is 6 s.
  * Since TASK-72 moves off the listed climbs drop by their own draw (w2.ts MOVE_DROP). Since TASK-73 the branch is retuned and landed:
- * CP and W′ × 1.065 (holders of a move at the real 1.04 × CP, W′ at climbs' feet nearer real), W3_WIN_SCALE refitted (doc-6 "TASK-73").
+ * CP and W′ × 1.065 (holders of a move at the real 1.04 × CP, W′ at climbs' feet nearer real), X5_WIN_SCALE refitted (doc-6 "TASK-73").
  */
-export const W3: SimOptions = { ...W3_Q5, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: W3_WIN_SCALE, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67 };
+export const X5: SimOptions = { ...X4, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: X5_WIN_SCALE, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67 };
 
-let opts: SimOptions = { ...W3 };
+let opts: SimOptions = { ...X5 };
 
 /** A [share, value] curve at a share of the race, linear between its points (flat outside them). */
 export function atShare(pts: [number, number][], share: number): number {

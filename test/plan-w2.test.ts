@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bestFor, DROP_68, DROP_SHIFT, LONG_S, mlBasis, needChances, needDrop, newTracker, push, SHORT_FINALE, shortFinale, sprintFrom, stateRow, w2Climbs, w2Finish, w2Spent, w2VeloOrder, type W2Draw, type W2Run } from '../src/kernel/plan/w2';
-import { lookup, setSimOptions, W3, W3_Q5 } from '../src/kernel/plan/options';
+import { lookup, setSimOptions, X5, X4 } from '../src/kernel/plan/options';
 import { drawRun, raceRun } from '../src/kernel/plan/racing';
 import { masterOf } from '../src/kernel/plan/baseline';
 import { stretches } from '../src/kernel/plan/course';
@@ -147,16 +147,16 @@ describe('plan: W2', () => {
     const hard = needChances(rs, [20000, 20000, 20000, 20000], [0, 1, 2, 3], 0.06, 1000, 0.5, 1.4);
     rs.forEach((_, k) => { expect(hard[k]).toBeGreaterThan(easy[k]); });
     expect(needChances(rs, [20000, 20000, 20000, 20000], [0, 1, 2, 3], 0.06, 1000, 0.5, null)).toEqual(table);
-    // Riding: the group's power ÷ CP on the climb, set to 1.0 and to 1.3 (W3, no behaviour: the pace alone).
+    // Riding: the group's power ÷ CP on the climb, set to 1.0 and to 1.3 (X5, no behaviour: the pace alone).
     const course = { ...stretches([[2000, 0], [1500, 0.05], [3000, 0]]), climbs: [{ fromM: 2000, toM: 3500 }] };
     const onClimb = (f: number | null) => {
-      setSimOptions(f === null ? W3 : { ...W3, climbPace: [{ fromM: 2000, toM: 3500, f }] });
+      setSimOptions(f === null ? X5 : { ...X5, climbPace: [{ fromM: 2000, toM: 3500, f }] });
       let p = 0, c = 0;
       raceRun(course, drawRun(course, rs, null, 0, masterOf(rs, 1)), null, null, null, null, (rc) => {
         const g = rc.groups[0];
         if (g && g.members.length === rs.length && g.pos > 2100 && g.pos < 3400) for (const i of g.members) { p += rc.power[i] / rs[i].cp; c++; }
       });
-      setSimOptions(W3);
+      setSimOptions(X5);
       return p / c;
     };
     expect(onClimb(1.0)).toBeCloseTo(1.0, 1);
@@ -167,13 +167,13 @@ describe('plan: W2', () => {
     const riders = [{ wPrime: 20000 }, { wPrime: 20000 }] as SimRider[];
     const climbs = [{ fromM: 1000, toM: 2000, seg: {} }, { fromM: 3000, toM: 3500, seg: {} }];
     const st = { climbs, riders, wbal: Float64Array.from([-20000, -19000]), climbS: Float64Array.from([LONG_S + 60, 90]) } as unknown as W2Run;
-    setSimOptions(W3);
+    setSimOptions(X5);
     expect(w2Spent(st, 0, 1500)).toBe(true);
     expect(w2Spent(st, 1, 1500)).toBe(false);
     expect(w2Spent(st, 0, 3200)).toBe(false);
     expect(w2Spent(st, 0, 2500)).toBe(false);
-    setSimOptions(W3_Q5);
+    setSimOptions(X4);
     expect(w2Spent(st, 0, 1500)).toBe(false);
-    setSimOptions(W3);
+    setSimOptions(X5);
   });
 });

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { baseline, masterOf } from '../src/kernel/plan/baseline';
 import { drawRun, raceRun } from '../src/kernel/plan/racing';
-import { R1, setSimOptions, W3, W3_Q5, W3_R1, type SimOptions } from '../src/kernel/plan/options';
+import { R1, setSimOptions, X5, X4, X1, type SimOptions } from '../src/kernel/plan/options';
 import { behaviourOf, behaviours, GUESS_RACES, TYPICAL, typicalBehaviour, withReaction, type Behaviour } from '../src/kernel/plan/behaviour';
 import { stretches } from '../src/kernel/plan/course';
 import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
 import { normalizeDigest, type AttackMark, type RaceDigest } from '../src/kernel/scout/digest';
 
-// TASK-67: W3 rides the field's typical moves as retuned (options.ts TYPICAL_67 over behaviour.ts TYPICAL).
-const TYP = { ...TYPICAL, ...(W3.typical as Partial<typeof TYPICAL>) };
+// TASK-67: X5 rides the field's typical moves as retuned (options.ts TYPICAL_67 over behaviour.ts TYPICAL).
+const TYP = { ...TYPICAL, ...(X5.typical as Partial<typeof TYPICAL>) };
 
 const attack = (frac: number, gradePct = 0): AttackMark => ({ t: 0, frac, gradePct, durS: 60, avgWkg: null, pctRef: 150, stuck: true, followers: 0 });
 
@@ -80,31 +80,31 @@ describe('plan: how riders race', () => {
     const course = stretches([[12000, 0]]);
     const wins = (follow: number, chase: number) => baseline(course, riders, 60, 0.03, 1, [attacker, ...others(follow, chase)]).riders[0].places[0];
     // As before R1 (letting it go: their own pace, no more), so readiness alone decides.
-    setSimOptions({ ...W3, react: undefined, regroup: undefined });
+    setSimOptions({ ...X5, react: undefined, regroup: undefined });
     try {
       const passive = wins(0, 0), keen = wins(0.95, 2);
       expect(passive).toBeGreaterThan(keen + 0.2);
       // Without behaviour no one attacks: the sprint decides, each wins about a quarter.
       expect(baseline(course, riders, 60).riders[0].places[0]).toBeLessThan(passive);
     } finally {
-      setSimOptions(W3);
+      setSimOptions(X5);
     }
   });
 
   it('R1: a rider who lets a move go still fights for its wheel, as hard as their team reacts', () => {
     // As the late flat attack above, rivals who never go with it: with R1 it mostly comes back (real
     // moves are clear of the group a minute on in about 6 % of cases); passive rivals fight less for the wheel.
-    // W3 as first shipped (R1, no regroup).
-    expect(W3_R1.react).toEqual(R1);
+    // X5 as first shipped (R1, no regroup).
+    expect(X1.react).toEqual(R1);
     const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'away'), rider(3, 'away')];
     const attacker: Behaviour = { ...typicalBehaviour(0), attackPerKm: 0.5, attackWhere: [0, 0, 1, 0], attackS: 60, attackPower: 1.5 };
     const others = (fight: number) => [1, 2, 3].map((id) => ({ ...typicalBehaviour(id), attackPerKm: 0, follow: 0, fight }));
     const course = stretches([[12000, 0]]);
-    const wins = (fight: number, o: SimOptions = W3_R1) => {
+    const wins = (fight: number, o: SimOptions = X1) => {
       setSimOptions(o);
-      try { return baseline(course, riders, 60, 0.03, 1, [attacker, ...others(fight)]).riders[0].places[0]; } finally { setSimOptions(W3); }
+      try { return baseline(course, riders, 60, 0.03, 1, [attacker, ...others(fight)]).riders[0].places[0]; } finally { setSimOptions(X5); }
     };
-    const before = wins(1, { ...W3_R1, react: undefined });
+    const before = wins(1, { ...X1, react: undefined });
     const r1 = wins(1), passive = wins(0.5);
     // TASK-67: with power varying second to second the rivals reach the move with less W′, and what they can hold
     // falls with it: R1 brings the move back less often than on smooth power (0.37 → 0.23, was 0.42 → 0.08).
@@ -119,9 +119,9 @@ describe('plan: how riders race', () => {
     const course = stretches([[12000, 0]]);
     const attacker: Behaviour = { ...typicalBehaviour(0), attackPerKm: 0.5, attackWhere: [0, 0, 1, 0], attackS: 120, attackPower: 1.6 };
     const bs = [attacker, ...[1, 2, 3].map((id) => ({ ...typicalBehaviour(id), attackPerKm: 0, follow: 0 }))];
-    // On W3_Q5's pace (W1's table). With TASK-37's calibrated pace the rivals' own pace on the flat is 12 % lower, the fight for the wheel (a share above it) no longer reaches a 160 % move: they let it go at once, fading or not (lead 11.0 s, W′ 0.995 either way).
+    // On X4's pace (W1's table). With TASK-37's calibrated pace the rivals' own pace on the flat is 12 % lower, the fight for the wheel (a share above it) no longer reaches a 160 % move: they let it go at once, fading or not (lead 11.0 s, W′ 0.995 either way).
     const minuteIn = (o: object) => {
-      setSimOptions({ ...W3_Q5, ...o });
+      setSimOptions({ ...X4, ...o });
       try {
         const master = masterOf(riders, 1);
         let lead = 0, wbal = 0, n = 0;
@@ -140,7 +140,7 @@ describe('plan: how riders race', () => {
           });
         }
         return { lead: lead / n, wbal: wbal / n };
-      } finally { setSimOptions(W3); }
+      } finally { setSimOptions(X5); }
     };
     const fights = minuteIn({ react: { letGo: 1 } }), fades = minuteIn({ react: { letGo: 1, fightS: 20 } });
     // TASK-64: riders letting a move go stay in the attacker's draft while near it (draft.ts gapAir), so the lead grows a little slower (+2.0 s, was more).
@@ -161,12 +161,12 @@ describe('plan: how riders race', () => {
     const course = stretches([[2000, 0], [1500, 0.05], [6000, 0]]);
     const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
     const gap = () => baseline(course, riders, 40, 0.01, 1, quiet).riders[3].gapS;
-    setSimOptions({ ...W3, regroup: undefined });
+    setSimOptions({ ...X5, regroup: undefined });
     let without: number;
-    try { without = gap(); } finally { setSimOptions(W3); }
-    setSimOptions({ ...W3, regroup: { reachS: 30, closeS: 60 } });
+    try { without = gap(); } finally { setSimOptions(X5); }
+    setSimOptions({ ...X5, regroup: { reachS: 30, closeS: 60 } });
     let withRegroup: number;
-    try { withRegroup = gap(); } finally { setSimOptions(W3); }
+    try { withRegroup = gap(); } finally { setSimOptions(X5); }
     expect(without).toBeGreaterThan(40);
     expect(withRegroup).toBeCloseTo(without, 6);
   });
@@ -175,14 +175,14 @@ describe('plan: how riders race', () => {
     const course = stretches([[2000, 0], [1500, 0.05], [12000, 0]]);
     const gapOf = (riders: SimRider[], o: SimOptions) => {
       const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
-      setSimOptions({ ...W3, ...o });
-      try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[1].gapS; } finally { setSimOptions(W3); }
+      setSimOptions({ ...X5, ...o });
+      try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[1].gapS; } finally { setSimOptions(X5); }
     };
-    expect(W3.react?.chase).toBe(0);
-    expect(W3.regroup).toMatchObject({ reachS: 5, sitters: true });
+    expect(X5.react?.chase).toBe(0);
+    expect(X5.regroup).toMatchObject({ reachS: 5, sitters: true });
     // A rival dropped on the climb: chasing for having only rivals up the road no longer closes the gap.
     const chased = [rider(0, 'home'), { ...rider(1, 'away'), cp: 3 * 75 }];
-    expect(gapOf(chased, { react: { ...W3.react, chase: 0 }, regroup: undefined })).toBeGreaterThan(gapOf(chased, { react: { ...W3.react, chase: 0.15 }, regroup: undefined }) + 20);
+    expect(gapOf(chased, { react: { ...X5.react, chase: 0 }, regroup: undefined })).toBeGreaterThan(gapOf(chased, { react: { ...X5.react, chase: 0.15 }, regroup: undefined }) + 20);
     // A teammate dropped on the climb: sitting in they lose time; riding on at their own pace much less (TASK-71: on their legs, not the regroup's speed).
     const mates = [rider(0, 'home'), { ...rider(1, 'home'), cp: 3 * 75 }];
     const reach = { reachS: 30, closeS: 60, letMovesGo: true };
@@ -194,22 +194,22 @@ describe('plan: how riders race', () => {
     const course = { ...stretches([[2000, 0], [600, 0.06], [3000, -0.01], [3000, 0]]), climbs: [{ fromM: 2000, toM: 2600 }] };
     const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
     const gapOf = (o: SimOptions) => {
-      setSimOptions({ ...W3, ...o });
-      try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(W3); }
+      setSimOptions({ ...X5, ...o });
+      try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(X5); }
     };
-    expect(W3.sitUp).toMatchObject({ q: 0.3, reachS: 6, ease: 0.85 });
+    expect(X5.sitUp).toMatchObject({ q: 0.3, reachS: 6, ease: 0.85 });
     // Dropped on the climb; with the front sitting up over every top (and a reach wide enough for this race) back on, else not.
-    const never = gapOf({ sitUp: undefined }), always = gapOf({ sitUp: { ...W3.sitUp!, q: 1, reachS: 60, afterM: 3000 } });
+    const never = gapOf({ sitUp: undefined }), always = gapOf({ sitUp: { ...X5.sitUp!, q: 1, reachS: 60, afterM: 3000 } });
     expect(never).toBeGreaterThan(30);
     expect(always).toBeLessThan(10);
     // Of one team the front doesn't wait.
     const mates = riders.map((r) => ({ ...r, side: 'home' as const }));
-    setSimOptions({ ...W3, sitUp: { ...W3.sitUp!, q: 1, reachS: 60, afterM: 3000 } });
+    setSimOptions({ ...X5, sitUp: { ...X5.sitUp!, q: 1, reachS: 60, afterM: 3000 } });
     let oneTeam: number;
-    try { oneTeam = baseline(course, mates, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(W3); }
-    setSimOptions({ ...W3, sitUp: undefined });
+    try { oneTeam = baseline(course, mates, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(X5); }
+    setSimOptions({ ...X5, sitUp: undefined });
     let oneTeamNever: number;
-    try { oneTeamNever = baseline(course, mates, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(W3); }
+    try { oneTeamNever = baseline(course, mates, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(X5); }
     expect(oneTeam).toBeCloseTo(oneTeamNever, 6);
   });
 

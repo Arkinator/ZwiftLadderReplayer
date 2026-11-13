@@ -27,7 +27,7 @@ const lineupRider = (bests: Partial<LineupRider['bests']['d90']>, extra: Partial
 });
 
 describe('plan: riders', () => {
-  // The scouted numbers, without W3's CP and W′ scales.
+  // The scouted numbers, without X5's CP and W′ scales.
   const before = simOptions();
   beforeEach(() => setSimOptions({ ...before, cpScale: undefined, wPrimeScale: undefined }));
   afterEach(() => setSimOptions(before));

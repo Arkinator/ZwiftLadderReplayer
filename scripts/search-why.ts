@@ -6,13 +6,13 @@ import { simOfRace } from '../src/kernel/plan/live';
 import { behaviours } from '../src/kernel/plan/behaviour';
 import { RACE_SPREAD } from '../src/kernel/plan/hardtest';
 import { runPlan } from '../src/kernel/plan/plan';
-import { setSimOptions, W3, type SimOptions } from '../src/kernel/plan/options';
+import { setSimOptions, X5, type SimOptions } from '../src/kernel/plan/options';
 import type { RaceDigest } from '../src/kernel/scout/digest';
 const env = process.env;
-const V1 = { ...W3, w2: false };
+const V1 = { ...X5, w2: false };
 const all: Record<string, SimOptions> = {
-  W3, 'W3 roles still attack': { ...W3, roledAttack: true },
-  'W3 CP/W′ ×1.065': { ...W3, cpScale: 1.065, wPrimeScale: 1.065 }, 'W3 CP/W′ ×1.065 roles still attack': { ...W3, cpScale: 1.065, wPrimeScale: 1.065, roledAttack: true }, 'W3 no vELO runs': { ...W3, w2Velo: false }, 'W1 physics + R1 (no drop/sprint models)': V1,
+  X5, 'X5 roles still attack': { ...X5, roledAttack: true },
+  'X5 CP/W′ ×1.065': { ...X5, cpScale: 1.065, wPrimeScale: 1.065 }, 'X5 CP/W′ ×1.065 roles still attack': { ...X5, cpScale: 1.065, wPrimeScale: 1.065, roledAttack: true }, 'X5 no vELO runs': { ...X5, w2Velo: false }, 'W1 physics + R1 (no drop/sprint models)': V1,
   'W1 + let-go only': { ...V1, react: { letGo: 1 } }, 'W1 + bridge only': { ...V1, react: { bridgeS: 20, bridge: 1.5 } }, 'W1 + no R1': { ...V1, react: undefined },
 };
 const variants = env.ONLY ? Object.fromEntries(Object.entries(all).filter(([k]) => env.ONLY!.split(',').includes(k))) : all;
@@ -39,6 +39,6 @@ for (const l of readFileSync(env.IN!, 'utf8').split('\n').filter(Boolean)) {
     if (env.DETAIL) for (const x of r.riders) out.push(`\n   ${x.side} ${x.id} cp ${(riders.find((y) => y.id === x.id)!.cp / riders.find((y) => y.id === x.id)!.weightKg).toFixed(2)} pts ${x.basePoints.toFixed(2)}→${x.points.toFixed(2)} W′ sprint ${x.baseWSprint.toFixed(2)}→${x.wSprint.toFixed(2)} win ${x.basePlaces[0].toFixed(2)}→${x.places[0].toFixed(2)}`);
     if (env.DETAIL) out.push(`\n   reactions ${JSON.stringify(r.reactions.map((q) => [q.id, q.followed, q.chased, q.baseChased]))}\n   outcomes ${JSON.stringify(r.outcomes.map((o) => [o.kind, o.front.length, +o.share.toFixed(2), +o.away.toFixed(2)]))}`);
   }
-  setSimOptions(W3);
+  setSimOptions(X5);
   console.log(id, out.join(' | '));
 }

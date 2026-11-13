@@ -42,6 +42,23 @@ The captain proposes a tactic for a scouted fixture (a hard test on a climb, an 
 - Riders' AI from their digests (follow rate, latency, sprint launch); rival reaction passive / realistic / aggressive.
 - Sprint resolved from 5–15 s power, W′ left, and noise; points 11 − place.
 
+## Sim generations
+
+The sim's presets live in `src/kernel/plan/options.ts`. Ladder Buddy's neural rider models are the V line (model-v2 … v5); this repo's sim is the W line and then X. M0–M5 in Ladder Buddy are milestones of its rider-model plan, not models.
+
+| Name | Since | What it is |
+|---|---|---|
+| W0 | | The typical sim, a flat race spread (`{}`). |
+| W1 | | Riders from their scouted race history (`W1`). |
+| W2 | | The race model in `w2.ts`: drops, the sprint, the vELO blend. |
+| X1 | 4 Nov | W2 with rivals answering moves as real ones (R1); first shipped as "W3". |
+| X2 | 4 Nov | R2 and regrouping (TASK-24, 25). |
+| X3 | 4 Nov | CP and W′ × 1.065 (TASK-26). |
+| X4 | 6 Nov | No side chase, regroup within 5 s (TASK-34). |
+| X5 | 10 Nov | The current sim: calibrated pace and drops by required power (TASK-37), then built on in place through TASK-73 (the selection model). |
+
+Until 13 Nov X1–X5 were called W3_R1, W3_R2, W3_CP, W3_Q5 and W3; older tickets, docs and bench run names (`w3*` in `scripts/winchance-bench.py`) keep those names. X5 has changed in place since 10 Nov, so a commit pins an exact build (today: ba8e929).
+
 ## Validation against replays
 
 Every model step is checked against real races, not just unit tests. Saved replay pages (`replay1.html`, `replay3.html`, kept out of git) drive `test/plan-replay.test.ts`. More replays wanted, especially:
