@@ -7587,8 +7587,12 @@ TASK-73's `inno-final.json`).
 
 - The branches `task-74-comebacks` and `task-75-lastclimb` and the retune `task-76-retune` merged into sim-w1-default: `options.ts`
   SIT_UP q 0.9, REGROUP_74 p [1, 0.15] and again [0.4, 0], X5_WIN_SCALE 1.10 / 1.15 / 1.14. Everything else searched stays
-  (TYPICAL_67's 0.08 per km at 1.45 × CP, CP and W′ × 1.065, the vELO weight, MOVE_SHIFT, DROP_SHIFT, CLIMB_MOVE).
-- Tests and tsc pass. Deployed.
+  (TYPICAL_67's 0.08 per km at 1.45 × CP, CP and W′ × 1.065, the vELO weight, MOVE_SHIFT, DROP_SHIFT, CLIMB_MOVE). Merges 84fc1c7 and
+  989aca1.
+- `watch.ts`: a watched run's track now runs to each rider's own line time. A group leaves the race when its head crosses; with
+  TASK-70's lengths a rider at its back crosses a second or two later, and their trace stopped short (`plan-watch` failed under the
+  retuned regroup: 691 seconds for a finish at 692.35). The sim is unchanged.
+- 366 tests pass (17 skipped); tsc passes. Deployed.
 
 ### What it means, and next
 

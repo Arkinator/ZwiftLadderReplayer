@@ -57,7 +57,7 @@ The sim's presets live in `src/kernel/plan/options.ts`. Ladder Buddy's neural ri
 | X4 | 6 Nov | No side chase, regroup within 5 s (TASK-34). |
 | X5 | 10 Nov | The current sim: calibrated pace and drops by required power (TASK-37), then built on in place through TASK-73 (the selection model) and TASK-76 (comebacks by gap band, moves' lengths and climbs' drops by their moves: TASK-74 and 75, retuned). |
 
-Until 13 Nov X1–X5 were called W3_R1, W3_R2, W3_CP, W3_Q5 and W3; older tickets, docs and bench run names (`w3*` in `scripts/winchance-bench.py`) keep those names. X5 has changed in place since 10 Nov, so a commit pins an exact build (today: TASK-76's merge into sim-w1-default; before it ba8e929).
+Until 13 Nov X1–X5 were called W3_R1, W3_R2, W3_CP, W3_Q5 and W3; older tickets, docs and bench run names (`w3*` in `scripts/winchance-bench.py`) keep those names. X5 has changed in place since 10 Nov, so a commit pins an exact build (today: 989aca1, TASK-76; before it ba8e929).
 
 ## Validation against replays
 
