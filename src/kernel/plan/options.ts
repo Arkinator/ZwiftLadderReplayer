@@ -49,12 +49,12 @@ export interface SimOptions {
    * (reachS, nearest first; none beyond the last). Entering a band, a group decides once whether to ride up to it: with chance
    * p[why][band] by why its riders are apart the first time, p.again[band] after (racing.ts regroupOf; 1 when none is given),
    * times the team's reaction level. Riding up, it rides at the speed that closes the gap in closeS[band] s,
-   * as far as W′ lets it. hold: a group within the bands that doesn't ride up rides no faster than the group ahead.
+   * as far as W′ lets it; not riding up, at its own pace near the group ahead (racing.ts NEAR). No bands: no one rides up.
    * R2 (TASK-25): letMovesGo, not up to a group with a move under way in it (it is chased as usual, and decided on once the move
    * is over). sitters: riders with only teammates up the road ride up too instead of sitting in (real groups of them close small
    * gaps: 17 % within a minute).
    */
-  regroup?: { reachS: number[]; closeS: number[]; p?: Partial<Record<RegroupWhy, number[]>>; hold?: boolean; letMovesGo?: boolean; sitters?: boolean };
+  regroup?: { reachS: number[]; closeS: number[]; p?: Partial<Record<RegroupWhy, number[]>>; letMovesGo?: boolean; sitters?: boolean };
   /**
    * TASK-28: the pace (paceTable, PACE) as a share of the scouted CP, not the scaled one (it was fitted
    * on it). More long moves stay away and the sim alone ranks better at the start, but too few groups
@@ -244,9 +244,12 @@ export const R6: NonNullable<SimOptions['react']> = { ...R3, letGo: 2 };
  * groups go as well as riders alone. Real flat front chains on both training folds let 2–3 riders go together 0.018–0.022 per km
  * (crits 0.022), the sim 0.003; set so a crit's roll-offs read as the real ones (solo 0.037 per km, 2–3 riders 0.022; the sim's
  * crits 0.036 / 0.021). Crits on the training folds −0.0005 (A, 232 races) / −0.0011 * (B, 216); elsewhere small groups lost
- * (fold B +0.0004 *: the field there already ends in too many small fronts, TASK-81) and are not built.
+ * (fold B +0.0004 *: the field there already ends in too many small fronts, TASK-81) and are not built. TASK-81 (not gated alone):
+ * with the chase as REGROUP_81 has it the roll-offs off the crits are back at TASK-77's real rate (0.11 / 0.056 / 0.056 per km: the
+ * flat front's head off 0.032 per km, real 0.032; × 1.5 read 0.042): on the training forecast against × 1.5 −0.0000 (A) / −0.0002 (B);
+ * small groups off the crits too a tie again (+0.0001 / +0.0001), not built.
  */
-export const MOVERS: Movers = { beta: { an: 0.63, b3: 1.36, cp: 0.33, w: 0.05, mates: -0.21, again: 0.75, againMax: 3 }, roll: { perKm: [0.165, 0.084, 0.084], f: 0.95, durS: 60, from: 0.1, toM: 1500, offM: 250, beta: 2.6, crit: { perKm: [0.185, 0.094, 0.094], small: 0.35, third: 0.3 } } };
+export const MOVERS: Movers = { beta: { an: 0.63, b3: 1.36, cp: 0.33, w: 0.05, mates: -0.21, again: 0.75, againMax: 3 }, roll: { perKm: [0.11, 0.056, 0.056], f: 0.95, durS: 60, from: 0.1, toM: 1500, offM: 250, beta: 2.6, crit: { perKm: [0.185, 0.094, 0.094], small: 0.35, third: 0.3 } } };
 
 /**
  * TASK-67: the field's typical moves retuned with the effort model (TYPICAL's 0.074 attacks per km at 1.36 × the scouted CP
@@ -271,21 +274,19 @@ export const TYPICAL_67 = { attackPerKm: 0.08, attackPower: 1.45, attackWhere: [
 export const SIT_UP: NonNullable<SimOptions['sitUp']> = { q: 0.9, reachS: 8, closeS: 30, afterM: 500, ease: 0.85 };
 
 /**
- * TASK-74 (doc-6): who rides back up, by why they are apart and how far. On TASK-63's training folds (every rider's stream, 1 km
- * marks) real riders 2–5 s behind the group ahead are back with it 1 km on 0.44 / 0.46 / 0.40 / 0.35 of the time when the gap
- * opened on a climb / in a move / easing / on their legs on the flat, 5–15 s behind 0.13 / 0.12 / 0.12 / 0.09 (fold B alike),
- * and as often minutes after the gap opened as just after it (0.43 / 0.43 / 0.41 from 2–5 s). X5's regroup within 5 s brought
- * back gaps 3+ min old 0.74 of the time, and riders 5–15 s behind the block at a % mark 0.20 (real 0.14): a closing gap kept
- * closing. Fitted on fold A (the comebacks at 500 m to 2 km, by gap and age, after tops, to the next mark, the block 1 km out):
- * every group that has just fallen 2–5 s back rides up (why tells little once the sim's own paces and W′ act), 0.2 of those
- * falling 5–15 s back; a quarter of those coming back within 5 s from further; none again from 5–15 s; the rest hold the gap.
- * Retuned (TASK-76) with TASK-75's climbs and SIT_UP: 0.15 of those falling 5–15 s back, 0.4 of those coming back within 5 s (fold A,
- * TASK-74's comebacks score 9.7 → 7.1; the block 1 km out 3.12 → 3.16, real 3.21; training Brier −0.0001 on both folds).
+ * TASK-81 (doc-6; not gated alone, TASK-82 retunes and gates it): the chase is the group's pace near the group ahead (racing.ts paceOf,
+ * NEAR); no group rides up by a drawn decision and none holds a gap. TASK-74's regroup (REGROUP_74) had every group falling 2–5 s back
+ * ride up, 0.15 of those falling 5–15 s back, 0.4 of those coming back within 5 s, and the rest hold the gap (riding no faster than the
+ * group ahead). On TASK-63's training folds (every rider's stream, 250 m marks, flat ground) real chains 5–15 s behind the chain ahead
+ * ride 0.85 × CP (the sim's held ones 0.73–0.79), real gaps behind a chain wander (sd 1.6–2.2 s per 250 m; a chain 10–15 s behind
+ * another past the front 3.4 marks a race-run in the sim, its gap frozen (sd 1.0), real 1.3) and an established lone leader's lead
+ * grows +0.2–0.5 s a km (the sim's +1.2 to +2.8). Without the ride-ups and the hold (fold A, B in brackets): a lone leader's lead
+ * from 2–5 s +1.7 (+1.8) s a km 1 km on, real +1.6 (+1.5), REGROUP_74 +3.5 (+3.5); chains per rider in the last third 0.412 (0.413), real 0.414 (0.406), 0.437 (0.435); the
+ * front 2–5 s apart 3.8 (3.7) marks a race-run, real 4.2 (4.2), 2.3 (2.2); the training forecast a tie (doc-6 "TASK-81"). Gaps that
+ * have just opened close more slowly than real ones (a quarter of the time by the next 250 m mark, here an eighth). letMovesGo and
+ * sitters stay for SIT_UP's chasers over a top.
  */
-export const REGROUP_74: NonNullable<SimOptions['regroup']> = {
-  reachS: [5, 15], closeS: [30, 60], hold: true, letMovesGo: true, sitters: true,
-  p: { move: [1, 0.15], climb: [1, 0.15], legs: [1, 0.15], other: [1, 0.15], again: [0.4, 0] },
-};
+export const REGROUP_81: NonNullable<SimOptions['regroup']> = { reachS: [], closeS: [], letMovesGo: true, sitters: true };
 
 /** X4's (and X5's) share of runs in vELO's order, fitted on its own runs (winchance-bench.py w3q5-velo-weight). */
 export const X4_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5, 0.2], [0.75, 0.08], [0.9, 0.02], [1, 0.02]];
@@ -350,9 +351,11 @@ export const X4: SimOptions = { ...X3, react: R3, regroup: REGROUP_5, veloWeight
  * behind rides the rest of the move eased (racing.ts EASE; doc-6 "TASK-77"). Since TASK-78 (not gated alone) a move is launched by
  * the rider of its group a real one would come from, and the front lets its stronger riders roll off (MOVERS, racing.ts mover and
  * rollOff); a plan's place a rider passes while they can't move is gone (doc-6 "TASK-78"). Since TASK-80 (not gated alone; TASK-82)
- * the front of a crit lets small groups roll off as well as riders alone (MOVERS.roll.crit; doc-6 "TASK-80").
+ * the front of a crit lets small groups roll off as well as riders alone (MOVERS.roll.crit; doc-6 "TASK-80"). Since TASK-81 (not gated
+ * alone; TASK-82) no group rides up by a drawn decision or holds a gap: the chase is its pace near the group ahead (REGROUP_81, racing.ts
+ * paceOf), and the roll-offs off the crits are back at the real rate (MOVERS.roll.perKm; doc-6 "TASK-81").
  */
-export const X5: SimOptions = { ...X4, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: X5_WIN_SCALE, regroup: REGROUP_74, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67, movers: MOVERS };
+export const X5: SimOptions = { ...X4, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: X5_WIN_SCALE, regroup: REGROUP_81, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67, movers: MOVERS };
 
 let opts: SimOptions = { ...X5 };
 

@@ -206,6 +206,36 @@ describe('plan: how riders race', () => {
     expect(always).toBeLessThan(without - 10);
   });
 
+  it('TASK-81: the chase behind a lone leader is its own pace near the group ahead, no ride-up drawn and no gap held', () => {
+    // A lone leader 100 m (about 9 s) ahead of three chasers on the flat, no moves: how far ahead three minutes on (5 runs).
+    const course = stretches([[12000, 0]]);
+    const from = { t: 0, groups: [{ pos: 3100, v: 11, members: [0] }, { pos: 3000, v: 11, members: [1, 2, 3] }], wbal: new Float64Array(4).fill(1), finish: new Float64Array(4).fill(NaN) };
+    const gapIn3 = (riders: SimRider[], o: SimOptions) => {
+      const bs = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
+      setSimOptions({ ...X5, ...o });
+      try {
+        const master = masterOf(riders, 1);
+        return Array.from({ length: 5 }, () => {
+          let gap = NaN;
+          raceRun(course, drawRun(course, riders, bs, 0.03, master), bs, null, null, from, (rc) => {
+            if (rc.t !== 180) return;
+            const a = rc.groups.find((g) => g.members.includes(0)), b = rc.groups.find((g) => g.members.includes(2));
+            gap = !a || !b || a === b ? 0 : (a.pos - b.pos) / b.v;
+          });
+          return gap;
+        });
+      } finally { setSimOptions(X5); }
+    };
+    const equal = [rider(0, 'home'), rider(1, 'home'), rider(2, 'away'), rider(3, 'away')];
+    const x5 = gapIn3(equal, {});
+    // No regroup decision acts on the chase: the same runs as without a regroup at all.
+    expect(x5).toEqual(gapIn3(equal, { regroup: undefined }));
+    // The gap isn't held at the leader's speed: it moves with the paces, a stronger chase closing it.
+    expect(Math.max(...x5.map((g) => Math.abs(g - 9.1)))).toBeGreaterThan(1);
+    const strong = gapIn3(equal.map((r, i) => (i ? { ...r, cp: r.cp * 1.15 } : r)), {});
+    expect(strong.reduce((x, y) => x + y, 0) / 5).toBeLessThan(x5.reduce((x, y) => x + y, 0) / 5 - 3);
+  });
+
   it('R3 and REGROUP_5 (TASK-34): no harder chase for rivals up the road; riders with a teammate up the road ride up to them', () => {
     const course = stretches([[2000, 0], [1500, 0.05], [12000, 0]]);
     const gapOf = (riders: SimRider[], o: SimOptions) => {
@@ -214,7 +244,7 @@ describe('plan: how riders race', () => {
       try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[1].gapS; } finally { setSimOptions(X5); }
     };
     expect(X5.react?.chase).toBe(0);
-    expect(X5.regroup).toMatchObject({ reachS: [5, 15], hold: true, sitters: true });
+    expect(X5.regroup).toMatchObject({ reachS: [], letMovesGo: true, sitters: true });
     // A rival dropped on the climb: chasing for having only rivals up the road no longer closes the gap.
     const chased = [rider(0, 'home'), { ...rider(1, 'away'), cp: 3 * 75 }];
     expect(gapOf(chased, { react: { ...X5.react, chase: 0 }, regroup: undefined })).toBeGreaterThan(gapOf(chased, { react: { ...X5.react, chase: 0.15 }, regroup: undefined }) + 20);
@@ -309,7 +339,8 @@ describe('plan: how riders race', () => {
 
   it('TASK-80: on a crit the front lets small groups go too', () => {
     // A front of six on a flat crit, no moves: with the crit's small share at 1 every roll-off takes two or three riders, who ride
-    // ahead together; off a crit (no flag) the same options let riders go alone only.
+    // ahead together; off a crit (no flag) the same options let riders go alone only (since TASK-81 no ride-up brings the field back to a
+    // roller, and a rider left between them in the roller's draft may bridge to it: fronts of two, but far fewer than fronts of one).
     const riders = [0, 1, 2, 3, 4, 5].map((k) => rider(k, k % 2 ? 'away' : 'home'));
     const flat = stretches([[20000, 0]]), crit = { ...flat, crit: true };
     const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
@@ -326,7 +357,7 @@ describe('plan: how riders race', () => {
       } finally { setSimOptions(X5); }
     };
     const off = ahead(flat), on = ahead(crit);
-    expect(off[2] + off[3]).toBe(0);
+    expect(off[1]).toBeGreaterThan(2 * (off[2] + off[3]));
     expect(off[1]).toBeGreaterThan(0);
     expect(on[2] + on[3]).toBeGreaterThan(on[1]);
   });

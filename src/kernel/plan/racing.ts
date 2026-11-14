@@ -611,14 +611,15 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
     const near = !!rc?.bridgeS && !!next && nextGapM / Math.max(1, g.v) <= rc.bridgeS;
     q = p * (1 + (near ? rc!.bridge ?? 0 : rc?.chase ?? CHASE) * s.bs[i].chase);
   }
-  // Riding up: at the speed that closes the gap in closeS (W′ pays for it); not riding up, with hold: no faster than the group ahead.
+  // Riding up: at the speed that closes the gap in closeS (W′ pays for it). Not riding up, the group rides its own pace near the
+  // group ahead (NEAR): the gap opens or closes as the paces make it (TASK-81: no longer held at the group ahead's speed).
   const closeS = sitUpChase ? su!.closeS : rg?.chase ? rg.closeS : NaN;
-  if (next && (Number.isFinite(closeS) || rg?.hold)) {
-    const v = Number.isFinite(closeS) ? next.v + nextGapM / closeS : next.v, n = g.members.length;
+  if (next && Number.isFinite(closeS)) {
+    const v = next.v + nextGapM / closeS, n = g.members.length;
     // The group's draft, and the group ahead's while near it, at the intensity this takes (worked out twice: the draft falls as the effort rises).
     let need = resistance(r, v, grade, airOf(n, q / r.cp, nextGapM)) * v;
     need = resistance(r, v, grade, airOf(n, need / r.cp, nextGapM)) * v;
-    q = Number.isFinite(closeS) ? Math.max(q, need) : Math.min(q, need);
+    q = Math.max(q, need);
   }
   // sitUp: and a group of both teams with a group behind within its reach eases, waiting for it.
   if (over) {
@@ -644,12 +645,12 @@ const WHY_RANK = [4, 0, 1, 2, 3];
  * nearer or farther (a new group, from a drop, enters its first), the group decides once whether to ride up: p[why][band] the first
  * time any of its riders decides in that band since they last caught a group, p.again[band] after (times the team's reaction level;
  * a counter hash of the run's seed, the group's head and the second, so the run's other draws stay as they were); not while a move
- * is under way in the group ahead (letMovesGo: decided once it is over). Riding up, it keeps at it into nearer bands; with hold, a
- * group that doesn't rides no faster than the group ahead. Real riders apart come back by how far, little by why, and as often
- * minutes after the gap opened as just after it; the sim's paces close a gap that has opened at a steady rate, and its regroup by
- * reach brought back half again as many old gaps as real races do.
+ * is under way in the group ahead (letMovesGo: decided once it is over). Riding up, it keeps at it into nearer bands. Real riders
+ * apart come back by how far, little by why, and as often minutes after the gap opened as just after it. TASK-81: a group that
+ * doesn't ride up rides its own pace near the group ahead (paceOf, NEAR); TASK-74's hold (no faster than the group ahead) froze the
+ * gaps behind small fronts (real gaps random-walk around a slow drift) and let a small front's lead grow at its chasers' soft pace.
  */
-function regroupOf(race: Race, s: State, g: Group, next: Group, gapM: number): { chase: boolean; closeS: number; hold: boolean } | null {
+function regroupOf(race: Race, s: State, g: Group, next: Group, gapM: number): { chase: boolean; closeS: number } | null {
   const rg = simOptions().regroup;
   if (!rg) return null;
   const m = memo(race, g);
@@ -660,7 +661,7 @@ function regroupOf(race: Race, s: State, g: Group, next: Group, gapM: number): {
   let st = s.rg.get(g);
   if (band >= rg.reachS.length) { if (st) { st.band = band; st.chase = false; } return (m.rg = null); }
   // R2: not up to a group with a move under way in it (holding its speed would hold any move); decided once it is over.
-  if (rg.letMovesGo && next.members.some((j) => race.t < s.until[j])) return (m.rg = { chase: false, closeS: NaN, hold: false });
+  if (rg.letMovesGo && next.members.some((j) => race.t < s.until[j])) return (m.rg = { chase: false, closeS: NaN });
   // Out to a farther band only past its edge by REGROUP_HYST_S (a group riding at the edge decides once).
   if (st && band > st.band && gapS <= rg.reachS[st.band] + REGROUP_HYST_S) band = st.band;
   // A decision on entering a band, nearer or farther, not while riding up into a nearer one.
@@ -678,7 +679,7 @@ function regroupOf(race: Race, s: State, g: Group, next: Group, gapM: number): {
     s.rg.set(g, st);
     for (const j of g.members) s.seen[j] |= 1 << band;
   } else if (band !== st.band) st.band = band;
-  return (m.rg = { chase: st.chase, closeS: rg.closeS[Math.min(band, rg.closeS.length - 1)], hold: !!rg.hold && !st.chase });
+  return (m.rg = { chase: st.chase, closeS: rg.closeS[Math.min(band, rg.closeS.length - 1)] });
 }
 
 /** A uniform in (0, 1) from a seed and two integers (a counter hash). */
