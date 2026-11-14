@@ -238,9 +238,10 @@ export const R6: NonNullable<SimOptions['react']> = { ...R3, letGo: 2 };
  * own mechanics (W′ spent, the moves' lengths) add to these: β set so the sim's movers read as the real ones on the same logit
  * (fold A: 0.35 / 0.69 / 1.49 / 0.44 / −0.24 / 0.64). `roll`: riding off the front by the stronger (fold A's 200 roll-offs: the
  * roller's ln CP/kg against the chain's +5.9, B +1.4 n.s.), at TASK-77's rate (the front chain on flat ground: real 0.032 per km),
- * beta set so the sim's rollers read as the real ones (2.6: +6.2 on the same logit).
+ * beta set so the sim's rollers read as the real ones (2.6: +6.2 on the same logit). Retuned (TASK-79): the rate × 1.5 (0.165 / 0.084 / 0.084
+ * per km), on TASK-63's training folds Δ mean Brier −0.0004 (A) / −0.0002 (B), flat lone leaders 0.25 → 0.33 per race-run (real 0.44).
  */
-export const MOVERS: Movers = { beta: { an: 0.63, b3: 1.36, cp: 0.33, w: 0.05, mates: -0.21, again: 0.75, againMax: 3 }, roll: { perKm: [0.11, 0.056, 0.056], f: 0.95, durS: 60, from: 0.1, toM: 1500, offM: 250, beta: 2.6 } };
+export const MOVERS: Movers = { beta: { an: 0.63, b3: 1.36, cp: 0.33, w: 0.05, mates: -0.21, again: 0.75, againMax: 3 }, roll: { perKm: [0.165, 0.084, 0.084], f: 0.95, durS: 60, from: 0.1, toM: 1500, offM: 250, beta: 2.6 } };
 
 /**
  * TASK-67: the field's typical moves retuned with the effort model (TYPICAL's 0.074 attacks per km at 1.36 × the scouted CP
