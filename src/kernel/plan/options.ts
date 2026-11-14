@@ -291,8 +291,10 @@ export const X4_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5
  * (training mean Brier 0.11506 under 1.06 / 1.13 / 1.12 → 0.11505, none 0.11523; 5-fold CV −0.0001 against none).
  * Refitted with TASK-79's retune (TASK-77 and 78, the roll-offs' rate × 1.5), the same races and form: 1.26 / 1.24 / 1.19 (training
  * mean Brier 0.11380 under 1.10 / 1.15 / 1.14 → 0.11369, none 0.11421; 5-fold CV −0.0005 against none).
+ * Refitted with TASK-82's retune (every chase on NEAR, REGROUP_82, no sit-up), the same races and form: 1.15 / 1.19 / 1.15 (training
+ * mean Brier 0.11381 under 1.26 / 1.24 / 1.19 → 0.11376, none 0.11403; 5-fold CV −0.0002 against none).
  */
-export const X5_WIN_SCALE: [number, number][] = [[0, 1.26], [0.25, 1.24], [0.5, 1.19], [0.75, 1], [1, 1]];
+export const X5_WIN_SCALE: [number, number][] = [[0, 1.15], [0.25, 1.19], [0.5, 1.15], [0.75, 1], [1, 1]];
 
 /**
  * X4 (TASK-34, 6 Nov): X3 with R3 and REGROUP_5. Against X3: behind a one-team break real
