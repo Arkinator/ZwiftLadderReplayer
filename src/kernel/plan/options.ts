@@ -114,7 +114,7 @@ export interface SimOptions {
 
 export interface Movers {
   beta: { an: number; b3: number; cp: number; w: number; mates: number; again: number; againMax: number };
-  roll?: { perKm: number[]; f: number; durS: number; from: number; toM: number; offM: number; beta: number };
+  roll?: { perKm: number[]; f: number; durS: number; from: number; toM: number; offM: number; beta: number; crit?: { perKm: number[]; small: number; third: number } };
 }
 
 import { W1 } from './w1';
@@ -240,8 +240,13 @@ export const R6: NonNullable<SimOptions['react']> = { ...R3, letGo: 2 };
  * roller's ln CP/kg against the chain's +5.9, B +1.4 n.s.), at TASK-77's rate (the front chain on flat ground: real 0.032 per km),
  * beta set so the sim's rollers read as the real ones (2.6: +6.2 on the same logit). Retuned (TASK-79): the rate × 1.5 (0.165 / 0.084 / 0.084
  * per km), on TASK-63's training folds Δ mean Brier −0.0004 (A) / −0.0002 (B), flat lone leaders 0.25 → 0.33 per race-run (real 0.44).
+ * TASK-80 (doc-6; not gated alone, TASK-82 retunes and gates it): `roll.crit`, on a crit (SimCourse.crit) the front lets small
+ * groups go as well as riders alone. Real flat front chains on both training folds let 2–3 riders go together 0.018–0.022 per km
+ * (crits 0.022), the sim 0.003; set so a crit's roll-offs read as the real ones (solo 0.037 per km, 2–3 riders 0.022; the sim's
+ * crits 0.036 / 0.021). Crits on the training folds −0.0005 (A, 232 races) / −0.0011 * (B, 216); elsewhere small groups lost
+ * (fold B +0.0004 *: the field there already ends in too many small fronts, TASK-81) and are not built.
  */
-export const MOVERS: Movers = { beta: { an: 0.63, b3: 1.36, cp: 0.33, w: 0.05, mates: -0.21, again: 0.75, againMax: 3 }, roll: { perKm: [0.165, 0.084, 0.084], f: 0.95, durS: 60, from: 0.1, toM: 1500, offM: 250, beta: 2.6 } };
+export const MOVERS: Movers = { beta: { an: 0.63, b3: 1.36, cp: 0.33, w: 0.05, mates: -0.21, again: 0.75, againMax: 3 }, roll: { perKm: [0.165, 0.084, 0.084], f: 0.95, durS: 60, from: 0.1, toM: 1500, offM: 250, beta: 2.6, crit: { perKm: [0.185, 0.094, 0.094], small: 0.35, third: 0.3 } } };
 
 /**
  * TASK-67: the field's typical moves retuned with the effort model (TYPICAL's 0.074 attacks per km at 1.36 × the scouted CP
@@ -344,7 +349,8 @@ export const X4: SimOptions = { ...X3, react: R3, regroup: REGROUP_5, veloWeight
  * one group once only they are left (racing.ts policy: they splintered into riders alone) and a lone attacker clear of the group
  * behind rides the rest of the move eased (racing.ts EASE; doc-6 "TASK-77"). Since TASK-78 (not gated alone) a move is launched by
  * the rider of its group a real one would come from, and the front lets its stronger riders roll off (MOVERS, racing.ts mover and
- * rollOff); a plan's place a rider passes while they can't move is gone (doc-6 "TASK-78").
+ * rollOff); a plan's place a rider passes while they can't move is gone (doc-6 "TASK-78"). Since TASK-80 (not gated alone; TASK-82)
+ * the front of a crit lets small groups roll off as well as riders alone (MOVERS.roll.crit; doc-6 "TASK-80").
  */
 export const X5: SimOptions = { ...X4, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: X5_WIN_SCALE, regroup: REGROUP_74, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67, movers: MOVERS };
 

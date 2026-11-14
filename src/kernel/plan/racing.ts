@@ -467,13 +467,26 @@ function rollOff(race: Race, g: Group, lineM: number, s: State, R: NonNullable<M
   m.ro = true;
   for (const c of race.course.climbs ?? []) if (g.pos >= c.fromM - R.offM && g.pos < c.toM + R.offM) return;
   for (const j of g.members) if (race.t < s.until[j] || race.t < s.mvDrop[j]) return;
-  if (u01(s.seed ^ 0x2011, g.members[0], race.t) >= (R.perKm[n <= 4 ? 0 : n <= 8 ? 1 : 2] * Math.max(1, g.v)) / 1000) return;
+  const C = race.course.crit ? R.crit : undefined;
+  if (u01(s.seed ^ 0x2011, g.members[0], race.t) >= ((C ?? R).perKm[n <= 4 ? 0 : n <= 8 ? 1 : 2] * Math.max(1, g.v)) / 1000) return;
   const w = g.members.map((j) => Math.exp(R.beta * s.mv!.lcp[j])), mx = Math.max(...w);
   let u = u01(s.seed ^ 0x2012, g.members[0], race.t) * w.reduce((a, b) => a + b / mx, 0), q = 0;
   while (q < n - 1 && u > w[q] / mx) u -= w[q++] / mx;
-  const i = g.members[q];
-  s.since[i] = race.t; s.until[i] = race.t + R.durS; s.rollT[i] = s.until[i]; s.power[i] = R.f * race.riders[i].cp;
-  for (const j of g.members) if (j !== i) s.rollBy[j] = i;
+  const i = g.members[q], go = [i];
+  // TASK-80: on a crit (R.crit), with chance `small` 1–2 more of the group go with them (a third with chance `third`), drawn the same way.
+  if (C && u01(s.seed ^ 0x2013, g.members[0], race.t) < C.small) {
+    const k = 1 + (u01(s.seed ^ 0x2014, g.members[0], race.t) < C.third ? 1 : 0);
+    for (let z = 0; z < k && go.length < n - 2; z++) {
+      let tot = 0;
+      for (let j = 0; j < n; j++) if (!go.includes(g.members[j])) tot += w[j] / mx;
+      let v = u01(s.seed ^ (0x2015 + z), g.members[0], race.t) * tot, j = 0;
+      for (; j < n - 1; j++) { if (go.includes(g.members[j])) continue; if (v <= w[j] / mx) break; v -= w[j] / mx; }
+      while (go.includes(g.members[j])) j--;
+      go.push(g.members[j]);
+    }
+  }
+  for (const a of go) { s.since[a] = race.t; s.until[a] = race.t + R.durS; s.rollT[a] = s.until[a]; s.power[a] = R.f * race.riders[a].cp; }
+  for (const j of g.members) if (!go.includes(j)) s.rollBy[j] = i;
 }
 
 /** The plan's attack for rider i, if it is under way: its power this second; null otherwise. */

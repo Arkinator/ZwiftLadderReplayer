@@ -306,4 +306,28 @@ describe('plan: how riders race', () => {
     expect(none.reduce((a, b) => a + b, 0)).toBe(0);
     expect(rolls[3]).toBeGreaterThan(Math.max(rolls[0], rolls[1], rolls[2]));
   });
+
+  it('TASK-80: on a crit the front lets small groups go too', () => {
+    // A front of six on a flat crit, no moves: with the crit's small share at 1 every roll-off takes two or three riders, who ride
+    // ahead together; off a crit (no flag) the same options let riders go alone only.
+    const riders = [0, 1, 2, 3, 4, 5].map((k) => rider(k, k % 2 ? 'away' : 'home'));
+    const flat = stretches([[20000, 0]]), crit = { ...flat, crit: true };
+    const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
+    const roll = { ...MOVERS.roll!, perKm: [0.5, 0.5, 0.5], crit: { perKm: [0.5, 0.5, 0.5], small: 1, third: 0.5 } };
+    const ahead = (course: typeof flat) => {
+      setSimOptions({ ...X5, movers: { ...MOVERS, roll } });
+      try {
+        const master = masterOf(riders, 1), n = [0, 0, 0, 0];
+        for (let k = 0; k < 10; k++) raceRun(course, drawRun(course, riders, quiet, 0.03, master), quiet, null, null, null, (rc) => {
+          const g = rc.groups[0];
+          if (rc.groups.length > 1 && g.members.length <= 3 && (g.pos - rc.groups[1].pos) / rc.groups[1].v >= 2) n[g.members.length]++;
+        });
+        return n;
+      } finally { setSimOptions(X5); }
+    };
+    const off = ahead(flat), on = ahead(crit);
+    expect(off[2] + off[3]).toBe(0);
+    expect(off[1]).toBeGreaterThan(0);
+    expect(on[2] + on[3]).toBeGreaterThan(on[1]);
+  });
 });
