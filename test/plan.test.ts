@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LineupRider } from '../src/kernel/model/lineup';
 import type { RiderProfile } from '../src/kernel/model/types';
 import { simCourse, stretches } from '../src/kernel/plan/course';
-import { aeroShare, layOut, rideTo, riderPos, spacingS, speedAt, startRace, step, tailOf, type Policy } from '../src/kernel/plan/engine';
+import { aeroShare, layOut, rideTo, riderPos, spacingS, speedAt, startRace, step, tailOf, WHY_CHOICE, WHY_LEGS, type Policy } from '../src/kernel/plan/engine';
 import { CDA_75, onTheDay, simRider, type SimRider } from '../src/kernel/plan/rider';
 import { mulberry32 } from '../src/kernel/plan/random';
 import { GROUP_GAP_S, hardTest } from '../src/kernel/plan/hardtest';
@@ -141,7 +141,7 @@ describe('plan: engine', () => {
     expect(Math.abs(g.pos - (at + g.v))).toBeLessThan(2 * g.v);
   });
 
-  it('marks a rider who lost the wheel on their legs, not one who let it go, until their group catches one (TASK-71)', () => {
+  it('marks why a rider left their group, on their legs or by choice, until their group catches one (TASK-71, TASK-74)', () => {
     const race = startRace(stretches([[8000, 0]]), [rider(1, 75, 4.5), rider(2, 75, 4.5), rider(3, 75, 3), rider(4, 75, 4.5)], 1000, 11);
     layOut(race, race.groups[0]);
     race.wbal[2] = 0;
@@ -149,13 +149,13 @@ describe('plan: engine', () => {
     step(race, (_, i) => ({ power: 4.5 * 75 * 1.2, hold: i === 3 ? 0 : Infinity }));
     expect(race.groups.find((g) => g.members.includes(2))!.members).not.toContain(0);
     expect(race.groups.find((g) => g.members.includes(3))!.members).not.toContain(0);
-    expect([...race.legs]).toEqual([0, 0, 1, 0]);
+    expect([...race.why]).toEqual([0, 0, WHY_LEGS, WHY_CHOICE]);
     // Rested, they ride back up to the two ahead and are theirs again.
     race.wbal[2] = 15000;
     race.groups = [{ pos: 1300, v: 9, members: [0, 1] }, { pos: 1280, v: 10, members: [2] }];
     rideTo(race, (r, i) => ({ power: i === 2 ? 600 : r.riders[i].cp * 0.7, hold: Infinity }), 2500);
     expect(race.groups.find((g) => g.members.includes(2))!.members).toContain(0);
-    expect(race.legs[2]).toBe(0);
+    expect(race.why[2]).toBe(0);
   });
 
   it('lets the stronger rider go on a climb ridden flat out', () => {

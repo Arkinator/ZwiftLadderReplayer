@@ -107,5 +107,6 @@ describe.skipIf(!RACES.length)('plan: baseline against races ridden', () => {
     // TASK-70 (groups with a length): ρ 0.46, racing 0.43 (was 0.44 / 0.49): eight races move by a few hundredths; on TASK-63's
     // training folds (1,400 races each) the riders' order from the start was unchanged (place Spearman +0.000 to +0.007).
     expect(mean('racing')).toBeGreaterThan(mean('base') - 0.05);
-  }, 60_000);
+    // 120 s (was 60 s): ~60 s on the shared machine, sim-w1-default as well; TASK-74's regroup adds a few seconds.
+  }, 120_000);
 });
