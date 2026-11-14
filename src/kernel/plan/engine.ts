@@ -52,7 +52,7 @@ export interface Group {
   /** Where it was a second ago. */
   from?: number;
   /** For policies: what they worked out for the group this second (t: the second). */
-  memo?: { t: number; pace: number; ahead: number; f: number; rg?: { chase: boolean; closeS: number; hold: boolean } | null };
+  memo?: { t: number; pace: number; ahead: number; f: number; rg?: { chase: boolean; closeS: number; hold: boolean } | null; ro?: boolean };
 }
 
 export type Policy = (race: Race, rider: number, group: Group) => Intent;

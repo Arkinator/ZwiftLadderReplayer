@@ -7792,3 +7792,208 @@ Scratch (none in git): `t77/`.
   `F2` (= `fin`), `finB`, `R3`), `py/` (`br1.py` lone leaders, `br2.py` riding off the front, `vs.py` the summary, `s77.py` the forecast,
   t76's `key.py`, `sm.py`), `fm/`, `ab/`, `cb/`, `cu/`, `ys/` (TASK-72's suite, `*fin*`), `mk.sh` + `envs.pl` (the mirror: PICKS_TOGETHER,
   EASE, ROLL from env), `lrun.sh`, `lv.sh`, `brun.sh`, `fc.sh`, `ysuite.sh`, `big/` (`A|B-h`, `P1`, `F2`, `R3`), `search.log`.
+
+## TASK-78: who attacks, and where, by ability and course (14 Nov): on branch task-78-movers
+
+**Outcome.** Who launches real moves and where was read on TASK-63's training folds (A to fit, B to check; none of the 2,785, the
+307 or the third sample) through TASK-75's `lc` (now with the moves from pairs and W′/kg), with a conditional logit over each move's
+launch group (`mv1.py`), the moves per chain-km by place on the course and the chain's size (`mv2.py`, `mv3.py`) and the roll-offs'
+riders (`ro1.py`). **Real movers are the punchy, not the strong:** within the launch group the 1-min and 5-min bests ÷ CP decide
+(+0.71 / +1.33 per ln unit), CP/kg doesn't (+0.28 n.s.; by CP/kg alone the weaker move more, −1.0), and a move comes from the fresh
+(W′ +0.40), from riders with fewer teammates around (−0.21) and from those who have moved already (+0.62 a move: half the riders never
+move in a race, 15 % three times or more). The sim drew its movers by rate alone (every coefficient 0, the count per rider Poisson).
+TASK-76's reading of the start's loss ("moves placed at random select less by ability") is not borne out: real moves don't come from
+the strong. **Where:** real moves come at the foot of a race's short climbs and all the way up its long ones (0.6 per chain-km, the
+sim 0.25–0.35), half as often from a pair as from a group of five and no more from ten than from five (the sim's rate grew with every
+rider); and a fault: a plan's place a rider passed while dropped (on a climb, by a move) was kept and launched when they could again,
+just past the top (after a long climb 0.54 moves per chain-km, real 0.30). **Roll-offs** (TASK-77's handover) are by the chain's
+stronger riders (the roller's ln CP/kg against the chain's +5.9 on A, +1.4 n.s. on B), at its head and having worked (W′ −3.7), and
+come where the chain rides hard (0.045 per km at 0.9 × CP+, 0.024 under 0.7), not where it eases. **Built:** a plan's place passed
+while a rider couldn't move is gone; the move a plan puts at a place is launched by the group's mover, drawn by the fit (MOVERS); the
+front lets a rider roll off at TASK-77's rate, drawn by CP/kg (MOVERS.roll). The movers read as real ones on the same logit, roll-offs
+to the real rate and rider, lone leaders in the last third to real (0.24 → 0.32, real 0.33), the chase behind a flat lone leader one
+group (0.36 → 0.57 of those behind, real 0.59), the block 1 km out to real (3.51 → 3.22, real 3.21). **Tried and removed:** moves
+launched by the group with a hazard by place and size (their places and counts to real, the forecast +0.0006 / +0.0005 against the
+fix, losing at 25–50 % and in who is in the front from the start), and the plans' places weighted to the real places. The forecast
+against TASK-77's head: fold A +0.0005 [−0.0003, +0.0013], fold B −0.0002 [−0.0010, +0.0007]; against sim-w1-default −0.0002 / −0.0009.
+Committed on `task-78-movers` (from `task-77-breaks`), not gated (TASK-79 retunes and gates TASK-77 and 78).
+
+### Who moves (`mv1.py` on `lc`; conditional logit over each move's launch group of 3+, the attacker against the rest; fold A, B in brackets)
+
+Features per rider: ln CP/kg, ln (1-min best ÷ CP), ln (5-min best ÷ CP) (each against the group's median; as scouted, the sim's
+`bestFor`), W′ left at the 250 m mark before the launch, the share of teammates among the group's others, their own moves so far in the
+race (to 3).
+
+| | real (13,111 / 13,440 moves) | TASK-77's head (`bA`) | built |
+|---|---|---|---|
+| ability alone: ln CP/kg / 1-min ÷ CP / 5-min ÷ CP | +0.22 / +1.06 / +1.74 (+0.33 / +1.42 / +1.77) | +0.14 / +0.11 / −0.01 | +0.34 / +0.86 / +1.86 (+0.45 / +0.92 / +1.78) |
+| **all: ln CP/kg / 1-min / 5-min / W′ / teammates / own moves so far** | **+0.28 / +0.71 / +1.33 / +0.40 / −0.21 / +0.62** (+0.40 / +0.96 / +1.50 / +0.42 / −0.28 / +0.65) | −0.05 / +0.08 / +0.01 / +0.34 / −0.00 / −0.05 | **+0.35 / +0.69 / +1.49 / +0.44 / −0.24 / +0.64** (+0.44 / +0.71 / +1.43 / +0.44 / −0.19 / +0.64) |
+| ln CP/kg alone; the rider's rank in the field (0 strongest) alone | −1.04 / +0.19 (−0.92 / +0.28) | | |
+| moves per rider and race: none / 1 / 2 / 3+ (mean, variance) | 0.49 / 0.24 / 0.12 / 0.15 (1.16, 3.18) | 0.33 / 0.35 / 0.21 / 0.12 (1.16, 1.22) | 0.47 / 0.26 / 0.12 / 0.14 (1.08, 2.14) |
+
+- **Not the strong:** by CP/kg alone a rider 5 % weaker than their group moves 5 % more often; within ability it is the anaerobic
+  side (the bests over CP). The rank in the field adds nothing over the group's (+0.12 n.s. with the rest).
+- The place in the group's order (the analysis's, −1.75: movers launch from its front) has no counterpart in the engine's member order
+  and is left out. The movers' power ÷ CP on the first 250 m after the launch grows with their CP/kg and 5-min best against the field's
+  (`mp1.py`: +0.26 / +0.39 per ln unit on A, +0.15 / +0.20 on B; the sim ~0.03 / 0.01), a crude reading (the segment holds the
+  launch's lead-in): not built.
+
+### Where (`mv3.py` on `lc`; moves per chain-km of 2 s chains of 2+ at every 250 m mark; fold A)
+
+| | real (B) | TASK-77's head | built | the hazard (removed) |
+|---|---|---|---|---|
+| moves per race-run (chains 2+) | 12.43 (12.71) | 12.05 | 11.18 | 12.64 |
+| off the climbs, by tenth | 0.35 0.45 0.40 0.35 0.34 0.34 0.32 0.31 0.30 0.28 | 0.48 0.45 0.34 0.37 0.36 0.35 0.33 0.32 0.30 0.22 | 0.46 0.43 0.33 0.35 0.35 0.33 0.31 0.32 0.29 0.22 | 0.36 0.46 0.40 0.35 0.33 0.34 0.31 0.31 0.29 0.27 |
+| the 500 m before a foot: climbs < 1 / 1–3 / 3+ min | 0.47 / 0.48 / 0.33 | 0.35 / 0.33 / 0.29 | 0.32 / 0.32 / 0.27 | 0.46 / 0.49 / 0.32 |
+| on a climb < 1 min, by fifth of the way up | 1.16 1.07 0.65 0.35 0.17 | 1.02 0.90 0.64 0.40 0.23 | 1.00 0.86 0.58 0.35 0.17 | 1.05 1.10 0.77 0.40 0.25 |
+| … 1–3 min | 1.32 0.70 0.58 0.60 0.34 | 0.88 0.70 0.38 0.39 0.52 | 0.86 0.67 0.36 0.38 0.37 | 1.29 0.75 0.55 0.59 0.38 |
+| … 3+ min | 0.63 0.49 0.62 0.55 0.61 | 0.35 0.25 0.30 0.24 0.48 | 0.32 0.24 0.30 0.24 0.29 | 0.62 0.48 0.59 0.52 0.54 |
+| **the 500 m past a top: < 1 / 1–3 / 3+ min** | 0.36 / 0.35 / **0.30** | 0.26 / 0.33 / **0.54** | 0.24 / 0.25 / **0.18** | 0.35 / 0.33 / 0.31 |
+| by the chain's size: 2 / 3 / 4 / 5 / 6 / 7 / 8 / 9 / 10 | 0.26 0.32 0.32 0.44 0.50 0.47 0.48 0.53 0.50 | 0.15 0.23 0.30 0.37 0.43 0.51 0.53 0.62 0.63 | 0.14 0.21 0.26 0.34 0.40 0.46 0.50 0.58 0.61 | 0.26 0.32 0.33 0.45 0.50 0.47 0.49 0.54 0.51 |
+
+- **The saved-up plans:** a rider's planned place passed while they rode dropped (W2's climb draw, a move's pick) waited in the plan
+  and was launched the moment they could, just past the top: the 0.54 past a long top. Dropping them takes the moves per race-run
+  from 12.05 to 11.29 (the built 11.18; fm, launch groups of 3+: 10.50 → 9.87, real 10.31), the long climbs' fifths stay at half the real: a rider's plan can't place a move where the rider rides alone or dropped,
+  and real moves there come from whoever is still in the chain.
+- **The hazard** (removed, below) put every place and size at the real rate; the plans' places weighted to the real places
+  (removed) moved the long climbs only to 0.42 / 0.31 / 0.37 / 0.32 / 0.32.
+
+### Riding off the front (`ro1.py`: TASK-77's `br2.py` roll-offs; conditional logit of the roller against the front chain)
+
+| | real A (B) | TASK-77's head | built |
+|---|---|---|---|
+| roll-offs per front-chain km on the flat | 0.032 (0.029) | 0.003 | 0.032 (B 0.033) |
+| the roller: ln CP/kg against the chain's; + W′, teammates | +5.9 (1.3); W′ −3.7, +1.5 (+1.4 (1.2); −3.8, +1.1) | | +6.2 (0.6) |
+| per km by the chain's P/CP the mark before: < 0.7 / 0.7–0.8 / 0.8–0.9 / 0.9+ | 0.024 / 0.028 / 0.040 / 0.045 (0.017 / 0.029 / 0.038 / 0.037) | | |
+| per km by its change over the mark: < −0.1 / … / > +0.1 | 0.047 / 0.024 / 0.023 / 0.026 / 0.047 | | |
+
+The roller is the head of the chain (its place −9.7) and has spent more (W′ −3.7: the work at the front), and is its stronger rider;
+roll-offs come where the chain rides hard or changes pace, not where it has eased (TASK-77's 0.84 → 0.76 was the chain after the
+split). Built at TASK-77's R3 rate (0.11 / 0.056 / 0.056 per km by the front's size 3–4, 5–8, 9+), the roller drawn by e^(2.6 · ln
+CP/kg) (2.6 reads +6.2 on the same logit; 5.85 read +9.1).
+
+### The sim against real (fold A, `lc` 4 runs per race, riders shuffled; fold B in brackets where read)
+
+"TASK-77" is its head (e90a866), "built" this branch's head.
+
+| | real | TASK-77 | built |
+|---|---|---|---|
+| **lone leaders at 1 km marks, by third** | 0.142 / 0.229 / 0.328 (0.146 / 0.224 / 0.342) | 0.079 / 0.155 / 0.243 (0.078 / 0.157 / 0.237) | **0.102 / 0.211 / 0.323** (0.095 / 0.212 / 0.337) |
+| … their lead, median s | 7.3 / 11.8 / 17.8 | 9.8 / 14.0 / 16.8 | 9.8 / 14.2 / 16.5 |
+| lone leaders per race-run: move / climb / flat | 0.83 / 0.31 / 0.44 (0.81 / 0.31 / 0.41) | 0.60 / 0.14 / 0.06 | 0.61 / 0.16 / **0.25** (0.61 / 0.16 / 0.25) |
+| the chase at the split, share of those behind: move / climb / flat | 0.68 / 0.42 / 0.59 | 0.71 / 0.25 / 0.36 | 0.71 / 0.31 / **0.57** (B 0.55, real 0.59) |
+| from a lead of 2–5 s, 1 km on: caught; lead change if not | 0.48; +1.6 s | 0.53; +3.5 s | 0.49; +3.5 s |
+| last third: largest chain's share / chains per rider | 0.600 / 0.414 | 0.560 / 0.432 | 0.566 / 0.430 |
+| a block of 6+ at 1 km marks, last third | 0.311 (0.320) | 0.279 (0.275) | **0.253** (0.251) |
+| climbs out of the block, w/o a move: < 1 / 1–3 / 3+ min | 0.067 / 0.110 / 0.320 | 0.058 / 0.088 / 0.347 | 0.060 / 0.089 / 0.373 |
+| … with a move | 0.152 / 0.262 / 0.483 | 0.154 / 0.253 / 0.482 | 0.162 / 0.259 / 0.492 |
+| climbs with a move / moves per climb, by class | 0.27 / 0.52 / 0.85; 0.31 / 0.72 / 1.95 | 0.29 / 0.47 / 0.69; 0.36 / 0.67 / 1.18 | 0.29 / 0.47 / 0.68; 0.35 / 0.63 / 0.94 |
+
+### The yardsticks (TASK-72's suite and TASK-74/75's rows; fold A, fold B in brackets where read; the sim 2–30 runs per race, riders shuffled)
+
+| | real | sim-w1-default | TASK-77 | built |
+|---|---|---|---|---|
+| moves per race-run (fm, launch group 3+) | 10.31 | 9.20 | 10.50 | 9.87 |
+| out 30 s after a move off the climbs, early / from halfway / last 10 % | 0.130 / 0.145 / 0.132 | 0.120 / 0.141 / 0.136 | 0.117 / 0.134 / 0.127 | 0.124 / 0.133 / 0.145 |
+| moves on listed climbs: out 30 s on, before / from halfway | 0.197 / 0.252 | 0.237 / 0.334 | 0.214 / 0.313 | 0.232 / 0.320 |
+| the move's picks: gap at its end q25 / median / q75, s; still out 30 / 120 s on | 3.4 / 4.9 / 7.9; 0.75 / 0.62 | 5.0 / 8.4 / 13.5; 0.80 / 0.71 | 4.4 / 6.3 / 9.6; 0.77 / 0.63 | 4.3 / 6.1 / 9.1; 0.80 / 0.66 |
+| holders × CP | 1.00 | 0.98 | 0.98 | 0.97 |
+| 1 km marks, 2–5 s back 1 km on, gap < 1 / 1–3 / 3+ min old (`cb`) | 0.43 / 0.42 / 0.41 | 0.40 / 0.45 / 0.62 | 0.38 / 0.52 / 0.64 | 0.37 / 0.49 / 0.63 |
+| behind the block at a % mark, back by the next: < 5 / 5–15 s | 0.412 / 0.138 | 0.367 / 0.165 | 0.439 / 0.182 | 0.422 / 0.172 |
+| … at a top: < 5 / 5–15 s | 0.437 / 0.139 | 0.429 / 0.141 | 0.441 / 0.150 | 0.406 / 0.126 |
+| **the block 1 km out** (700 races) / last-km races at the last climb's foot | **3.21** / 3.62 | 3.16 / 3.32 | 3.51 / 3.69 | **3.22** / 3.34 |
+| the comebacks' score (`key.py`) | | 7.1 (8.2) | 15.2 (16.8) | 12.4 (10.5) |
+| the climbs' error (`s72.py`); drops by ability (AUC) | ; 0.731 | 12.2 (21.7); 0.687 | 11.5 (20.9); 0.696 | 10.6 (20.6); 0.693 |
+
+- **Nearer real:** the movers (every coefficient of the logit, the moves per rider); roll-offs (rate and rider) and with them lone
+  leaders in the last third and on the flat, and the chase behind a flat lone leader; the block 1 km out (3.51 → 3.22, real 3.21) and
+  the comebacks' score; the moves past a long climb's top (0.54 → 0.18, real 0.30: now under).
+- **Away from real:** a block of 6+ in the last third (0.279 → 0.253, real 0.311: the roll-offs split the front more often, as TASK-77's
+  R3 did); the moves per race-run (10.50 → 9.87, real 10.31: the saved-up plans are gone); moves on long climbs (1.18 → 0.94 per climb,
+  real 1.95); riders under 5 s behind at a top back by the next mark (0.441 → 0.406, real 0.437).
+- **Unchanged:** short moves on climbs drop too many (out 30 s on before / from halfway 0.232 / 0.320, real 0.197 / 0.252); a lone
+  leader's lead still grows +3.5 s a km from 2–5 s (real +1.6); the chase behind a climb's lone leader in pieces (0.31, real 0.42).
+
+### The forecast (training harness, 100 + 70 runs, seed 1, common random numbers; Δ mean Brier as shown; `s77.py`)
+
+TASK-77's head (`F2`) reproduces on this branch's bundle with the movers off and the saved-up plans kept (12 of 12 fold A races, every
+field). The built's committed code reproduces its runs (12 of 12 fold A races, every field).
+
+| | against | fold A | last km / rest | fold B | last km / rest |
+|---|---|---|---|---|---|
+| D: the saved-up plans dropped | TASK-77 | +0.0001 [−0.0003, +0.0005] | +0.0000 / +0.0001 | +0.0001 [−0.0003, +0.0005] | −0.0001 / +0.0003 |
+| + the movers (MOVERS) | D | +0.0005 [−0.0004, +0.0013] | +0.0011 / +0.0002 | −0.0004 [−0.0012, +0.0004] | −0.0007 / −0.0001 |
+| + roll-offs by CP/kg (beta 5.85) | + the movers | −0.0001 [−0.0005, +0.0004] | −0.0004 / +0.0001 | +0.0001 [−0.0004, +0.0005] | +0.0003 / −0.0001 |
+| **built** (D + movers + roll-offs, beta 2.6) | **TASK-77** | **+0.0005 [−0.0003, +0.0013]** | +0.0009 / +0.0003 | **−0.0002 [−0.0010, +0.0007]** | −0.0007 / +0.0001 |
+| **built** | **sim-w1-default** | **−0.0002 [−0.0016, +0.0013]** | −0.0012 / +0.0004 | **−0.0009 [−0.0023, +0.0006]** | −0.0025 \* / +0.0001 |
+| the hazard: movers + where by place and size (removed) | TASK-77 | +0.0006 [−0.0003, +0.0016] | +0.0012 / +0.0003 | +0.0006 [−0.0004, +0.0016] | +0.0011 / +0.0003 |
+| … the hazard with the mover at random | TASK-77 | +0.0012 [+0.0001, +0.0021] \* | +0.0023 \* / +0.0006 | +0.0007 [−0.0004, +0.0017] | +0.0007 / +0.0006 |
+| … the hazard without "own moves so far" | the hazard | +0.0006 [−0.0000, +0.0011] | +0.0008 / +0.0004 | −0.0001 [−0.0007, +0.0005] | −0.0005 / +0.0001 |
+| the plans' places weighted to the real places (removed) | + the movers | −0.0001 [−0.0009, +0.0007] | −0.0001 / −0.0001 | +0.0006 [−0.0003, +0.0014] | +0.0015 \* / +0.0000 |
+
+As counted the built +0.0004 / −0.0001 against TASK-77. By checkpoint against TASK-77: A start −0.0004, 25 % +0.0025, 50 % +0.0008;
+B start +0.0006, 25 % −0.0009, 50 % +0.0004; nothing from 75 % on. **The riders' order from the start** against TASK-77: place
+Spearman A −0.001 / −0.000, B +0.006 / +0.006 (last km / rest; n.s.); in the front group (AUC) −0.001 / −0.002, −0.002 / +0.000;
+the order within it −0.010 / −0.006, +0.018 / +0.023 (n.s.). Against sim-w1-default (the loss TASK-76 left at the start): place
+Spearman +0.016 \* (A, last km), +0.011 \* (B, the rest); the order within the front +0.04 / +0.06 \* (A), +0.08 \* / +0.09 \* (B); in
+the front group (AUC) on the rest −0.009 \* / −0.010 \*. **The front at the line from the start** to real: last-km races 2.44 → 2.33
+(real 2.43), 2.46 → 2.35 (2.19); the rest 3.31 → 3.03 (2.67), 3.30 → 3.04 (2.64) (the roll-offs; the movers alone moved nothing).
+
+- **The movers** tie (A +0.0005, B −0.0004; the start +0.0006 on both folds, n.s.); in the hazard they gained at the start (−0.0020
+  on both folds against the hazard with the mover at random) and "own moves so far" with them (−0.0018 / −0.0010 at the start).
+- **The hazard** brought the moves' places and counts to real and lost at 25–50 % on both folds (A +0.0014 / +0.0030, B +0.0025 /
+  +0.0011) and in who is in the front from the start on the rest (−0.010 \* / −0.007 \*), the front at the line from the start bigger
+  (3.31 → 3.46, real 2.67): more moves on the climbs where CLIMB_MOVE's shift (the sim's own, set when its climbs had half the real
+  moves) redraws the block, long climbs out of the block 0.50 against a real 0.46 (DROP_SHIFT −0.5 on long climbs moved that
+  0.502 → 0.495), and fewer moves in the big groups. Removed; its place is TASK-79's retune with CLIMB_MOVE.shift.
+
+### Tried and removed
+
+- **Moves launched by the group** (the hazard; MOVERS.where / size / behind and `groupMove` in racing.ts). Per second each group of 2+
+  launched a move with a hazard per km by where it was (off the climbs by tenth, the 500 m before a foot and past a top by class, on a
+  climb by class × fifth), its size (2 … 10) and front or not, raked on fold A's real chains and calibrated in three steps on the sim's
+  own reading; the mover drawn by the logit. Every place and size to real (above), lone leaders in the last third 0.24 → 0.28, climbs
+  with a move to real (0.30 / 0.54 / 0.86 against 0.27 / 0.52 / 0.85); the forecast +0.0006 / +0.0006 against TASK-77, +0.0012 \* /
+  +0.0007 with the mover at random.
+- **The plans' places weighted to the real places** (MOVERS.place on attackPlan's bins, two steps of real ÷ sim): the long climbs'
+  rate barely moved (a rider's plan can't place a move where they ride dropped or alone) and fold B lost on last-km races (+0.0015 \*).
+
+### What was built (on `task-78-movers`)
+
+- **`racing.ts` naturalAttack:** a plan's place passed while the rider couldn't move (more than 2 s of their group's travel before
+  this second) is gone. With MOVERS the move is launched by `mover`: drawn from the group's riders who could go (not ordered otherwise,
+  not in a move, not dropped, clear of their sprint) by e^(β·x) × their scouted rate and where they move against the field's (1 with
+  the field's typical racing); a counter hash of the run's seed, the plan's rider and the second. `launch` is the move itself (as
+  before). **`rollOff`**: the front group of 3+ off the listed climbs (and 250 m around them), 10 % in to 1.5 km out, no move under way,
+  lets one rider ride off at f × CP for durS (TASK-77's ROLL), drawn by e^(beta · ln CP/kg); the rest let them go together.
+- **`options.ts`:** `movers` (the Movers type) in X5: MOVERS β (an 0.63, b3 1.36, cp 0.33, w 0.05, mates −0.21, again 0.75 to 3:
+  set so the sim's movers read as the real ones; the fit's own +0.71 / +1.33 / +0.28 / +0.40 / −0.21 / +0.62), roll (0.11 / 0.056 /
+  0.056 per km, 0.95 × CP for 60 s, beta 2.6). X5's note.
+- Tests: `plan-behaviour` — the punchy riders of a group launch its moves more often with the movers (0.74 against 0.50 of the first
+  breaks); the front lets its stronger rider roll off (none without roll); TASK-77's EASE test rides rider 0's own move (movers off).
+  `npm test` (fixtures linked from the main checkout) and `tsc` pass.
+
+### What it means, and next
+
+- **Who moves is not who is strong.** Real movers are the punchy riders of their group, fresh, with few teammates around, and the same
+  riders again; the sim's now are. It neither costs nor buys the forecast (a tie on both folds) and doesn't give back TASK-76's
+  start: the order lost at the start since TASK-75 is not who attacks. With roll-offs by the stronger rider the front at the line
+  from the start, lone leaders and the block 1 km out move to real at no cost.
+- **Where moves come is a structure question.** A rider's plan places moves by where they are on the course, not by whether they are
+  in a chain then; real moves on long climbs come from whoever is still in the chain (0.6 per chain-km, the sim's 0.3). The group's
+  hazard gets that right but loses until the climbs' redraw on a move (CLIMB_MOVE.shift, the sim's own, set on half the real moves)
+  is recalibrated with it.
+- **For TASK-79 (retune and gate TASK-77 + 78):** (1) the move rate (TYPICAL_67's 0.08 per km: 9.87 per race-run now, real 10.31,
+  the saved-up plans gone); (2) roll-offs' rate and power (a block of 6+ in the last third 0.253, real 0.311; flat lone leaders 0.25,
+  real 0.44); (3) TASK-77's list (REGROUP_74's 5–15 s chance and "again", SIT_UP, EASE); (4) if the group's hazard is to come back,
+  CLIMB_MOVE.shift and DROP_SHIFT with it. Model questions left: short moves on climbs drop too many (0.23 / 0.32 against 0.20 /
+  0.25); a lone leader's lead grows +3.5 s a km (real +1.6); the chase behind a climb's lone leader in pieces (0.31, real 0.42).
+
+Scratch (none in git): `t78/`.
+- `lc/` (`lc.ts` with the moves from pairs and W′/kg; `out/rlA|rlB` the real readings, `fin8`, `fin8B` the built, `h`, `fin`
+  linked from t77; the variants' readings deleted, their summaries `vs-*.json`), `py/`
+  (`mv1.py` who moves, `mv2.py` / `mv3.py` where (`mv3.py fit|cal|show`: the hazard's raking and calibration), `pl.py` the places'
+  weights, `ro1.py` the rollers, `mp1.py` the movers' power, `cl.py` the climbs, t77's `vs.py`, `key.py`, `sm.py`, `s77.py`), `fm/`,
+  `ab/`, `cb/`, `cu/`, `ys/` (TASK-72's suite: `y-fin8` kept, the rest deleted after reading), `mk.sh` + `envs.pl` (the mirror: MOVERS, NO_MOVERS, ROLL, LATE_PLANS from env),
+  `lrun.sh`, `brun.sh`, `fc.sh`, `ysuite.sh`, `chain1`–`4.sh`, `mv-*.json` (the variants' MOVERS), `variants.patch` (the hazard and the
+  places' code), `big/` (`A|B-mv`, `b0`, `na`, `who`, `d`, `dw`, `dwp`, `dR`, `fin8`; `F2`, `h` linked), `search.log`.

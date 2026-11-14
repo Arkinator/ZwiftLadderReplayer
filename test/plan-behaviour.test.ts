@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { baseline, masterOf } from '../src/kernel/plan/baseline';
 import { drawRun, EASE, MOVE_LEN, raceRun } from '../src/kernel/plan/racing';
-import { R1, setSimOptions, X5, X4, X1, type SimOptions } from '../src/kernel/plan/options';
+import { MOVERS, R1, setSimOptions, X5, X4, X1, type SimOptions } from '../src/kernel/plan/options';
 import { behaviourOf, behaviours, GUESS_RACES, TYPICAL, typicalBehaviour, withReaction, type Behaviour } from '../src/kernel/plan/behaviour';
 import { stretches } from '../src/kernel/plan/course';
 import { CDA_75, type SimRider } from '../src/kernel/plan/rider';
@@ -165,7 +165,8 @@ describe('plan: how riders race', () => {
     const mid = (clearS: number) => {
       const was = EASE.clearS;
       EASE.clearS = clearS;
-      setSimOptions({ ...X5, react: { ...X5.react, letGo: 0 } });
+      // Rider 0's own move (TASK-78's movers would hand it to whoever of the group a real move comes from).
+      setSimOptions({ ...X5, react: { ...X5.react, letGo: 0 }, movers: undefined });
       try {
         const master = masterOf(riders, 1);
         let sum = 0, n = 0;
@@ -255,5 +256,54 @@ describe('plan: how riders race', () => {
     const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
     const racing = baseline(course, riders, 40, 0.01, 1, quiet), ownPace = baseline(course, riders, 40, 0.01);
     for (const id of [0, 2, 3]) expect(racing.riders[id].gapS).toBeLessThan(ownPace.riders[id].gapS / 2);
+  });
+  it('TASK-78: a plan’s move is launched by the group’s mover, drawn as real movers are', () => {
+    // Four riders of the same CP racing the field's moves, two of them punchier (a higher 1-min and 5-min best), one of each team;
+    // no one follows a move. Who is the first to ride away alone, run by run: by the plans anyone, with the movers the punchy more.
+    const punchy = (id: number, side: 'home' | 'away'): SimRider => ({ ...rider(id, side), curve: [1400, 1100, 1000, 900, 650, 450, 360, 310] });
+    const riders = [rider(0, 'home'), punchy(1, 'home'), punchy(2, 'away'), rider(3, 'away')];
+    const course = stretches([[20000, 0]]);
+    const bs = riders.map((r) => ({ ...typicalBehaviour(r.id), follow: 0 }));
+    const punchyFirst = (o: SimOptions) => {
+      setSimOptions({ ...o, react: { ...X5.react, letGo: 0 } });
+      try {
+        const master = masterOf(riders, 1);
+        let p = 0, n = 0;
+        for (let k = 0; k < 100; k++) {
+          let who = -1;
+          raceRun(course, drawRun(course, riders, bs, 0.03, master), bs, null, null, null, (rc) => {
+            const g = rc.groups[0];
+            if (who < 0 && g && rc.groups.length > 1 && g.members.length === 1 && (g.pos - rc.groups[1].pos) / rc.groups[1].v >= 2) who = g.members[0];
+          });
+          if (who >= 0) { n++; if (who === 1 || who === 2) p++; }
+        }
+        return p / n;
+      } finally { setSimOptions(X5); }
+    };
+    const own = punchyFirst({ ...X5, movers: undefined }), group = punchyFirst(X5);
+    expect(own).toBeGreaterThan(0.35);
+    expect(own).toBeLessThan(0.65);
+    expect(group).toBeGreaterThan(own + 0.1);
+  });
+
+  it('TASK-78: the front lets its stronger riders roll off', () => {
+    // A front of four on the flat, no moves: with roll-offs (here 0.5 per km) a rider rides alone ahead at times, the strongest most.
+    const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'home'), { ...rider(3, 'away'), cp: 4.0 * 75 }];
+    const course = stretches([[20000, 0]]);
+    const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
+    const alone = (roll: typeof MOVERS.roll) => {
+      setSimOptions({ ...X5, movers: { ...MOVERS, roll } });
+      try {
+        const master = masterOf(riders, 1), n = [0, 0, 0, 0];
+        for (let k = 0; k < 10; k++) raceRun(course, drawRun(course, riders, quiet, 0.03, master), quiet, null, null, null, (rc) => {
+          const g = rc.groups[0];
+          if (rc.groups.length > 1 && g.members.length === 1 && (g.pos - rc.groups[1].pos) / rc.groups[1].v >= 2) n[g.members[0]]++;
+        });
+        return n;
+      } finally { setSimOptions(X5); }
+    };
+    const none = alone(undefined), rolls = alone({ ...MOVERS.roll!, perKm: [0.5, 0.5, 0.5] });
+    expect(none.reduce((a, b) => a + b, 0)).toBe(0);
+    expect(rolls[3]).toBeGreaterThan(Math.max(rolls[0], rolls[1], rolls[2]));
   });
 });
