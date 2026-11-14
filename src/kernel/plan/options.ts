@@ -307,8 +307,12 @@ export const X4: SimOptions = { ...X3, react: R3, regroup: REGROUP_5, veloWeight
  * Since TASK-71 riders who lose the wheel on their legs don't regroup by themselves (racing.ts paceOf), and SIT_UP's reach is 6 s.
  * Since TASK-72 moves off the listed climbs drop by their own draw (w2.ts MOVE_DROP). Since TASK-73 the branch is retuned and landed:
  * CP and W′ × 1.065 (holders of a move at the real 1.04 × CP, W′ at climbs' feet nearer real), X5_WIN_SCALE refitted (doc-6 "TASK-73").
- * Since TASK-74 (on branch task-74-comebacks, not gated) who rides back up is decided by why and how far (REGROUP_74, racing.ts
- * regroupOf), replacing the regroup within 5 s, and SIT_UP refitted with it (doc-6 "TASK-74").
+ * Since TASK-74 who rides back up is decided by why and how far (REGROUP_74, racing.ts regroupOf), replacing the regroup
+ * within 5 s, and SIT_UP refitted with it (doc-6 "TASK-74"). Since TASK-75 moves are as long as real ones by where they are
+ * launched (racing.ts MOVE_LEN), launched where real ones are on a climb (CLIMB_AT), and a climb's drops are redrawn by its
+ * moves (w2.ts CLIMB_MOVE; doc-6 "TASK-75"). Since TASK-76 both are retuned and landed (SIT_UP q 0.9, REGROUP_74's 5–15 s
+ * band 0.15 and again 0.4, X5_WIN_SCALE refitted): the 2,785 held races' mean Brier 0.11435 → 0.11428 as shown, no course
+ * type worse after Holm (doc-6 "TASK-76").
  */
 export const X5: SimOptions = { ...X4, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: X5_WIN_SCALE, regroup: REGROUP_74, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67 };
 
