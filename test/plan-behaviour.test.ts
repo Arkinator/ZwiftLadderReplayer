@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseline, masterOf } from '../src/kernel/plan/baseline';
-import { drawRun, MOVE_LEN, raceRun } from '../src/kernel/plan/racing';
+import { drawRun, EASE, MOVE_LEN, raceRun } from '../src/kernel/plan/racing';
 import { R1, setSimOptions, X5, X4, X1, type SimOptions } from '../src/kernel/plan/options';
 import { behaviourOf, behaviours, GUESS_RACES, TYPICAL, typicalBehaviour, withReaction, type Behaviour } from '../src/kernel/plan/behaviour';
 import { stretches } from '../src/kernel/plan/course';
@@ -121,8 +121,11 @@ describe('plan: how riders race', () => {
     const attacker: Behaviour = { ...typicalBehaviour(0), attackPerKm: 0.5, attackWhere: [0, 0, 1, 0], attackS: 120 / MOVE_LEN.off, attackPower: 1.6 };
     const bs = [attacker, ...[1, 2, 3].map((id) => ({ ...typicalBehaviour(id), attackPerKm: 0, follow: 0 }))];
     // On X4's pace (W1's table). With TASK-37's calibrated pace the rivals' own pace on the flat is 12 % lower, the fight for the wheel (a share above it) no longer reaches a 160 % move: they let it go at once, fading or not (lead 11.0 s, W′ 0.995 either way).
+    // The move ridden at its power throughout: a lone attacker clear of the rivals would ease (TASK-77, EASE), and this is about the rivals.
     const minuteIn = (o: object) => {
       setSimOptions({ ...X4, ...o });
+      const was = EASE.clearS;
+      EASE.clearS = Infinity;
       try {
         const master = masterOf(riders, 1);
         let lead = 0, wbal = 0, n = 0;
@@ -141,7 +144,7 @@ describe('plan: how riders race', () => {
           });
         }
         return { lead: lead / n, wbal: wbal / n };
-      } finally { setSimOptions(X5); }
+      } finally { setSimOptions(X5); EASE.clearS = was; }
     };
     const fights = minuteIn({ react: { letGo: 1 } }), fades = minuteIn({ react: { letGo: 1, fightS: 20 } });
     // TASK-64: riders letting a move go stay in the attacker's draft while near it (draft.ts gapAir), so the lead grows a little slower (+2.0 s, was more).
@@ -151,6 +154,38 @@ describe('plan: how riders race', () => {
     // Regrouping holds the attacker's speed and so holds the move; letting moves go, it gets away as without regroup.
     const closes = minuteIn({ react: { letGo: 0 }, regroup }), lets = minuteIn({ react: { letGo: 0 }, regroup: { ...regroup, letMovesGo: true } });
     expect(lets.lead).toBeGreaterThan(closes.lead + 4);
+  });
+
+  it('TASK-77: a lone attacker clear of the group behind rides the rest of the move eased', () => {
+    // A 4-minute move at 160 % of CP on the flat (its length drawn around it), rivals letting it go at once: the attacker’s mean power ÷ CP 1–3 min in.
+    const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'away'), rider(3, 'away')];
+    const course = stretches([[12000, 0]]);
+    const attacker: Behaviour = { ...typicalBehaviour(0), attackPerKm: 0.5, attackWhere: [0, 0, 1, 0], attackS: 240 / MOVE_LEN.off, attackPower: 1.6 };
+    const bs = [attacker, ...[1, 2, 3].map((id) => ({ ...typicalBehaviour(id), attackPerKm: 0, follow: 0 }))];
+    const mid = (clearS: number) => {
+      const was = EASE.clearS;
+      EASE.clearS = clearS;
+      setSimOptions({ ...X5, react: { ...X5.react, letGo: 0 } });
+      try {
+        const master = masterOf(riders, 1);
+        let sum = 0, n = 0;
+        for (let k = 0; k < 10; k++) {
+          // The move's start: the attacker's 10 s mean over 1.4 × CP (power varies second to second), dated to the window's start.
+          let t0 = -1;
+          const last: number[] = [];
+          raceRun(course, drawRun(course, riders, bs, 0.03, master), bs, null, null, null, (rc) => {
+            last.push(rc.power[0]);
+            if (last.length > 10) last.shift();
+            if (t0 < 0 && last.length === 10 && last.reduce((x, y) => x + y, 0) / 10 > 1.4 * riders[0].cp) t0 = rc.t - 9;
+            if (t0 >= 0 && rc.t >= t0 + 60 && rc.t < t0 + 180) { sum += rc.power[0] / riders[0].cp; n++; }
+          });
+        }
+        return sum / n;
+      } finally { EASE.clearS = was; setSimOptions(X5); }
+    };
+    const eased = mid(EASE.clearS), never = mid(1e9);
+    expect(eased).toBeLessThan(never - 0.1);
+    expect(eased).toBeLessThan(EASE.f + 0.1);
   });
 
   it('regroup (TASK-74): who rides back up to the group ahead is decided by why they are apart', () => {

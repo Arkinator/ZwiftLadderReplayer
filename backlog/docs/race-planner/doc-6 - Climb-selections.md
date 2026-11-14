@@ -7622,3 +7622,173 @@ Scratch (none in git): `t76/`.
 - `runbig.sh`, `gate.sh`, `same.py`, `rep-*.txt`, `yard-base.mjs` (sim-w1-default), `yard-fin.mjs`, `gbig/` (`tr-fin`, `H`, `b307`,
   `c3`, `rep-*`), `gate-held.txt`, `gate-cb.txt`, `gate-307.txt`, `gate-c3.txt`: the temperature and the gate (TASK-73's `g73.py`
   against `t73/gbig/G`, `b307-G`, `c3-G`). `inno/`: Innsbruckring.
+
+## TASK-77: breaks that dangle, and a field that fragments (14 Nov): on branch task-77-breaks
+
+**Outcome.** Lone leaders, the chase behind them and riding off the front were read real against the sim on TASK-63's training
+folds (A to fit, B to check; none of the 2,785, the 307 or the third sample) through TASK-75's `lc.ts` (every rider's crossing time,
+power ÷ CP and W′ at 250 m marks), with two new readings (`br1.py`: every lone leader from the mark they first ride alone, ≥ 2 s
+clear, followed 3 km; `br2.py`: the front chain on flat ground splitting without a move). **Real lone leaders dangle because they ease
+and the chain behind stays one group:** after a move of theirs they ride 1.28 × CP over the split, then 1.00 / 0.97 / 0.95 × CP
+500 m / 1 km / 2 km on, the chain behind 0.86–0.83, and their lead grows a median 1.6 s a km from 2–5 s (caught within 1 km 0.48);
+the first chasing chain holds 0.68 of the riders behind. **The sim's fly for two reasons, one of them a fault:** the attacker rode
+the whole drawn move at ~1.45 × CP once alone (1.06 × CP 500 m on, the lead +5 s a km from 2–5 s), and a move's picks (w2MoveOff)
+splintered: each second every pick but the fastest left their group again (38 drop events per race-run for 9 picks), so they
+rode on as riders alone, the chase behind a lone leader was 3.3 chains (real 2.5) and the field in the last third 0.49 chains per
+rider (real 0.41). **Built:** the picks ride on as one group once only they are left, and a lone attacker 3 s clear of the group
+behind rides the rest of the move at no more than 0.95 × CP (`racing.ts` EASE). The field's shape moves to real (chains per rider
+0.49 → 0.43, real 0.41; a block of 6+ at 1 km marks in the last third 0.23 → 0.28, real 0.31), the chase at the split to real
+(0.57 → 0.70 of the riders behind, real 0.68), the move's lone leaders' catches and leads halfway to real; lone leaders at 1 km
+marks stay too few (0.26 → 0.24 in the last third, real 0.33). **Riding off the front as a group decision** (the front group lets
+its head go, together, at the real rate) put the flat roll-offs at the real rate but lost on the forecast and the order within
+the front: removed. The forecast: fold A −0.0007 [−0.0019, +0.0006], fold B −0.0007 [−0.0020, +0.0007] against sim-w1-default.
+Committed on `task-77-breaks`, not gated (TASK-79 retunes and gates TASK-77 and 78).
+
+### Real lone leaders, the chase and riding off the front (`br1.py`, `br2.py` on `lc`; 1,240 / 1,240 races, folds A / B; 250 m marks, 10 % in to 1.5 km out)
+
+An episode starts at the first mark a rider is alone at the front, ≥ 2 s clear, having been in a chain of 2+ the mark before; kind as
+TASK-75 (move: their move launched 120 s before to 5 s after; climb: within 250 m of a listed climb; else flat).
+
+| fold A (B in brackets) | move | climb | flat |
+|---|---|---|---|
+| per race-run | 0.83 (0.81) | 0.31 (0.31) | 0.44 (0.41) |
+| alone 500 m / 1 km / 3 km on | 0.57 / 0.45 / 0.31 (0.57 / 0.46 / 0.33) | 0.62 / 0.56 / 0.43 | 0.56 / 0.49 / 0.39 (0.61 / 0.52 / 0.39) |
+| caught by then (in the chain behind) | 0.42 / 0.51 / 0.55 | 0.34 / 0.38 / 0.44 | 0.43 / 0.46 / 0.47 |
+| lead if alone, median s: at the split / 500 m / 1 km / 3 km | 2.6 / 5.1 / 6.5 / 11.0 | 2.8 / 6.7 / 8.7 / 13.3 | 2.4 / 4.4 / 5.7 / 8.1 |
+| the leader's P/CP: split / 500 m / 1 km / 2 km / 3 km | 1.28 / 1.00 / 0.97 / 0.95 / 0.92 | 1.12 / 1.01 / 0.95 / 0.89 / 0.89 | 1.00 / 0.96 / 0.93 / 0.94 / 0.92 |
+| the first chasing chain's P/CP, same marks | 0.99 / 0.86 / 0.83 / 0.85 / 0.84 | 1.02 / 0.92 / 0.87 / 0.82 / 0.85 | 0.82 / 0.81 / 0.81 / 0.84 / 0.81 |
+| at the split: chains behind / the first chasing chain's riders, its share of those behind | 2.5 / 5.6, 0.68 | 3.7 / 3.4, 0.42 | 2.8 / 4.8, 0.59 |
+| the chain they left: riders, the leader's place (0 head), CP/kg ÷ its median | 7, 0.12, 1.014 | 3, 0.13, 1.028 | 6, 0.04, 1.017 |
+
+- **The gap once clear, from any lone lead** (1 km on): 2–5 s caught 0.48 (B 0.46), else +1.6 s (q25 +0.1, q75 +4.8); 5–10 s 0.17,
+  +1.8 s; 10–20 s 0.04, +2.5 s; 20 s+ 0.00, +4.7 s. With or without an opponent of the leader in the first chasing chain alike
+  (2–5 s: 0.48 / 0.52; the chase is the chain, not the other team).
+- **Riding off the front** (`br2.py`: the front chain of 3+ on flat ground, no move launched by its riders in the 120 s before; 5.0 km
+  of it per race-run): its head alone ahead at the next mark 0.032 per km (B 0.029), 0.055 / 0.028 / 0.028 per km for chains of
+  3–4 / 5–8 / 9+, even over the race; 2–3 riders off 0.018. It is the chain easing, not the head attacking: the chain 0.84 → 0.80 ×
+  CP over the two marks before, 0.76 after (a chain that stays whole 0.76–0.77), the head 0.94 → 0.96; the rest stay one group (0.98
+  of them in the largest piece); the head's teammates in the rest 0.48 (by chance 0.44). The sim: 0.002 per km.
+
+### The sim against real (fold A, 4 runs per race, riders shuffled; fold B in brackets where read)
+
+"Head" is sim-w1-default (df71087), P1 the picks together, "built" P1 + EASE (clearS 3 s, 0.95 × CP).
+
+| | real | head | P1 | built |
+|---|---|---|---|---|
+| lone leaders at 1 km marks, by third | 0.142 / 0.229 / 0.328 (0.146 / 0.224 / 0.342) | 0.082 / 0.164 / 0.256 (0.081 / 0.165 / 0.258) | 0.096 / 0.181 / 0.273 | 0.079 / 0.155 / 0.243 (0.078 / 0.157 / 0.237) |
+| … their lead, median s, by third | 7.3 / 11.8 / 17.8 | 12.2 / 14.7 / 18.1 | 12.4 / 15.0 / 18.1 | 9.8 / 14.0 / 16.8 (9.0 / 14.6 / 16.5) |
+| **last third: largest chain's share / chains per rider** | **0.600 / 0.414** (0.605 / 0.406) | 0.503 / 0.492 (0.499 / 0.492) | 0.560 / 0.432 | **0.560 / 0.432** (0.555 / 0.431) |
+| **a block of 6+ at 1 km marks, last third** | **0.311** (0.320) | 0.232 (0.225) | 0.272 | **0.279** (0.275) |
+| lone leaders from a move per race-run; alone 500 m / 1 km on | 0.83; 0.57 / 0.45 | 0.51; 0.78 / 0.68 | 0.59; 0.79 / 0.67 | 0.60; 0.71 / 0.56 (B 0.73 / 0.56) |
+| … caught 500 m / 1 km on; lead then, s | 0.42 / 0.51; 5.1 / 6.5 | 0.22 / 0.31; 7.6 / 10.6 | 0.21 / 0.32; 8.0 / 11.1 | 0.29 / 0.43; 6.1 / 8.0 (B 0.27 / 0.43; 5.9 / 7.8) |
+| … the chase at the split: share of those behind / chains behind | **0.68 / 2.5** | 0.57 / 3.3 | 0.71 / 2.5 | **0.71 / 2.5** (0.70 / 2.5) |
+| … P/CP 500 m on, leader / chase | 1.00 / 0.86 | 1.06 / 0.91 | 1.04 / 0.83 | 0.94 / 0.81 |
+| from a lead of 2–5 s, 1 km on: caught; lead change if not | 0.48; +1.6 s | 0.44; +5.1 s | 0.47; +5.5 s | 0.53; +3.5 s (B 0.54; +3.4 s) |
+| lone leaders on a climb / on the flat per race-run | 0.31 / 0.44 | 0.14 / 0.05 | 0.14 / 0.05 | 0.14 / 0.06 |
+| … the chase at the split, share of those behind (climb / flat) | 0.42 / 0.59 | 0.22 / 0.22 | 0.25 / 0.31 | 0.25 / 0.36 |
+| the front chain on the flat: head off / 2–3 off per km | 0.032 / 0.018 | 0.002 / 0.002 | 0.002 / 0.001 | 0.003 / 0.001 |
+
+- **The picks splintered** (head: 38.4 pick drop events per race-run for 9.2 distinct pick-minutes, `drops` from TASK-72's hook): a pick
+  was `hold 0, dropped` for the move's length, so in a group of picks every rider but the one setting its pace dropped again each
+  second. Riding on together once only picks are left (P1) is most of the field's shape moving to real.
+- **EASE's clearS and power** (fold A, `vs.py`): ending the move when 2 / 3 / 5 s clear (the attacker at their table pace, the move's
+  picks let go) over-caught (caught 500 m on 0.63 / 0.57 / 0.24 at 2–3 s, real 0.42) and halved the lone leaders (last third 0.16 /
+  0.19); eased to 1.0 / 0.95 × CP at 3 s or 1.0 at 2 s, 0.27–0.32 caught and leads 5.8–6.4 s, lone leaders 0.24–0.25. Built: 3 s, 0.95.
+- **Still off:** lone leaders are three quarters of real (0.24 against 0.33 in the last third), because the sim has a third of the
+  real climb and flat ones (0.14 / 0.06 against 0.31 / 0.44 per race-run): its climbs' drops leave the chase in pieces (0.25 of
+  those behind in the first chain, real 0.42) and its front chains don't let their heads go; once clear the lead still grows twice
+  the real rate (+3.5 s a km from 2–5 s, real +1.6).
+
+### The yardsticks (TASK-72's suite and TASK-74/75's rows; fold A, fold B in brackets where read; the sim 2–30 runs per race, riders shuffled)
+
+| | real | head | built |
+|---|---|---|---|
+| moves per race-run (fm, launch group 3+) | 10.31 | 9.20 | 10.50 |
+| out 30 s after a move off the climbs, early / from halfway / last 10 % | 0.130 / 0.145 / 0.132 | 0.120 / 0.141 / 0.136 | 0.117 / 0.134 / 0.127 |
+| moves on listed climbs: out 30 s on, before / from halfway | 0.197 / 0.252 | 0.237 / 0.334 | 0.214 / 0.313 |
+| **the move's picks: gap at its end q25 / median / q75, s; still out 30 / 120 s on** | 3.4 / 4.9 / 7.9; 0.75 / 0.62 | 5.0 / 8.4 / 13.5; 0.80 / 0.71 | **4.4 / 6.3 / 9.6; 0.77 / 0.63** |
+| … their P/CP over the first 10 s / after | 0.89 / 1.01 | 0.86 / 0.84 | 0.83 / 0.79 |
+| holders × CP | 1.00 | 0.98 | 0.98 |
+| climbs out w/o a move / with a move, < 1 / 1–3 / 3+ min | 0.067 / 0.110 / 0.320; 0.152 / 0.262 / 0.483 | 0.063 / 0.101 / 0.332; 0.150 / 0.256 / 0.503 | 0.058 / 0.088 / 0.347; 0.154 / 0.253 / 0.482 |
+| 1 km marks, 2–5 s back 1 km on, gap < 1 / 1–3 / 3+ min old (`cb`) | 0.43 / 0.42 / 0.41 | 0.40 / 0.45 / 0.62 | 0.38 / 0.52 / 0.64 |
+| … 5–15 s | 0.11 / 0.11 / 0.13 | 0.08 / 0.08 / 0.08 | 0.11 / 0.09 / 0.08 |
+| behind the block at a % mark, back by the next: < 5 / 5–15 s | 0.412 / 0.138 | 0.367 / 0.165 | **0.439** / 0.182 |
+| … at a top: < 5 / 5–15 s | 0.437 / 0.139 | 0.429 / 0.141 | 0.441 / 0.150 |
+| **the block 1 km out** (700 races) / last-km races at the last climb's foot | **3.21** / 3.62 | 3.16 / 3.32 | **3.51** / 3.69 |
+| the comebacks' score (`key.py`) | | 7.1 | 15.2 |
+
+- **Nearer real:** the picks (their gap at the move's end 8.4 → 6.3 s, real 4.9; still out 2 min on 0.71 → 0.63, real 0.62: TASK-73's
+  to 76's "the move's picks stay out" was the splintering); riders under 5 s behind at % marks back by the next (0.37 → 0.44, real
+  0.41); the climbs with a move; the move rate (9.2 → 10.5 per race-run, real 10.3: groups of picks now launch moves of 3+).
+- **Away from real:** the block 1 km out overshoots (3.16 → 3.51, real 3.21) and 5–15 s gaps come back a little too often at % marks
+  (0.165 → 0.182, real 0.138): picks riding together come back as a group; 2–5 s gaps 1–3 min old come back 0.52 (real 0.42). The
+  comebacks' score rises with these (7.1 → 15.2). REGROUP_74's 5–15 s chance and "again" were fitted on the splintered picks: TASK-79's
+  retune.
+
+### The forecast (training harness, 100 + 70 runs, seed 1, common random numbers; Δ mean Brier as shown; `s77.py`)
+
+The head was re-run with today's temperature (TASK-76's `rg10` runs were made before it was refitted; the sim reproduces exactly:
+places and raw chance identical on 12 of 12 races). The built's committed code reproduces its runs (12 of 12 fold A races, every
+checkpoint).
+
+| | fold A | last km / rest (476 / 924) | fold B | last km / rest (512 / 888) |
+|---|---|---|---|---|
+| P1 (picks together) against the head | −0.0006 [−0.0018, +0.0007] | −0.0021 \* / +0.0002 | −0.0002 [−0.0016, +0.0011] | −0.0011 / +0.0002 |
+| + EASE against P1 | −0.0001 [−0.0005, +0.0003] | −0.0001 / −0.0001 | −0.0005 [−0.0009, −0.0000] \* | −0.0008 \* / −0.0003 |
+| **built (P1 + EASE) against the head** | **−0.0007 [−0.0019, +0.0006]** | −0.0021 / +0.0001 | **−0.0007 [−0.0020, +0.0007]** | −0.0019 / −0.0000 |
+| + riding off the front (ROLL) against the built | +0.0002 [−0.0001, +0.0005] | +0.0001 / +0.0002 | +0.0001 [−0.0003, +0.0004] | +0.0002 / −0.0001 |
+
+As counted −0.0005 / −0.0006. By checkpoint the built gains at 25 % and 50 % (A −0.0022 / −0.0011, B −0.0030 / −0.0012; last-km races
+−0.0033 / −0.0051, −0.0073 / −0.0032), nothing from 75 % on. **The riders' order:** the order within the real front group from the start
++0.05 to +0.06 \* on both folds and both halves (A last km 0.098 → 0.148, rest 0.155 → 0.218); place Spearman from the start on fold A's
+last-km races +0.017 \*; in the front group (AUC) from the start on the rest −0.007 \* / −0.010 \*; from 90 % on everything within ±0.01.
+The front group at the line from the start: last-km races 2.22 → 2.44 (real 2.43), 2.25 → 2.46 (2.19); the rest 2.98 → 3.31 (2.67),
+2.98 → 3.30 (2.64): bigger fronts (the picks come back as a group).
+
+### Tried and removed
+
+**Riding off the front as a group decision** (ROLL, `rollOff` in racing.ts; fold A `lc`). Per second a front group of 3+ off the listed
+climbs (and 250 m around them), 10 % in to 1.5 km out, no move under way, let its head ride off with a chance per km by its size, the
+head at 0.95 × CP for 60 s (a "move" for letMovesGo: the regroup decides once it is over), the rest dropping together in that second as
+one group at their pace (TASK-75's ROLL dropped them one by one and broke the chain up). At 0.055 / 0.028 / 0.028 per km the sim's roll-offs
+were half the real (0.017 per km); at twice that (R3) real (0.029 against 0.032): flat lone leaders 0.06 → 0.23 per race-run (real 0.44),
+the chase behind them one group (0.54 of those behind, real 0.59), lone leaders in the last third 0.24 → 0.31 (real 0.33), but the
+field in the last third in more pieces (a block of 6+ 0.28 → 0.25, real 0.31), and the forecast +0.0002 / +0.0001 against the built,
+the order within the front from the start −0.028 \* (A, last km) and −0.020 \* (B, the rest): removed. At 1.0 × CP for 30 s (R2, `lc` only)
+the lone leaders came out as at 0.95 × CP for 60 s.
+What it shows: real roll-offs are a chain easing, and its head is no better a pick than another rider (CP/kg × 1.017); the sim's
+roll-off draws a lone leader at random, and the forecast reads it as noise in who leads. Its place is TASK-78 (who attacks and where):
+the roll-off as the chain easing and someone of the head's ability staying on.
+
+**EASE ending the move** (above): the lone attacker at their pace once 2–5 s clear, the picks let go with it: lone leaders halved,
+over-caught; not run on the forecast.
+
+### What was built (on `task-77-breaks`)
+
+- **`racing.ts` policy:** a move's pick (w2MoveOff, TASK-72) still leaves the move's riders (`hold 0, dropped`) while any rider not
+  dropped by a move is in their group; once only picks are left they ride on together at the group's pace (`groupPower`, hold as any
+  group). **EASE** `{ clearS: 3, f: 0.95 }`: a natural move's attacker alone in their group and clearS ahead of the head of the group
+  behind rides the rest of the move at no more than f × CP (fitted on fold A's lone leaders, checked on B).
+- **`options.ts`:** X5's note. Tests: `plan-behaviour` — a lone attacker clear of the rivals rides a 4-minute move eased (EASE against
+  none); R2's lead test with EASE off (it is about the rivals). `npm test` (fixtures linked from the main checkout) and `tsc` pass.
+
+### What it means, and next
+
+- **The fragmenting field was a fault in the picks, not the race:** a move's picks rode on as singletons. Together, the field's shape
+  in the last third, the chase behind a lone leader and the picks' gaps and comebacks move to real, and the forecast gains (−0.0007 on
+  both folds, n.s.; the order within the front from the start +0.05 \*). Lone attackers ease once clear and their breaks dangle more
+  (caught 0.43 within 1 km, real 0.51; the lead 6 s, real 5).
+- **For TASK-78 (who attacks and where):** lone leaders are still a third of the real on climbs and a tenth on the flat. Real flat
+  roll-offs are the front chain easing (0.84 → 0.76 × CP) with its head staying on at 0.94–0.96; drawn at random (ROLL) they cost the
+  order. Draw who rolls (and who attacks) by ability and by where the chain eases; the reading is `br2.py` (3–4 riders 0.055 per km,
+  5+ 0.028). Climbs' lone leaders need the chase behind to be one group after a climb's selection (0.25 of those behind, real 0.42).
+- **For TASK-79 (retune and gate):** REGROUP_74's 5–15 s chance (0.15) and "again" (0.4) and SIT_UP were fitted on the splintered
+  picks: the block 1 km out now overshoots (3.51, real 3.21), 5–15 s gaps come back 0.18 at % marks (real 0.14) and 2–5 s gaps 1–3 min
+  old 0.52 (real 0.42). EASE's clearS / f sit on a flat surface (1.0 / 0.95, 2 / 3 s within ±0.03 on the catches). The front at the
+  line from the start rose on the rest (2.98 → 3.31, real 2.67).
+
+Scratch (none in git): `t77/`.
+- `lc/` (`lc.ts` from TASK-75; `out/real*`, `h` (= t76's R10), `hB`, `P0` (PICKS off: the head, 4,960 of 4,960 runs identical), `P1`,
+  `F2` (= `fin`), `finB`, `R3`), `py/` (`br1.py` lone leaders, `br2.py` riding off the front, `vs.py` the summary, `s77.py` the forecast,
+  t76's `key.py`, `sm.py`), `fm/`, `ab/`, `cb/`, `cu/`, `ys/` (TASK-72's suite, `*fin*`), `mk.sh` + `envs.pl` (the mirror: PICKS_TOGETHER,
+  EASE, ROLL from env), `lrun.sh`, `lv.sh`, `brun.sh`, `fc.sh`, `ysuite.sh`, `big/` (`A|B-h`, `P1`, `F2`, `R3`), `search.log`.

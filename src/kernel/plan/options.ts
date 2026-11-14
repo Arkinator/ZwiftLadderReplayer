@@ -312,7 +312,9 @@ export const X4: SimOptions = { ...X3, react: R3, regroup: REGROUP_5, veloWeight
  * launched (racing.ts MOVE_LEN), launched where real ones are on a climb (CLIMB_AT), and a climb's drops are redrawn by its
  * moves (w2.ts CLIMB_MOVE; doc-6 "TASK-75"). Since TASK-76 both are retuned and landed (SIT_UP q 0.9, REGROUP_74's 5–15 s
  * band 0.15 and again 0.4, X5_WIN_SCALE refitted): the 2,785 held races' mean Brier 0.11435 → 0.11428 as shown, no course
- * type worse after Holm (doc-6 "TASK-76").
+ * type worse after Holm (doc-6 "TASK-76"). Since TASK-77 (not gated alone; TASK-79 retunes and gates it) a move's picks ride on as
+ * one group once only they are left (racing.ts policy: they splintered into riders alone) and a lone attacker clear of the group
+ * behind rides the rest of the move eased (racing.ts EASE; doc-6 "TASK-77").
  */
 export const X5: SimOptions = { ...X4, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: X5_WIN_SCALE, regroup: REGROUP_74, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67 };
 

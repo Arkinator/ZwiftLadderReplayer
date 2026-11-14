@@ -360,6 +360,15 @@ function react(race: Race, s: State, attackers: number[], g: Group, record: bool
 }
 
 
+/**
+ * TASK-77 (doc-6): a lone attacker eases once clear. Real riders alone ahead after a move of theirs (TASK-63's training folds, 250 m
+ * marks) ride 1.28 × CP over the split and 1.00 / 0.97 / 0.95 × CP 500 m / 1 km / 2 km on, the chase behind 0.86–0.83: their lead
+ * grows a median 1.6 s a km from 2–5 s (caught 0.48 of the time within 1 km). The sim's kept riding the move (1.45 × CP drawn around
+ * the rider's own, for its drawn length) and their lead grew 5 s a km. Once alone and clearS s ahead of the group behind, the attacker
+ * rides the rest of the move at no more than f × CP (fitted on fold A's lone leaders: their catches and leads 500 m and 1 km on).
+ */
+export const EASE = { clearS: 3, f: 0.95 };
+
 /** Launches rider i's next attack of their own if they've reached it with the legs for it. */
 function naturalAttack(race: Race, i: number, g: Group, lineM: number, sprintAt: number, s: State, d: Draw) {
   const at = d.attacks[i], r = race.riders[i];
@@ -630,7 +639,11 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2R
       const pa = plan ? planAttack(race, i, g, s) : null;
       if (pa !== null) return { power: pa, hold: Infinity, front: true };
       // W2: couldn't hold a move off the listed climbs (TASK-72): dropped, at their own pace, till the move is over.
-      if (w2 && race.t < s.mvDrop[i]) return { power: paceAt(race, i, g, grade), hold: 0, dropped: true, move: true };
+      // TASK-77: they leave the move's riders together, and once only its picks are left in their group they ride on as one group.
+      if (w2 && race.t < s.mvDrop[i]) {
+        if (g.members.some((j) => !(race.t < s.mvDrop[j]))) return { power: paceAt(race, i, g, grade), hold: 0, dropped: true, move: true };
+        return { power: groupPower(race, i, g, grade, s), hold: Infinity, move: true };
+      }
       // In on a teammate's attack: on the wheel, at their own pace, as long as their legs hold it.
       if (plan && s.inOn[i].length && following(i, g, s)) return { power: paceIn(race, i, g, gradeAt(race.course, g.pos), s).p, hold: Infinity };
       // W2: dropped on this climb, from their own place in the group (TASK-70: behind its head) to its top, at the block's pace
@@ -641,6 +654,11 @@ const policy = (lineM: number, d: Draw, s: State | null, rec: RunRecord, w2: W2R
         return { power: (Number.isFinite(f) ? paceCp(r) * f : paceAt(race, i, g, grade)) * outEase(k >= 0 ? w2.climbS[k] : NaN), hold: kept || k < 0 ? 0 : Infinity, dropped: true };
       }
       naturalAttack(race, i, g, lineM, at, s, d);
+      if (race.t < s.until[i] && g.members.length === 1) {
+        // TASK-77: a lone attacker clear of the group behind rides the rest of the move eased (EASE).
+        const k = race.groups.indexOf(g), back = race.groups[k + 1];
+        if (!back || (g.pos - back.pos) / Math.max(1, g.v) >= EASE.clearS) s.power[i] = Math.min(s.power[i], EASE.f * race.riders[i].cp);
+      }
       if (race.t < s.until[i]) return { power: s.power[i], hold: Infinity, front: true };
       // A lead-out: from LEAD_M before the launch, as hard as they can for what's left of it, with the sprinter in the group.
       if (sp && sp.leadOut.includes(i) && g.members.includes(sp.sprinter)) {
