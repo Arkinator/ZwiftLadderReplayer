@@ -177,9 +177,11 @@ const paceAt = (race: Race, i: number, g: Group, grade: number) => {
  * defending pulled away from its chasers): e^(ahead[size][gap ahead] + behind[size][gap behind]), by the group's size (1, 2–3,
  * 4+), the gap from its head to the last rider of the group ahead (none: the front; < 5, 5–15, 15–30,
  * 30–60, 60+ s) and from its last rider to the head of the group behind (none; < 5, 5–15, 15–30, 30+ s), fitted on fold A to
- * the real power ÷ CP by size and gaps (checked on fold B).
+ * the real power ÷ CP by size and gaps (checked on fold B). Refitted (TASK-82) the same way with every chase on it (TASK-81's `fitnear`,
+ * two iterations: rms log residual 0.03 → 0.01); on TASK-82's retuned sim the cells' residual stays 0.006–0.016 (a further step moves none
+ * more than 0.014).
  */
-export const NEAR = {ahead: [[0.0061, 0.0646, 0.0598, 0.0338, 0.0163, -0.0672], [0.0845, 0.0053, 0.0539, 0.0282, 0.0071, -0.0354], [0.0351, -0.07, -0.001, 0.0047, -0.0114, -0.0376]], behind: [[0, 0.0115, 0.0677, 0.0562, 0.0062], [0, 0.0045, 0.0113, -0.0231, -0.0424], [0, 0.0747, 0.054, 0.0169, -0.0086]]};
+export const NEAR = {ahead: [[-0.003,  -0.0142,  0.029,  -0.0032,  -0.0251,  -0.1146],  [0.0243,  0.0084,  0.0074,  -0.0186,  -0.0423,  -0.0869],  [-0.0019,  0.0187,  0.008,  -0.0142,  -0.0394,  -0.0637]], behind: [[0,  0.017,  0.0653,  0.0507,  0.0035],  [0,  0.0449,  0.0435,  0.0033,  -0.0279],  [0,  0.1103,  0.0579,  0.0171,  -0.0127]]};
 const NEAR_AHEAD_S = [5, 15, 30, 60], NEAR_BEHIND_S = [5, 15, 30], NEAR_GRADE = 0.02;
 const nearBin = (gapS: number, edges: number[]) => { if (!Number.isFinite(gapS)) return 0; let b = 1; while (b - 1 < edges.length && gapS >= edges[b - 1]) b++; return b; };
 /** NEAR's factor for group g (k its place, front first) on its pace where it was read: on grades under NEAR_GRADE, off the listed climbs (1 elsewhere). */
@@ -303,8 +305,6 @@ interface State {
   paceT: Float64Array;
   paceG: (Group | null)[];
   pace: { p: number; sits: boolean; chases: boolean }[];
-  /** sitUp: per listed climb, whether the front sits up over its top in this run (1). */
-  sitUp: Uint8Array;
   /** W2's run (the climbs' draw), once begun. */
   w2: W2Run | null;
   /** Regroup (TASK-74): per group behind another, the gap's band and whether it rides up; and the run's seed for its draws. */
@@ -595,36 +595,28 @@ function paceOf(race: Race, i: number, g: Group, grade: number, s: State): { p: 
   const up = ahead(race, g, r.side), mate = (up & 1) > 0, opp = (up & 2) > 0;
   // The gap to the group ahead is to its last rider (TASK-70: groups have a length).
   const k = race.groups.indexOf(g), next = k > 0 ? race.groups[k - 1] : null, nextGapM = next ? Math.max(0, tailOf(race, next) - g.pos) : NaN;
-  const su = simOptions().sitUp;
-  // TASK-57 (sitUp): over a top where the front sits up, chasers within its reach of a group of both teams ride up to it in its closeS.
-  const over = !!su && sitsUp(race, s, g.pos, su.afterM);
-  const sitUpChase = over && !!next && mixed(race, next) && nextGapM / Math.max(1, g.v) <= su!.reachS && !(simOptions().regroup?.letMovesGo && next.members.some((j) => race.t < s.until[j]));
   // Regroup (TASK-74): whether the group rides up to the one ahead, decided by why it is apart and how far.
   const rg = next ? regroupOf(race, s, g, next, nextGapM) : null;
   // Regroup's sitters: riding up to the group ahead rather than sitting in.
-  const bridging = !!simOptions().regroup?.sitters && (!!rg?.chase || sitUpChase);
+  const bridging = !!simOptions().regroup?.sitters && !!rg?.chase;
   if (mate && !opp && !bridging) return { p: p * SIT_IN, sits: true, chases: false };
   let q = p * nearOf(race, g, k, grade);
   if (opp && !mate) {
     // R1: harder with the group ahead within reach.
     const rc = simOptions().react;
     const near = !!rc?.bridgeS && !!next && nextGapM / Math.max(1, g.v) <= rc.bridgeS;
-    q = p * (1 + (near ? rc!.bridge ?? 0 : rc?.chase ?? CHASE) * s.bs[i].chase);
+    // TASK-82: on the pace near the group ahead (NEAR), as every group rides; R3's chase 0 had put the bare pace in its place.
+    q *= 1 + (near ? rc!.bridge ?? 0 : rc?.chase ?? CHASE) * s.bs[i].chase;
   }
   // Riding up: at the speed that closes the gap in closeS (W′ pays for it). Not riding up, the group rides its own pace near the
   // group ahead (NEAR): the gap opens or closes as the paces make it (TASK-81: no longer held at the group ahead's speed).
-  const closeS = sitUpChase ? su!.closeS : rg?.chase ? rg.closeS : NaN;
+  const closeS = rg?.chase ? rg.closeS : NaN;
   if (next && Number.isFinite(closeS)) {
     const v = next.v + nextGapM / closeS, n = g.members.length;
     // The group's draft, and the group ahead's while near it, at the intensity this takes (worked out twice: the draft falls as the effort rises).
     let need = resistance(r, v, grade, airOf(n, q / r.cp, nextGapM)) * v;
     need = resistance(r, v, grade, airOf(n, need / r.cp, nextGapM)) * v;
     q = Math.max(q, need);
-  }
-  // sitUp: and a group of both teams with a group behind within its reach eases, waiting for it.
-  if (over) {
-    const back = race.groups[k + 1];
-    if (back && (tailOf(race, g) - back.pos) / Math.max(1, back.v) <= su!.reachS && mixed(race, g)) q *= su!.ease;
   }
   return { p: q, sits: false, chases: opp && !mate };
 }
@@ -692,23 +684,6 @@ function u01(seed: number, a: number, b: number): number {
 }
 
 /** Whether a group holds riders of both teams. */
-const mixed = (race: Race, g: Group) => { const s0 = race.riders[g.members[0]].side; return g.members.some((j) => race.riders[j].side !== s0); };
-
-/** sitUp: whether pos is within afterM past the top of a listed climb where this run's front sits up. */
-function sitsUp(race: Race, s: State, pos: number, afterM: number): boolean {
-  const cs = race.course.climbs ?? [];
-  for (let k = 0; k < cs.length; k++) if (pos >= cs[k].toM && pos < cs[k].toM + afterM) return s.sitUp[k] === 1;
-  return false;
-}
-
-/** sitUp: per listed climb, from the run's seed (a stream of its own: the run's other draws stay as they were), whether the front sits up over its top. */
-function sitUpDraw(course: SimCourse, seed: number): Uint8Array {
-  const su = simOptions().sitUp, cs = course.climbs ?? [], out = new Uint8Array(cs.length);
-  if (!su) return out;
-  const rnd = mulberry32((seed ^ 0x51f15e) >>> 0);
-  for (let k = 0; k < cs.length; k++) out[k] = rnd() < su.q ? 1 : 0;
-  return out;
-}
 
 /** What rider i rides at in group g this second: their own pace, or in a group the group's (`own`: their pace, if worked out already). */
 function groupPower(race: Race, i: number, g: Group, grade: number, s: State | null, own = paceIn(race, i, g, grade, s)): number {
@@ -850,7 +825,7 @@ export function raceRun(course: SimCourse, d: Draw, bs: Behaviour[] | null, plan
     bs, plan, next: new Int32Array(n), since: new Float64Array(n), until: new Float64Array(n), power: new Float64Array(n), letGo: new Int32Array(n).fill(-1), reactAt: new Float64Array(n), mvDrop: new Float64Array(n),
     planT0: new Float64Array(plan?.attacks.length ?? 0).fill(NaN), planFrom: new Float64Array(plan?.attacks.length ?? 0), planDone: new Uint8Array(plan?.attacks.length ?? 0),
     inAttack, inOn, roled, protected: prot, rnd: mulberry32(d.seed ^ 0x9e3779b9), rec, counted: new Float64Array(n).fill(-1),
-    paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n), sitUp: sitUpDraw(course, d.seed),
+    paceT: new Float64Array(n).fill(-1), paceG: new Array(n).fill(null), pace: new Array(n),
     w2: null, rg: new WeakMap(), seed: (d.seed ^ 0x7e6a0c5) >>> 0, seen: new Uint8Array(n), mv: simOptions().movers && bs ? moversOf(d, simOptions().movers!) : null, rollBy: new Int32Array(n).fill(-1), rollT: new Float64Array(n).fill(NaN),
   } : null;
   // W2 with someone the models know; a race of strangers (no profiles) is ridden as W1.
