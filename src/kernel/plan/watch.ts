@@ -49,6 +49,16 @@ export function watchRun(course: SimCourse, riders: SimRider[], bs: Behaviour[],
   };
   const run = raceRun(course, d, bs, rp, keyM, null, onStep);
   tr.finish.set(run.finish);
+  // A group leaves the race when its head crosses the line; a rider further back in it (TASK-70's length) crosses up to a few
+  // seconds later: their seconds to the line, at the pace that takes them there at their finish time.
+  for (let i = 0; i < n; i++) {
+    const f = run.finish[i], s0 = tr.pos[i].length - 1, m0 = tr.pos[i][s0];
+    if (Number.isNaN(f) || f <= s0) continue;
+    const v = (course.lengthM - m0) / (f - s0);
+    for (let s = s0 + 1; s < Math.ceil(f); s++) {
+      tr.pos[i].push(m0 + v * (s - s0)); tr.v[i].push(v); tr.power[i].push(tr.power[i][s0]); tr.wbal[i].push(tr.wbal[i][s0]);
+    }
+  }
   return tr;
 }
 
