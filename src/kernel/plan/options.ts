@@ -103,6 +103,18 @@ export interface SimOptions {
    * group within reachS of a group of both teams ahead rides up to it in closeS (regroup's, with this reach).
    */
   sitUp?: { q: number; reachS: number; closeS: number; afterM: number; ease: number };
+  /**
+   * TASK-78 (doc-6, racing.ts mover, rollOff): who launches a move. The riders' plans place the moves as before; at a plan's place
+   * the mover is drawn from the group's riders by e^(β·x): their 1-min and 5-min bests ÷ CP and CP/kg (as scouted), W′ left, their
+   * teammates' share of the others in the group and their own moves so far in the race (to againMax). And riding off the front
+   * (`roll`): the front group lets one of its riders go, drawn by their CP/kg.
+   */
+  movers?: Movers;
+}
+
+export interface Movers {
+  beta: { an: number; b3: number; cp: number; w: number; mates: number; again: number; againMax: number };
+  roll?: { perKm: number[]; f: number; durS: number; from: number; toM: number; offM: number; beta: number };
 }
 
 import { W1 } from './w1';
@@ -218,6 +230,20 @@ export const R6: NonNullable<SimOptions['react']> = { ...R3, letGo: 2 };
 
 
 /**
+ * TASK-78 (doc-6): who launches a move (racing.ts mover). Fitted on TASK-63's training fold A (1,235 races with every rider's stream;
+ * 13,111 moves from a launch group of 3+), checked on fold B: a conditional logit over each move's launch group. Real movers are the
+ * punchy, not the strong: ln 1-min best ÷ CP +0.71, ln 5-min best ÷ CP +1.33, ln CP/kg +0.28 (n.s.; by CP/kg alone the weaker
+ * move more: −1.0); W′ left +0.40; the share of teammates among the others −0.21; each move of their own so far in the race +0.62
+ * (half the riders never move in a race, 15 % three times or more; the sim's draw per rider was Poisson: 0.33 never). The sim's
+ * own mechanics (W′ spent, the moves' lengths) add to these: β set so the sim's movers read as the real ones on the same logit
+ * (fold A: 0.35 / 0.69 / 1.49 / 0.44 / −0.24 / 0.64). `roll`: riding off the front by the stronger (fold A's 200 roll-offs: the
+ * roller's ln CP/kg against the chain's +5.9, B +1.4 n.s.), at TASK-77's rate (the front chain on flat ground: real 0.032 per km),
+ * beta set so the sim's rollers read as the real ones (2.6: +6.2 on the same logit). Retuned (TASK-79): the rate × 1.5 (0.165 / 0.084 / 0.084
+ * per km), on TASK-63's training folds Δ mean Brier −0.0004 (A) / −0.0002 (B), flat lone leaders 0.25 → 0.33 per race-run (real 0.44).
+ */
+export const MOVERS: Movers = { beta: { an: 0.63, b3: 1.36, cp: 0.33, w: 0.05, mates: -0.21, again: 0.75, againMax: 3 }, roll: { perKm: [0.165, 0.084, 0.084], f: 0.95, durS: 60, from: 0.1, toM: 1500, offM: 250, beta: 2.6 } };
+
+/**
  * TASK-67: the field's typical moves retuned with the effort model (TYPICAL's 0.074 attacks per km at 1.36 × the scouted CP
  * → 0.08 at 1.45), and CP and W′ × 1.03 of the scouted (TASK-26's 1.065, set so W′ after long moves matched real on the
  * engine's smooth power). TASK-72: where in the race the field moves, the training races' shares (thirds to 90 %, then the last
@@ -270,8 +296,10 @@ export const X4_VELO_WEIGHT: [number, number][] = [[0, 0.61], [0.25, 0.36], [0.5
  * same races and form: 1.06 / 1.13 / 1.12 (training mean Brier 0.11557 under 1.25 / 1.24 / 1.19 → 0.11541; 5-fold CV −0.0001 against none).
  * Refitted with TASK-76's retune (TASK-74 and 75 with SIT_UP and REGROUP_74 retuned), the same races and form: 1.10 / 1.15 / 1.14
  * (training mean Brier 0.11506 under 1.06 / 1.13 / 1.12 → 0.11505, none 0.11523; 5-fold CV −0.0001 against none).
+ * Refitted with TASK-79's retune (TASK-77 and 78, the roll-offs' rate × 1.5), the same races and form: 1.26 / 1.24 / 1.19 (training
+ * mean Brier 0.11380 under 1.10 / 1.15 / 1.14 → 0.11369, none 0.11421; 5-fold CV −0.0005 against none).
  */
-export const X5_WIN_SCALE: [number, number][] = [[0, 1.1], [0.25, 1.15], [0.5, 1.14], [0.75, 1], [1, 1]];
+export const X5_WIN_SCALE: [number, number][] = [[0, 1.26], [0.25, 1.24], [0.5, 1.19], [0.75, 1], [1, 1]];
 
 /**
  * X4 (TASK-34, 6 Nov): X3 with R3 and REGROUP_5. Against X3: behind a one-team break real
@@ -312,9 +340,13 @@ export const X4: SimOptions = { ...X3, react: R3, regroup: REGROUP_5, veloWeight
  * launched (racing.ts MOVE_LEN), launched where real ones are on a climb (CLIMB_AT), and a climb's drops are redrawn by its
  * moves (w2.ts CLIMB_MOVE; doc-6 "TASK-75"). Since TASK-76 both are retuned and landed (SIT_UP q 0.9, REGROUP_74's 5–15 s
  * band 0.15 and again 0.4, X5_WIN_SCALE refitted): the 2,785 held races' mean Brier 0.11435 → 0.11428 as shown, no course
- * type worse after Holm (doc-6 "TASK-76").
+ * type worse after Holm (doc-6 "TASK-76"). Since TASK-77 (not gated alone; TASK-79 retunes and gates it) a move's picks ride on as
+ * one group once only they are left (racing.ts policy: they splintered into riders alone) and a lone attacker clear of the group
+ * behind rides the rest of the move eased (racing.ts EASE; doc-6 "TASK-77"). Since TASK-78 (not gated alone) a move is launched by
+ * the rider of its group a real one would come from, and the front lets its stronger riders roll off (MOVERS, racing.ts mover and
+ * rollOff); a plan's place a rider passes while they can't move is gone (doc-6 "TASK-78").
  */
-export const X5: SimOptions = { ...X4, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: X5_WIN_SCALE, regroup: REGROUP_74, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67 };
+export const X5: SimOptions = { ...X4, react: R6, attackSpread: ATTACK_SPREAD, paceTable: PACE_67, climbDebt: true, pd: true, winScale: X5_WIN_SCALE, regroup: REGROUP_74, sitUp: SIT_UP, cpScale: 1.065, wPrimeScale: 1.065, typical: TYPICAL_67, movers: MOVERS };
 
 let opts: SimOptions = { ...X5 };
 
