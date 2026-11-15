@@ -8525,3 +8525,184 @@ Scratch (none in git): `t81/`.
   `chainA`–`K.sh`, `q-*.txt`, `fc-all.txt`, `cmpA.txt`, `cmpB.txt`, `near1.json`, `near2.json`, `near3b.json`, `big/` (`A|B-` N0, N3,
   G0, G4, O1, S1, P1, R1 = built, S2, L3R, B2; `h` = TASK-80's C1, `w` = sim-w1-default), `lc/out` (`R1`, `R1B` the built; `h0`, `hB`
   the head; the variants' readings deleted after their summaries), `search.log`.
+
+## TASK-82: TASK-80 and 81 retuned and gated once (15 Nov): landed
+
+**Outcome.** The branch `task-81-chase` (TASK-80: crits let small groups roll off; TASK-81: no hold, the chase its pace near the group
+ahead) was fixed, retuned on TASK-63's training folds (fold A to search, fold B to check, common random numbers; none of the 2,785, the
+307 or the third sample) and gated once under TASK-62's rule against X5 at 7e51fdf. **The bug first** (fix-foundations-first): R3's
+`chase: 0` replaced a chase's pace × NEAR by the bare pace for riders with only rivals up the road, so NEAR never reached the commonest
+chase; fixed, NEAR as TASK-81 refitted it with every chase on it (`near3b.json`; on the retuned sim the near cells' residual stays
+0.006–0.016 and a further step moves no cell more than 0.014, so it stays). With the fix and TASK-81's ride-up for fresh gaps (B2)
+the field came back to the finale too often (the block 1 km out 3.78, real 3.21) and lost on both folds (+0.0009 / +0.0009 against
+TASK-81). **The finale's selection retuned with them:** the sit-up over tops off (SIT_UP removed), the fresh gap's ride-up at 0.6, the
+roll-offs × 1.5 again and moves 0.09 per km: the block 1 km out 3.34, the front at the line (`lc`) on crits / the rest 3.60 / 3.10
+(TASK-81 3.61 / 3.21; real 3.22 / 2.68), against B2 −0.0005 (A) / −0.0010 (B), against sim-w1-default −0.0000 / +0.0000. The sprint's
+own knobs (luck, launch spread) and the finale climbs' drops (DROP_SHIFT) move nothing that matters: within a block the line order is
+the sprint model's, and the block is decided before the last 250 m. MOVERS.roll.crit × 0.5 to × 1.5: flat on both folds, kept. The
+temperature was refitted (1.26 / 1.24 / 1.19 → 1.15 / 1.19 / 1.15). **On the 2,785 held races: mean 0.11385 → 0.11378 (−0.00006
+[−0.0008, +0.0007]) as shown, 0.11424 → 0.11402 (−0.00022) as counted; no course type worse after Holm** (crit −0.0012; TASK-79's
++0.0018 gone). Who is in the real front group from the start +0.004 \* (rest +0.007 \*: TASK-79's −0.006 \* given back), the order
+within it −0.023 \* to halfway. courseBench +0.0002 (crit −0.0010), the 307 bench −0.0014, the third sample −0.0011 (all n.s.). Under
+the rule it **landed**: merged into sim-w1-default and deployed.
+
+### The retune (training harness, 100 + 70 runs, seed 1; Δ mean Brier as shown; `t82/search.log`, `fs.sh`)
+
+First the finale on fold A's yardsticks (`qf.sh`: `lc` 4 runs, ys49 30 runs; the block 1 km out, the front at the line by crit / not),
+then the forecasts. B2 (TASK-81's: the fix, NEAR refitted, the ride-up into 2–5 s once at p 1) reproduced exactly on the fixed code.
+
+| variant (on B2) | block 1 km out | front at the line, crit / rest (`lc`) | against TASK-81, A | B | against B2, A | B |
+|---|---|---|---|---|---|---|
+| real | 3.21 | 3.22 / 2.68 | | | | |
+| TASK-81 (R1) | 3.41 | 3.61 / 3.21 | | | | |
+| B2 | 3.78 | 4.25 / 3.46 | +0.0009 [−0.0001, +0.0020] | +0.0009 [−0.0002, +0.0020] | | |
+| sprint luck 0.15 / 0.3, launch spread 200 m, at 400 m | 3.78 | 4.24–4.26 / 3.46–3.48 | | | | |
+| finale climbs' DROP_SHIFT +0.5 | 3.78 | 4.24 / 3.46 | | | | |
+| SIT_UP q 0.5 / 0 | 3.73 / 3.64 | 4.19 / 3.40; 4.00 / 3.38 | SU0: +0.0006 | +0.0007 | | |
+| ride-up p 0.6; closeS 60; reach 4 s | 3.66; 3.79; 3.73 | 3.99 / 3.39; 4.11 / 3.47; 4.12 / 3.45 | | | | |
+| roll-offs × 1.5; moves 0.09 per km | 3.71; 3.61 | 4.25 / 3.41; 4.00 / 3.35 | | | | |
+| C1: SIT_UP off, ride-up 0.6 | 3.53 | 3.74 / 3.26 | +0.0003 [−0.0006, +0.0012] | +0.0000 [−0.0009, +0.0009] | −0.0006 [−0.0014, +0.0000] | **−0.0009 [−0.0016, −0.0002] \*** |
+| … ride-up 0.4 / 0.8 | | | +0.0005 / +0.0007 | −0.0003 / +0.0002 | | |
+| **C3: C1 + moves 0.09 per km + roll-offs × 1.5 (landed)** | **3.34** | **3.60 / 3.10** | **+0.0005 [−0.0009, +0.0018]** | **−0.0001 [−0.0014, +0.0012]** | **−0.0005** | **−0.0010** |
+| C3 + MOVERS.roll.crit × 0.5 / 0.75 / 1.5 (crits only¹) | | | crits ±0.0000 / −0.0001 / −0.0002 | −0.0005 / −0.0006 / −0.0002 | | |
+
+¹ A race's sim reads only its own type's crit rate: the crits re-run and spliced into C3's runs (`splice.py`).
+
+- **C3 against sim-w1-default** (the folds' `w`): A −0.0000 [−0.0016, +0.0014], B +0.0000 [−0.0015, +0.0015]; last-km races +0.0003 /
+  +0.0007 (TASK-81 +0.0006 / +0.0021 \*; C1 −0.0006 / +0.0018 \*). Against C1 a tie (+0.0002 / −0.0001), the yardsticks nearer real.
+  Against TASK-81 fold A hilly +0.0025 \* (B +0.0010).
+- **The temperature** (TASK-56's form on TASK-48's 3,200 training races, 300 + 200 runs, `gbig/tr-fin`): k 1.15 / 1.19 / 1.15 (1 from
+  75 %); training mean 0.11381 under 1.26 / 1.24 / 1.19, 0.11403 with none, 0.11376 refitted (5-fold CV −0.0002 against none).
+- The committed code reproduces C3's runs (12 of 12 fold A races, every checkpoint).
+
+### The yardsticks against real (fold A, fold B in brackets; `lc` 4 runs, ys49 30 runs, cb 4, fm 2; riders shuffled)
+
+| | real | TASK-80 (head) | TASK-81 | landed |
+|---|---|---|---|---|
+| fronts of 1 / 2–3 / 4–5 riders, marks a race-run | 17.5 / 11.6 / 7.5 | 17.3 / 12.9 / 9.7 | 15.7 / 13.3 / 12.2 | 14.1 / 12.5 / 13.4 |
+| a small front's lead from 2–5 s, 1 km on: caught; change | 0.48; +1.6 s | 0.48; +3.5 | 0.48; +1.7 | 0.56; +1.8 |
+| flat lone front 2–5 s ahead: caught; change; P/CP front / chase | 0.45; +0.9; 0.93 / 0.85 | 0.45; +3.2; 0.88 / 0.80 | 0.45; +1.6; 0.88 / 0.79 | 0.52; +1.7; 0.89 / 0.82 |
+| **fresh splits** (flat): caught 1 km on; the front 2–5 s apart closed by the next mark | 0.46; 0.24 | 0.33; 0.24 | 0.20; 0.13 | **0.28; 0.15** |
+| a block of 6+ at 1 km marks, last third | 0.311 (0.320) | 0.237 | 0.247 | 0.233 |
+| lone leaders at 1 km marks, by third | 0.142 / 0.229 / 0.328 | 0.105 / 0.226 / 0.351 | 0.115 / 0.214 / 0.291 | 0.098 / 0.183 / 0.275 |
+| lone leaders per race-run: move / climb / flat; caught 1 km on | 0.83 / 0.31 / 0.44; 0.51 / 0.38 / 0.46 | 0.60 / 0.17 / 0.33; 0.40 / 0.32 / 0.44 | 0.61 / 0.16 / 0.27; 0.38 / 0.28 / 0.29 | 0.68 / 0.16 / 0.28; 0.47 / 0.35 / 0.38 |
+| comebacks 2–5 s, 1 km on, gap < 1 / 1–3 / 3+ min old (`cb`); 5–15 s | 0.43 / 0.42 / 0.41; 0.11 / 0.11 / 0.13 | 0.37 / 0.48 / 0.62; 0.10 / 0.09 / 0.09 | 0.31 / 0.47 / 0.58; 0.09 / 0.10 / 0.13 | 0.31 / 0.48 / 0.58; 0.07 / 0.10 / 0.13 |
+| flat front: head off / 2–3 riders off per km (roll-offs) | 0.032 / 0.018 | 0.045 / 0.005 | 0.032 / 0.006 | 0.035 / 0.005 |
+| gaps between later chains 10–15 s apart: marks a race-run; sd of the step | 1.29; 2.0 | 3.42; 1.0 | 1.55; 1.3 | 1.59; 1.3 |
+| moves per race-run (launch group 3+) | 10.31 | 9.81 | 9.83 | 10.73 |
+| **the block 1 km out** (700 races) / per-rider Brier; crits / the rest | **3.21**; 3.73 / 3.10 | 3.07 / 0.1988; 3.43 / 2.99 | 3.41 / 0.2005; 3.67 / 3.36 | **3.34 / 0.1979**; 3.77 / 3.25 |
+| **the front at the line** (`lc`): crits / the rest | 3.22 / 2.68 (2.91 / 2.53) | 3.37 / 2.88 | 3.61 / 3.21 | 3.60 / 3.10 (3.53 / 3.07) |
+| … one rider at the line: crits / the rest | 0.43 / 0.49 (0.48 / 0.51) | | 0.29 / 0.30 | 0.25 / 0.30 (0.25 / 0.31) |
+
+- **Nearer real:** fresh splits closing (caught 1 km on 0.20 → 0.28, real 0.46), the block 1 km out (3.41 → 3.34) and who is in it
+  (per rider 0.2005 → 0.1979, the best of the line), the front at the line on the rest (3.21 → 3.10), the chase's power behind small
+  fronts (0.82, real 0.85), lone leaders after a move caught as real ones are (0.47, real 0.51).
+- **Away from real:** fronts of 4–5 (13.4 marks a race-run, real 7.5) and lone leaders (fewer in every third: 0.275 last third,
+  real 0.328), a block of 6+ in the last third (0.233, real 0.311): the field still ends in too many mid-sized pieces; one rider alone
+  at the line a quarter to a third of the time against a real half (crits 0.25 against 0.43–0.48).
+- **Crits:** the block 1 km out at real (3.77 against 3.73), the front at the line 3.60 (real 3.22 / 2.91).
+
+### The deciding gate: the 2,785 held races (300 + 200 runs; against sim-w1-default, `t79/gbig/H`; `gate-held.txt`)
+
+The base: TASK-79's gated run of the landed build. sim-w1-default's bundle at 7e51fdf is TASK-79's `yard-fin.mjs` code for code (one
+path comment differs), and 12 held races re-run today reproduce `H` exactly (every checkpoint).
+
+| | start | 25 % | 50 % | 75 % | 90 % | 1.5 km | **mean** |
+|---|---|---|---|---|---|---|---|
+| as shown (new temperature) | −0.0005 | −0.0005 | +0.0009 | +0.0002 | −0.0003 | −0.0002 | **−0.00006 [−0.0008, +0.0007]** (0.11385 → 0.11378) |
+| as counted | −0.0009 | −0.0008 | +0.0006 | +0.0002 | −0.0003 | −0.0002 | −0.00022 [−0.0009, +0.0004] (0.11424 → 0.11402) |
+
+| | n | as shown (one-sided p) | as counted |
+|---|---|---|---|
+| hilly | 803 | +0.0005 (0.25) | +0.0003 |
+| rolling | 737 | +0.0003 (0.33) | +0.0002 |
+| flat | 690 | −0.0004 (0.73) | −0.0006 |
+| crit | 473 | −0.0012 [−0.0030, +0.0006] (0.90) | −0.0013 |
+| mountain | 82 | +0.0007 (0.34) | +0.0002 |
+| **Holm over the five types** | | **none worse** | none |
+| flat / uphill finish | 2,516 / 269 | −0.0001 / +0.0007 | −0.0003 / +0.0005 |
+| hilly / flat, hilly / uphill | 596, 207 | +0.0005, +0.0004 | +0.0003, +0.0004 |
+| rolling / flat, rolling / uphill | 694, 43 | +0.0001, +0.0043 | +0.0000, +0.0034 |
+| crit / flat, crit / uphill | 463, 10 | −0.0010, −0.0078 \* | −0.0011, −0.0077 \* |
+| mountain / flat, mountain / uphill | 73, 9 | +0.0008, −0.0004 | +0.0004, −0.0015 |
+
+- **The last-km split** (936 races): +0.0009 [−0.0004, +0.0022] as shown (75 % +0.0030); the rest −0.0005 [−0.0014, +0.0004] (as
+  counted −0.0007; start −0.0009, 25 % −0.0010, 75 % −0.0012).
+- **The riders' order** (from the same runs):
+
+| | start | 25 % | 50 % | 75 % | 90 % | 1.5 km |
+|---|---|---|---|---|---|---|
+| place Spearman | 0.536 → 0.533 | 0.601 → 0.603 | 0.684 → 0.683 | 0.775 → 0.777 | 0.825 → 0.828 \* | 0.840 → 0.841 |
+| in the front group at the line (AUC) | 0.803 → 0.808 \* | 0.822 → 0.826 \* | 0.857 → 0.858 | 0.902 → 0.901 | 0.939 → 0.941 \* | 0.949 → 0.949 |
+| the order within it (Spearman) | 0.181 → 0.158 \* | 0.283 → 0.257 \* | 0.314 → 0.298 \* | 0.393 → 0.384 | 0.405 → 0.410 | 0.408 → 0.407 |
+
+  Who is in the front group gains on the rest from the start to halfway (+0.007 / +0.005 / +0.005 \*), last-km races lose it a little
+  at 50 % (−0.005 \*); the order within it loses to halfway on both halves (−0.023 \* from the start; last-km races' place Spearman
+  from the start −0.008 \*): bigger fronts with the sprint model's order inside them are less ordered than TASK-79's. The front group at
+  the line from the start: last-km races 2.29 → 2.46 (real 2.20), the rest 3.00 → 3.28 (real 2.79).
+- **Block membership 1 km out** (realism, not a veto; ys49, 700 fold A races): 3.09 → 3.34 riders (real 3.21), per-rider Brier 0.1991 →
+  0.1979.
+- **courseBench** (1,081 current-epoch races): +0.0002 [−0.0009, +0.0013] as shown, −0.0000 as counted; no type worse after Holm (hilly
+  +0.0013, p 0.08; rolling +0.0000, flat −0.0003, **crit −0.0010** (TASK-79 +0.0045 \*), mountain +0.0004); last-km races +0.0019 \*,
+  the rest −0.0007.
+- **The 307 bench:** −0.0014 [−0.0035, +0.0008] as shown, −0.0014 as counted; no type worse after Holm (flat −0.0032, crit +0.0006);
+  last-km races −0.0014, the rest −0.0014.
+- **TASK-52's third sample** (1,200, the start; LR = 0): −0.0011 [−0.0033, +0.0010] as shown, −0.0013 as counted; rolling −0.0019,
+  flat +0.0001, hilly −0.0006, crit −0.0024, mountain −0.0018.
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers; the sim alone, 400 runs)
+
+W/kg on the three ascents; P(in the block 1 km out); expected place (rank). sim-w1-default = TASK-79's `inno-79.json`.
+
+| Real | Side | real W/kg | sim-w1-default | landed |
+|---|---|---|---|---|
+| 1 | home | 5.11 / 5.09 / 7.70 | 4.44 / 4.15 / 4.99; 0.18; 6.99 (9) | 4.46 / 4.15 / 5.12; 0.14; 7.07 (9) |
+| 2 | home | 5.07 / 5.27 / 7.02 | 4.40 / 4.24 / 5.11; 0.24; 6.02 (7) | 4.45 / 4.35 / 5.17; 0.30; 6.06 (7) |
+| 3 | away | 5.52 / 5.43 / 7.34 | 4.67 / 4.55 / 5.81; 0.50; 4.52 (3) | 4.71 / 4.65 / 5.87; 0.51; 4.27 (2) |
+| 4 | away | 5.15 / 5.04 / 6.92 | 4.27 / 4.11 / 4.61; 0.22; 4.63 (5) | 4.31 / 4.19 / 4.68; 0.25; 4.56 (4) |
+| 5 | away | 5.35 / 5.09 / 6.08 | 4.51 / 4.41 / 5.31; 0.43; 4.62 (4) | 4.54 / 4.52 / 5.34; 0.46; 4.78 (5) |
+| 6 | home | 5.02 / 4.84 / 5.80 | 4.11 / 3.84 / 4.19; 0.14; 7.32 (10) | 4.17 / 3.91 / 4.27; 0.18; 7.22 (10) |
+| 7 | home | 4.85 / 4.70 / 5.07 | 4.14 / 3.89 / 4.34; 0.19; 5.97 (6) | 4.15 / 4.03 / 4.40; 0.29; 6.06 (6) |
+| 8 | away | 4.99 / 5.02 / 4.66 | 4.51 / 4.33 / 5.17; 0.26; 4.49 (2) | 4.56 / 4.44 / 5.24; 0.33; 4.51 (3) |
+| 9 | home | 4.93 / 5.32 / 5.13 | 4.40 / 4.19 / 5.22; 0.26; 6.06 (8) | 4.40 / 4.32 / 5.27; 0.31; 6.22 (8) |
+| 10 | away | 4.67 / 3.93 / 3.36 | 4.40 / 4.27 / 4.60; 0.40; 4.40 (1) | 4.42 / 4.34 / 4.64; 0.53; 4.26 (1) |
+
+- The block at lap 1's foot / top / lap 2's foot / top / 1 km out (real 10 / 10 / 8 / – / 8): sim-w1-default 8.45 / 6.29 / 4.59 / 3.31 /
+  2.85; landed 8.04 / 6.33 / 4.82 / 3.69 / 3.26. Home win 6.1 % → 9.0 % (home won, 30:25).
+- Lap 2 is ridden a little harder (the chases ride NEAR) and the front holds more riders to the finale (3.26 1 km out, real 8); the
+  winner is still ninth; the race's own intensity (TASK-39) is still the blind spot.
+
+### What landed
+
+- `racing.ts` paceOf: a chase with only rivals up the road rides its pace × NEAR (the bug: R3's `chase: 0` dropped NEAR there); NEAR
+  refitted (TASK-81's `near3b`); the sit-up over tops removed (TASK-57's sitUp option, SIT_UP, its draw). `options.ts`: REGROUP_82 (a
+  group falling within 5 s of the one ahead for the first time rides up in 30 s with chance 0.6) replacing REGROUP_81, MOVERS.roll.perKm
+  0.165 / 0.084 / 0.084, TYPICAL_67 0.09 per km, X5_WIN_SCALE 1.15 / 1.19 / 1.15. TASK-80's crits and TASK-81's no-hold chase as built.
+- Tests: `plan-behaviour` — a rivals-only chase rides NEAR (a NEAR cell raised closes the gap; before the fix it did nothing),
+  REGROUP_82's ride-up, TASK-74's regroup test with every reason at 0 (roll-offs at × 1.5 are a "move" apart); the sit-up test removed.
+  372 tests pass; tsc passes.
+
+### What it means, and next
+
+- **TASK-80 and 81 with the chase fixed hold the forecast** (−0.00006 on the 2,785, −0.0002 as counted) and fix TASK-79's two losses:
+  crits (+0.0018 → −0.0012; courseBench +0.0045 \* → −0.0010) and who is in the front group (TASK-79 −0.006 \* → +0.004 \* from the
+  start). They cost the order within the front to halfway (−0.023 \*) and last-km races a little (+0.0009, courseBench +0.0019 \*).
+- **The finale is still the gap.** Real races end with one rider alone half the time and the block 1 km out at 3.2; the sim ends with
+  a quarter to a third alone and too many fronts of 4–5. No sprint or finale-climb knob moves it: the block is decided before the
+  sprint, by how small fronts form and fail in the last 3 km. **Next:**
+  1. **Late splits of the front** (real fronts split 0.21 times per flat km, the sim 0.17; real lone riders 1.5 km out 0.39, the sim
+     0.29): the front's last kilometres as real ones ride them — late attacks clear of the group's pace (TYPICAL's last-10 % share),
+     read on `lc` from 3 km out, before any knob.
+  2. **The order within the front** (−0.023 \* from the start): bigger fronts reach the sprint model; its order inside a group of 4–6
+     is weaker than the selection that made smaller ones. Read the sprint model's within-group AUC by group size, real against sim.
+  3. Fresh splits still close half as often as real ones (0.28 against 0.46) and old gaps come back too often (3+ min 0.58, real
+     0.41): the ride-up is a draw on the gap's age, not on the chasers' state; TASK-81's W′ finding (real riders apart are spent) is the
+     model question behind both.
+
+Scratch (none in git): `t82/`.
+- `qf.sh` (the finale screen), `f-*.txt`, `o-*.json` (the variants' options), `xp.py` (K82: sprint luck, spread, launch; NEAR from env),
+  `chain1`–`5.sh`, `crit{A,B}.txt` + `splice.py`, `big/` (`A|B-` C1, C3, P4, P8, SU0, CR50/75/15; TASK-81's linked), `near4.json`
+  (the further NEAR step, not used), `search.log`: the retune. `qv.sh`, `q-F.txt`, `cmpF.txt`, `lc/out/F`, `FB`: the yardsticks.
+- `trf.sh`, `gate.sh`, `runbig.sh`, `yard-fin.mjs`, `yard-base.mjs` (7e51fdf), `gbig/` (`tr-fin`, `H`, `b307`, `c3`, `rep-base`),
+  `gate-held.txt`, `gate-cb.txt`, `gate-307.txt`, `gate-c3.txt`: the temperature and the gate (`py/g73.py`, `py/c3s.py`, `py/fitcal.py`
+  against `t79/gbig/H`, `b307`, `c3`). `inno/`: Innsbruckring.
