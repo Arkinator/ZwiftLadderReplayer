@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseline, masterOf } from '../src/kernel/plan/baseline';
-import { drawRun, EASE, MOVE_LEN, raceRun } from '../src/kernel/plan/racing';
+import { drawRun, EASE, MOVE_LEN, NEAR, raceRun } from '../src/kernel/plan/racing';
 import { MOVERS, R1, setSimOptions, X5, X4, X1, type SimOptions } from '../src/kernel/plan/options';
 import { behaviourOf, behaviours, GUESS_RACES, TYPICAL, typicalBehaviour, withReaction, type Behaviour } from '../src/kernel/plan/behaviour';
 import { stretches } from '../src/kernel/plan/course';
@@ -200,10 +200,40 @@ describe('plan: how riders race', () => {
       setSimOptions({ ...X5, regroup });
       try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[3].gapS; } finally { setSimOptions(X5); }
     };
-    const without = gap(undefined), never = gap({ reachS: [30], closeS: [60], p: { legs: [0], again: [0] } }), always = gap({ reachS: [30], closeS: [60], p: { legs: [1] } });
+    const without = gap(undefined), never = gap({ reachS: [30], closeS: [60], p: { legs: [0], move: [0], climb: [0], other: [0], again: [0] } }), always = gap({ reachS: [30], closeS: [60], p: { legs: [1] } });
     expect(without).toBeGreaterThan(40);
     expect(never).toBeCloseTo(without, 6);
     expect(always).toBeLessThan(without - 10);
+  });
+
+  it('TASK-81: the chase behind a lone leader is its own pace near the group ahead, no gap held (5–15 s: no ride-up drawn)', () => {
+    // A lone leader 100 m (about 9 s) ahead of three chasers on the flat, no moves: how far ahead three minutes on (5 runs).
+    const course = stretches([[12000, 0]]);
+    const from = { t: 0, groups: [{ pos: 3100, v: 11, members: [0] }, { pos: 3000, v: 11, members: [1, 2, 3] }], wbal: new Float64Array(4).fill(1), finish: new Float64Array(4).fill(NaN) };
+    const gapIn3 = (riders: SimRider[], o: SimOptions) => {
+      const bs = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
+      setSimOptions({ ...X5, ...o });
+      try {
+        const master = masterOf(riders, 1);
+        return Array.from({ length: 5 }, () => {
+          let gap = NaN;
+          raceRun(course, drawRun(course, riders, bs, 0.03, master), bs, null, null, from, (rc) => {
+            if (rc.t !== 180) return;
+            const a = rc.groups.find((g) => g.members.includes(0)), b = rc.groups.find((g) => g.members.includes(2));
+            gap = !a || !b || a === b ? 0 : (a.pos - b.pos) / b.v;
+          });
+          return gap;
+        });
+      } finally { setSimOptions(X5); }
+    };
+    const equal = [rider(0, 'home'), rider(1, 'home'), rider(2, 'away'), rider(3, 'away')];
+    const x5 = gapIn3(equal, {});
+    // No regroup decision acts on the chase: the same runs as without a regroup at all.
+    expect(x5).toEqual(gapIn3(equal, { regroup: undefined }));
+    // The gap isn't held at the leader's speed: it moves with the paces, a stronger chase closing it.
+    expect(Math.max(...x5.map((g) => Math.abs(g - 9.1)))).toBeGreaterThan(1);
+    const strong = gapIn3(equal.map((r, i) => (i ? { ...r, cp: r.cp * 1.15 } : r)), {});
+    expect(strong.reduce((x, y) => x + y, 0) / 5).toBeLessThan(x5.reduce((x, y) => x + y, 0) / 5 - 3);
   });
 
   it('R3 and REGROUP_5 (TASK-34): no harder chase for rivals up the road; riders with a teammate up the road ride up to them', () => {
@@ -214,7 +244,7 @@ describe('plan: how riders race', () => {
       try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[1].gapS; } finally { setSimOptions(X5); }
     };
     expect(X5.react?.chase).toBe(0);
-    expect(X5.regroup).toMatchObject({ reachS: [5, 15], hold: true, sitters: true });
+    expect(X5.regroup).toMatchObject({ letMovesGo: true, sitters: true });
     // A rival dropped on the climb: chasing for having only rivals up the road no longer closes the gap.
     const chased = [rider(0, 'home'), { ...rider(1, 'away'), cp: 3 * 75 }];
     expect(gapOf(chased, { react: { ...X5.react, chase: 0 }, regroup: undefined })).toBeGreaterThan(gapOf(chased, { react: { ...X5.react, chase: 0.15 }, regroup: undefined }) + 20);
@@ -224,29 +254,58 @@ describe('plan: how riders race', () => {
     expect(gapOf(mates, { regroup: { ...reach, sitters: true } })).toBeLessThan(gapOf(mates, { regroup: reach }) - 10);
   });
 
-  it('sitUp (TASK-57): over the top a front of both teams eases and a rider a few seconds behind rides back up to it', () => {
-    const riders = [rider(0, 'home'), rider(1, 'away'), { ...rider(2, 'home'), cp: 2.8 * 75, wPrime: 8000 }];
-    const course = { ...stretches([[2000, 0], [600, 0.06], [3000, -0.01], [3000, 0]]), climbs: [{ fromM: 2000, toM: 2600 }] };
-    const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
-    const gapOf = (o: SimOptions) => {
-      setSimOptions({ ...X5, ...o });
-      try { return baseline(course, riders, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(X5); }
+  it('TASK-82: a chase of riders with only rivals up the road rides its pace near the group ahead (NEAR)', () => {
+    // A lone home leader 100 m (about 9 s) ahead of three away chasers on the flat, no moves: how far ahead three minutes on (5 runs),
+    // with NEAR's cell for a chase of 2–3 riders 5–15 s behind as fitted and raised by 0.1 (R3's chase 0 had dropped NEAR there).
+    const course = stretches([[12000, 0]]);
+    const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'away'), rider(3, 'away')];
+    const from = { t: 0, groups: [{ pos: 3100, v: 11, members: [0] }, { pos: 3000, v: 11, members: [1, 2, 3] }], wbal: new Float64Array(4).fill(1), finish: new Float64Array(4).fill(NaN) };
+    const bs = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
+    const gapIn3 = () => {
+      setSimOptions({ ...X5, regroup: undefined });
+      try {
+        const master = masterOf(riders, 1);
+        return Array.from({ length: 5 }, () => {
+          let gap = NaN;
+          raceRun(course, drawRun(course, riders, bs, 0.03, master), bs, null, null, from, (rc) => {
+            if (rc.t !== 180) return;
+            const a = rc.groups.find((g) => g.members.includes(0)), b = rc.groups.find((g) => g.members.includes(2));
+            gap = !a || !b || a === b ? 0 : (a.pos - b.pos) / b.v;
+          });
+          return gap;
+        }).reduce((x, y) => x + y, 0) / 5;
+      } finally { setSimOptions(X5); }
     };
-    // Refitted with TASK-74's regroup by why and how far (was 0.3 and 6 s), retuned by TASK-76 (q 0.5 → 0.9).
-    expect(X5.sitUp).toMatchObject({ q: 0.9, reachS: 8, ease: 0.85 });
-    // Dropped on the climb; with the front sitting up over every top (and a reach wide enough for this race) back on, else not.
-    const never = gapOf({ sitUp: undefined }), always = gapOf({ sitUp: { ...X5.sitUp!, q: 1, reachS: 60, afterM: 3000 } });
-    expect(never).toBeGreaterThan(30);
-    expect(always).toBeLessThan(10);
-    // Of one team the front doesn't wait.
-    const mates = riders.map((r) => ({ ...r, side: 'home' as const }));
-    setSimOptions({ ...X5, sitUp: { ...X5.sitUp!, q: 1, reachS: 60, afterM: 3000 } });
-    let oneTeam: number;
-    try { oneTeam = baseline(course, mates, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(X5); }
-    setSimOptions({ ...X5, sitUp: undefined });
-    let oneTeamNever: number;
-    try { oneTeamNever = baseline(course, mates, 40, 0.01, 1, quiet).riders[2].gapS; } finally { setSimOptions(X5); }
-    expect(oneTeam).toBeCloseTo(oneTeamNever, 6);
+    const fitted = gapIn3(), cell = NEAR.ahead[1][2];
+    NEAR.ahead[1][2] = cell + 0.1;
+    let harder: number;
+    try { harder = gapIn3(); } finally { NEAR.ahead[1][2] = cell; }
+    expect(harder).toBeLessThan(fitted - 3);
+  });
+
+  it('TASK-82 (REGROUP_82): a group falling within 5 s of the group ahead rides up to it with chance 0.6, the first time', () => {
+    expect(X5.regroup).toMatchObject({ reachS: [5, 15], closeS: [30, 60], p: { legs: [0.6, 0], again: [0, 0] } });
+    // Two riders 40 m (about 4 s) behind two others on the flat, no moves: how far behind a minute on, riding up always or never.
+    const course = stretches([[12000, 0]]);
+    const riders = [rider(0, 'home'), rider(1, 'away'), rider(2, 'home'), rider(3, 'away')];
+    const from = { t: 0, groups: [{ pos: 3040, v: 11, members: [0, 1] }, { pos: 3000, v: 11, members: [2, 3] }], wbal: new Float64Array(4).fill(1), finish: new Float64Array(4).fill(NaN) };
+    const bs = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
+    const gapIn1 = (p: number) => {
+      const why = [p, 0];
+      setSimOptions({ ...X5, regroup: { ...X5.regroup!, p: { move: why, climb: why, legs: why, other: why, again: [0, 0] } } });
+      try {
+        const master = masterOf(riders, 1);
+        let gap = NaN;
+        raceRun(course, drawRun(course, riders, bs, 0.03, master), bs, null, null, from, (rc) => {
+          if (rc.t !== 60) return;
+          const a = rc.groups.find((g) => g.members.includes(0)), b = rc.groups.find((g) => g.members.includes(2));
+          gap = !a || !b || a === b ? 0 : (a.pos - b.pos) / b.v;
+        });
+        return gap;
+      } finally { setSimOptions(X5); }
+    };
+    expect(gapIn1(1)).toBe(0);
+    expect(gapIn1(0)).toBeGreaterThan(2);
   });
 
   it('keeps a group closer on a climb when no one attacks', () => {
@@ -305,5 +364,30 @@ describe('plan: how riders race', () => {
     const none = alone(undefined), rolls = alone({ ...MOVERS.roll!, perKm: [0.5, 0.5, 0.5] });
     expect(none.reduce((a, b) => a + b, 0)).toBe(0);
     expect(rolls[3]).toBeGreaterThan(Math.max(rolls[0], rolls[1], rolls[2]));
+  });
+
+  it('TASK-80: on a crit the front lets small groups go too', () => {
+    // A front of six on a flat crit, no moves: with the crit's small share at 1 every roll-off takes two or three riders, who ride
+    // ahead together; off a crit (no flag) the same options let riders go alone only (since TASK-81 no ride-up brings the field back to a
+    // roller, and a rider left between them in the roller's draft may bridge to it: fronts of two, but far fewer than fronts of one).
+    const riders = [0, 1, 2, 3, 4, 5].map((k) => rider(k, k % 2 ? 'away' : 'home'));
+    const flat = stretches([[20000, 0]]), crit = { ...flat, crit: true };
+    const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
+    const roll = { ...MOVERS.roll!, perKm: [0.5, 0.5, 0.5], crit: { perKm: [0.5, 0.5, 0.5], small: 1, third: 0.5 } };
+    const ahead = (course: typeof flat) => {
+      setSimOptions({ ...X5, movers: { ...MOVERS, roll } });
+      try {
+        const master = masterOf(riders, 1), n = [0, 0, 0, 0];
+        for (let k = 0; k < 10; k++) raceRun(course, drawRun(course, riders, quiet, 0.03, master), quiet, null, null, null, (rc) => {
+          const g = rc.groups[0];
+          if (rc.groups.length > 1 && g.members.length <= 3 && (g.pos - rc.groups[1].pos) / rc.groups[1].v >= 2) n[g.members.length]++;
+        });
+        return n;
+      } finally { setSimOptions(X5); }
+    };
+    const off = ahead(flat), on = ahead(crit);
+    expect(off[1]).toBeGreaterThan(2 * (off[2] + off[3]));
+    expect(off[1]).toBeGreaterThan(0);
+    expect(on[2] + on[3]).toBeGreaterThan(on[1]);
   });
 });
