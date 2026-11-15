@@ -55,9 +55,9 @@ The sim's presets live in `src/kernel/plan/options.ts`. Ladder Buddy's neural ri
 | X2 | 4 Nov | R2 and regrouping (TASK-24, 25). |
 | X3 | 4 Nov | CP and W′ × 1.065 (TASK-26). |
 | X4 | 6 Nov | No side chase, regroup within 5 s (TASK-34). |
-| X5 | 10 Nov | The current sim: calibrated pace and drops by required power (TASK-37), then built on in place through TASK-73 (the selection model), TASK-76 (comebacks by gap band, moves' lengths and climbs' drops by their moves: TASK-74 and 75, retuned) and TASK-79 (a move's picks ride on together, lone attackers ease, moves launched by the punchy, roll-offs by the stronger: TASK-77 and 78, retuned). |
+| X5 | 10 Nov | The current sim: calibrated pace and drops by required power (TASK-37), then built on in place through TASK-73 (the selection model), TASK-76 (comebacks by gap band, moves' lengths and climbs' drops by their moves: TASK-74 and 75, retuned) TASK-79 (a move's picks ride on together, lone attackers ease, moves launched by the punchy, roll-offs by the stronger: TASK-77 and 78, retuned) and TASK-82 (crits let small groups go, the chase its pace near the group ahead with no gap held, fresh gaps ridden up, no sit-up over tops: TASK-80 and 81, retuned). |
 
-Until 13 Nov X1–X5 were called W3_R1, W3_R2, W3_CP, W3_Q5 and W3; older tickets, docs and bench run names (`w3*` in `scripts/winchance-bench.py`) keep those names. X5 has changed in place since 10 Nov, so a commit pins an exact build (today: 7e51fdf, TASK-79; before it 989aca1, TASK-76, and ba8e929).
+Until 13 Nov X1–X5 were called W3_R1, W3_R2, W3_CP, W3_Q5 and W3; older tickets, docs and bench run names (`w3*` in `scripts/winchance-bench.py`) keep those names. X5 has changed in place since 10 Nov, so a commit pins an exact build (today: 251183c, TASK-82; before it 7e51fdf, TASK-79, 989aca1, TASK-76, and ba8e929).
 
 ## Validation against replays
 
