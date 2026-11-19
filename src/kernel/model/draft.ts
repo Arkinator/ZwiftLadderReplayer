@@ -72,21 +72,26 @@ export function draftNet(era: Era, grade: number): number {
 //   (5 % behind an easy front, 10 % behind a hard one), 25–40 m back about 60 % of that, 40–80 m back a
 //   quarter (GAP_FULL_M, GAP_FADE_M).
 
+// - Refitted (TASK-93) with the riders' clocks on the race's one clock (TASK-92): clock errors had put riders
+//   in the wrong places in their group, blurring front and wheels. Each value moved by what the same reading
+//   moves on folds A and B (2,800 training races, the two within 0.01): the front pays 0.01–0.02 more, the
+//   wheels 0.01–0.035 less; a group's mean air within 0.01 of before.
+
 /** The front's air share against riding alone in a group of 2, 3, 4–5, 6–8, 9+ (grade-matched). */
-const FRONT_AIR = [0.971, 0.947, 0.933, 0.92, 0.918];
+const FRONT_AIR = [0.978, 0.956, 0.948, 0.936, 0.938];
 /** The front's intensity (power ÷ CP, its 5 s mean) at which WHEEL_AIR's rows were measured. */
 const WHEEL_I = [0.5, 0.7, 0.9, 1.1, 1.3, 1.55];
 /**
  * A wheel's air share against the front's, by the front's intensity (rows, WHEEL_I) and place: 2nd, 3rd,
- * 4–5th, 6–8th, 9th+ (columns). At the easiest pace the 2nd wheel paid 1.02 (side by side): held at 1.
+ * 4–5th, 6–8th, 9th+ (columns). At the easiest pace the 2nd wheel paid 1.02 (side by side): held at 1, less TASK-93's shift.
  */
 const WHEEL_AIR = [
-  [1, 1, 0.979, 0.956, 0.941],
-  [0.984, 0.965, 0.945, 0.924, 0.909],
-  [0.93, 0.905, 0.882, 0.861, 0.849],
-  [0.89, 0.854, 0.827, 0.804, 0.789],
-  [0.89, 0.852, 0.817, 0.787, 0.77],
-  [0.894, 0.841, 0.801, 0.769, 0.749],
+  [0.992, 0.986, 0.961, 0.928, 0.91],
+  [0.976, 0.952, 0.929, 0.899, 0.879],
+  [0.917, 0.889, 0.859, 0.832, 0.815],
+  [0.875, 0.833, 0.8, 0.774, 0.756],
+  [0.87, 0.823, 0.786, 0.754, 0.74],
+  [0.88, 0.819, 0.777, 0.74, 0.716],
 ];
 
 /** The air share at the front of a group of n against riding alone (1 alone). */
