@@ -179,4 +179,12 @@ describe.skipIf(!racePast)('replay-gist-f80ac9.zra (stated 19,939 m, the line ~1
     const med = o[o.length >> 1];
     expect(o.reduce((s, x) => s + Math.abs(x - med), 0) / o.length).toBeLessThan(0.7);
   });
+
+  it("puts a rider whose data runs late part of the way back on the race's clock", () => {
+    // Florian Peters' finish time says his data runs ~1.4 s late: shifted 0.55 of it, at most 0.8 s (TASK-92).
+    const o = race.riders.filter((r) => r.finishTime !== null).map((r) => r.finishTime! - r.lineTime!).sort((a, b) => a - b);
+    const florian = race.riders.find((r) => r.id === 4404849)!;
+    expect(florian.finishTime! - florian.lineTime! - o[o.length >> 1]).toBeGreaterThan(-1);
+    expect(florian.stream!.t[0]).toBeLessThan(-0.5);
+  });
 });

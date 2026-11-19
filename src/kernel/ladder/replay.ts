@@ -160,14 +160,19 @@ export function parseReplay(html: string): RaceData {
   for (const r of riders) r.lineTime = r.finishTime !== null && r.stream ? lineCrossing(r.stream, course.total) ?? r.finishTime - offset : r.finishTime;
   // A race from Zwift's API has each rider's clock from their own activity's start, seconds (a
   // minute and more) apart: shifted so each finisher crosses the line at Zwift's finish time, on the
-  // race's one clock. The ladder's own replays are on one clock already (within about a second).
-  // Further out than CLOCK_MAX_S the finish time is the less likely one (riders who joined late):
-  // left as they are.
-  if (open?.source === 'zwift') {
+  // race's one clock. Further out than CLOCK_MAX_S the finish time is the less likely one (riders
+  // who joined late): left as they are.
+  // The ladder's own replays are on one clock only roughly (TASK-92): a rider's data runs up to a
+  // second or two early or late. Their finish time overstates it (the speed test: a clock off by Δ puts
+  // the rider Δ·speed off the group), so they are shifted LADDER_CLOCK_K of the way, at most
+  // LADDER_CLOCK_MAX_S; only where the finish times agree on one clock within LADDER_CLOCK_FIT_S.
+  const zwift = open?.source === 'zwift';
+  if (zwift || clockSpread(riders, offset) < LADDER_CLOCK_FIT_S) {
     for (const r of riders) {
       if (r.finishTime === null || r.lineTime === null || !r.stream || r.dq) continue;
-      const shift = r.finishTime - offset - r.lineTime;
-      if (Math.abs(shift) < CLOCK_EPS_S || Math.abs(shift) > CLOCK_MAX_S) continue;
+      const off = r.finishTime - offset - r.lineTime;
+      const shift = zwift ? off : Math.sign(off) * Math.min(LADDER_CLOCK_K * Math.abs(off), LADDER_CLOCK_MAX_S);
+      if (Math.abs(shift) < CLOCK_EPS_S || Math.abs(off) > (zwift ? CLOCK_MAX_S : LADDER_CLOCK_OUT_S)) continue;
       for (let i = 0; i < r.stream.t.length; i++) r.stream.t[i] += shift;
       r.lineTime += shift;
     }
@@ -195,6 +200,29 @@ export function parseReplay(html: string): RaceData {
 const CLOCK_EPS_S = 0.25;
 /** …and one further out than this is left too: such a shift puts riders further from the riders around them, s. */
 const CLOCK_MAX_S = 10;
+/**
+ * A ladder replay rider's clock is shifted this share of their finish time's disagreement, at most
+ * LADDER_CLOCK_MAX_S (TASK-92: fitted on 36,314 finishers of 8,718 non-held crawled races, both
+ * halves alike, so their gap to the group no longer grows with speed).
+ */
+const LADDER_CLOCK_K = 0.55;
+const LADDER_CLOCK_MAX_S = 0.8;
+/** Only where the finish times agree on one clock within this, s of mean spread… */
+const LADDER_CLOCK_FIT_S = 1;
+/**
+ * …leaving out riders further off than this, s, and so left as they are (late joiners, odd finish
+ * times: one or two riders spoil half the races that otherwise don't agree), if they are at most
+ * LADDER_CLOCK_OUT_SHARE of the finishers.
+ */
+const LADDER_CLOCK_OUT_S = 3;
+const LADDER_CLOCK_OUT_SHARE = 0.25;
+
+/** Mean spread of the finishers' finish times less their line crossings around the race's offset, s; Infinity if too many are out. */
+function clockSpread(riders: Rider[], offset: number): number {
+  const o = timed(riders).filter((r) => r.lineTime !== null).map((r) => Math.abs(r.finishTime - offset - r.lineTime!));
+  const inl = o.filter((x) => x <= LADDER_CLOCK_OUT_S);
+  return inl.length && inl.length >= (1 - LADDER_CLOCK_OUT_SHARE) * o.length ? inl.reduce((a, x) => a + x, 0) / inl.length : Infinity;
+}
 
 /** A rider is on the line once their matched position is this close to it, m. */
 const LINE_EPS_M = 1;
