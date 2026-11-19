@@ -6,7 +6,7 @@ import {
 } from '../../kernel/share/gist';
 import { Modal } from '../../ui/kit/Dialog';
 import * as fmt from '../../ui/kit/format';
-import { errText, TokenForm, Who } from '../../ui/kit/GitHub';
+import { errText, TokenForm, turnedDown, Who } from '../../ui/kit/GitHub';
 import { savedCorrections } from './corrections';
 import { raceName, type RaceSource } from './load';
 
@@ -63,8 +63,10 @@ export interface ShareWhat {
 }
 
 /** Shares a race or scouting report in a public gist (a new version of it, if this browser shared it before) and shows the link. */
-export function ShareWindow({ what: w, onShared, onClose }: { what: ShareWhat; onShared(g: GistRef): void; onClose(): void }) {
+export function ShareWindow({ what: w, stale: staleAtOpen = false, onShared, onClose }: { what: ShareWhat; stale?: boolean; onShared(g: GistRef): void; onClose(): void }) {
   const [me, setMe] = useState(savedLogin);
+  // The saved login whose token GitHub turned down: its replacement is asked for in place.
+  const [stale, setStale] = useState<GitHubLogin | null>(() => (staleAtOpen ? savedLogin() : null));
   const [gist, setGist] = useState<GistRef | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -79,7 +81,8 @@ export function ShareWindow({ what: w, onShared, onClose }: { what: ShareWhat; o
       setGist(g);
       onShared(g);
     } catch (e) {
-      setErr(errText(e));
+      if (turnedDown(e)) setStale(l);
+      else setErr(errText(e));
     }
     setBusy(false);
   };
@@ -105,13 +108,14 @@ export function ShareWindow({ what: w, onShared, onClose }: { what: ShareWhat; o
           <p class="hint">
             {from ? `Or share your own copy${w.extra}: a fork of it on your GitHub account.` : `The ${w.noun} goes into a public gist on your GitHub account${w.extra}. Sharing it again later updates the same link.`}
           </p>
-          <button class="btn primary" onClick={() => void share(me)} disabled={busy}>{busy ? 'Uploading…' : from ? 'Share my copy' : 'Share'}</button>
+          <button class="btn primary" onClick={() => void share(me)} disabled={busy || !!stale}>{busy ? 'Uploading…' : from ? 'Share my copy' : 'Share'}</button>
+          {stale && <TokenForm why="Sharing" stale={stale} onLogin={(l) => { setMe(l); setStale(null); void share(l); }} />}
         </>
       ) : (
         <TokenForm why="Sharing" onLogin={(l) => { setMe(l); void share(l); }} />
       )}
       {err && <p class="hint share-err" role="alert">Could not share: {err}</p>}
-      {me && <MyShares me={me} open={gist ?? from} />}
+      {me && !stale && <MyShares me={me} open={gist ?? from} onTurnedDown={() => setStale(me)} />}
       {me && <Who l={me} onLogout={() => setMe(null)} />}
     </Modal>
   );
@@ -127,7 +131,7 @@ const COLUMNS: [string, MyShare['page'][]][] = [['Fixtures', ['fixture', 'team']
 const byEvent = (a: MyShare, b: MyShare) => (b.event ?? b.created.slice(0, 10)).localeCompare(a.event ?? a.created.slice(0, 10)) || b.updated.localeCompare(a.updated);
 
 /** The logged-in user's shares, from any browser: to find an older one, or delete one that's out of date. */
-function MyShares({ me, open }: { me: GitHubLogin; open: GistRef | null }) {
+function MyShares({ me, open, onTurnedDown }: { me: GitHubLogin; open: GistRef | null; onTurnedDown(): void }) {
   const [shown, setShown] = useState(false);
   const [list, setList] = useState<MyShare[] | null>(null);
   const [err, setErr] = useState('');
@@ -139,7 +143,7 @@ function MyShares({ me, open }: { me: GitHubLogin; open: GistRef | null }) {
 
   const load = async () => {
     setErr('');
-    try { setList(await listShares(me)); } catch (e) { setErr(errText(e)); }
+    try { setList(await listShares(me)); } catch (e) { if (turnedDown(e)) onTurnedDown(); else setErr(errText(e)); }
   };
   const toggle = () => { if (!shown && !list) void load(); setShown(!shown); };
   const remove = async (x: MyShare) => {
@@ -149,7 +153,8 @@ function MyShares({ me, open }: { me: GitHubLogin; open: GistRef | null }) {
       await deleteShare(me, x.gist);
       setList((l) => l?.filter((y) => y.gist.id !== x.gist.id) ?? null);
     } catch (e) {
-      setErr(`Could not delete: ${errText(e)}`);
+      if (turnedDown(e)) onTurnedDown();
+      else setErr(`Could not delete: ${errText(e)}`);
     }
     setBusy(null);
     setAsking(null);
@@ -250,6 +255,8 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
   onClose(): void;
 }) {
   const [me, setMe] = useState(savedLogin);
+  // The saved login whose token GitHub turned down: its replacement is asked for under the note, which is kept.
+  const [stale, setStale] = useState<GitHubLogin | null>(null);
   const [err, setErr] = useState('');
   const [text, setText] = useState('');
   const [atNow, setAtNow] = useState(true);
@@ -258,17 +265,18 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { box.current?.focus(); }, [!!me]);
 
-  const add = async (e: Event) => {
-    e.preventDefault();
-    if (!me || busy || !text.trim()) return;
+  const add = async (e: Event | null, as = me) => {
+    e?.preventDefault();
+    if (!as || busy || !text.trim()) return;
     setBusy(true);
     setErr('');
     try {
-      onAdded(await addNote(gist, me, atNow && t !== null ? { t, rider, text: text.trim() } : { t: null, rider: null, text: text.trim() }));
+      onAdded(await addNote(gist, as, atNow && t !== null ? { t, rider, text: text.trim() } : { t: null, rider: null, text: text.trim() }));
       onClose();
       return;
     } catch (x) {
-      setErr(errText(x));
+      if (turnedDown(x)) setStale(as);
+      else setErr(errText(x));
     }
     setBusy(false);
   };
@@ -278,7 +286,8 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
       await deleteNote(gist, me, n.id);
       onRemoved(n.id);
     } catch (x) {
-      setErr(errText(x));
+      if (turnedDown(x)) setStale(me);
+      else setErr(errText(x));
     }
   };
 
@@ -309,27 +318,25 @@ export function NotesPanel({ gist, notes, loadErr, t, rider, nameOf, onAdded, on
           </li>
         ))}
       </ul>
-      {me ? (
-        <form class="note-form" onSubmit={(e) => void add(e)}>
-          <textarea ref={box} class="share-input note-input" rows={3} maxLength={4000} placeholder={`${t === null ? 'How to race them, who to watch…' : 'What happened, what to do next time…'} (${MAC ? '⌘↵' : 'Ctrl+Enter'} adds it)`} value={text}
-            onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)}
-            // ⌘↵ (Ctrl+Enter elsewhere) adds the note.
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add(e); }}
-            aria-label="Note"
-            aria-keyshortcuts="Meta+Enter Control+Enter"
-          />
-          <div class="share-row">
-            {t !== null ? (
-              <label class="hint">
-                <input type="checkbox" checked={atNow} onChange={() => setAtNow(!atNow)} /> at <span class="mono">{fmt.clock(t)}</span>{rider && <>, on {rider.name}</>}
-              </label>
-            ) : <span />}
-            <button class="btn" type="submit" disabled={busy || !text.trim()} title={`Add note (${MAC ? '⌘↵' : 'Ctrl+Enter'})`}>{busy ? 'Adding…' : 'Add note'}</button>
-          </div>
-        </form>
-      ) : (
-        <TokenForm why="Adding notes" onLogin={setMe} />
-      )}
+      {/* The box and its button always; without a working login, the token is asked for under it, and the note goes once it's in. */}
+      <form class="note-form" onSubmit={(e) => void add(e)}>
+        <textarea ref={box} class="share-input note-input" rows={3} maxLength={4000} placeholder={`${t === null ? 'How to race them, who to watch…' : 'What happened, what to do next time…'} (${MAC ? '⌘↵' : 'Ctrl+Enter'} adds it)`} value={text}
+          onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)}
+          // ⌘↵ (Ctrl+Enter elsewhere) adds the note.
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add(e); }}
+          aria-label="Note"
+          aria-keyshortcuts="Meta+Enter Control+Enter"
+        />
+        <div class="share-row">
+          {t !== null ? (
+            <label class="hint">
+              <input type="checkbox" checked={atNow} onChange={() => setAtNow(!atNow)} /> at <span class="mono">{fmt.clock(t)}</span>{rider && <>, on {rider.name}</>}
+            </label>
+          ) : <span />}
+          <button class="btn" type="submit" disabled={busy || !text.trim() || !me || !!stale} title={`Add note (${MAC ? '⌘↵' : 'Ctrl+Enter'})`}>{busy ? 'Adding…' : 'Add note'}</button>
+        </div>
+      </form>
+      {(!me || stale) && <TokenForm why="Adding notes" stale={stale} onLogin={(l) => { setMe(l); setStale(null); void add(null, l); }} />}
       {err && <p class="hint share-err" role="alert">{err}</p>}
       {me && <Who l={me} onLogout={() => setMe(null)} />}
     </Modal>

@@ -334,6 +334,9 @@ function rememberShare(key: string, g: GistRef) {
 /** A fine-grained token that may only write gists, filled in on GitHub's page; it lasts a year. */
 export const NEW_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=Race+Replay&description=Sharing+races+and+notes+from+Race+Replay&expires_in=366&gists=write';
 
+/** The user's fine-grained tokens on GitHub: where one is regenerated (GitHub shows a token only once, when it's made). */
+export const TOKENS_URL = 'https://github.com/settings/personal-access-tokens';
+
 async function call(path: string, token: string | null, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(path.startsWith('https:') ? path : API + path, {
     ...init,
@@ -341,7 +344,8 @@ async function call(path: string, token: string | null, init: RequestInit = {}):
   });
   if (!res.ok) {
     const msg = ((await res.json().catch(() => null)) as { message?: string } | null)?.message ?? res.statusText;
-    if (res.status === 401) throw new GitHubError(res.status, 'GitHub did not accept the token: check it, or make a new one');
+    // Each address of the site (with or without www) keeps its own token: name the one this is.
+    if (res.status === 401) throw new GitHubError(res.status, `GitHub no longer accepts the token saved for ${typeof location === 'undefined' ? 'this site' : location.host} (deleted, expired or regenerated on GitHub): log in again`);
     if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') throw new GitHubError(res.status, 'GitHub\'s limit for this hour is used up: try again later, or log in');
     if (res.status === 404 && token && init.method) throw new GitHubError(res.status, 'GitHub says not found: may the token write gists?');
     throw new GitHubError(res.status, `GitHub: ${msg} (${res.status})`);
@@ -352,6 +356,9 @@ async function call(path: string, token: string | null, init: RequestInit = {}):
 class GitHubError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
+
+/** GitHub turned the token down: it's no good any more, and the login that holds it should go. */
+export const badToken = (e: unknown) => e instanceof GitHubError && e.status === 401;
 
 async function api<T>(path: string, token: string | null, init: RequestInit = {}): Promise<T> {
   const res = await call(path, token, init);
@@ -574,7 +581,10 @@ interface RawComment { id: number; body: string; created_at: string; user: { log
 const toNote = (c: RawComment): Note => ({ id: c.id, author: c.user?.login ?? 'ghost', avatar: c.user?.avatar_url ?? '', at: c.created_at, ...parseNoteBody(c.body) });
 
 export async function fetchNotes(g: GistRef, l: GitHubLogin | null): Promise<Note[]> {
-  return (await apiAll<RawComment>(`/gists/${g.id}/comments?per_page=100`, l?.token ?? null)).map(toNote);
+  const path = `/gists/${g.id}/comments?per_page=100`;
+  // A token GitHub turns down: the notes are public, so read them without it.
+  const all = await apiAll<RawComment>(path, l?.token ?? null).catch((e: unknown) => (l && badToken(e) ? apiAll<RawComment>(path, null) : Promise.reject(e)));
+  return all.map(toNote);
 }
 
 export async function addNote(g: GistRef, l: GitHubLogin, n: NoteDraft): Promise<Note> {

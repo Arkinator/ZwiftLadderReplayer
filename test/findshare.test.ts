@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deleteShare, findScoutShare, listShares, packScout, SCOUT_VERSION, type SharedScout } from '../src/kernel/share/gist';
+import { addNote, badToken, deleteShare, fetchNotes, findScoutShare, listShares, packScout, SCOUT_VERSION, type SharedScout } from '../src/kernel/share/gist';
 
 const report = (id: number) => ({ v: SCOUT_VERSION, lineup: { kind: 'fixture', id, teams: { home: { name: 'SZ Måne' }, away: { name: 'Coalition' } }, riders: [] }, profiles: [], digests: [], scouted: [1], settings: { perRider: 5, days: 90 }, mine: 'home', notes: [] }) as unknown as SharedScout;
 
@@ -50,5 +50,24 @@ describe('listShares and deleteShare', () => {
     expect(got.map((x) => [x.gist.id[0], x.page, x.notes])).toEqual([['b', 'fixture', 0], ['a', 'replay', 3], ['c', 'team', 0]]);
     await deleteShare(me, got[1].gist);
     expect(calls.at(-1)).toBe(`DELETE https://api.github.com/gists/${'a'.repeat(32)}`);
+  });
+});
+
+describe('a token GitHub turns down', () => {
+  it('reads the notes without it, and says so when writing', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      const auth = new Headers(init?.headers).get('authorization');
+      calls.push(`${init?.method ?? 'GET'} ${auth ? 'token' : 'none'}`);
+      if (auth) return new Response(JSON.stringify({ message: 'Bad credentials' }), { status: 401 });
+      return new Response(JSON.stringify([{ id: 1, body: '@1:05 hi', created_at: '2026-10-01T10:00:00Z', user: { login: 'x', avatar_url: '' } }]), { status: 200 });
+    });
+    const me = { token: 'old', login: 'me' };
+    const g = { owner: 'x', id: 'a'.repeat(32) };
+    expect((await fetchNotes(g, me)).map((n) => [n.t, n.text])).toEqual([[65, 'hi']]);
+    expect(calls).toEqual(['GET token', 'GET none']);
+    const e = await addNote(g, me, { t: null, rider: null, text: 'hi' }).catch((x: unknown) => x);
+    expect(badToken(e)).toBe(true);
+    expect((e as Error).message).toMatch(/no longer accepts the token saved for/);
   });
 });

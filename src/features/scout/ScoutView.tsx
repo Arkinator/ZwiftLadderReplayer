@@ -35,7 +35,7 @@ import { Modal } from '../../ui/kit/Dialog';
 import { getZpExplain, setZpExplain } from '../../ui/kit/settings';
 import { ZpExplain } from '../../ui/kit/ZpExplain';
 import { ZpSearchMark } from '../../ui/kit/ZpMark';
-import { fetchNotes, fetchScout, findScoutShare, linkScoutShare, myScoutShare, savedLogin, shareLink, shareScout, type GistRef, type Note, type SharedScout } from '../../kernel/share/gist';
+import { badToken, fetchNotes, fetchScout, findScoutShare, linkScoutShare, myScoutShare, savedLogin, shareLink, shareScout, type GistRef, type Note, type SharedScout } from '../../kernel/share/gist';
 import { NotesPanel, ShareWindow } from '../replay/Share';
 import { RiderCard } from './RiderCard';
 import { PairCard } from './PairCard';
@@ -204,6 +204,8 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   const [turnouts, setTurnouts] = useState<Map<number, Turnout> | null>(() => (snap && isTeam ? turnout(lineup.teams.home.name, snap.profiles) : null));
   // Sharing, and the notes on the shared report (the gist's comments).
   const [overlay, setOverlay] = useState<'none' | 'share' | 'notes'>('none');
+  // The update's share failed on a token GitHub turned down: the share window asks for its replacement.
+  const [shareStale, setShareStale] = useState(false);
   const [gist, setGist] = useState<GistRef | null>(shared?.gist ?? null);
   const [gNotes, setGNotes] = useState<Note[] | null>(null);
   const [gNotesErr, setGNotesErr] = useState('');
@@ -548,6 +550,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
       sharedNow.current = null;
       shareWhat.share(l).then(() => setUpdated(done), (e: unknown) => {
         logError('updating the shared report', e);
+        setShareStale(badToken(e));
         setOverlay('share');
       });
     }
@@ -774,7 +777,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
         })}
       </main>
 
-      {overlay === 'share' && <ShareWindow what={shareWhat} onShared={(g) => setGist(g)} onClose={() => setOverlay('none')} />}
+      {overlay === 'share' && <ShareWindow what={shareWhat} stale={shareStale} onShared={(g) => setGist(g)} onClose={() => { setOverlay('none'); setShareStale(false); }} />}
       {overlay === 'notes' && gist && (
         <NotesPanel
           gist={gist}
