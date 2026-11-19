@@ -36,11 +36,14 @@ export function draftShare(ahead: number, gap: number, side: number | null = nul
  * The part of draftShare that shows in the speed, by era, descending (−2 % and steeper), on the flat
  * (±1.2 %) and climbing (2.5 % and up); in between, in proportion. Fitted per era on 60 old, 20
  * transition and 60 current ladder races (test/plan-replay.test.ts rides old and current races, each in its own era).
+ * With the riders' clocks on the race's one clock (TASK-92) riders in the draft ride further than it gave
+ * (the current era −1.0 m in 30 s against riders alone, 400 training races): refitted ×1.06 (old era),
+ * ×1.14 (current), both training folds alike (TASK-93); the transition week (5 races) between, ×1.1.
  */
 const DRAFT_NET: Record<Era, { down: number; flat: number; up: number }> = {
-  old: { down: 0.47, flat: 0.48, up: 0.64 },
-  transition: { down: 0.4, flat: 0.44, up: 0.75 },
-  current: { down: 0.38, flat: 0.47, up: 0.66 },
+  old: { down: 0.5, flat: 0.51, up: 0.68 },
+  transition: { down: 0.44, flat: 0.48, up: 0.83 },
+  current: { down: 0.43, flat: 0.54, up: 0.75 },
 };
 
 /** The part of Zwift's draft that shows in the speed on a grade, % (DRAFT_NET). */
