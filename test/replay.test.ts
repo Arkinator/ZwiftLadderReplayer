@@ -164,3 +164,19 @@ describe('teamTag', () => {
     expect(teamTag('Team Not Pogi Flanders')).toBe('TNPF');
   });
 });
+
+const pastUrl = new URL('../replay-gist-f80ac9.zra', import.meta.url);
+const racePast = existsSync(pastUrl) ? parseReplay((await unpackShare(readFileSync(pastUrl, 'utf8'))).replay) : null;
+
+describe.skipIf(!racePast)('replay-gist-f80ac9.zra (stated 19,939 m, the line ~110 m before: finishers roll on past the stated length)', () => {
+  const race = racePast!;
+
+  it('puts the line where Zwift timed it, though everyone rolls past the stated length', () => {
+    expect(race.course.total).toBeGreaterThan(19800);
+    expect(race.course.total).toBeLessThan(19860);
+    // One clock: Zwift's finish times agree with the crossings to ~0.5 s on average (single riders' clocks are TASK-92's).
+    const o = race.riders.filter((r) => r.finishTime !== null).map((r) => r.finishTime! - r.lineTime!).sort((a, b) => a - b);
+    const med = o[o.length >> 1];
+    expect(o.reduce((s, x) => s + Math.abs(x - med), 0) / o.length).toBeLessThan(0.7);
+  });
+});

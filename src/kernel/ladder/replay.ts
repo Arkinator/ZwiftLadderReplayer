@@ -201,8 +201,18 @@ const LINE_EPS_M = 1;
 
 /** A finisher stopping this far short of the stated line says the line is somewhere before it, m. */
 const SHORT_M = 10;
-/** How far before the stated line the real one is looked for, m. */
-const LINE_SEARCH_M = 200;
+/** How far before the stated line the real one is looked for, m (the crawled races: up to ~400 m; lines found further back don't match where riders stop pedalling). */
+const LINE_SEARCH_M = 400;
+/**
+ * When every finisher rolls past the stated line, the line still moves back if the finish times agree
+ * this much better there, s of mean spread (TASK-91). In the crawled races, riders stop pedalling at
+ * the moved line in 72 % of such races, at the stated one in 19 %; below it the two are ~15 m apart.
+ */
+const LINE_MOVE_S = 0.2;
+/** A line found further back than SHORT_SEARCH_M is taken only if the finish times agree there within this, s of mean spread. */
+const LINE_FIT_S = 1;
+/** Without such a fit, finishers stopping short take the best line this far back (the search before TASK-91), m. */
+const SHORT_SEARCH_M = 200;
 
 /** Finishers with data: their stream, Zwift's finish time. */
 const timed = (riders: Rider[]) => riders.filter((r): r is Rider & { stream: Stream; finishTime: number } => r.stream !== null && r.finishTime !== null && !r.dq);
@@ -225,24 +235,52 @@ function clockOffset(riders: Rider[], line: number): number {
 }
 
 /**
- * Where the finish line is, m. The stated length, unless finishers stop short of it: then the line
- * where every finisher's crossing is the same offset from Zwift's finish time (one clock), searched
- * to LINE_SEARCH_M before. Each finisher who never reaches a candidate costs 30 s / finishers.
+ * Where the finish line is, m: where every finisher's crossing is the same offset from Zwift's finish
+ * time (one clock), searched to LINE_SEARCH_M before the stated length. Each finisher who never
+ * reaches a candidate costs 30 s / finishers. Finishers stopping short of the stated length take the
+ * best line found; when all roll past it, the line moves only if the times agree LINE_MOVE_S better.
+ * Lines where the times don't agree within LINE_FIT_S (late joiners, odd finish times) count only
+ * within SHORT_SEARCH_M.
  */
 function finishLine(riders: Rider[], total: number): number {
   const fin = timed(riders);
-  if (!fin.some((r) => r.stream.d[r.stream.d.length - 1] < total - SHORT_M)) return total;
+  if (!fin.length) return total;
   const cost = (line: number) => {
-    const { o, short } = offsets(riders, line);
+    const o: number[] = [];
+    let short = 0;
+    for (const r of fin) {
+      const c = crossingAt(r.stream, line);
+      if (c === null) short++; else o.push(r.finishTime - c);
+    }
+    o.sort((a, b) => a - b);
     const med = o[o.length >> 1] ?? 0;
     return o.reduce((s, x) => s + Math.abs(x - med), 0) / Math.max(1, o.length) + (30 * short) / fin.length;
   };
-  let best = total, bestCost = cost(total);
+  const stated = cost(total);
+  // The best line overall, and the best within SHORT_SEARCH_M.
+  let best = total, bestCost = stated, near = total, nearCost = stated;
   for (let line = Math.floor(total) - 1; line >= total - LINE_SEARCH_M; line--) {
     const c = cost(line);
     if (c < bestCost) { best = line; bestCost = c; }
+    if (line >= total - SHORT_SEARCH_M && c < nearCost) { near = line; nearCost = c; }
   }
-  return best;
+  const short = fin.some((r) => r.stream.d[r.stream.d.length - 1] < total - SHORT_M);
+  if (bestCost < LINE_FIT_S && (short || stated - bestCost >= LINE_MOVE_S)) return best;
+  return short ? near : total;
+}
+
+/** lineCrossing by bisection (d never falls): for the line search's many candidates. */
+function crossingAt(s: Stream, x: number): number | null {
+  const n = s.d.length, at = x - LINE_EPS_M;
+  if (!n || s.d[n - 1] < at) return null;
+  if (s.d[0] >= at) return s.t[0];
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (s.d[mid] >= at) hi = mid; else lo = mid;
+  }
+  const span = s.d[hi] - s.d[lo];
+  return s.t[lo] + (span > 0 ? ((at - s.d[lo]) / span) * (s.t[hi] - s.t[lo]) : 0);
 }
 
 /** When the rider's course position reaches the finish line, s; null if it never does. */
