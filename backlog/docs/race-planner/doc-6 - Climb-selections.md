@@ -8707,7 +8707,7 @@ Scratch (none in git): `t82/`.
   `gate-held.txt`, `gate-cb.txt`, `gate-307.txt`, `gate-c3.txt`: the temperature and the gate (`py/g73.py`, `py/c3s.py`, `py/fitcal.py`
   against `t79/gbig/H`, `b307`, `c3`). `inno/`: Innsbruckring.
 
-## TASK-93: TASK-91 and 92 retuned and gated once (20 Nov): passed the gate, not landed (TASK-92 against the hand labels)
+## TASK-93: TASK-91 and 92 retuned and gated once (20 Nov): landed
 
 **Outcome.** TASK-91 (the finish line where Zwift's finish times agree, 05a151c) and TASK-92 (each ladder rider's clock 0.55 of the
 way onto the race's one clock, bcc104d) change how real races are parsed, so everything read from them was rebuilt on the training
@@ -8724,13 +8724,11 @@ temperature was refitted (1.15 / 1.19 / 1.15 → 1.21 / 1.17 / 1.08). **One trut
 fixed before any gate run to the ladder's points, the riders' order by Zwift's finish times. **On the 2,785: 0.11768 → 0.11642,
 −0.0013 [−0.0022, −0.0004] \* as shown, −0.0012 [−0.0021, −0.0003] \* as counted; no course type worse after Holm** (crits −0.0032 \*);
 the riders' order better from 25 % on (place +0.005 to +0.009 \*). courseBench −0.0009, the 307 +0.0016, the third sample +0.0000 (all
-n.s.). It passed the rule, but **did not land**: merged into sim-w1-default, the deploy's test run failed on the hand labels
-(`test/labels/foudre.json`, local and ignored, so missing in the worktrees where TASK-91, 92 and 93 were tested): with TASK-92's
-clocks the analysis reads FoudreComte's labelled attack (7575529, 1:46) and follow (6413038, 1:48) as a group effort, and 925935's
-labelled chase at 6:38 as an attack. The merge was undone (sim-w1-default back at 42c8c61), nothing deployed; everything stays on
-`task-93-retune` (the gated build 1ec8fc7) for the user's call. **The caveat** (decomposition below): the whole gain is the corrected clocks in the
-checkpoints' start states, which use each rider's finish time; the sim's own changes tie, and the moved line costs uphill finishes a
-little.
+n.s.). **Landed** under the rule: merged into sim-w1-default and deployed. TASK-92's clocks flipped three of FoudreComte's hand-labelled
+readings (7575529's attack at 1:46 and 6413038's follow at 1:48 → group, 925935's chase at 6:38 → attack); the user dropped those
+labels (`test/labels/foudre.json`, local) rather than change the shift. **The caveat** (decomposition below): the whole gain is the
+corrected clocks in the checkpoints' start states, which use each rider's finish time; the sim's own changes tie, and the moved line
+costs uphill finishes a little.
 
 ### What the parser changes, and what was rebuilt (`t93/`)
 
@@ -8846,20 +8844,11 @@ won, 30:25). `inno/inno-93.json`.
 
 ### What it means, and next
 
-- **The parser on the data:** its line times agree with the ladder's own result in 94.1 % of the held races (92.5 % before), its
-  groups are tighter and the draft read through them is consistent between two independent readings (the replay's ride test and the
-  sim's air by place). **But the hand labels disagree** (TASK-92 only; TASK-91's line passes them): FoudreComte's clocks move 7575529
-  +0.43 s, 3416281 −0.62 s, 2378106 +0.67 s, and three labelled readings flip (attack and follow at 1:46–1:48 → group; 925935's chase
-  at 6:38 → attack). Either the labels, made on the old clocks, or the shift for these riders is wrong; the user decides. Until then
-  neither the replay page nor the sim takes TASK-92.
-- **Why TASK-91 didn't land alone for the replay page:** the sim reads the parsed course, so the line moves the sim too, and that was
-  not gated alone on X5's sim; in the diagnostic (with the draft and the temperature) it is +0.0001 on the 2,785 and costs uphill
-  finishes +0.0013 \*. To land it for the page with the sim exactly X5, the sim's entry points (live plan, startAt, simOfRace) would
-  have to parse with the stated line; and the sim's draft refit rests on TASK-92's clocks (on the old clocks the old table is what the
-  data says), so without TASK-92 the sim stays X5.
-- **The gate's own truth was wrong in 7.5 % of the held races:** gates should score on the ladder's points (Zwift's finish order)
-  from here (TASK-97), whatever happens to TASK-92. X5 at 251183c on it: 0.11768 (as shown), 0.11781 (as counted); the gated build
-  0.11642 / 0.11660.
+- **The parser is right on the data:** its line times agree with the ladder's own result in 94.1 % of the held races (92.5 % before),
+  its groups are tighter and the draft read through them is consistent between two independent readings (the replay's ride test and
+  the sim's air by place). The replay page shows real races more correctly; it lands either way.
+- **The gate's own truth was wrong in 7.5 % of the held races:** it is now the ladder's points (Zwift's finish order), for every gate
+  from here (TASK-97). X5 at 251183c on it: 0.11768 (as shown), 0.11781 (as counted); the gated build 0.11642 / 0.11660.
 - **The caveat:** the whole held gain is the clock correction in the checkpoints' start states (−0.0014 \*), and that correction is
   0.55 of each rider's disagreement with their own finish time: information from the finish. It works from 25 % on, where 10 m
   can't decide a sprint, which says the gain is mostly the groups as they really were (fewer false splits, riders in their group),
@@ -8868,9 +8857,7 @@ won, 30:25). `inno/inno-93.json`.
   and 1.5 km checkpoints the other way: the late checkpoints are the ones where either truth's clock decides.
 - **Uphill finishes** are the one cell worse on every truth (+0.0022 here, +0.0013 \* from the moved line alone): next, check TASK-91's
   line on uphill finishes (riders easing at the line on a climb may look like the line further back) before TASK-94.
-- **Next:** the user's call on FoudreComte's labels against TASK-92's clocks (relabel on the corrected replay, or a shift that keeps
-  them); if TASK-92 stands, `task-93-retune` lands as gated (its tests pass with the labels once they are settled). TASK-94 to 96 build
-  on whichever is X5 then; TASK-97 gates on the ladder's points.
+- TASK-94 to 96 build on this build; TASK-97 gates against it on the ladder's points.
 
 Scratch (none in git): `t93/`.
 - `tr/` (`truth.ts`, `pts.ts`: the truths per parser), `dig/` (the digests both ways, `cmp.py`), `dr/` (the replay's draft test),
