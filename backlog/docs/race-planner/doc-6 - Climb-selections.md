@@ -8706,3 +8706,161 @@ Scratch (none in git): `t82/`.
 - `trf.sh`, `gate.sh`, `runbig.sh`, `yard-fin.mjs`, `yard-base.mjs` (7e51fdf), `gbig/` (`tr-fin`, `H`, `b307`, `c3`, `rep-base`),
   `gate-held.txt`, `gate-cb.txt`, `gate-307.txt`, `gate-c3.txt`: the temperature and the gate (`py/g73.py`, `py/c3s.py`, `py/fitcal.py`
   against `t79/gbig/H`, `b307`, `c3`). `inno/`: Innsbruckring.
+
+## TASK-93: TASK-91 and 92 retuned and gated once (20 Nov): landed
+
+**Outcome.** TASK-91 (the finish line where Zwift's finish times agree, 05a151c) and TASK-92 (each ladder rider's clock 0.55 of the
+way onto the race's one clock, bcc104d) change how real races are parsed, so everything read from them was rebuilt on the training
+folds (TASK-63's A and B, common random numbers; none of the 2,785, the 307, courseBench or the third sample) and the result gated
+once under TASK-62's rule against X5 at 251183c. **The real yardsticks X5 was tuned to don't move** (the front at the line 3.22 / 2.68
+→ 3.25 / 2.69, the block 1 km out 3.21 → 3.20, comebacks 0.43 / 0.43 / 0.41 → 0.42 / 0.42 / 0.42, the scouted attacks and follows per
+km the same), so no racing knob was moved. **What does move is the draft:** with the riders in their real places in a group, the
+sim's draft table (TASK-64) reads 0.01–0.02 more air for the front and 0.01–0.035 less for the wheels (both folds within 0.01), and
+the replay's draft (`DRAFT_NET`) ×1.06 (old era) / ×1.14 (current) zeroes the draft test again (it was −1.0 m in 30 s in the current
+era). Both refitted; the sim's refit ties on the folds (−0.0000 / +0.0002) and brings the yardsticks a little nearer real. The
+temperature was refitted (1.15 / 1.19 / 1.15 → 1.21 / 1.17 / 1.08). **One truth for both sides:** the gate's old truth
+(outcome-races.csv, else each run's own line points) is read from the streams' line crossings, and agrees with the ladder's own result
+(the riders' points in each replay) in only 92.5 % of the 2,785 (the new parser's line 94.1 %, Zwift's finish times 99.4 %); it was
+fixed before any gate run to the ladder's points, the riders' order by Zwift's finish times. **On the 2,785: 0.11768 → 0.11642,
+−0.0013 [−0.0022, −0.0004] \* as shown, −0.0012 [−0.0021, −0.0003] \* as counted; no course type worse after Holm** (crits −0.0032 \*);
+the riders' order better from 25 % on (place +0.005 to +0.009 \*). courseBench −0.0009, the 307 +0.0016, the third sample +0.0000 (all
+n.s.). **Landed** under the rule: merged into sim-w1-default and deployed. **The caveat** (decomposition below): the whole gain is the
+corrected clocks in the checkpoints' start states, which use each rider's finish time; the sim's own changes tie, and the moved line
+costs uphill finishes a little.
+
+### What the parser changes, and what was rebuilt (`t93/`)
+
+- **The truth** (`tr/truth.ts`, `tr/pts.ts`, all 9,066 races of the benches and folds): the winner by the old parser's line times
+  differs from the ladder's points in 210 of the 2,785 (the new parser's 164, Zwift's finish times 16, Zwift's positions 17).
+  outcome-races.csv (539 of them) is the Ladder HUD's arrival at the stated length on the raw streams: 481 agree. The training folds
+  and the third sample alike (fold A: old line 1,299 / new 1,327 / Zwift times 1,393 of 1,400).
+- **The course:** the line moves before the stated length in 1,724 of 9,066 races (1,540 by ≥ 20 m), on the folds 275 / 252 of 1,400
+  by 88 m on average; the sim races to the moved line (`lineupOfRace` reads the cut course).
+- **The checkpoints' start states** (fold A / B, the candidate against X5's runs): the checkpoint's second moves in a third of races
+  (mostly earlier: −0.3 s at 25 %, −1.5 s at 1.5 km out, as the marks scale with the shorter course); the groups at the checkpoint
+  differ in 4–7 % of them (2.65 → 2.65 groups at 50 %, 4.21 → 4.20 at 1.5 km out); the leader's share the same.
+- **The digests** (`dig/`, all 14,798 crawled races rebuilt; compared on the 4,345 training races): attacks per km 0.0698 → 0.0699,
+  follows 0.0795 → 0.0804, follow rate 0.257 → 0.257, attack length 47.9 → 47.3 s; closes −7 %, holds −5 %, the sprint 16 m nearer the
+  line (the line), sheltered 57.1 → 60.4 % (tighter groups). Nothing in X5 is fitted to them (TYPICAL is hand-set; the gate races with
+  typical behaviour), so nothing to refit.
+- **The real yardsticks** (fold A; old → new parser): one rider at the line, crits / the rest 0.43 / 0.49 → 0.42 / 0.48; the front at
+  the line 3.22 / 2.68 → 3.25 / 2.69 (fold B 2.91 / 2.53 → 2.87 / 2.53); the block 1 km out 3.21 → 3.20 (crits 3.73 → 3.66);
+  comebacks 2–5 s, 1 km on, gap < 1 / 1–3 / 3+ min old 0.43 / 0.43 / 0.41 → 0.42 / 0.42 / 0.42, with 2–5 s gaps 5.56 → 5.24 a race
+  (flat −12 %: some were clock errors); a move's share out 30 s on 0.138 / 0.155 / 0.152 → 0.136 / 0.150 / 0.156, its holders at 1.013
+  → 1.009 × CP.
+- **The draft, the replay's** (`dr/draft.ts`: test/plan-replay.test.ts's ride over 400 training races, 200 per fold; m in 30 s in the
+  draft against riders alone, mean (mean |·|)): old parser, current era −0.11 (2.35), old era +0.06 (2.20); new parser −0.99 (2.16) /
+  −0.44 (2.19). The scale that zeroes it, fold A / B: current 1.14 / 1.14, old era 1.05 / 1.07 (old parser 1.04 / 0.99, 1.00 / 0.99).
+  Refitted ×1.06 / ×1.14 (the transition week, 5 races, ×1.1): mean |·| about 1.97 (current) and 2.1 (old era). It is the replay page's
+  physics (corrections, gear), not the sim's. The fixtures' six races: mean |offset| 1.4 m before and after (replay1 +1.7 → +2.8 m,
+  replay-old-5055252 −3.6 → −3.1); their limits say so.
+- **The draft, the sim's** (`fm/real.ts` + TASK-64's `fit.py` on folds A and B, old → new parser): the front's air in groups of 2 / 3 /
+  4–5 / 6–8 / 9+ 0.967 / 0.950 / 0.934 / 0.918 / 0.911 → 0.975 / 0.959 / 0.947 / 0.934 / 0.931 (B alike); the wheels against the front
+  0.006–0.035 less (most for the 6th+ wheels and the hardest pace); a move's followers 0.915 / 0.853 / 0.795 → 0.893 / 0.834 / 0.768 of
+  the attacker's air. Clock errors put riders in the wrong places in their group, which blurred front and wheels. Each table value
+  moved by the mean of the two folds' shifts (FRONT_AIR 0.978 / 0.956 / 0.948 / 0.936 / 0.938); a group's mean air within 0.01.
+
+### The retune (training harness, 100 + 70 runs, seed 1, common random numbers; Δ mean Brier as shown, the ladder's points; `py/s93.py`)
+
+| | fold A | fold B |
+|---|---|---|
+| X5's runs reproduced by its bundle (`chkx`, 6 races, every checkpoint) | exact | |
+| c: the new parser on X5 (05a151c + bcc104d), against X5 | −0.0012 [−0.0026, +0.0003] (rest −0.0021 \*) | −0.0008 [−0.0021, +0.0004] |
+| … the same, against the old truth (outcome-races.csv, else the old line) | +0.0004 [−0.0010, +0.0017] | +0.0007 [−0.0006, +0.0019] |
+| cd: c + the sim's draft refitted, against c | −0.0000 [−0.0006, +0.0006] | +0.0002 [−0.0004, +0.0008] |
+| cd against X5 | −0.0012 [−0.0026, +0.0003] | −0.0006 [−0.0020, +0.0007] |
+
+- **No racing knob was searched:** the real yardsticks X5's knobs were fitted to (TASK-82's moves 0.09 per km, roll-offs × 1.5, the
+  ride-up p 0.6 against the block 1 km out and the front at the line; REGROUP's comebacks; CP and W′ × 1.065 against move holders) moved
+  less than their noise. The sim against them (fold A, `lc` 4 runs, ys49 30 runs, `fm` 2): the front at the line, crits / the rest, X5
+  3.60 / 3.10, c 3.63 / 3.10, cd 3.54 / 3.07 (real 3.25 / 2.69); the block 1 km out 3.34 / 3.36 / 3.36 (real 3.20), its per-rider
+  Brier on one truth (the new parser's block) 0.1968 / – / 0.1966; a move's share out 30 s on X5 0.138 / 0.165 / 0.129, cd 0.136 /
+  0.158 / 0.144 (real 0.136 / 0.150 / 0.156); holders 0.981 → 0.978 × CP (real 1.009).
+- **The sim's draft refit is kept** under fix-foundations-first: it is the following model read right, it ties on both folds, and
+  moves the front at the line and the move's split a little nearer real.
+- **The temperature** (TASK-56's form, TASK-48's 3,200 training races, 300 + 200 runs, `gbig/tr-cd`, the ladder's points): k 1.21 /
+  1.17 / 1.08 (1 from 75 %); training mean 0.11781 under 1.15 / 1.19 / 1.15, 0.11778 refitted, 0.11805 with none (5-fold CV −0.0002
+  against none). X5's own training run on the ladder's points fits 1.20 / 1.14 / 1.07: the shift is the truth's, not the build's.
+- The gated bundle (1ec8fc7) reproduces cd's runs as counted (6 of 6 fold A races, every checkpoint).
+
+### The deciding gate: the 2,785 held races (300 + 200 runs; against X5 at 251183c, `t82/gbig/H`; `gate-held.txt`)
+
+| | start | 25 % | 50 % | 75 % | 90 % | 1.5 km | **mean** |
+|---|---|---|---|---|---|---|---|
+| as shown (new temperature) | −0.0005 | −0.0019 \* | −0.0016 \* | −0.0011 | −0.0009 | −0.0015 \* | **−0.00126 [−0.0022, −0.0004] \*** (0.11768 → 0.11642) |
+| as counted | −0.0004 | −0.0018 \* | −0.0015 \* | −0.0011 | −0.0009 | −0.0015 \* | −0.00121 [−0.0021, −0.0003] \* (0.11781 → 0.11660) |
+
+| | n | as shown (one-sided p, worse) | as counted |
+|---|---|---|---|
+| hilly | 803 | −0.0005 [−0.0019, +0.0009] (0.76) | −0.0005 |
+| rolling | 737 | −0.0012 [−0.0028, +0.0003] (0.93) | −0.0013 |
+| flat | 690 | −0.0008 [−0.0030, +0.0013] (0.78) | −0.0007 |
+| crit | 473 | −0.0032 [−0.0062, −0.0003] \* (0.98) | −0.0030 \* |
+| mountain | 82 | −0.0011 (0.92) | −0.0011 |
+| **Holm over the five types** | | **none worse** | none |
+| flat / uphill finish | 2,516 / 269 | −0.0016 \* / +0.0022 [−0.0004, +0.0048] | −0.0016 \* / +0.0020 |
+| hilly / flat, hilly / uphill | 596, 207 | −0.0015, +0.0023 | −0.0015, +0.0022 |
+| rolling / flat, rolling / uphill | 694, 43 | −0.0014, +0.0019 | −0.0014, +0.0014 |
+| crit / flat, crit / uphill | 463, 10 | −0.0033 \*, +0.0016 | −0.0031 \*, +0.0011 |
+| mountain / flat, mountain / uphill | 73, 9 | −0.0016 \*, +0.0029 \* | −0.0016 \*, +0.0027 \* |
+
+- **The last-km split** (936 races): −0.0002 [−0.0018, +0.0014] as shown (start +0.0007, 25 % −0.0019, then within ±0.0005); the
+  rest −0.0018 [−0.0029, −0.0006] \* (every checkpoint −0.0011 to −0.0027). As counted −0.0002 / −0.0017 \*.
+- **The riders' order** (from the same runs, places by Zwift's finish times):
+
+| | start | 25 % | 50 % | 75 % | 90 % | 1.5 km |
+|---|---|---|---|---|---|---|
+| place Spearman | 0.553 → 0.554 | 0.588 → 0.594 \* | 0.662 → 0.671 \* | 0.751 → 0.757 \* | 0.801 → 0.809 \* | 0.816 → 0.821 \* |
+| in the front group at the line (AUC) | 0.809 → 0.809 | 0.818 → 0.821 | 0.848 → 0.853 \* | 0.892 → 0.894 \* | 0.931 → 0.934 \* | 0.940 → 0.942 |
+| the order within it (Spearman) | 0.230 → 0.238 | 0.211 → 0.210 | 0.219 → 0.230 | 0.264 → 0.255 | 0.292 → 0.294 | 0.292 → 0.296 |
+
+  Last-km races and the rest alike (place +0.004 to +0.010, \* from 25 % on but 75 % for last-km races). The front at the line from
+  the start: last-km races 2.46 → 2.47 (real 2.20), the rest 3.28 → 3.30 (real 2.82).
+- **The other truths** (`gate-held-truths.txt`; reported, not deciding): Zwift's finish times −0.0012 [−0.0021, −0.0003] \*; the old
+  truth (outcome-races.csv, else the old parser's line, for both sides) **+0.0010 [+0.0001, +0.0019] \*** (90 % +0.0025 \*, 1.5 km
+  +0.0020 \*; flat +0.0024, p 0.019, not worse after Holm; uphill finishes +0.0027 \*); each run's own truth, as gates were scored
+  before, +0.0007 [−0.0014, +0.0027].
+- **Where it comes from** (diagnostic held runs after the gate, not a second gate; `gate-decomp.txt`; ladder's points, then the old
+  truth): the sim's changes alone (the draft and the temperature on the old parser, `H-po`) −0.0000 [−0.0003, +0.0002] / +0.0001;
+  with TASK-91's line too (`H-p91`) +0.0001 [−0.0002, +0.0004] / +0.0003 \* (uphill finishes +0.0013 \* / +0.0016 \*); **TASK-92's
+  clocks on top: −0.0014 [−0.0023, −0.0005] \*** (25 % −0.0024 \*, 50 % −0.0018 \*, 1.5 km −0.0015 \*) / +0.0007 (90 % +0.0018 \*,
+  1.5 km +0.0017 \*). The start checkpoint is untouched by the clocks.
+- **courseBench** (1,081 current-epoch races): −0.0009 [−0.0024, +0.0006] as shown, −0.0008 as counted; no type worse after Holm
+  (hilly −0.0007, rolling −0.0013, flat +0.0001, **crit −0.0023**, mountain −0.0006); uphill finishes +0.0032 [−0.0003, +0.0070];
+  last-km races +0.0007, the rest −0.0017. On the old truth +0.0010 (uphill finishes +0.0036 \*).
+- **The 307 bench:** +0.0016 [−0.0010, +0.0044] as shown, +0.0016 as counted; no type worse after Holm (hilly −0.0027, rolling
+  +0.0030, flat +0.0023, crit +0.0048 (p 0.067), mountain (9) +0.0039); uphill finishes −0.0018. On the old truth +0.0012, crits
+  +0.0089 \* (worse after Holm there).
+- **TASK-52's third sample** (1,200, the start; LR = 0): +0.0000 [−0.0013, +0.0014] as shown, −0.0000 as counted (old truth −0.0002).
+
+### Innsbruckring, 4 Nov (Pampilho v SRT Gold Diggers; the sim alone, 400 runs)
+
+The line doesn't move there (the marks the same). W/kg on the three ascents within 0.04 of X5's for every rider; P(in the block 1 km
+out) within 0.04; expected places within 0.13, the ranks the same. The block at lap 1's foot / top / lap 2's foot / top / 1 km out
+(real 10 / 10 / 8 / – / 8): X5 8.04 / 6.33 / 4.82 / 3.69 / 3.26, gated 7.99 / 6.33 / 4.93 / 3.77 / 3.25. Home win 9.0 % → 7.0 % (home
+won, 30:25). `inno/inno-93.json`.
+
+### What it means, and next
+
+- **The parser is right on the data:** its line times agree with the ladder's own result in 94.1 % of the held races (92.5 % before),
+  its groups are tighter and the draft read through them is consistent between two independent readings (the replay's ride test and
+  the sim's air by place). The replay page shows real races more correctly; it lands either way.
+- **The gate's own truth was wrong in 7.5 % of the held races:** it is now the ladder's points (Zwift's finish order), for every gate
+  from here (TASK-97). X5 at 251183c on it: 0.11768 (as shown), 0.11781 (as counted); the gated build 0.11642 / 0.11660.
+- **The caveat:** the whole held gain is the clock correction in the checkpoints' start states (−0.0014 \*), and that correction is
+  0.55 of each rider's disagreement with their own finish time: information from the finish. It works from 25 % on, where 10 m
+  can't decide a sprint, which says the gain is mostly the groups as they really were (fewer false splits, riders in their group),
+  not the finish leaking in; but how much of it the HUD gets live depends on whether the live feed has the replays' clock errors.
+  Without the clocks the build ties X5 (+0.0001). The old truth, which shares the old clocks with X5's start states, turns the 90 %
+  and 1.5 km checkpoints the other way: the late checkpoints are the ones where either truth's clock decides.
+- **Uphill finishes** are the one cell worse on every truth (+0.0022 here, +0.0013 \* from the moved line alone): next, check TASK-91's
+  line on uphill finishes (riders easing at the line on a climb may look like the line further back) before TASK-94.
+- TASK-94 to 96 build on this build; TASK-97 gates against it on the ladder's points.
+
+Scratch (none in git): `t93/`.
+- `tr/` (`truth.ts`, `pts.ts`: the truths per parser), `dig/` (the digests both ways, `cmp.py`), `dr/` (the replay's draft test),
+  `fm/` (`real.ts`, `sim.ts` both ways, `fit-*.txt`: the sim's draft), `lc/`, `ys/`, `cb/` (the real yardsticks both ways and the sim's),
+  `s1.sh`–`s4.sh`, `brun.sh`, `big/` (`A|B-` c, cd; X5 = `t83/big/*-hx`), `py/s93.py`, `search.log`: the retune.
+- `trf.sh`, `gate.sh`, `dec.sh`, `runbig.sh`, `yard-g.mjs` (1ec8fc7), `yard-x.mjs` (X5), `yard-po.mjs`, `yard-p91.mjs` (the
+  decomposition), `gbig/` (`tr-cd`, `H`, `b307`, `c3`, `H-po`, `H-p91`), `gate-held.txt`, `gate-held-truths.txt`, `gate-other.txt`,
+  `gate-decomp.txt` (`py/g93.py`, `py/c3s93.py`, `py/fitcal.py`, `py/lib.py`, `py/tq93.py` against `t82/gbig`). `inno/`: Innsbruckring.
