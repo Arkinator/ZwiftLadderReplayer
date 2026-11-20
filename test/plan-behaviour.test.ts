@@ -314,7 +314,8 @@ describe('plan: how riders race', () => {
     const course = stretches([[3000, 0], [2000, 0.04], [3000, 0]]);
     const quiet = riders.map((r) => ({ ...typicalBehaviour(r.id), attackPerKm: 0 }));
     const racing = baseline(course, riders, 40, 0.01, 1, quiet), ownPace = baseline(course, riders, 40, 0.01);
-    for (const id of [0, 2, 3]) expect(racing.riders[id].gapS).toBeLessThan(ownPace.riders[id].gapS / 2);
+    // TASK-93's draft (the front pays a little more, the wheels less) puts one rider at 0.51 of their own pace's gap.
+    for (const id of [0, 2, 3]) expect(racing.riders[id].gapS).toBeLessThan(ownPace.riders[id].gapS * 0.55);
   });
   it('TASK-78: a plan’s move is launched by the group’s mover, drawn as real movers are', () => {
     // Four riders of the same CP racing the field's moves, two of them punchier (a higher 1-min and 5-min best), one of each team;

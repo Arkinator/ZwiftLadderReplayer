@@ -160,14 +160,19 @@ export function parseReplay(html: string): RaceData {
   for (const r of riders) r.lineTime = r.finishTime !== null && r.stream ? lineCrossing(r.stream, course.total) ?? r.finishTime - offset : r.finishTime;
   // A race from Zwift's API has each rider's clock from their own activity's start, seconds (a
   // minute and more) apart: shifted so each finisher crosses the line at Zwift's finish time, on the
-  // race's one clock. The ladder's own replays are on one clock already (within about a second).
-  // Further out than CLOCK_MAX_S the finish time is the less likely one (riders who joined late):
-  // left as they are.
-  if (open?.source === 'zwift') {
+  // race's one clock. Further out than CLOCK_MAX_S the finish time is the less likely one (riders
+  // who joined late): left as they are.
+  // The ladder's own replays are on one clock only roughly (TASK-92): a rider's data runs up to a
+  // second or two early or late. Their finish time overstates it (the speed test: a clock off by Δ puts
+  // the rider Δ·speed off the group), so they are shifted LADDER_CLOCK_K of the way, at most
+  // LADDER_CLOCK_MAX_S; only where the finish times agree on one clock within LADDER_CLOCK_FIT_S.
+  const zwift = open?.source === 'zwift';
+  if (zwift || clockSpread(riders, offset) < LADDER_CLOCK_FIT_S) {
     for (const r of riders) {
       if (r.finishTime === null || r.lineTime === null || !r.stream || r.dq) continue;
-      const shift = r.finishTime - offset - r.lineTime;
-      if (Math.abs(shift) < CLOCK_EPS_S || Math.abs(shift) > CLOCK_MAX_S) continue;
+      const off = r.finishTime - offset - r.lineTime;
+      const shift = zwift ? off : Math.sign(off) * Math.min(LADDER_CLOCK_K * Math.abs(off), LADDER_CLOCK_MAX_S);
+      if (Math.abs(shift) < CLOCK_EPS_S || Math.abs(off) > (zwift ? CLOCK_MAX_S : LADDER_CLOCK_OUT_S)) continue;
       for (let i = 0; i < r.stream.t.length; i++) r.stream.t[i] += shift;
       r.lineTime += shift;
     }
@@ -195,14 +200,47 @@ export function parseReplay(html: string): RaceData {
 const CLOCK_EPS_S = 0.25;
 /** …and one further out than this is left too: such a shift puts riders further from the riders around them, s. */
 const CLOCK_MAX_S = 10;
+/**
+ * A ladder replay rider's clock is shifted this share of their finish time's disagreement, at most
+ * LADDER_CLOCK_MAX_S (TASK-92: fitted on 36,314 finishers of 8,718 non-held crawled races, both
+ * halves alike, so their gap to the group no longer grows with speed).
+ */
+const LADDER_CLOCK_K = 0.55;
+const LADDER_CLOCK_MAX_S = 0.8;
+/** Only where the finish times agree on one clock within this, s of mean spread… */
+const LADDER_CLOCK_FIT_S = 1;
+/**
+ * …leaving out riders further off than this, s, and so left as they are (late joiners, odd finish
+ * times: one or two riders spoil half the races that otherwise don't agree), if they are at most
+ * LADDER_CLOCK_OUT_SHARE of the finishers.
+ */
+const LADDER_CLOCK_OUT_S = 3;
+const LADDER_CLOCK_OUT_SHARE = 0.25;
+
+/** Mean spread of the finishers' finish times less their line crossings around the race's offset, s; Infinity if too many are out. */
+function clockSpread(riders: Rider[], offset: number): number {
+  const o = timed(riders).filter((r) => r.lineTime !== null).map((r) => Math.abs(r.finishTime - offset - r.lineTime!));
+  const inl = o.filter((x) => x <= LADDER_CLOCK_OUT_S);
+  return inl.length && inl.length >= (1 - LADDER_CLOCK_OUT_SHARE) * o.length ? inl.reduce((a, x) => a + x, 0) / inl.length : Infinity;
+}
 
 /** A rider is on the line once their matched position is this close to it, m. */
 const LINE_EPS_M = 1;
 
 /** A finisher stopping this far short of the stated line says the line is somewhere before it, m. */
 const SHORT_M = 10;
-/** How far before the stated line the real one is looked for, m. */
-const LINE_SEARCH_M = 200;
+/** How far before the stated line the real one is looked for, m (the crawled races: up to ~400 m; lines found further back don't match where riders stop pedalling). */
+const LINE_SEARCH_M = 400;
+/**
+ * When every finisher rolls past the stated line, the line still moves back if the finish times agree
+ * this much better there, s of mean spread (TASK-91). In the crawled races, riders stop pedalling at
+ * the moved line in 72 % of such races, at the stated one in 19 %; below it the two are ~15 m apart.
+ */
+const LINE_MOVE_S = 0.2;
+/** A line found further back than SHORT_SEARCH_M is taken only if the finish times agree there within this, s of mean spread. */
+const LINE_FIT_S = 1;
+/** Without such a fit, finishers stopping short take the best line this far back (the search before TASK-91), m. */
+const SHORT_SEARCH_M = 200;
 
 /** Finishers with data: their stream, Zwift's finish time. */
 const timed = (riders: Rider[]) => riders.filter((r): r is Rider & { stream: Stream; finishTime: number } => r.stream !== null && r.finishTime !== null && !r.dq);
@@ -225,24 +263,52 @@ function clockOffset(riders: Rider[], line: number): number {
 }
 
 /**
- * Where the finish line is, m. The stated length, unless finishers stop short of it: then the line
- * where every finisher's crossing is the same offset from Zwift's finish time (one clock), searched
- * to LINE_SEARCH_M before. Each finisher who never reaches a candidate costs 30 s / finishers.
+ * Where the finish line is, m: where every finisher's crossing is the same offset from Zwift's finish
+ * time (one clock), searched to LINE_SEARCH_M before the stated length. Each finisher who never
+ * reaches a candidate costs 30 s / finishers. Finishers stopping short of the stated length take the
+ * best line found; when all roll past it, the line moves only if the times agree LINE_MOVE_S better.
+ * Lines where the times don't agree within LINE_FIT_S (late joiners, odd finish times) count only
+ * within SHORT_SEARCH_M.
  */
 function finishLine(riders: Rider[], total: number): number {
   const fin = timed(riders);
-  if (!fin.some((r) => r.stream.d[r.stream.d.length - 1] < total - SHORT_M)) return total;
+  if (!fin.length) return total;
   const cost = (line: number) => {
-    const { o, short } = offsets(riders, line);
+    const o: number[] = [];
+    let short = 0;
+    for (const r of fin) {
+      const c = crossingAt(r.stream, line);
+      if (c === null) short++; else o.push(r.finishTime - c);
+    }
+    o.sort((a, b) => a - b);
     const med = o[o.length >> 1] ?? 0;
     return o.reduce((s, x) => s + Math.abs(x - med), 0) / Math.max(1, o.length) + (30 * short) / fin.length;
   };
-  let best = total, bestCost = cost(total);
+  const stated = cost(total);
+  // The best line overall, and the best within SHORT_SEARCH_M.
+  let best = total, bestCost = stated, near = total, nearCost = stated;
   for (let line = Math.floor(total) - 1; line >= total - LINE_SEARCH_M; line--) {
     const c = cost(line);
     if (c < bestCost) { best = line; bestCost = c; }
+    if (line >= total - SHORT_SEARCH_M && c < nearCost) { near = line; nearCost = c; }
   }
-  return best;
+  const short = fin.some((r) => r.stream.d[r.stream.d.length - 1] < total - SHORT_M);
+  if (bestCost < LINE_FIT_S && (short || stated - bestCost >= LINE_MOVE_S)) return best;
+  return short ? near : total;
+}
+
+/** lineCrossing by bisection (d never falls): for the line search's many candidates. */
+function crossingAt(s: Stream, x: number): number | null {
+  const n = s.d.length, at = x - LINE_EPS_M;
+  if (!n || s.d[n - 1] < at) return null;
+  if (s.d[0] >= at) return s.t[0];
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (s.d[mid] >= at) hi = mid; else lo = mid;
+  }
+  const span = s.d[hi] - s.d[lo];
+  return s.t[lo] + (span > 0 ? ((at - s.d[lo]) / span) * (s.t[hi] - s.t[lo]) : 0);
 }
 
 /** When the rider's course position reaches the finish line, s; null if it never does. */

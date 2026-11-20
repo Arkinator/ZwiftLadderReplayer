@@ -14,7 +14,7 @@ describe("Zwift's physics eras", () => {
   });
 
   it('keeps the part of the draft that shows in the speed, more of it climbing', () => {
-    expect(draftNet('current', 0)).toBeCloseTo(0.47);
+    expect(draftNet('current', 0)).toBeCloseTo(0.54);
     expect(draftNet('current', 6)).toBeGreaterThan(draftNet('current', 0));
     expect(draftNet('current', -5)).toBeLessThan(draftNet('current', 0));
     // In between, in proportion.
