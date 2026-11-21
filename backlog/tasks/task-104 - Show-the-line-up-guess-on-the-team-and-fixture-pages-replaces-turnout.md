@@ -1,10 +1,10 @@
 ---
 id: TASK-104
 title: Show the line-up guess on the team and fixture pages (replaces turnout %)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-21 20:30'
-updated_date: '2026-11-21 21:45'
+updated_date: '2026-11-21 20:45'
 labels:
   - scouting
   - lineup-guess
@@ -27,7 +27,7 @@ Bring TASK-98/99's line-up guess (src/kernel/scout/lineup.ts) to the site ahead 
 - [x] #2 Fixture page: opponent riders show the chance, declared riders 100%; uses route and start time when known
 - [x] #3 Turnout's evidence (races ridden, last race for the team, other teams) stays available as the explanation
 - [x] #4 Tests updated; tsc clean; checked in the dev server against real saved pages
-- [ ] #5 Deployed
+- [x] #5 Deployed
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -50,4 +50,6 @@ The info tooltip carries one line on the backtest ("On past fixtures it came clo
 **Checked** in the dev server (vite --port 5199, DEV_LADDER_DIR = a scratch dir of symlinks to the crawled profiles): team page SZ Måne (club.html, 15 riders: 5 expected, 47 % … 2 %, sums to 4.89 + 0.11 new) and fixture 17117 (upcoming.html, SZ Måne v Coalition Wyvene, roster added: 3 signed up of a usual 3, so the roster riders show 0 % "the signed-up riders fill the usual line-up"). The route profile (path JSON) isn't saved locally, so the course term was checked in the unit tests only.
 
 **Caveats**: the fixture's line-up size isn't on the fixture page, so the guess uses the team's usual size from history (mode of its last 10 line-ups). On a team page the next race's day is unknown, so `justRaced` is measured from now. Reports shared before this change hold only the scouted riders' profiles; roster riders in them show as "no profile".
+
+Deployed 21 Nov 2026 as build 7a8606c+ (full suite in the main checkout: 392 passed, 12 skipped).
 <!-- SECTION:NOTES:END -->
