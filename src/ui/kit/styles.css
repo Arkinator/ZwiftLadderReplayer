@@ -1796,3 +1796,24 @@ a.btn { text-decoration: none; }
 }
 .pl-srch .pl-seg { flex-wrap: wrap; height: auto; }
 .pl-srch .pl-seg button { flex: 1 1 auto; }
+
+/* Route mode (TASK-101): the best route, while the fixture has none. */
+.route-panel { position: relative; padding: 12px 14px; }
+.route-panel .brt-if { margin-left: 6px; letter-spacing: .04em; text-transform: none; font-weight: 500; }
+.route-panel .hint { margin: 6px 0; }
+.brt-prog { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.brt-prog .loadbar { flex: 1 1 auto; max-width: 420px; }
+.brt-prog .mono { font-size: 11px; }
+.brt-scroll { overflow-x: auto; overflow-y: hidden; }
+.brt-table tbody tr { cursor: default; }
+.brt-table td { vertical-align: top; }
+.brt-table td.brt-route, .brt-table td.brt-why { white-space: normal; min-width: 180px; }
+.brt-table td.brt-why { font-size: 12px; color: var(--ink-3); max-width: 420px; }
+.brt-tie { margin-left: 4px; }
+.brt-avoid { margin-top: 12px; }
+.brt-avoid ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
+.brt-avoid li { margin: 3px 0; }
+@media (max-width: 600px) {
+  .brt-table td.brt-route { min-width: 140px; }
+  .brt-table td.brt-why { min-width: 220px; }
+}

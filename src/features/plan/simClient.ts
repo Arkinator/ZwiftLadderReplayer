@@ -43,7 +43,8 @@ export function inThread(helpers = 0): Port {
   return port;
 }
 
-function worker(): Port {
+/** A worker with `extra` helpers (default: one per spare core); worker(0) for a pool of plain workers (route mode's panel). */
+export function worker(extra = helpersFor(navigator.hardwareConcurrency || 1)): Port {
   let sim: Worker;
   try {
     if (typeof Worker === 'undefined') return inThread();
@@ -54,7 +55,7 @@ function worker(): Port {
   }
   const helpers: Worker[] = [];
   try {
-    for (let k = 0; k < helpersFor(navigator.hardwareConcurrency || 1); k++) helpers.push(new SimWorker());
+    for (let k = 0; k < extra; k++) helpers.push(new SimWorker());
   } catch {
     // Fewer helpers, or none: the sim's worker rides what they'd have ridden.
   }
@@ -89,7 +90,7 @@ export class SimClient {
   private id = 0;
   private pending = new Map<number, Pending>();
 
-  constructor(make: () => Port = worker) {
+  constructor(make: () => Port = () => worker()) {
     this.port = make();
     this.port.onmessage = (e) => this.reply(e.data);
   }
