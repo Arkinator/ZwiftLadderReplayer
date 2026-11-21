@@ -59,6 +59,14 @@ The sim's presets live in `src/kernel/plan/options.ts`. Ladder Buddy's neural ri
 
 Until 13 Nov X1–X5 were called W3_R1, W3_R2, W3_CP, W3_Q5 and W3; older tickets, docs and bench run names (`w3*` in `scripts/winchance-bench.py`) keep those names. X5 has changed in place since 10 Nov, so a commit pins an exact build (today: 257b535, TASK-93; before it 251183c, TASK-82, 7e51fdf, TASK-79, 989aca1, TASK-76, and ba8e929).
 
+Not landed, on branches (retuned and gated in TASK-90, not landed): `task-86-retune` (95457e0: the run-in's pace by role, LATE, and front pairs
+that split; TASK-83, 86), on it `task-87-wcost` (a move's outs fight for its wheel and may come back while it lasts, OUT_FIGHT;
+TASK-87) on that `task-88-together` (a group's moves grow with its size as real ones do, MOVE_SIZE; TASK-88) and on that `task-89-finale` (the
+run-in to a climb topping out inside the last km ridden as real ones are, LATE.lk; TASK-89). TASK-90 retuned them all and gated
+them once against X5 at 251183c: +0.0007 (significant) on the 2,785 held races, not landed; the retuned build as gated is bb9cfe0 on
+`task-90-retune`, which keeps TASK-83 to 89's foundations with MOVE_SIZE k 1.4 and OUT_FIGHT's shift recalibrated (doc-6 "TASK-90"). Since TASK-87 the sim's W′ is compared with real W′ read the same way (Skiba on the scouted CP and W′, unfloored: `lc`'s `wr`),
+not the engine's balance on CP × 1.065 (doc-6 "TASK-87").
+
 ## Validation against replays
 
 Every model step is checked against real races, not just unit tests. Saved replay pages (`replay1.html`, `replay3.html`, kept out of git) drive `test/plan-replay.test.ts`. More replays wanted, especially:
