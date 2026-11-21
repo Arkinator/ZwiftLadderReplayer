@@ -122,6 +122,30 @@ export async function runScout(pages: Pages, plan: ScoutPlan, on: ScoutCallbacks
   }
 }
 
+/**
+ * Just the profiles, without any replay: the whole roster's, for the chance to race while the user is
+ * still picking whom to scout. Problems are logged and the rider left out; the progress counts them.
+ */
+export async function loadProfiles(pages: Pages, ids: number[], maxAgeMs: number, progress?: (done: number, total: number) => void): Promise<Map<number, RiderProfile>> {
+  const profiles = new Map<number, RiderProfile>();
+  let done = 0;
+  progress?.(done, ids.length);
+  await Promise.all(ids.map(async (id) => {
+    try {
+      const { html } = await pages.get(ladderPath.profile(id), TTL.profile, maxAgeMs);
+      const p = parseProfile(html, id);
+      logProfile(p);
+      profiles.set(id, p);
+    } catch (e) {
+      if (!(e instanceof CancelledError)) logError(`profile ${id}`, e);
+    } finally {
+      progress?.(++done, ids.length);
+    }
+  }));
+  rememberRiders([...profiles.values()]);
+  return profiles;
+}
+
 /** The replays to fetch, newest first: each rider's last `perRider` races in the window. */
 export function racesToScout(plan: Pick<ScoutPlan, 'riders' | 'perRider' | 'days' | 'before'>, profiles: Map<number, RiderProfile>, now = Date.now()): number[] {
   const cutoff = plan.days === null ? '' : new Date(now - plan.days * DAY).toISOString().slice(0, 10);

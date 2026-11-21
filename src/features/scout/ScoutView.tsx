@@ -6,7 +6,7 @@ import { valueAt } from '../../kernel/ladder/profile';
 import { type Lineup, type LineupRider } from '../../kernel/model/lineup';
 import { aggregate, type RiderScout } from '../../kernel/scout/aggregate';
 import type { RaceDigest } from '../../kernel/scout/digest';
-import { runScout, type ScoutProgress } from '../../kernel/scout/run';
+import { loadProfiles, runScout, type ScoutProgress } from '../../kernel/scout/run';
 import { type Unit } from '../../kernel/scout/phenotype';
 import { turnout, turnoutDiagnosis } from '../../kernel/scout/turnout';
 import { teamChances, type RiderChance, type TeamChances } from '../../kernel/scout/chance';
@@ -368,6 +368,25 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     }
     return out.size ? out : null;
   }, [lineup0, profiles, course, mine, rosterIn]);
+  // A fixture side's roster added in the setup: its profiles, loaded at once, so each rider's chance
+  // to race shows while the user picks whom to scout (not only after the run).
+  const [chanceLoad, setChanceLoad] = useState<Partial<Record<Side, { done: number; total: number } | true>>>({});
+  const loadChances = (side: Side) => {
+    if (isTeam || snap || side === mine || chanceLoad[side]) return;
+    const ids = lineup0.riders.filter((r) => r.side === side).map((r) => r.id);
+    const missing = ids.filter((id) => !profiles.has(id));
+    setChanceLoad((c) => ({ ...c, [side]: { done: 0, total: missing.length } }));
+    loadProfiles(pages, missing, TEAM_PROFILE_MAX_AGE, (done, total) => setChanceLoad((c) => (c[side] === true ? c : { ...c, [side]: { done, total } }))).then(
+      (got) => {
+        setProfiles((m) => new Map([...m, ...got]));
+        setChanceLoad((c) => ({ ...c, [side]: true }));
+      },
+      (e: unknown) => logError('the roster profiles for the chance to race', e),
+    );
+  };
+  useEffect(() => {
+    for (const side of guessSides(lineup0, mine)) if (guesses.some((r) => r.side === side)) loadChances(side);
+  }, [guesses, mine]);
   const chanceOf = (id: number): RiderChance | null => {
     for (const c of chances?.values() ?? []) { const x = c.riders.get(id); if (x) return x; }
     return null;
@@ -834,6 +853,12 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
           onGuess={(rs) => {
             setGuesses((g) => [...g, ...rs.filter((r) => !lineup.riders.some((x) => x.id === r.id))]);
           }}
+          chanceOf={(id) => {
+            const r = lineup.riders.find((x) => x.id === id);
+            return r && chanceLoad[r.side] === true ? chanceOf(id) : null;
+          }}
+          chanceSize={(side) => (chanceLoad[side] === true ? chances?.get(side)?.size ?? null : null)}
+          chanceLoad={chanceLoad}
           settings={settings}
           mine={mine}
           canClose={scouted.length > 0 || rosterShown}

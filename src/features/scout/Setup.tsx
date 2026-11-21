@@ -9,6 +9,8 @@ import { Choice } from '../../ui/kit/Dialog';
 import { Info, Warn } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
 import { ACTIVE_DAYS, ago, profileIdsFor } from './common';
+import type { RiderChance } from '../../kernel/scout/chance';
+import { bandClass, pc } from './Roster';
 
 export interface Settings {
   riders: number[];
@@ -22,12 +24,18 @@ export const PER_RIDER = [3, 5, 8, 12];
 
 export const DAYS: (number | null)[] = [30, 90, 180, null];
 
-export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine, canClose, notice, onMine, onChange, onStart, onClose }: {
+export function Setup({ lineup, roster: fetchRoster, onGuess, chanceOf = () => null, chanceSize = () => null, chanceLoad = {}, settings: s, mine, canClose, notice, onMine, onChange, onStart, onClose }: {
   lineup: Lineup;
   /** A team's roster from its team page, fetched once per side. */
   roster(side: Side): Promise<Lineup>;
   /** Riders from a team's roster who aren't signed up, to pick from. */
   onGuess(riders: LineupRider[]): void;
+  /** A roster rider's chance to race this fixture, once the side's roster profiles are in; else null. */
+  chanceOf?(id: number): RiderChance | null;
+  /** The side's expected line-up size, once its chances are in. */
+  chanceSize?(side: Side): number | null;
+  /** Loading the roster's profiles for the chances, per side: how far, or true once in. */
+  chanceLoad?: Partial<Record<Side, { done: number; total: number } | true>>;
   settings: Settings;
   mine: Side | null;
   canClose: boolean;
@@ -79,7 +87,16 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
   // One sort for both sides' tables; a column's first click: names A to Z, the most races, the most recent race.
   const [sort, setSort] = useState<PickSort>(null);
   const onSort = (key: PickKey) => setSort((x) => (x?.key === key ? { key, dir: x.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'rider' ? 'asc' : 'desc' }));
-  const table = { chosen, cat: lineup.riders.some((r) => r.roster?.category), sort, onSort, onToggle: toggle };
+  const table = { chosen, cat: lineup.riders.some((r) => r.roster?.category), sort, onSort, onToggle: toggle, chanceOf };
+  // The likely line-up ticked: the signed-up riders, then the roster riders by their chance, up to the usual size.
+  const tickLikely = (side: Side, size: number) => {
+    const signed = lineup.riders.filter((r) => r.side === side && !r.guess && !r.notRacing);
+    const best = lineup.riders.filter((r) => r.side === side && r.guess).map((r) => ({ id: r.id, p: chanceOf(r.id)?.p ?? 0 }))
+      .filter((x) => x.p > 0).sort((a, b) => b.p - a.p).slice(0, Math.max(0, Math.round(size) - signed.length));
+    const ids = [...signed.map((r) => r.id), ...best.map((x) => x.id)];
+    const side_ = new Set(lineup.riders.filter((r) => r.side === side).map((r) => r.id));
+    onChange({ ...s, riders: [...s.riders.filter((x) => !side_.has(x)), ...ids] });
+  };
   const maxReplays = riders.reduce((n, r) => n + Math.min(s.perRider, r.racesPlayed ?? s.perRider), 0);
 
   return (
@@ -127,6 +144,14 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
                     )}
                     {typeof ro === 'object' && <RosterWait path={ro.path} since={ro.since} />}
                     {typeof ro === 'string' && <span class="hint">{ro}</span>}
+                    {guessed.length > 0 && typeof chanceLoad[side] === 'object' && (
+                      <span class="hint"> Chances to race: loading the roster's profiles… <span class="mono">{(chanceLoad[side] as { done: number }).done} / {(chanceLoad[side] as { total: number }).total}</span></span>
+                    )}
+                    {guessed.length > 0 && chanceSize(side) !== null && (
+                      <button class="btn sm" onClick={() => tickLikely(side, chanceSize(side)!)} title={`Tick the ${Math.round(chanceSize(side)!)} riders most likely to start: the signed-up ones, then the roster by chance to race`}>
+                        Tick likely line-up
+                      </button>
+                    )}
                   </div>
                 )}
               </fieldset>
@@ -174,24 +199,27 @@ function RosterWait({ path, since }: { path: string; since: number }) {
   );
 }
 
-type PickKey = 'rider' | 'races' | 'last';
+type PickKey = 'rider' | 'races' | 'last' | 'chance';
 type PickSort = { key: PickKey; dir: 'asc' | 'desc' } | null;
 
-const pickValue = (r: LineupRider, key: PickKey) => (key === 'rider' ? r.name.toLowerCase() : key === 'races' ? r.racesPlayed : r.roster?.lastRace ?? null);
+const pickValue = (r: LineupRider, key: PickKey, chanceOf: (id: number) => RiderChance | null) =>
+  key === 'rider' ? r.name.toLowerCase() : key === 'races' ? r.racesPlayed : key === 'chance' ? chanceOf(r.id)?.p ?? null : r.roster?.lastRace ?? null;
 
-/** The riders in the sorted column's order (nulls last either way); unsorted, as they came. */
-function sortPicks(list: LineupRider[], sort: PickSort): LineupRider[] {
+/** The riders in the sorted column's order (nulls last either way); unsorted: by chance to race once known, else as they came. */
+function sortPicks(list: LineupRider[], sort: PickSort, chanceOf: (id: number) => RiderChance | null): LineupRider[] {
+  if (!sort) sort = list.some((r) => chanceOf(r.id)) ? { key: 'chance', dir: 'desc' } : null;
   if (!sort) return list;
+  const by = sort;
   return [...list].sort((a, b) => {
-    const va = pickValue(a, sort.key), vb = pickValue(b, sort.key);
+    const va = pickValue(a, by.key, chanceOf), vb = pickValue(b, by.key, chanceOf);
     if (va === null || vb === null) return va === vb ? 0 : va === null ? 1 : -1;
     const c = typeof va === 'string' ? va.localeCompare(vb as string) : va - (vb as number);
-    return sort.dir === 'asc' ? c : -c;
+    return by.dir === 'asc' ? c : -c;
   });
 }
 
 /** A side's riders to tick, with the races and last race columns sorting. */
-function PickTable({ riders, teamId, chosen, cat, sort, onSort, onToggle }: {
+function PickTable({ riders, teamId, chosen, cat, sort, onSort, onToggle, chanceOf }: {
   riders: LineupRider[];
   teamId: (r: LineupRider) => number | null;
   chosen: Set<number>;
@@ -199,8 +227,10 @@ function PickTable({ riders, teamId, chosen, cat, sort, onSort, onToggle }: {
   sort: PickSort;
   onSort(key: PickKey): void;
   onToggle(id: number): void;
+  chanceOf(id: number): RiderChance | null;
 }) {
   if (!riders.length) return null;
+  const chance = riders.some((r) => chanceOf(r.id));
   const th = (key: PickKey, label: string, title: string) => {
     const on = sort?.key === key;
     return (
@@ -220,16 +250,17 @@ function PickTable({ riders, teamId, chosen, cat, sort, onSort, onToggle }: {
           {cat && <th>Cat</th>}
           {th('races', 'Races', 'Ladder races: for this team where the roster says, else played')}
           {th('last', 'Last race', 'Last ladder race, from the team\'s roster')}
+          {chance && th('chance', 'Chance', 'Chance to race this fixture, guessed from the roster\'s ladder races')}
         </tr>
       </thead>
       <tbody>
-        {sortPicks(riders, sort).map((r) => <RiderPick key={r.id} r={r} teamId={teamId(r)} cat={cat} checked={chosen.has(r.id)} onToggle={() => onToggle(r.id)} />)}
+        {sortPicks(riders, sort, chanceOf).map((r) => <RiderPick key={r.id} r={r} teamId={teamId(r)} cat={cat} showChance={chance} chance={chanceOf(r.id)} checked={chosen.has(r.id)} onToggle={() => onToggle(r.id)} />)}
       </tbody>
     </table>
   );
 }
 
-export function RiderPick({ r, teamId, cat, checked, onToggle }: { r: LineupRider; teamId: number | null; cat: boolean; checked: boolean; onToggle(): void }) {
+export function RiderPick({ r, teamId, cat, showChance = false, chance = null, checked, onToggle }: { r: LineupRider; teamId: number | null; cat: boolean; showChance?: boolean; chance?: RiderChance | null; checked: boolean; onToggle(): void }) {
   const few = r.racesPlayed !== null && r.racesPlayed < SMALL_SAMPLE;
   const ro = r.roster;
   return (
@@ -246,6 +277,9 @@ export function RiderPick({ r, teamId, cat, checked, onToggle }: { r: LineupRide
         {r.racesPlayed ?? '?'}
       </td>
       <td class="num mono dim" title={ro?.lastRace ?? undefined}>{ro ? (ro.lastRace ? ago(ro.lastRace) : 'never') : '—'}</td>
+      {showChance && (
+        <td class="num">{chance ? <><span class="mono">{pc(chance.p)} %</span> <span class={bandClass(chance.band)}>{chance.band}</span></> : <span class="dim">—</span>}</td>
+      )}
     </tr>
   );
 }

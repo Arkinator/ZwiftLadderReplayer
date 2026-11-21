@@ -7,7 +7,7 @@ import { CHANCE_BANDS, type ChanceBand, type RiderChance, type TeamChances } fro
 import { Info, Warn } from '../../ui/kit/Info';
 import { ago, jumpToCard } from './common';
 
-const pc = (p: number) => Math.round(p * 100);
+export const pc = (p: number) => Math.round(p * 100);
 
 export const CHANCE_INFO =
   "Chance to race: how likely the rider is in the team's next line-up (on a fixture page, this race's), guessed from the riders' ladder races. " +
@@ -17,7 +17,7 @@ export const CHANCE_INFO =
   `Likely ≥ ${pc(CHANCE_BANDS.likely)} %, maybe ≥ ${pc(CHANCE_BANDS.maybe)} %, unlikely ≥ ${pc(CHANCE_BANDS.unlikely)} %, a long shot below. ` +
   'On past fixtures it came closer to who rode than turnout alone.';
 
-const bandClass = (b: ChanceBand) => 'tband ' + b.toLowerCase().replace(/\s+/g, '-');
+export const bandClass = (b: ChanceBand) => 'tband ' + b.toLowerCase().replace(/\s+/g, '-');
 
 /** Turnout's evidence behind a chance, in a few words: how often they rode, when last, for whom else. */
 function evidence(c: RiderChance): string[] {
