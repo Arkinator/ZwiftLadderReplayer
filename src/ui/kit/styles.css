@@ -471,10 +471,11 @@ a:hover { color: #FF8A4A; }
 .tbar { display: inline-block; width: 60px; height: 6px; margin-right: 6px; background: rgba(255,255,255,.06); border-radius: 1px; vertical-align: middle; }
 .tbar i { display: block; height: 100%; background: var(--accent); border-radius: 1px; }
 .tband { display: inline-block; padding: 0 5px; border: 1px solid var(--line); border-radius: 2px; font-family: 'Chakra Petch', sans-serif; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-.tband.regular { border-color: #5BD08A; color: #5BD08A; }
-.tband.often { border-color: #B8F23A; color: #B8F23A; }
-.tband.sometimes { border-color: #F2B630; color: #F2B630; }
-.tband.rarely, .tband.not-lately { color: #8EA0BA; }
+.tband.signed-up { border-color: #3FD7FF; color: #3FD7FF; }
+.tband.likely { border-color: #5BD08A; color: #5BD08A; }
+.tband.maybe { border-color: #B8F23A; color: #B8F23A; }
+.tband.unlikely { border-color: #F2B630; color: #F2B630; }
+.tband.long-shot, .tband.not-racing { color: #8EA0BA; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Phones: rider cards side by side, one per screen, swiped through. */

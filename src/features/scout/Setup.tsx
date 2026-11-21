@@ -8,7 +8,7 @@ import { CACHE_LIMIT_BYTES, cacheClear, cacheUsage, type CacheUsage } from '../.
 import { Choice } from '../../ui/kit/Dialog';
 import { Info, Warn } from '../../ui/kit/Info';
 import { TEAM_COLOR } from '../../ui/kit/theme';
-import { ACTIVE_DAYS, ago } from './common';
+import { ACTIVE_DAYS, ago, profileIdsFor } from './common';
 
 export interface Settings {
   riders: number[];
@@ -95,8 +95,8 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
         </div>
         <p class="hint">
           {lineup.kind === 'team'
-            ? `Tick the riders to look at in depth. Ticked: everyone whose last ladder race was for this team, in the last ${ACTIVE_DAYS} days. Every rider's profile is loaded anyway, to work out how often they line up (turnout).`
-            : 'Pick the riders to look at. Their recent ladder races are fetched from the ladder site and analysed here. Not everyone has signed up yet? Add riders from a team\'s roster to guess the line-up.'}
+            ? `Tick the riders to look at in depth. Ticked: everyone whose last ladder race was for this team, in the last ${ACTIVE_DAYS} days. Every rider's profile is loaded anyway, to work out each rider's chance to race the team's next race.`
+            : 'Pick the riders to look at. Their recent ladder races are fetched from the ladder site and analysed here. Not everyone has signed up yet? Add riders from a team\'s roster to guess the line-up: the roster\'s profiles are loaded too, for each rider\'s chance to race.'}
         </p>
 
         {notice}
@@ -141,7 +141,7 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
         </div>
         <p class="hint">
           {s.pace === 'gentle' ? 'Gentle: one page at a time, a second apart.' : 'Normal: two pages at a time.'}{' '}
-          At most <b class="mono">{lineup.kind === 'team' ? lineup.riders.length : riders.length}</b> profiles and <b class="mono">{maxReplays}</b> replays (fewer where riders raced together).
+          At most <b class="mono">{profileIdsFor(lineup, s.riders, mine).length}</b> profiles and <b class="mono">{maxReplays}</b> replays (fewer where riders raced together).
           Pages already in this browser are not fetched again.
         </p>
         <p class="hint">
@@ -151,7 +151,7 @@ export function Setup({ lineup, roster: fetchRoster, onGuess, settings: s, mine,
           <button class="linkbtn" onClick={() => void cacheClear().then(cacheUsage).then(setUsage)}>Clear</button>
         </p>
         <button class="btn primary" onClick={onStart} disabled={!riders.length && lineup.kind !== 'team'}>
-          {riders.length ? `Scout ${riders.length} ${riders.length === 1 ? 'rider' : 'riders'}` : 'Turnout only'}
+          {riders.length ? `Scout ${riders.length} ${riders.length === 1 ? 'rider' : 'riders'}` : 'Chances to race only'}
         </button>
       </section>
     </div>

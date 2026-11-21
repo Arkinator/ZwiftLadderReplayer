@@ -8,7 +8,8 @@ import { aggregate, type RiderScout } from '../../kernel/scout/aggregate';
 import type { RaceDigest } from '../../kernel/scout/digest';
 import { runScout, type ScoutProgress } from '../../kernel/scout/run';
 import { type Unit } from '../../kernel/scout/phenotype';
-import { turnout, turnoutDiagnosis, type Turnout } from '../../kernel/scout/turnout';
+import { turnout, turnoutDiagnosis } from '../../kernel/scout/turnout';
+import { teamChances, type RiderChance, type TeamChances } from '../../kernel/scout/chance';
 import { PACE, TTL, type Pages } from '../../kernel/pages/pages';
 import { ladderPath } from '../../kernel/ladder/routes';
 import { parseTeam } from '../../kernel/ladder/team';
@@ -42,7 +43,7 @@ import { PairCard } from './PairCard';
 import { Kickoff } from './Kickoff';
 import { RosterTable } from './Roster';
 import { Setup, type Settings } from './Setup';
-import { DAY, other, MY_TEAMS_KEY, stored, store, myTeams, recentForTeam, nameOf } from './common';
+import { DAY, other, MY_TEAMS_KEY, stored, store, myTeams, recentForTeam, nameOf, guessSides, profileIdsFor } from './common';
 
 export interface WatchRequest {
   eventId: number;
@@ -70,8 +71,8 @@ const UNIT_KEY = 'zra-radar-unit';
 
 /** How the riders are ordered (and so paired up in the head to head); remembered in this browser. */
 const SORT_KEY = 'zra-scout-sort';
-type SortBy = 'turnout' | 'sim' | 'velo' | 'ftp' | 'weight' | 'b60' | 'b120' | 'b300' | 'b1200';
-const SORTS: [SortBy, string][] = [['turnout', 'Turnout'], ['sim', 'Expected points'], ['velo', 'vELO'], ['ftp', 'FTP'], ['weight', 'Weight'], ['b60', '1 min power'], ['b120', '2 min power'], ['b300', '5 min power'], ['b1200', '20 min power']];
+type SortBy = 'chance' | 'sim' | 'velo' | 'ftp' | 'weight' | 'b60' | 'b120' | 'b300' | 'b1200';
+const SORTS: [SortBy, string][] = [['chance', 'Chance to race'], ['sim', 'Expected points'], ['velo', 'vELO'], ['ftp', 'FTP'], ['weight', 'Weight'], ['b60', '1 min power'], ['b120', '2 min power'], ['b300', '5 min power'], ['b1200', '20 min power']];
 
 /** Head to head as one card per pairing, or the two riders' cards side by side; remembered in this browser. */
 const MERGED_KEY = 'zra-scout-merged';
@@ -201,7 +202,8 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   const [digests, setDigests] = useState<RaceDigest[]>(snap?.digests ?? []);
   const [scouted, setScouted] = useState<number[]>(snap?.scouted ?? []);
   const [notes, setNotes] = useState<string[]>(snap?.notes ?? []);
-  const [turnouts, setTurnouts] = useState<Map<number, Turnout> | null>(() => (snap && isTeam ? turnout(lineup.teams.home.name, snap.profiles) : null));
+  // A team page's roster profiles are in (or came with the shared report): each rider's chance to race can be worked out.
+  const [rosterIn, setRosterIn] = useState(() => !!snap && isTeam);
   // Sharing, and the notes on the shared report (the gist's comments).
   const [overlay, setOverlay] = useState<'none' | 'share' | 'notes'>('none');
   // The update's share failed on a token GitHub turned down: the share window asks for its replacement.
@@ -307,11 +309,12 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     setDigests([]);
     setNotes([]);
     const extra: string[] = [];
+    const ids = profileIdsFor(lineup, s.riders, mine);
     const res = await runScout(pages, {
       riders: s.riders,
-      // A team page needs the whole roster's profiles, fairly fresh, for turnout.
-      profileIds: isTeam ? lineup.riders.map((r) => r.id) : s.riders,
-      profileMaxAgeMs: isTeam ? TEAM_PROFILE_MAX_AGE : undefined,
+      // A team page needs the whole roster's profiles, fairly fresh, for each rider's chance to race; so does a fixture side whose roster was added.
+      profileIds: ids,
+      profileMaxAgeMs: ids.length > s.riders.length ? TEAM_PROFILE_MAX_AGE : undefined,
       perRider: s.perRider,
       days: s.days,
       before: lineup.date,
@@ -325,7 +328,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
         if (!isTeam) return;
         const all = [...profs.values()];
         const t = turnout(lineup.teams.home.name, all);
-        setTurnouts(t);
+        setRosterIn(true);
         const why = turnoutDiagnosis(lineup.teams.home.name, all, t);
         if (why) extra.push(why);
       },
@@ -348,6 +351,29 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     setNotes((n) => [...n, 'Stopped. Showing what had loaded.']);
   };
 
+  // Each rider's chance to race (scout/chance.ts): a team page's roster for its next race, once their
+  // profiles are in; on a fixture, the opponents (both teams until the user's is known), signed-up
+  // riders in for sure, at the fixture's start and on its course where known.
+  const chances = useMemo<Map<Side, TeamChances> | null>(() => {
+    if (isTeam && !rosterIn) return null;
+    const at = isTeam ? snap?.at ?? new Date().toISOString() : lineup0.startsAt ?? lineup0.date ?? new Date().toISOString();
+    const out = new Map<Side, TeamChances>();
+    for (const side of guessSides(lineup0, mine)) {
+      const riders = lineup0.riders.filter((r) => r.side === side);
+      if (!riders.length) continue;
+      out.set(side, teamChances({
+        team: lineup0.teams[side].name, at, profiles, course: isTeam ? null : course,
+        riders: riders.map((r) => ({ id: r.id, declared: !isTeam && !r.guess, notRacing: r.notRacing })),
+      }));
+    }
+    return out.size ? out : null;
+  }, [lineup0, profiles, course, mine, rosterIn]);
+  const chanceOf = (id: number): RiderChance | null => {
+    for (const c of chances?.values() ?? []) { const x = c.riders.get(id); if (x) return x; }
+    return null;
+  };
+  // The team page's roster, with its chances: enough to show without any rider scouted in depth.
+  const rosterShown = isTeam && !!chances;
   // Escape closes the setup dialog once there is something behind it.
   useEffect(() => {
     if (hidden || planning) return;
@@ -356,11 +382,11 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
       if (zpAsk) setZpAsk(false);
       else if (overlay !== 'none') setOverlay('none');
       else if (exported !== null) setExported(null);
-      else if (dialog && (scouted.length || turnouts)) setDialog(false);
+      else if (dialog && (scouted.length || rosterShown)) setDialog(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [hidden, planning, dialog, exported, scouted.length, turnouts, overlay, zpAsk]);
+  }, [hidden, planning, dialog, exported, scouted.length, rosterShown, overlay, zpAsk]);
 
   useEffect(() => {
     const ids = scouted.filter((id) => !zp.has(id));
@@ -424,13 +450,13 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
   // Expected points: the planner's race with no plan (its baseline), once it has run; riders it
   // doesn't race (not racing, or not scouted) last.
   const simPoints = useMemo(() => (planCard?.r ? new Map(planCard.r.riders.map((r) => [r.id, r.basePoints])) : null), [planCard?.r]);
-  // Turnout only where there is one (team pages), and their default; 5 min power elsewhere, and
-  // until the simulation is in where expected points are picked.
-  const fallback: SortBy = turnouts ? 'turnout' : 'b300';
-  const sortBy: SortBy = (sortPick === 'turnout' && !turnouts) || (sortPick === 'sim' && !simPoints) ? fallback : sortPick ?? fallback;
+  // The chance to race only where there is one, and the team page's default; 5 min power elsewhere
+  // (strongest first pairs equals in a head to head), and until the simulation is in where expected points are picked.
+  const fallback: SortBy = isTeam && chances ? 'chance' : 'b300';
+  const sortBy: SortBy = (sortPick === 'chance' && !chances) || (sortPick === 'sim' && !simPoints) ? fallback : sortPick ?? fallback;
   const sortValue = (id: number): number => {
     const fr = lineup.riders.find((r) => r.id === id), p = profiles.get(id);
-    const v = sortBy === 'turnout' ? turnouts?.get(id)?.pct
+    const v = sortBy === 'chance' ? chanceOf(id)?.p
       : sortBy === 'sim' ? simPoints?.get(id)
       : sortBy === 'velo' ? eloOf(p)
       : sortBy === 'ftp' ? ftpNow(p, unit)
@@ -438,7 +464,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
       : fr?.bests.d90[unit][Number(sortBy.slice(1))];
     return v != null && Number.isFinite(v) ? v : -Infinity;
   };
-  const sides = (['home', 'away'] as Side[]).filter((side) => (isTeam && turnouts && side === 'home') || scouted.some((id) => lineup.riders.find((r) => r.id === id)?.side === side));
+  const sides = (['home', 'away'] as Side[]).filter((side) => (rosterShown && side === 'home') || scouted.some((id) => lineup.riders.find((r) => r.id === id)?.side === side));
   const sections = sides.map((side) => {
     const ids = scouted.filter((id) => lineup.riders.find((r) => r.id === id)?.side === side);
     // Signed up before roster guesses, then strongest first by the chosen measure on both sides, so each row of a head to head pairs equals.
@@ -496,7 +522,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
       fr={lineup.riders.find((r) => r.id === id)!}
       profile={profiles.get(id) ?? null}
       s={scouts.get(id)!}
-      turnout={turnouts?.get(id) ?? null}
+      chance={chanceOf(id)}
       radarMax={radarMax}
       unit={unit}
       onUnit={setUnit}
@@ -508,7 +534,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
     />
   );
   const exportReport = () => setExported(scoutMarkdown({
-    lineup, scouts, profiles, turnouts, digests,
+    lineup, scouts, profiles, chances: chances && new Map([...chances.values()].flatMap((c) => [...c.riders])), digests,
     sections: sections.map(({ side, ids }) => ({ side, riders: ids })),
     settings: { perRider: settings.perRider, days: settings.days },
   }));
@@ -655,7 +681,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
         {sections.some((x) => x.ids.length > 1) && (
           <div class="selwrap">
             <select class="sel" aria-label="Sort riders by" title="Order of the riders (and the pairings in a head to head): strongest, or heaviest, first" value={sortPick === 'sim' ? 'sim' : sortBy} onChange={(e) => setSort((e.currentTarget as HTMLSelectElement).value as SortBy)}>
-              {SORTS.filter(([k]) => (k !== 'turnout' || turnouts) && (k !== 'sim' || compare)).map(([k, label]) => <option key={k} value={k}>Sort: {label}{k === 'sim' && !simPoints ? ' (simulating…)' : ''}</option>)}
+              {SORTS.filter(([k]) => (k !== 'chance' || chances) && (k !== 'sim' || compare)).map(([k, label]) => <option key={k} value={k}>Sort: {label}{k === 'sim' && !simPoints ? ' (simulating…)' : ''}</option>)}
             </select>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
           </div>
@@ -705,7 +731,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
       <main class="scout-main">
         {!dialog && updateNotice}
         {snap?.at && lineup.kind === 'fixture' && <p class="hint" style={{ margin: 0 }}>Shared {when(snap.at)}: the line-ups as they were then.{scouted.some((id) => lineup.riders.find((r) => r.id === id)?.guess) && ' Riders not signed up, guessed from the rosters, come after the signed-up ones.'}</p>}
-        {!scouted.length && !turnouts && !dialog && <p class="scout-empty">No riders chosen yet. Open <b>Setup</b> to pick who to scout.</p>}
+        {!scouted.length && !rosterShown && !dialog && <p class="scout-empty">No riders chosen yet. Open <b>Setup</b> to pick who to scout.</p>}
         {notes.length > 0 && (
           <div class="scout-notes" role="note">
             {notes.map((n) => <div key={n}>{n}</div>)}
@@ -766,9 +792,9 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
             <section key={side} class="scout-team" aria-label={lineup.teams[side].name}>
               <h2 class="h2" style={{ color: TEAM_COLOR[side] }}>{lineup.teams[side].name}</h2>
               {!compare && <HeatBar h={teamHeat(digests.filter((d) => ids.includes(d.rider)))} team={lineup.teams[side].name} />}
-              {isTeam && turnouts && <RosterTable lineup={lineup} turnouts={turnouts} profiles={profiles} scouted={scouted} />}
+              {isTeam && chances?.get('home') && <RosterTable lineup={lineup} chances={chances.get('home')!} profiles={profiles} scouted={scouted} />}
               <TeamStrip lineup={lineup} scouts={ids.map((id) => scouts.get(id)!)} profiles={profiles} />
-              {/* A new order (by turnout) starts the strip again at the first rider: scroll snapping would otherwise follow the card that was in view. */}
+              {/* A new order (by chance to race) starts the strip again at the first rider: scroll snapping would otherwise follow the card that was in view. */}
               <Carousel key={ids.join(',')} names={ids.map((id) => stripTags(profiles.get(id)?.name || nameOf(lineup, id)))}>
                 {ids.map((id) => card(id))}
               </Carousel>
@@ -810,7 +836,7 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
           }}
           settings={settings}
           mine={mine}
-          canClose={scouted.length > 0 || !!turnouts}
+          canClose={scouted.length > 0 || rosterShown}
           notice={updateNotice}
           onMine={pickMine}
           onChange={setSettings}

@@ -172,7 +172,7 @@ describe.skipIf(REPLAYS.length < 2)('scouting digests from saved replays', () =>
     const md = scoutMarkdown({
       lineup, sections: [{ side: 'home', riders: ids }],
       scouts: new Map(ids.map((id) => [id, aggregate(id, digests)])),
-      profiles: new Map(profiles.map((p) => [p.id, p])), turnouts: null, digests,
+      profiles: new Map(profiles.map((p) => [p.id, p])), chances: null, digests,
       settings: { perRider: 5, days: 90 }, now: new Date('2099-01-01'),
     });
     expect(md).toContain(`# Opponent scouting: ${team} vs`);

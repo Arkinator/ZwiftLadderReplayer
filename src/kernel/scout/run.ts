@@ -15,7 +15,7 @@ const DAY = 24 * 3600 * 1000;
 export interface ScoutPlan {
   /** Riders whose races are looked at in depth. */
   riders: number[];
-  /** Riders whose profiles are loaded; at least `riders`. A team page loads the whole roster for turnout. */
+  /** Riders whose profiles are loaded; at least `riders`. A team page loads the whole roster for the chance to race (scout/chance.ts). */
   profileIds: number[];
   /** Races per rider. */
   perRider: number;
