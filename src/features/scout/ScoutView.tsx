@@ -43,6 +43,7 @@ import { PairCard } from './PairCard';
 import { Kickoff } from './Kickoff';
 import { RosterTable } from './Roster';
 import { Setup, type Settings } from './Setup';
+import { RoutePanel } from './RoutePanel';
 import { DAY, other, MY_TEAMS_KEY, stored, store, myTeams, recentForTeam, nameOf, guessSides, profileIdsFor } from './common';
 
 export interface WatchRequest {
@@ -668,6 +669,8 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
       )}
     </div>
   );
+  // No route set yet (TASK-101): the routes ranked for the user's team, in case it picks. Not on a shared report (no ladder site to load rosters from).
+  const routeOpen = lineup.kind === 'fixture' && !snap && !lineup.routeId && !lineup.route;
   const watch = (eventId: number, rider: number, t: number) => onWatch({ eventId, rider, t, profiles: [...profiles.values()] });
 
   return (
@@ -755,6 +758,10 @@ export function Scout({ lineup: opened, pages, shared, hidden, onWatch, onFile }
           <div class="scout-notes" role="note">
             {notes.map((n) => <div key={n}>{n}</div>)}
           </div>
+        )}
+        {routeOpen && (
+          <RoutePanel lineup={lineup} mine={mine} ticked={settings.riders} profiles={profiles} zp={zp} past={past} pages={pages} roster={roster}
+            onProfiles={(m) => setProfiles((cur) => new Map([...cur, ...m]))} />
         )}
         {compare && (sections.every((x) => x.ids.length) || planCard) && (
           <PlanRow course={course} distanceKm={planKm || null} data={(planOn || planning) && !loading ? planCard : null} teams={planTeams} colors={TEAM_COLOR} onOpen={openPlan} why={planWhy} />
