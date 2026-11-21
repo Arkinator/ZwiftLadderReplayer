@@ -1,5 +1,7 @@
-import type { RiderProfile } from '../model/types';
+import { interp } from '../model/course';
+import type { ProfileRace, RiderProfile } from '../model/types';
 import { mulberry32 } from '../plan/random';
+import type { RaceCourse } from './course';
 import { norm } from './turnout';
 
 // Line-up guess: who a team will field in a fixture, before (or while) it declares. Each candidate
@@ -10,6 +12,13 @@ import { norm } from './turnout';
 // coin flips. Declared riders are in for sure and only the open slots are drawn. A few "new rider"
 // slots stand for riders the history doesn't know (newcomers, or roster riders who never rode).
 // Line-ups are assumed not to change tactically at the last moment (the user, 21 Nov 2026).
+//
+// Route fit (TASK-99): teams bring their stronger riders by 20-min W/kg, and more so the hillier the
+// course; lighter riders to hilly courses, heavier ones to flat; riders with a sprint (15 s against
+// 20 min) to flat courses and crits. Small effects (the odds of a rider 10 % lighter than the team
+// move about ×1.14 from the flattest courses to the hilliest), but they make the guess depend on the
+// route. Riders' past share of the team's races on this course type or route added nothing, nor did
+// a punch (1 min against 20 min) on uphill finishes.
 
 /** One ladder race of a rider, for any team. */
 export interface PastRace {
@@ -33,7 +42,17 @@ export interface LineupQuery {
   size?: number;
   /** Ladder races per rider, any team, any order. */
   history: Map<number, PastRace[]>;
+  /** The candidates' power (riderPower), where known. A rider without it gets the fitted no-power weight, so pass it whenever profiles are at hand, as the fit had it. */
+  power?: Map<number, RiderPower>;
+  /** The fixture's course (lineupCourse); without it no route fit. */
+  course?: LineupCourse;
 }
+
+/** A rider's best W/kg over the year before the fixture at 15 s, 1 min and 20 min, and their weight. */
+export interface RiderPower { wkg15: number; wkg60: number; wkg1200: number; kg: number | null }
+
+/** A course as the route fit sees it: climbing per km, and flat or a crit (courseBench's types). */
+export interface LineupCourse { upPerKm: number; flat: boolean }
 
 /** What the guess knows about a candidate, for the page. */
 export interface LineupFeatures {
@@ -51,6 +70,14 @@ export interface LineupFeatures {
   justRaced: boolean;
   /** How much likelier they ride at this time of day than at others, log ratio; 0 when unknown. */
   slot: number;
+  /**
+   * Their power against the candidates' mean (log ratios): 20-min W/kg, weight, 1 min and 15 s
+   * against their 20 min; null without power data.
+   */
+  power: { level: number; kg: number; punch: number; sprint: number } | null;
+  /** The course's lean, the same for everyone: hilliness (SDs from the ladder's mean) and flat-or-crit (centred); 0 without a course. */
+  hill: number;
+  flat: number;
 }
 
 export interface LineupGuess {
@@ -65,15 +92,21 @@ export interface LineupGuess {
 }
 
 const DAY = 24 * 3600 * 1000;
-export const LINEUP = { windowDays: 56, halfLifeDays: 21, yearDays: 365, yearHalfLifeDays: 90, slotHours: 2, slotPrior: 3, newSlots: 4 };
+export const LINEUP = {
+  windowDays: 56, halfLifeDays: 21, yearDays: 365, yearHalfLifeDays: 90, slotHours: 2, slotPrior: 3, newSlots: 4,
+  // The route fit's course scale, over the training fixtures' courses (courseBench's table): log(1 + m up per km) mean and SD; the share flat or crit.
+  hillMean: 2.172, hillSd: 0.403, flatShare: 0.395,
+};
 
 /**
  * The score's weights, fitted by scripts/lineup-backtest.ts (FIT=1) on the 21,774 training sides
- * (held fixtures left out, TASK-98). Days since the last race and riding the team's previous race
- * were tried too and added nothing over these (written up in the ticket).
+ * (held fixtures left out; TASK-98, the power and route fit TASK-99). Days since the last race and
+ * riding the team's previous race were tried too and added nothing over these (written up in the
+ * tickets), nor did course-type or route affinity, or a punch on uphill finishes (TASK-99).
  */
 export const LINEUP_COEF: Record<keyof ReturnType<typeof featureVector> | 'newRider' | 'newRate', number> = {
-  share: 0.888, shareYear: 0.254, otherTeams: 1.249, moved: -3.089, justRaced: -0.954, slot: 0.956, newRider: -1.644, newRate: 0.556,
+  share: 0.873, shareYear: 0.215, otherTeams: 1.129, moved: -3.074, justRaced: -0.96, slot: 0.952, newRider: -1.664, newRate: 0.53,
+  level: 1.527, kg: 0.3, punch: 0.441, sprint: 0.124, noPower: -0.206, hillLevel: 0.459, hillKg: -0.398, flatSprint: 0.256,
 };
 
 /**
@@ -94,7 +127,7 @@ export function historyFromProfiles(profiles: Iterable<RiderProfile>, startsAt?:
 }
 
 /** The candidates' features as of the query. Exported for the backtest. */
-export function lineupFeatures(q: Pick<LineupQuery, 'team' | 'at' | 'candidates' | 'history'>): { features: Map<number, LineupFeatures>; newRate: number; usualSize: number | null } {
+export function lineupFeatures(q: Pick<LineupQuery, 'team' | 'at' | 'candidates' | 'history' | 'power' | 'course'>): { features: Map<number, LineupFeatures>; newRate: number; usualSize: number | null } {
   const now = Date.parse(q.at);
   const same = (t: string) => norm(t) === norm(q.team);
   const hist = new Map<number, (PastRace & { t: number })[]>();
@@ -133,8 +166,17 @@ export function lineupFeatures(q: Pick<LineupQuery, 'team' | 'at' | 'candidates'
   const sizes = races.slice(0, 10).map((r) => r.riders.length);
   const usualSize = sizes.length ? mode(sizes) : null;
 
+  // Power against the mean of the candidates who have it; the course's lean.
+  const pw = q.candidates.map((id) => q.power?.get(id) ?? null).filter((x): x is RiderPower => !!x);
+  const avg = (xs: number[]) => (xs.length ? sum(xs) / xs.length : 0);
+  const shape = (x: RiderPower) => ({ level: Math.log(x.wkg1200), punch: Math.log(x.wkg60 / x.wkg1200), sprint: Math.log(x.wkg15 / x.wkg1200) });
+  const mean = { level: avg(pw.map((x) => shape(x).level)), punch: avg(pw.map((x) => shape(x).punch)), sprint: avg(pw.map((x) => shape(x).sprint)), kg: avg(pw.flatMap((x) => (x.kg ? [Math.log(x.kg)] : []))) };
+  const hill = q.course ? (Math.log1p(q.course.upPerKm) - LINEUP.hillMean) / LINEUP.hillSd : 0;
+  const flat = q.course ? (q.course.flat ? 1 : 0) - LINEUP.flatShare : 0;
+
   const features = new Map<number, LineupFeatures>();
   for (const id of q.candidates) {
+    const mp = q.power?.get(id), sh = mp ? shape(mp) : null;
     const rs = hist.get(id)!;
     const mine = rs.filter((r) => same(r.team));
     const got = (xs: typeof races, hl: number) => sum(xs.filter((r) => r.riders.includes(id)).map((r) => w(r.t, hl)));
@@ -157,6 +199,9 @@ export function lineupFeatures(q: Pick<LineupQuery, 'team' | 'at' | 'candidates'
       moved: !!lastAny && !same(lastAny.team) && lastAny.t > lastMine,
       justRaced: !!lastAny && lastAny.at.slice(0, 10) >= yesterday,
       slot: slotTotal > 0 && shareYear > 0 ? Math.log((slotShare + 0.02) / (shareYear + 0.02)) : 0,
+      power: mp && sh ? { level: sh.level - mean.level, kg: mp.kg ? Math.log(mp.kg) - mean.kg : 0, punch: sh.punch - mean.punch, sprint: sh.sprint - mean.sprint } : null,
+      hill,
+      flat,
     });
   }
   return { features, newRate: slots > 0 ? fresh / slots : 0, usualSize };
@@ -171,7 +216,47 @@ export function featureVector(f: LineupFeatures) {
     moved: f.moved ? 1 : 0,
     justRaced: f.justRaced ? 1 : 0,
     slot: f.slot,
+    level: f.power?.level ?? 0,
+    kg: f.power?.kg ?? 0,
+    punch: f.power?.punch ?? 0,
+    sprint: f.power?.sprint ?? 0,
+    noPower: f.power ? 0 : 1,
+    hillLevel: (f.power?.level ?? 0) * f.hill,
+    hillKg: (f.power?.kg ?? 0) * f.hill,
+    flatSprint: (f.power?.sprint ?? 0) * f.flat,
   };
+}
+
+/**
+ * A rider's power for the route fit, from their profile's ladder races in the year before `at`
+ * (days strictly before its day): the best W/kg at 15 s, 1 min and 20 min, and their median weight
+ * (W over W/kg at 20 min); null without a race with power.
+ */
+export function riderPower(p: { races: Pick<ProfileRace, 'date' | 'curveWkg' | 'curveW'>[] }, at: string): RiderPower | null {
+  const day = at.slice(0, 10), from = new Date(Date.parse(day) - LINEUP.yearDays * DAY).toISOString().slice(0, 10);
+  let wkg15 = 0, wkg60 = 0, wkg1200 = 0;
+  const kg: number[] = [];
+  for (const r of p.races) {
+    const c = r.curveWkg;
+    if (r.date >= day || r.date < from || !(c[15] > 0 && c[60] > 0 && c[1200] > 0)) continue;
+    wkg15 = Math.max(wkg15, c[15]); wkg60 = Math.max(wkg60, c[60]); wkg1200 = Math.max(wkg1200, c[1200]);
+    const k = r.curveW[1200] / c[1200];
+    if (k > 30 && k < 150) kg.push(k);
+  }
+  if (!wkg1200) return null;
+  kg.sort((a, b) => a - b);
+  return { wkg15, wkg60, wkg1200, kg: kg.length ? kg[kg.length >> 1] : null };
+}
+
+/** The fixture's course for the route fit: climbing every 25 m along the profile, per km, and courseBench's type (scripts/coursebench.py). */
+export function lineupCourse(c: Pick<RaceCourse, 'km' | 'alt' | 'distanceKm' | 'climbs' | 'lapKm' | 'laps'>): LineupCourse {
+  const xs = c.km.map((k) => k * 1000), end = c.distanceKm * 1000;
+  let up = 0;
+  for (let x = 0; x < end; x += 25) up = up + Math.max(0, interp(xs, c.alt, x + 25) - interp(xs, c.alt, x));
+  const upPerKm = up / Math.max(0.1, c.distanceKm), big = Math.max(0, ...c.climbs.map((x) => x.gain));
+  const mountain = big >= 150 || upPerKm >= 18, crit = !!c.lapKm && c.lapKm <= 4.5 && c.laps >= 3 && big < 60;
+  const hilly = big >= 60 || upPerKm >= 11;
+  return { upPerKm, flat: !mountain && (crit || (!hilly && big < 20)) };
 }
 
 export const isNew = (f: LineupFeatures) => f.daysSince === null;
