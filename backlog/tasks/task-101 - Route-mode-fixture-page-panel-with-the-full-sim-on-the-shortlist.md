@@ -1,10 +1,10 @@
 ---
 id: TASK-101
 title: 'Route mode: fixture-page panel with the full sim on the shortlist'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-21 16:29'
-updated_date: '2026-11-21 23:10'
+updated_date: '2026-11-21 21:43'
 labels:
   - scouting
   - route-mode
@@ -30,7 +30,7 @@ Validation (the routes not raced can't be observed): the route mode is only as g
 - [x] #2 Expected points, win chance, spread and reasons per route
 - [x] #3 Forecast on the actually raced route backtested on past fixtures
 - [x] #4 Sim runs off the main thread and the page stays responsive
-- [ ] #5 Deployed
+- [x] #5 Deployed
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -52,4 +52,6 @@ Validation (the routes not raced can't be observed): the route mode is only as g
 - The routes not raced can't be checked; per course type the sim's accuracy is the gates' (TASK-100: screen vs sim Spearman 0.56 held).
 
 Handover: J/handover/task-101.md.
+
+Deployed 21 Nov 2026 as build ec05cfb+ (full suite in the main checkout: 406 passed, 12 skipped).
 <!-- SECTION:NOTES:END -->
