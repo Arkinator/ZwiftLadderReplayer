@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/kernel/plan/random';
-import { drawSet, guessLineup, inclusion, LINEUP_COEF, lineupFeatures, setLogLik, type PastRace } from '../src/kernel/scout/lineup';
+import { drawSet, guessLineup, inclusion, LINEUP_COEF, lineupCourse, lineupFeatures, riderPower, setLogLik, type PastRace, type RiderPower } from '../src/kernel/scout/lineup';
 
 const DAY = 24 * 3600 * 1000;
 const START = '2026-11-20T18:00:00.000Z';
@@ -148,5 +148,45 @@ describe('guessLineup', () => {
   it('scores with the fitted weights', () => {
     expect(LINEUP_COEF.share).toBeGreaterThan(0);
     expect(LINEUP_COEF.moved).toBeLessThan(0);
+  });
+});
+
+describe('route fit', () => {
+  const race = (date: string, w15: number, w60: number, w1200: number, kg = 70) => ({
+    date, curveWkg: { 15: w15, 60: w60, 1200: w1200 }, curveW: { 15: w15 * kg, 60: w60 * kg, 1200: w1200 * kg },
+  });
+
+  it("takes a rider's bests and weight from the year's races before the day", () => {
+    const p = riderPower({ races: [race('2026-11-20', 20, 9, 6), race('2026-11-01', 12, 7, 4.2, 72), race('2026-10-01', 13, 6.5, 4, 68), race('2025-10-01', 18, 9, 5)] }, START);
+    expect(p).toEqual({ wkg15: 13, wkg60: 7, wkg1200: 4.2, kg: 72 });
+    expect(riderPower({ races: [race('2026-11-20', 12, 7, 4)] }, START)).toBeNull();
+  });
+
+  it('types the course as courseBench does', () => {
+    const flat = { km: [0, 10, 20], alt: [0, 5, 0], distanceKm: 20, climbs: [], lapKm: 20, laps: 1 };
+    expect(lineupCourse(flat)).toEqual({ upPerKm: expect.closeTo(0.25, 6), flat: true });
+    const hilly = { ...flat, alt: [0, 200, 0], climbs: [{ fromKm: 0, toKm: 10, gain: 200, grade: 2 }] };
+    expect(lineupCourse(hilly)).toEqual({ upPerKm: expect.closeTo(10, 6), flat: false });
+    // A crit: short laps, no big climb.
+    expect(lineupCourse({ ...flat, alt: [0, 30, 0], climbs: [{ fromKm: 0, toKm: 1, gain: 30, grade: 3 }], lapKm: 2, laps: 10 }).flat).toBe(true);
+  });
+
+  it('brings the light climber to the hilly course and the heavier sprinter to the flat one', () => {
+    // Two riders who ride equally often; 1 is light with a strong 20 min, 2 heavier with a sprint.
+    const h = history([7, 14, 21, 28, 35, 42].map((d, i) => ({ days: d, riders: [3, 4, 5, 6, i % 2 ? 1 : 2] })));
+    const power = new Map<number, RiderPower>([
+      [1, { wkg15: 11, wkg60: 6.5, wkg1200: 4.4, kg: 62 }],
+      [2, { wkg15: 15, wkg60: 7.5, wkg1200: 3.9, kg: 82 }],
+      ...[3, 4, 5, 6].map((id) => [id, { wkg15: 13, wkg60: 7, wkg1200: 4.1, kg: 72 }] as [number, RiderPower]),
+    ]);
+    const q = { team: 'SZ Måne', at: START, candidates: [1, 2, 3, 4, 5, 6], history: h, power };
+    const hilly = guessLineup({ ...q, course: { upPerKm: 20, flat: false } }), flat = guessLineup({ ...q, course: { upPerKm: 2, flat: true } });
+    expect(hilly.p.get(1)! / hilly.p.get(2)!).toBeGreaterThan(flat.p.get(1)! / flat.p.get(2)!);
+    expect(hilly.features.get(1)!.power!.kg).toBeLessThan(0);
+    expect(hilly.features.get(1)!.hill).toBeGreaterThan(0);
+    // Without power or a course, no route fit.
+    const none = guessLineup({ ...q, power: undefined });
+    expect(none.features.get(1)!.power).toBeNull();
+    expect(lineupFeatures({ ...q }).features.get(1)!.hill).toBe(0);
   });
 });
