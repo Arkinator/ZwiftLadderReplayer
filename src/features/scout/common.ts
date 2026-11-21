@@ -74,3 +74,19 @@ export function genderOf(fr: LineupRider, s: RiderScout | null): { gender: Gende
 export function nameOf(f: Lineup, id: number): string {
   return f.riders.find((r) => r.id === id)?.name ?? String(id);
 }
+
+/** Whose chance to race a fixture shows: the opponents', or both teams' until the user's team is known. */
+export function guessSides(f: Lineup, mine: Side | null): Side[] {
+  return f.kind === 'team' ? ['home'] : mine ? [other(mine)] : ['home', 'away'];
+}
+
+/**
+ * The riders whose profiles a scouting run loads: the scouted ones, and the whole roster wherever the
+ * chance to race is worked out from it (a team page; a fixture side whose roster was added), since
+ * the team's races and who rode them come from every roster rider's profile.
+ */
+export function profileIdsFor(f: Lineup, riders: number[], mine: Side | null): number[] {
+  if (f.kind === 'team') return f.riders.map((r) => r.id);
+  const sides = guessSides(f, mine).filter((side) => f.riders.some((r) => r.side === side && r.guess));
+  return [...new Set([...riders, ...f.riders.filter((r) => sides.includes(r.side)).map((r) => r.id)])];
+}

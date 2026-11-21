@@ -8,11 +8,11 @@ import { valueAt } from '../../kernel/ladder/profile';
 import { isSmall, SMALL_SAMPLE, type RiderScout, type Stat } from '../../kernel/scout/aggregate';
 import { type RaceDigest } from '../../kernel/scout/digest';
 import { ALL_ROUNDER_MARGIN, phenotype, type Gender, type Unit } from '../../kernel/scout/phenotype';
-import type { Turnout } from '../../kernel/scout/turnout';
+import type { RiderChance } from '../../kernel/scout/chance';
 import { Info, Warn } from '../../ui/kit/Info';
 import { PowerRadar, type RadarScale } from './Radar';
 import { RIDING_COLOR, RIDING_INFO, TEAM_COLOR } from '../../ui/kit/theme';
-import { TurnoutLine } from './Roster';
+import { ChanceLine } from './Roster';
 import { DAY, cardId, genderOf } from './common';
 import { OPENER_TAB, riderLink } from '../../shell/start';
 import { ZpMark } from '../../ui/kit/ZpMark';
@@ -20,11 +20,12 @@ import { ZpMark } from '../../ui/kit/ZpMark';
 /** The timeline's colours, so a mark means the same in both views. */
 export const MARK = { attack: '#FF4D6D', follow: '#C4B5FD', sprint: '#B8F23A', dropped: '#8EA0BA' } as const;
 
-export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUnit, loading, onWatch, pairing, toolsSide = 'right', vs }: {
+export function RiderCard({ fr, profile: p, s, chance, radarMax, unit, onUnit, loading, onWatch, pairing, toolsSide = 'right', vs }: {
   fr: LineupRider;
   profile: RiderProfile | null;
   s: RiderScout;
-  turnout: Turnout | null;
+  /** Their chance to race the team's next race, or this fixture; null where not worked out. */
+  chance: RiderChance | null;
   radarMax: RadarScale;
   unit: Unit;
   onUnit(u: Unit): void;
@@ -65,7 +66,7 @@ export function RiderCard({ fr, profile: p, s, turnout: to, radarMax, unit, onUn
           warn={n > 0 && n < SMALL_SAMPLE ? `Only ${n} ${n === 1 ? 'race' : 'races'} scouted: read everything on this card as a hint, not a pattern.` : undefined} />
       </div>
 
-      {to && <TurnoutLine t={to} />}
+      {chance && <ChanceLine c={chance} />}
 
       <PowerProfile fr={fr} gender={gender} genderKnown={genderKnown} scale={radarMax} unit={unit} onUnit={onUnit} />
 

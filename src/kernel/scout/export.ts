@@ -6,7 +6,8 @@ import { SMALL_SAMPLE, type RiderScout, type Stat } from './aggregate';
 import { CURVE_BINS, type RaceDigest } from './digest';
 import { ACTING, REACTING, initiativeSentence, teamHeat, type Band, type TeamHeat } from './heat';
 import { AXES, phenotype, scores, type Gender } from './phenotype';
-import { band, TURNOUT, type Turnout } from './turnout';
+import { TURNOUT } from './turnout';
+import { CHANCE_BANDS, type RiderChance } from './chance';
 
 // The scouting page as Markdown for pasting into an LLM: plain sentences and small tables, units in
 // every header, sample sizes next to every number, and a short glossary so the model reads the
@@ -18,7 +19,8 @@ export interface ExportInput {
   sections: { side: Side; riders: number[] }[];
   scouts: Map<number, RiderScout>;
   profiles: Map<number, RiderProfile>;
-  turnouts: Map<number, Turnout> | null;
+  /** Each rider's chance to race (scout/chance.ts), where worked out. */
+  chances: Map<number, RiderChance> | null;
   digests: RaceDigest[];
   settings: { perRider: number; days: number | null };
   /** For "generated" and the profile values; injectable for tests. */
@@ -46,12 +48,12 @@ export function scoutMarkdown(x: ExportInput): string {
     const team = f.teams[side].name;
     out.push(`## ${team}`, '');
     out.push(...initiative(teamHeat(x.digests.filter((d) => riders.includes(d.rider))), team));
-    if (isTeam && x.turnouts) out.push(...lineUp(f, x.turnouts, x.profiles, riders));
+    if (isTeam && x.chances) out.push(...lineUp(f, x.chances, x.profiles, riders));
     out.push(...strip(f, riders.map((id) => x.scouts.get(id)).filter((s): s is RiderScout => !!s), x.profiles));
     for (const id of riders) {
       const fr = f.riders.find((r) => r.id === id);
       const s = x.scouts.get(id);
-      if (fr && s) out.push(...rider(fr, s, x.profiles.get(id) ?? null, x.turnouts?.get(id) ?? null, now));
+      if (fr && s) out.push(...rider(fr, s, x.profiles.get(id) ?? null, x.chances?.get(id) ?? null, now));
     }
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
@@ -114,6 +116,7 @@ const GLOSSARY = `### How to read this
 - Anaerobic: share of the race's work done above threshold (CP, else FTP). Smoothness: average power ÷ NP (100 % = perfectly even). Under pressure: smoothness in stretches at 88 % of FTP or more for 30 s+. HR drift: rise of HR relative to power over the race.
 - HR curve: heart rate as % of the rider's own average in that race (100 = race average). W′: modelled W′ balance, 100 % = fresh.
 - Power percentiles: vs cyclists of the same gender (Cycling Analytics tables). Rider type reads the shape of the bests, not the level.
+- Chance to race: how likely the rider is in the team's next line-up (a fixture: this race's), guessed from the riders' ladder races (turnout, the year's races, other teams, power, the course); the chances add up to the usual line-up size, signed-up riders count 100 %. Likely ≥ ${Math.round(CHANCE_BANDS.likely * 100)} %, maybe ≥ ${Math.round(CHANCE_BANDS.maybe * 100)} %, unlikely ≥ ${Math.round(CHANCE_BANDS.unlikely * 100)} %, long shot below.
 - Turnout: recency-weighted share of the team's ladder races in the last ${TURNOUT.windowDays / 7} weeks the rider rode.
 - Positions in the race are % of the race distance (0 % start, 100 % finish).
 - "(n=…)" after a number: it rests on fewer than ${SMALL_SAMPLE} events (attacks, sprints, …), so it is a hint, not a pattern. "Small sample" flags the same for races.`;
@@ -154,16 +157,16 @@ function bandAt(b: Band, ks: number[]): string {
   return lo !== null && hi !== null ? `${Math.round(mean)} (${Math.round(lo)}–${Math.round(hi)})` : `${Math.round(mean)}`;
 }
 
-function lineUp(f: Lineup, turnouts: Map<number, Turnout>, profiles: Map<number, RiderProfile>, scouted: number[]): string[] {
-  const rows = [...f.riders].sort((a, b) => (turnouts.get(b.id)?.pct ?? -1) - (turnouts.get(a.id)?.pct ?? -1) || (b.roster?.lastRace ?? '').localeCompare(a.roster?.lastRace ?? ''));
-  const teamRaces = Math.max(0, ...rows.map((r) => turnouts.get(r.id)?.teamRaces ?? 0));
-  const out = ['### Likely line-up', '', `By turnout over the team's ${teamRaces} ladder races in the last ${TURNOUT.windowDays / 7} weeks.`, ''];
-  out.push('| Rider | Turnout | Rode | Last for team | Also rode for | Cat | ELO (90 d best / now) | FTP W | FTP W/kg | Weight kg | Type | Scouted |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
+function lineUp(f: Lineup, chances: Map<number, RiderChance>, profiles: Map<number, RiderProfile>, scouted: number[]): string[] {
+  const rows = [...f.riders].sort((a, b) => (chances.get(b.id)?.p ?? -1) - (chances.get(a.id)?.p ?? -1) || (b.roster?.lastRace ?? '').localeCompare(a.roster?.lastRace ?? ''));
+  const teamRaces = Math.max(0, ...rows.map((r) => chances.get(r.id)?.turnout?.teamRaces ?? 0));
+  const out = ['### Likely line-up', '', `By chance to race the team's next race; rode: of the team's ${teamRaces} ladder races in the last ${TURNOUT.windowDays / 7} weeks.`, ''];
+  out.push('| Rider | Chance to race | Rode | Last for team | Also rode for | Cat | ELO (90 d best / now) | FTP W | FTP W/kg | Weight kg | Type | Scouted |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const r of rows) {
-    const t = turnouts.get(r.id), ro = r.roster;
+    const c = chances.get(r.id), t = c?.turnout, ro = r.roster;
     out.push(row([
       nameOf(r, profiles),
-      t ? `${t.pct == null ? '—' : `${Math.round(t.pct)} %`} ${band(t)}` : 'no profile',
+      c ? `${Math.round(c.p * 100)} % ${c.band}` : '—',
       t ? `${t.rode} / ${t.teamRaces}` : '—',
       t?.lastForTeam ? day(t.lastForTeam) : '—',
       t?.otherTeams.join(', ') || '—',
@@ -201,7 +204,7 @@ function strip(f: Lineup, scouts: RiderScout[], profiles: Map<number, RiderProfi
   return out;
 }
 
-function rider(fr: LineupRider, s: RiderScout, p: RiderProfile | null, to: Turnout | null, now: Date): string[] {
+function rider(fr: LineupRider, s: RiderScout, p: RiderProfile | null, c: RiderChance | null, now: Date): string[] {
   const iso = now.toISOString();
   const ftp = p ? valueAt(p.ftp, iso) ?? valueAt(p.zftp, iso) : null;
   const kg = p ? valueAt(p.weightKg, iso) : null;
@@ -212,7 +215,8 @@ function rider(fr: LineupRider, s: RiderScout, p: RiderProfile | null, to: Turno
   const out = [`### ${nameOf(fr, p)}${fr.guess ? ' (not signed up: a guess from the roster)' : ''}`, ''];
   out.push(`- ${[p?.category && `Cat ${p.category}`, p?.country && `country ${p.country.toUpperCase()}`, `FTP ${ftp ? `${Math.round(ftp)} W` : '—'}${ftp && kg ? ` (${(ftp / kg).toFixed(2)} W/kg)` : ''}`, `weight ${kg ? `${kg.toFixed(1)} kg` : '—'}`, `vELO ${velo ? Math.round(velo) : '—'}${velo && velo90 ? ` (${velo - velo90 >= 0 ? '+' : '−'}${Math.abs(Math.round(velo - velo90))} in 90 days)` : ''}`].filter(Boolean).join(', ')}`);
   out.push(`- Scouted: ${n} ${n === 1 ? 'race' : 'races'}${n ? `, team record W${s.record.w} L${s.record.l}${s.record.d ? ` D${s.record.d}` : ''}` : ''}${n > 0 && n < SMALL_SAMPLE ? ' (small sample: read the numbers below as hints)' : ''}`);
-  if (to) out.push(`- Turnout: ${band(to)}, ${to.pct === null ? '—' : `${Math.round(to.pct)} %`}; rode ${to.rode} of ${to.teamRaces} team races in ${TURNOUT.windowDays / 7} weeks; last for the team ${to.lastForTeam ? day(to.lastForTeam) : 'never'}${to.otherTeams.length ? `; also rode for ${to.otherTeams.join(', ')}` : ''}`);
+  const to = c?.turnout;
+  if (c) out.push(`- Chance to race: ${c.band}, ${Math.round(c.p * 100)} %${to && !c.declared && !c.notRacing ? `; turnout ${to.pct === null ? '—' : `${Math.round(to.pct)} %`}, rode ${to.rode} of ${to.teamRaces} team races in ${TURNOUT.windowDays / 7} weeks; last for the team ${to.lastForTeam ? day(to.lastForTeam) : 'never'}${to.otherTeams.length ? `; also rode for ${to.otherTeams.join(', ')}` : ''}${c.moved ? '; moved to another team' : ''}` : ''}`);
   out.push(...power(fr, gender));
 
   if (!n) { out.push('', '_No races with replay data in the chosen window._', ''); return out; }
