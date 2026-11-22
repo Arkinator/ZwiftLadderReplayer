@@ -16,8 +16,8 @@ import {
 // their line-ups, not only on average. The screen's bottom routes are the ones to avoid.
 //
 // The sim per route: PANEL_LINEUPS of their line-ups × PANEL_RUNS runs = 400 runs, the same draws for
-// line-up k on every route (common random numbers: the seed is k's, and the riders the same), so
-// routes are compared on the same luck. Even so, routes within a couple of points of each other's
+// line-up k on every route (common random numbers: the seed is k's, ridden through panelSeed so the
+// draws are the same whoever rides), so routes are compared on the same luck. Even so, routes within a couple of points of each other's
 // win chance are noise apart: the panel marks those as ties with the best (`tie`).
 
 /** Their line-ups per route, and runs per line-up: 400 runs a route (TASK-100: 200 left SE 0.24 pts, the shortlist's own gaps). */
@@ -69,7 +69,7 @@ export interface PanelJob {
   k: number;
   course: SimCourse;
   riders: SimRider[];
-  /** The sim's seed: k's, the same on every route. */
+  /** The sim's seed: k's, the same on every route (ride it with panelSeed: the same draws whoever rides). */
   seed: number;
 }
 
@@ -145,6 +145,15 @@ function oursOff(q: PanelQuery): number[][] {
   const s = g.samples(q.lineups ?? PANEL_LINEUPS, (q.seed ?? 1) + 7);
   // Declared riders fill the line-up: one line-up, the same against each of theirs.
   return s.every((l) => l.join() === s[0].join()) ? [s[0]] : s;
+}
+
+/**
+ * The seed that gives `riders` the draws of `seed` whoever they are: baseline.ts' master draw mixes in the riders' ids, so
+ * without it one line-up of ours on two routes against different riders of theirs meets different luck. Common random
+ * numbers: masterOf(riders, panelSeed(riders, s)) draws as mulberry32(s · 104729) (the ½ keeps the |0 off the boundary).
+ */
+export function panelSeed(riders: SimRider[], seed: number): number {
+  return seed + (0.5 - riders.reduce((s, r) => s + r.id, 0)) / 104729;
 }
 
 /** Their line-ups on a route (the route fit), the same seed on every route. */

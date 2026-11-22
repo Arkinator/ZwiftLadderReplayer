@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { SimRider } from '../src/kernel/plan/rider';
 import type { PastRace } from '../src/kernel/scout/lineup';
-import { courseWords, PANEL_LINEUPS, panelRoutes, planPanel, riderWords, standIn, whyWords, type PanelQuery, type PanelRider, type PanelRun } from '../src/kernel/scout/routePanel';
+import { courseWords, PANEL_LINEUPS, panelRoutes, panelSeed, planPanel, riderWords, standIn, whyWords, type PanelQuery, type PanelRider, type PanelRun } from '../src/kernel/scout/routePanel';
+import { masterOf } from '../src/kernel/plan/baseline';
+import { mulberry32 } from '../src/kernel/plan/random';
 import { ROUTE_POOL, routeFeatures, SHORTLIST_K } from '../src/kernel/scout/routeScreen';
 import { ridePanel } from '../src/features/scout/routePanelRun';
 import { inThread, SimClient } from '../src/features/plan/simClient';
@@ -136,6 +138,14 @@ describe('route panel', () => {
     const a = { id: 1, side: 0 as const, name: 'A', points: 6, delta: 0.5 };
     expect(whyWords([a], [{ ...a, delta: -0.4 }])).toBe('Against an average ladder route: A +0.5. Against the other routes here: A −0.4.');
     expect(whyWords([{ ...a, delta: 0.1 }])).toBe('Nobody gains or loses much here.');
+  });
+
+  it('gives every line-up the same draws: the seed for these riders that cancels their ids in the master draw', () => {
+    const a = [sim(1, 3), sim(123456, 3)], b = [sim(-101, 3), sim(5_998_877, 3), sim(-3, 4)];
+    for (const s of [1, 2, 8]) {
+      const want = mulberry32(s * 104729), x = masterOf(a, panelSeed(a, s)), y = masterOf(b, panelSeed(b, s));
+      for (let i = 0; i < 5; i++) { const w = want(); expect(x()).toBe(w); expect(y()).toBe(w); }
+    }
   });
 
   it('describes a course in a few words', () => {

@@ -1,7 +1,7 @@
 import { behaviours } from '../../kernel/plan/behaviour';
 import { RACE_SPREAD } from '../../kernel/plan/hardtest';
 import { simOptions } from '../../kernel/plan/options';
-import { PANEL_RUNS, panelRun, type PanelJob, type PanelRun } from '../../kernel/scout/routePanel';
+import { PANEL_RUNS, panelRun, panelSeed, type PanelJob, type PanelRun } from '../../kernel/scout/routePanel';
 import { SimClient, worker } from '../plan/simClient';
 
 // The route panel's sim jobs (kernel/scout/routePanel.ts) off the page's thread: a pool of plain sim
@@ -29,7 +29,7 @@ export async function ridePanel(jobs: PanelJob[], onRun: (i: number, run: PanelR
         const i = next++, j = jobs[i];
         // Typical behaviour for everyone, as the route check rode it (TASK-100): the scouted riders' digests would make routes depend on who was scouted.
         c.race(j.course, j.riders, behaviours(j.riders, []));
-        const d = await c.baseline(PANEL_RUNS, spread, j.seed);
+        const d = await c.baseline(PANEL_RUNS, spread, panelSeed(j.riders, j.seed));
         if (d && !signal?.aborted) onRun(i, panelRun(d.result));
       }
     }));
