@@ -30,10 +30,12 @@ export function parseProfile(html: string, id?: number): RiderProfile {
   return {
     id,
     // The page title is truncated on newer pages ("der [SRT] 1000001"); prefer the profile fields.
-    name: [fields.firstName, fields.lastName].filter(Boolean).join(' ') || decode(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '').trim() || String(id),
-    category: fields.category ?? null,
-    categoryWomen: fields.categoryWomen ?? null,
-    country: fields.countryAlpha3 ?? null,
+    // Placeholders in the title too ("undefined undefined 4686403").
+    name: [fields.firstName, fields.lastName].filter(Boolean).join(' ') ||
+      decode(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '').split(/\s+/).filter((w) => w && !NO_VALUE.test(w)).join(' ') || String(id),
+    category: fields.category || null,
+    categoryWomen: fields.categoryWomen || null,
+    country: fields.countryAlpha3 || null,
     heightCm: num(fields.heightMm) !== null ? num(fields.heightMm)! / 10 : null,
     racingAge: num(fields.racingAge),
     weightKg: weightG.length ? weightG : series('profileWeight'),
@@ -75,14 +77,22 @@ function mergeSeries(a: Dated[], b: Dated[]): Dated[] {
     .sort((x, y) => Date.parse(x.date) - Date.parse(y.date));
 }
 
-/** Latest value per field from the "profile changes" table (Date | Field | From | To | Source). */
+/** What the ladder site writes for a value it couldn't read (the profile changes table carries "NaN" as some riders' first name). */
+const NO_VALUE = /^(NaN|undefined|null)$/;
+
+/**
+ * Latest value per field from the "profile changes" table (Date | Field | From | To | Source), newest row first: the
+ * field's first row. A placeholder ("NaN") is no value (""), not an older one.
+ */
 function profileFields(html: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const table of html.match(/<table[\s\S]*?<\/table>/g) ?? []) {
     if (!/<th>\s*Field\s*<\/th>/.test(table)) continue;
     for (const row of rows(table)) {
       const cs = cells(row);
-      if (cs.length >= 4) out[text(cs[1].inner)] = text(cs[3].inner);
+      if (cs.length < 4) continue;
+      const field = text(cs[1].inner), to = text(cs[3].inner);
+      if (!(field in out)) out[field] = NO_VALUE.test(to) ? '' : to;
     }
   }
   return out;

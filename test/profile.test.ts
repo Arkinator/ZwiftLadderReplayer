@@ -91,3 +91,30 @@ onclick="locationOpen('/resultForResult/5721590')">
     expect(r.curveW[5]).toBeCloseTo(328.4, 1);
   });
 });
+
+describe('parseProfile profile fields', () => {
+  // The "profile changes" table as the page has it: newest row first; the site writes "NaN" for some riders' first name.
+  const change = (date: string, field: string, to: string) =>
+    `<tr><td>${date}</td><td>\n${field}\n</td><td class="text-muted">—</td><td><strong>${to}</strong></td><td><small>manual</small></td></tr>`;
+  const page = (...rows: string[]) =>
+    `<title>Rider Title [T] 1000001</title><script>var _ptData = { ftp: [] };</script>` +
+    `<table class="table"><thead><tr><th>Date</th><th>Field</th><th>From</th><th>To</th><th>Source</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+
+  it('treats a "NaN" first name as missing', () => {
+    expect(parseProfile(page(change('6/1/2026 4:00:00 AM', 'firstName', 'NaN'), change('6/1/2026 4:00:00 AM', 'lastName', 'Ann Example [T]')), 1000001).name).toBe('Ann Example [T]');
+    expect(parseProfile(page(change('6/1/2026 4:00:00 AM', 'firstName', 'Ann'), change('6/1/2026 4:00:00 AM', 'lastName', 'NaN')), 1000001).name).toBe('Ann');
+    expect(parseProfile(page(change('6/1/2026 4:00:00 AM', 'firstName', 'NaN'), change('6/1/2026 4:00:00 AM', 'lastName', 'NaN')), 1000001).name).toBe('Rider Title [T] 1000001');
+    expect(parseProfile('<title>undefined undefined 1000001</title><script>var _ptData = { ftp: [] };</script>', 1000001).name).toBe('1000001');
+  });
+
+  it('takes the latest value of a field: its first row', () => {
+    const p = parseProfile(page(
+      change('8/24/2026 6:41:40 AM', 'firstName', 'Ann'), change('8/24/2026 6:41:40 AM', 'category', 'B'), change('8/24/2026 6:41:40 AM', 'heightMm', '1720'),
+      change('6/2/2026 4:34:16 AM', 'firstName', 'NaN'), change('6/2/2026 4:34:16 AM', 'category', 'C'), change('6/2/2026 4:34:16 AM', 'heightMm', '1700'),
+      change('6/2/2026 4:34:16 AM', 'lastName', 'Example'),
+    ), 1000001);
+    expect(p).toMatchObject({ name: 'Ann Example', category: 'B', heightCm: 172 });
+    // A newer placeholder is no value, not the older one.
+    expect(parseProfile(page(change('8/24/2026 6:41:40 AM', 'firstName', 'NaN'), change('6/2/2026 4:34:16 AM', 'firstName', 'Ann'), change('6/2/2026 4:34:16 AM', 'lastName', 'Example')), 1000001).name).toBe('Example');
+  });
+});
